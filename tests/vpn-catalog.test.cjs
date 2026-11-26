@@ -137,7 +137,7 @@ test('real catalog adapter fetches a new owner after plan changes instead of usi
 function stateAdapter(choice) {
  const events=[],ports={};let connected;
  const fakeLifecycle={advance:()=>1,isCurrent:()=>true,guard:()=>()=>true};
- class Machine {constructor(p){Object.assign(ports,p);this.lifecycle=fakeLifecycle;}async connect(data){connected=data;events.push('connect');}}
+ class Machine {constructor(p){Object.assign(ports,p);this.lifecycle=fakeLifecycle;}async connect(data){connected=data;events.push('connect');}async verifyConnection(){events.push('verify');}}
  const feature={create:async()=>({getConfig:async()=>({value:true})})};
  const mocks={
   '../engine/state':{ConnectionMachine:Machine},
@@ -147,9 +147,6 @@ function stateAdapter(choice) {
   './vpn/lastChoice':{getLastChoice:async()=>choice},
   './vpn/getLogicals':{getSortedLogicals:async()=>[logical('other',{Score:0}),logical('chosen',{AutoConnectable:false})],isLogicalUp:()=>true,shouldStayOnLogical:async()=>false},
   './account/getLocation':{getCountryAndCoordinates:async()=>({country:'MX',coordinates:{}})},
-  './account/credentials/getConnectionCredentials':{getCredentials:async()=>{events.push('credentials');return {}; }},
-  './account/credentials/guessTierFromCredentials':{guessTierFromCredentials:()=>0},
-  './vpn/getAlternatives':{getAlternativeServer:async()=>{events.push('alternative');return {}; }},
   './account/user/getUser':{getUser:async()=>({VPN:{MaxTier:0}})},
   './account/user/getUserMaxTier':{getUserMaxTier:()=>0},
   './account/readSession':{readSession:async()=>({uid:'A'})},
@@ -168,9 +165,12 @@ function stateAdapter(choice) {
  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,Promise,require:id=>mocks[id]||{}},{filename:file});
  return {api:exports,ports,events,connected:()=>connected};
 }
-test('real state adapter keeps manual choices during health probes while automatic selections retain failover',async()=>{
- const manual=stateAdapter({logicalId:'chosen',connected:true});await manual.ports.probe({id:'chosen'},()=>true);assert.deepEqual(manual.events,[]);
- const auto=stateAdapter({pick:'fastest',connected:true});await auto.ports.probe({id:'chosen'},()=>true);assert.deepEqual(auto.events,['credentials','alternative']);
+test('catalog status checks verify the active server for both manual and automatic selections', async () => {
+ for (const choice of [{logicalId: 'chosen'}, {pick: 'fastest'}]) {
+  const f = stateAdapter({...choice, connected: true});
+  await f.ports.probe({id: 'chosen'}, () => true);
+  assert.deepEqual(f.events, ['verify']);
+ }
 });
 test('real auto-connect restores the explicit server even when it is not eligible for automatic picks',async()=>{
  const f=stateAdapter({logicalId:'chosen',connected:true});await f.api.checkAutoConnect();assert.equal(f.connected().server.id,'chosen');assert.equal(f.connected().server.proxyHost,'chosen.test');

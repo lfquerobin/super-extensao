@@ -184,7 +184,7 @@ test('account adapters respect a consumed transport auth retry and refresh an un
    '../../tools/getCacheAge':{getCacheAge:()=>1000000},'../../tools/activity':{getElapsedMillisecondsSinceLastActivity:async()=>0},
    '../../tools/getRuntime':{getRuntime:()=>({sendMessage:async()=>{}})},'../../tools/milliSeconds':{milliSeconds:{fromSeconds:n=>n*1000,fromHours:n=>n*3600000}},
    '../../state':{isLoggedIn:()=>true,logIn:()=>{}},'./getPmUser':{fetchPmUser:async()=>{}},'../../tools/triggerPromise':{triggerPromise:run,catchPromise:run},
-   '../../vpn/checkNetwork':{checkNetwork:()=>{}},'./storedUser':{storedUser:{set:async()=>{}}},'./loadCachedUser':{loadCachedUser:async()=>({})},
+   '../../tools/sentry':{handleError:()=>{}},'./storedUser':{storedUser:{set:async()=>{}}},'./loadCachedUser':{loadCachedUser:async()=>({})},
    './User':{isUserResult:()=>false},'./PmUser':{isPmUserResult:()=>false},'./storedPmUser':{storedPmUser:{load:async()=>({}),set:async()=>{}}},
    '../../tools/GroupResponder':{GroupResponder:class{handle(fn){return fn();}}},
    '../../intervals':{getIdleThreshold:()=>1e9,getUserBlockingUpdateTTL:()=>0,getUserTTL:()=>100,getPmUserTTL:()=>100},

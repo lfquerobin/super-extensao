@@ -45,7 +45,8 @@ export interface StatePorts<S extends StateServer, C extends CredentialPair> {
   privacyWarning?(error: unknown): void;
   hasProxy(): Promise<boolean>;
   clearProxy(): Promise<unknown>;
-  recoverServer?(server: S, current: () => boolean): Promise<S | undefined>;
+  recoverServer?(server: S, current: () => boolean, failed: readonly S[]): Promise<S | undefined>;
+  verify?(server: S, current: () => boolean): Promise<void>;
   probe(server: S, current: () => boolean): Promise<void>;
   probeInterval(): number;
   activity(): Promise<unknown>;
@@ -74,6 +75,8 @@ export class ConnectionMachine<
   private persistence: Promise<unknown> = Promise.resolve();
   private attempt?: { generation: number; promise: Promise<boolean> };
   private recovery?: { generation: number; promise: Promise<void> };
+  private verification?: { generation: number; promise: Promise<void> };
+  private failedServers = new Set<S>();
   private probing?: Promise<void>;
   private cleanupNeeded?: MachineState<S>;
   private cleanup?: { state: MachineState<S>; promise: Promise<void> };
@@ -189,6 +192,7 @@ export class ConnectionMachine<
       data,
     });
     this.notified = false;
+    this.failedServers.clear();
     // A newly selected/restored server gets a full health interval. Resetting
     // this to -Infinity made each automatic switch immediately trigger another.
     this.lastProbe = this.now();
@@ -340,6 +344,7 @@ export class ConnectionMachine<
         throw this.ports.error("proxy-unavailable");
       if (!current()) return false;
       state.proxyEnabled = true;
+      this.failedServers.clear();
       this.connectingAt = undefined;
       delete state.data.blocked;
       delete state.data.starting;
@@ -387,7 +392,9 @@ export class ConnectionMachine<
       // generation so disconnect/logout cancels delayed catalog replies.
       const recovering = !!(state.data.blocked && state.data.error);
       if (recovering && state.data.server && this.ports.recoverServer) {
-        const server = await this.ports.recoverServer(state.data.server, current);
+        const previous = state.data.server;
+        this.failedServers.add(previous);
+        const server = await this.ports.recoverServer(previous, current, [...this.failedServers]);
         if (!current()) return;
         if (server) {
           state.data.server = server;
@@ -396,6 +403,8 @@ export class ConnectionMachine<
             .then(() => this.ports.saveServer(server));
           await this.persistence;
           if (!current()) return;
+        } else {
+          this.failedServers.clear();
         }
       }
       if (state.data.blocked && state.data.error) {
@@ -507,6 +516,23 @@ export class ConnectionMachine<
       this.disconnect(error);
       this.ports.failed(error);
     }
+  }
+  verifyConnection(): Promise<void> {
+    const state = this.state;
+    const generation = this.lifecycle.capture();
+    if (state?.name !== "on" || !state.proxyEnabled || !state.data.server || !this.ports.verify)
+      return Promise.resolve();
+    if (this.verification?.generation === generation) return this.verification.promise;
+
+    const current = () => this.valid(state, generation) && state.proxyEnabled;
+    this.enter("tunnel-verification");
+    const promise = this.ports.verify(state.data.server, current).catch(error => {
+      if (current()) this.connectionFailed(error);
+    }).finally(() => {
+      if (this.verification?.promise === promise) this.verification = undefined;
+    });
+    this.verification = { generation, promise };
+    return promise;
   }
   networkFailed(error: unknown, warning?: unknown): void {
     const state = this.state;

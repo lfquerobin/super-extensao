@@ -1,4 +1,4 @@
-import { privacyFault, getCurrentStateIfDefined } from "../state";
+import { checkProxyConnection, privacyFault, getCurrentStateIfDefined } from "../state";
 import { WebRTCState } from "../webrtc/state";
 import { predictionIsProtected } from "../../engine/chromium-prediction";
 let initialized = false;
@@ -8,12 +8,11 @@ export function initPrivacyWatchers(): void {
 	chrome.webRequest?.onErrorOccurred?.addListener(
 		(details) => {
 			if (
-				/ERR_(PROXY|TUNNEL|NO_SUPPORTED_PROXIES|MANDATORY_PROXY|INTERNET_DISCONNECTED|NETWORK_CHANGED|INVALID_AUTH_CREDENTIALS)/.test(
+				/^net::ERR_(?:PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|NO_SUPPORTED_PROXIES|MANDATORY_PROXY_CONFIGURATION_FAILED|INTERNET_DISCONNECTED|NETWORK_CHANGED|NETWORK_IO_SUSPENDED)$/.test(
 					details.error,
-				) &&
-				getCurrentStateIfDefined()?.name === "on"
+				)
 			)
-				privacyFault();
+				checkProxyConnection(details.url, details.timeStamp);
 		},
 		{ urls: ["<all_urls>"] },
 	);
@@ -26,8 +25,10 @@ export function initPrivacyWatchers(): void {
 				privacyFault();
 		},
 	);
-	chrome.proxy?.onProxyError?.addListener(() => {
-		if (getCurrentStateIfDefined()?.name === "on") privacyFault();
+	chrome.proxy?.onProxyError?.addListener((details) => {
+		// A nonfatal error can fall back to DIRECT, so block immediately.
+		if (details.fatal === false) privacyFault();
+		else checkProxyConnection();
 	});
 	chrome.privacy?.network?.webRTCIPHandlingPolicy?.onChange.addListener(
 		(details) => {

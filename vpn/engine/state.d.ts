@@ -39,7 +39,8 @@ export interface StatePorts<S extends StateServer, C extends CredentialPair> {
     privacyWarning?(error: unknown): void;
     hasProxy(): Promise<boolean>;
     clearProxy(): Promise<unknown>;
-    recoverServer?(server: S, current: () => boolean): Promise<S | undefined>;
+    recoverServer?(server: S, current: () => boolean, failed: readonly S[]): Promise<S | undefined>;
+    verify?(server: S, current: () => boolean): Promise<void>;
     probe(server: S, current: () => boolean): Promise<void>;
     probeInterval(): number;
     activity(): Promise<unknown>;
@@ -68,6 +69,8 @@ export declare class ConnectionMachine<S extends StateServer, C extends Credenti
     private persistence;
     private attempt?;
     private recovery?;
+    private verification?;
+    private failedServers;
     private probing?;
     private cleanupNeeded?;
     private cleanup?;
@@ -105,6 +108,7 @@ export declare class ConnectionMachine<S extends StateServer, C extends Credenti
     private recover;
     private probe;
     private connectionFailed;
+    verifyConnection(): Promise<void>;
     networkFailed(error: unknown, warning?: unknown): void;
     retryConnection(): Promise<void>;
     checkConnectingState(): void;

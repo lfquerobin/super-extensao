@@ -308,6 +308,66 @@ test('recovery selects an alternative only after failure and preserves its rules
   await f.machine.refresh();assert.equal(selections,1);
 });
 
+test('request errors share a tunnel verification and keep a healthy connection active', async () => {
+ const f = fixture(), gate = deferred();
+ let blocks = 0;
+ f.ports.hold = async () => { blocks++; };
+ f.ports.resume = async () => true;
+ f.ports.verify = () => gate.promise;
+ await connect(f);
+ const healthyBlocks = blocks;
+ const verification = f.machine.verifyConnection();
+ assert.equal(f.machine.verifyConnection(), verification);
+ gate.resolve();
+ await verification;
+ assert.equal(f.machine.peek().proxyEnabled, true);
+ assert.equal(blocks, healthyBlocks);
+
+ f.ports.verify = async () => { throw Error('VpnTunnelVerificationFailed'); };
+ await f.machine.verifyConnection();
+ assert.equal(f.machine.peek().proxyEnabled, false);
+ assert.equal(phases(f).at(-1), 'blocked');
+ assert.ok(blocks > healthyBlocks);
+});
+
+test('a late verification failure cannot block a new connection', async () => {
+ const f = fixture(), gate = deferred();
+ f.ports.hold = async () => {};
+ f.ports.resume = async () => true;
+ f.ports.verify = () => gate.promise;
+ await connect(f, 'old');
+ const verification = f.machine.verifyConnection();
+ await connect(f, 'new');
+ gate.reject(Error('late failure'));
+ await verification;
+ assert.equal(f.machine.peek().data.server.name, 'new');
+ assert.equal(f.machine.peek().proxyEnabled, true);
+});
+
+test('fastest recovery remembers failed servers until a usable connection is restored', async () => {
+ const f = fixture();
+ const seen = [];
+ f.ports.hold = async () => {};
+ f.ports.resume = async () => f.machine.peek().data.server.name !== 'alternate';
+ f.ports.recoverServer = async (current, _, failed) => {
+  seen.push(failed.map(value => value.name).join(','));
+  return server(current.name === 'primary' ? 'alternate' : 'working');
+ };
+ await connect(f, 'primary');
+ f.machine.networkFailed(Error('drop'));
+ f.advance(20000);
+ await f.machine.refresh();
+ assert.equal(phases(f).at(-1), 'blocked');
+ f.advance(20000);
+ await f.machine.refresh();
+ assert.equal(f.machine.peek().data.server.name, 'working');
+ assert.equal(f.machine.peek().proxyEnabled, true);
+ f.machine.networkFailed(Error('another drop'));
+ f.advance(20000);
+ await f.machine.refresh();
+ assert.deepEqual(seen, ['primary', 'primary,alternate', 'working']);
+});
+
 test('disabled or unavailable alternative retries the current server',async()=>{
   const f=fixture();f.ports.hold=async()=>{};f.ports.resume=async()=>true;
   f.ports.recoverServer=async()=>undefined;

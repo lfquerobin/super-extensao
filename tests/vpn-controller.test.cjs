@@ -183,7 +183,6 @@ function stateFixture() {
     './tools/notifyStateChange':{notifyStateChange:(name)=>events.push(['status',name])},
     './tools/browserAction':{setButton:noop},
     './tools/delay':{delay:async()=>{}},
-    './vpn/checkNetwork':{checkNetwork:e=>errors.push(e)},
     './tools/translate':{c:()=>({t:(parts,...values)=>parts.reduce((text,p,i)=>text+p+(values[i]||''),'')})},
     './notifications/emitNotification':{emitNotification:(_,text)=>events.push(['notification',text])},
     './account/credentials/mayReplaceCredentials':{mayReplaceCredentials:()=>true},

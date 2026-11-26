@@ -6,8 +6,7 @@ import { getAccessToken } from "../getAccessToken";
 import { refreshToken } from "../refreshToken";
 import { isUnauthorizedError } from "../../api";
 import { getUserBlockingUpdateTTL } from "../../intervals";
-import { checkNetwork } from "../../vpn/checkNetwork";
-import { triggerPromise } from "../../tools/triggerPromise";
+import { handleError } from "../../tools/sentry";
 import { isLoggedIn, logIn } from "../../state";
 
 /** Provider/browser IO only. Cache decisions and login guards live in the core. */
@@ -35,9 +34,7 @@ export function createAccountProfile<T>(
 		updated() {
 			if (!isLoggedIn()) logIn();
 		},
-		backgroundError(error) {
-			checkNetwork(error);
-			triggerPromise(Promise.reject(error));
-		},
+		// Account requests bypass the proxy and cannot establish a tunnel failure.
+		backgroundError: handleError,
 	});
 }

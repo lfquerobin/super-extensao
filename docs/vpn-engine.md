@@ -246,4 +246,6 @@ Em **VPN / Recursos**, a opção **Reconectar ao mais rápido quando cair** salv
 
 **Conectar ao mais rápido** pode ser acionado no painel da VPN e na página de navegação pausada. Durante uma falha, seleciona o servidor alternativo mais bem classificado pelo Proton, mesmo com a preferência automática desligada. O bloqueio permanece ativo até a nova conexão ser verificada.
 
-Erros repetidos de requisições durante o bloqueio não reiniciam o prazo de recuperação. Falhas ao consultar localização ou disponibilidade no serviço não são consideradas prova de queda de um túnel ativo. A navegação que usa VPN continua bloqueada até a aplicação e a verificação da nova conexão terminarem. A interface indica gravação em andamento e falhas; uma preferência cuja gravação falhou é mantida para nova tentativa.
+Erros de requisições roteadas pela VPN iniciam uma verificação compartilhada do proxy e do túnel. A recuperação começa quando essa verificação falha. A perda de controle do proxy, a possibilidade de fallback direto e a perda das proteções de rede acionam o bloqueio imediatamente. Falhas nas chamadas diretas de conta ou em sites fora da VPN não iniciam recuperação.
+
+Durante a recuperação, a classificação considera servidores com endpoint utilizável e pula os já tentados na mesma queda enquanto houver alternativas. Erros repetidos durante o bloqueio preservam o prazo da próxima tentativa. A navegação que usa VPN permanece bloqueada até a confirmação do novo túnel. Se a gravação da preferência falhar, a interface mantém o valor para nova tentativa.

@@ -73,7 +73,6 @@ import { SplitTunneling } from "./vpn/features/SplitTunneling";
 import { SecureCore } from "./vpn/features/SecureCore";
 import { AutoConnect } from "./vpn/features/AutoConnect";
 import { emitNotification } from "./notifications/emitNotification";
-import { getAlternativeServer } from "./vpn/getAlternatives";
 import { triggerPromise } from "./tools/triggerPromise";
 import { readSession } from "./account/readSession";
 import { sessionStore } from "./account/sessionStore";
@@ -83,10 +82,7 @@ import { getUser } from "./account/user/getUser";
 import { getUserMaxTier } from "./account/user/getUserMaxTier";
 import { forgetUser } from "./account/user/forgetUser";
 import { notifyStateChange } from "./tools/notifyStateChange";
-import {
-	restoreChoice,
-	permitsAutomaticSwitch,
-} from "../engine/selection";
+import { restoreChoice } from "../engine/selection";
 import { getErrorAsString } from "./tools/getErrorMessage";
 import { connectedServer } from "./vpn/connectedServer";
 import type { Server } from "./vpn/Server";
@@ -104,7 +100,6 @@ import {
 import { delay } from "./tools/delay";
 import { handleError } from "./tools/sentry";
 import { updateLastActivityTime } from "./tools/activity";
-import { guessTierFromCredentials } from "./account/credentials/guessTierFromCredentials";
 import { mayReplaceCredentials } from "./account/credentials/mayReplaceCredentials";
 import { forgetClientConfig } from "./account/user/clientconfig/forgetClientConfig";
 
@@ -270,50 +265,53 @@ async function probeServer(
 	current: () => boolean,
 ): Promise<void> {
 	// Catalog/API failures do not prove that a working proxy has failed.
-	let location: Awaited<ReturnType<typeof getCountryAndCoordinates>>;
 	let stay: boolean;
 	try {
-		location = await getCountryAndCoordinates();
+		const {country, coordinates} = await getCountryAndCoordinates();
 		if (!current()) return;
-		stay = await shouldStayOnLogical(server.id, location.country, location.coordinates);
-	} catch (error) { handleError(error); return; }
-	const {country, coordinates} = location;
-	if (!current() || stay) return;
-	const choice = await getLastChoice();
-	if (!current()) return;
-	if (!permitsAutomaticSwitch(choice)) return;
-	const credentials = await getCredentials(true);
-	if (!current() || !credentials) return;
-	const alternative = await getAlternativeServer(server.id, {
-		country,
-		location: coordinates,
-		tier: guessTierFromCredentials(credentials),
-	});
-	if (current() && alternative.logical && alternative.server)
-		await connectLogical(
-			alternative.logical,
-			alternative.server,
-			server.splitTunneling,
-		);
+		stay = await shouldStayOnLogical(server.id, country, coordinates);
+	} catch (error) {
+		handleError(error);
+		return;
+	}
+	if (current() && !stay) await machine.verifyConnection();
 }
 
-async function recoverFastest(server: ProxyServer, current: () => boolean, manual = false): Promise<ProxyServer | undefined> {
-	if (!manual && !(await storage.getItem<{value: boolean}>("reconnect-fastest"))?.value) return;
+async function recoverFastest(server: ProxyServer, current: () => boolean, failed: readonly ProxyServer[] = [server]): Promise<ProxyServer | undefined> {
 	if (!current()) return;
-	const [user, logicals, {country, coordinates}] = await Promise.all([
-		getUser(), getSortedLogicals(), getCountryAndCoordinates(),
-	]);
+	// The catalog is scoped to the cached account and plan.
+	const user = await getUser();
 	if (!current() || !user) return;
+	const [logicals, {country, coordinates}] = await Promise.all([
+		getSortedLogicals(), getCountryAndCoordinates(),
+	]);
+	if (!current()) return;
 	const tier = getUserMaxTier(user);
+	const failedIds = new Set(failed.map(item => String(item.id)));
 	const candidates = filterByChoice(logicals, {
 		requiredFeatures: server.secureCore ? Feature.SECURE_CORE : 0,
 		excludedFeatures: server.secureCore ? 0 : Feature.SECURE_CORE,
-	}).filter(item => String(item.ID) !== String(server.id));
-	const logical = bestCandidate(candidates, tier, item => isLogicalUp(item, country, coordinates));
-	const endpoint = logical && pickServerInLogical(logical);
-	if (!logical || !endpoint?.Domain || !current()) return;
+	}).filter(item => item.Tier >= 0 && !failedIds.has(String(item.ID)));
+	const endpoints = new Map<Logical, Server>();
+	const logical = bestCandidate(candidates, tier, item => {
+		if (!isLogicalUp(item, country, coordinates)) return false;
+		const endpoint = pickServerInLogical(item);
+		if (!endpoint?.Domain) return false;
+		endpoints.set(item, endpoint);
+		return true;
+	});
+	if (!logical || !current()) return;
 	assertServerAccess(user, logical);
-	return proxyServerFor(logical, endpoint, server.splitTunneling);
+	return proxyServerFor(logical, endpoints.get(logical)!, server.splitTunneling);
+}
+
+async function verifyProxy(server: ProxyServer, current: () => boolean): Promise<void> {
+	if (!current()) return;
+	if (!(await hasProxy())) throw new Error("VpnProxyNotApplied");
+	if (!current()) return;
+	const policy = getFixedServerConfig(server.proxyHost, server.proxyPort, server.splitTunneling).rules;
+	if (!usesVpn("https://protonvpn.com/", policy)) throw new Error("VpnTrafficGuardProbeBypassed");
+	if (!(await verifyTunnel(fetch, current)) && current()) throw new Error("VpnTunnelVerificationFailed");
 }
 
 const diagnostics = createConnectionDiagnostics(entry => console.warn("[Super VPN]", entry));
@@ -336,21 +334,9 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 		proxyToServer(server, server.splitTunneling || {}, current),
 	hold: () => networkGuard.block(),
 	resume: async (current) => {
-		if (!current()) return false;
-		if (!(await hasProxy())) throw new Error("VpnProxyNotApplied");
 		const server = machine.peek()?.data.server;
 		if (!server) return false;
-		const policy = getFixedServerConfig(
-			server.proxyHost,
-			server.proxyPort,
-			server.splitTunneling,
-		).rules;
-		if (!usesVpn("https://protonvpn.com/", policy))
-			throw new Error("VpnTrafficGuardProbeBypassed");
-		if (!(await verifyTunnel(fetch, current))) {
-			if (!current()) return false;
-			throw new Error("VpnTunnelVerificationFailed");
-		}
+		await verifyProxy(server, current);
 		return networkGuard.open(
 			async () => current() && (await hasProxy()) && current(),
 		);
@@ -358,7 +344,16 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 	privacyWarning: () => emitPrivacyWarning(),
 	hasProxy: () => hasProxy(),
 	clearProxy: () => clearProxy(),
-	recoverServer: (server, current) => recoverFastest(server, current).catch(error => { handleError(error); return undefined; }),
+	verify: verifyProxy,
+	async recoverServer(server, current, failed) {
+		try {
+			if ((await storage.getItem<{value: boolean}>("reconnect-fastest"))?.value === true)
+				return await recoverFastest(server, current, failed);
+		} catch (error) {
+			handleError(error);
+		}
+		return undefined;
+	},
 	probe: probeServer,
 	probeInterval: () => getLogicalCheckUpRefreshInterval(),
 	activity: () => updateLastActivityTime(),
@@ -533,6 +528,17 @@ export function privacyFault(): void {
 		);
 }
 
+export function checkProxyConnection(url?: string, timeStamp?: number): void {
+	const state = machine.peek();
+	const server = state?.data.server;
+	if (!state?.proxyEnabled || !server || (timeStamp !== undefined && timeStamp < state.initializedAt)) return;
+	if (url !== undefined) {
+		const policy = getFixedServerConfig(server.proxyHost, server.proxyPort, server.splitTunneling).rules;
+		if (!usesVpn(url, policy)) return;
+	}
+	void machine.verifyConnection();
+}
+
 export function connect(data: ConnectionState["data"]): Promise<void> {
 	if ((globalThis as any).SuperModuleHost && !(globalThis as any).SuperModuleHost.isEnabled('vpn')) return Promise.reject(new Error('ModuleDisabled'));
   return machine.connect(data);
@@ -572,7 +578,7 @@ export async function requestConnectionRecovery(mode?: "fastest"): Promise<void>
 	const stillRecovering = () => isCurrent() && !state.proxyEnabled;
 	if (state.name !== "on" || !server || !stillRecovering()) return;
 
-	const alternative = await recoverFastest(server, stillRecovering, true);
+	const alternative = await recoverFastest(server, stillRecovering);
 	if (!stillRecovering()) return;
 	if (!alternative) throw new Error("VpnNoRecoveryServer");
 

@@ -22,7 +22,30 @@ test('tunnel verification rejects stale operations, failure status and foreign r
 test('tunnel deadline releases callers even for a fetch ignoring abort and never reopens late',async()=>{const gate=deferred();let signal;assert.equal(await verifyTunnel(async(_,init)=>{signal=init.signal;return gate.promise;},()=>true,5),false);assert.equal(signal.aborted,true);gate.resolve(new Response(null,{status:200}));await tick();});
 test('PAC is mandatory, routes protected destinations without DIRECT fallback and never resolves DNS',()=>{const routing=require('../vpn/engine/routing.js');const config=routing.createFixedConfig('proxy.test',443,{mode:'include',filteredDomains:['private.test']});const script=routing.createPacScript(config);assert.equal(script.pacScript.mandatory,true);let dns=0;const scope={isInNet:()=>{dns++;throw Error('DNS leak');}};vm.runInNewContext(script.pacScript.data,scope);assert.equal(scope.FindProxyForURL('https://private.test/','private.test'),'HTTPS proxy.test:443');assert.equal(dns,0);assert.equal(scope.FindProxyForURL('https://other.test/','other.test'),'DIRECT');assert.equal(scope.FindProxyForURL('https://protonvpn.com/','protonvpn.com'),'HTTPS proxy.test:443');});
 test('privacy warnings ignore optional notification preferences, deduplicate and consume runtime errors',()=>{const calls=[];let observed=0;const runtime={get lastError(){observed++;return {message:'blocked by OS'};}};const {emitPrivacyWarning}=load('vpn/runtime/notifications/privacyWarning.ts',{'../tools/locale':{getLocale:()=> 'pt-BR'}},{chrome:{runtime,notifications:{create:(id,options,done)=>{calls.push({id,options});done();}}}});emitPrivacyWarning();emitPrivacyWarning();assert.equal(calls.length,1);assert.equal(calls[0].options.requireInteraction,true);assert.match(calls[0].options.message,/Bloqueio/);assert.equal(observed,1);});
-test('proxy and WebRTC fault listeners pause current intent, including connecting state',async()=>{const callbacks={},events=[];const source=load('vpn/runtime/vpn/initPrivacyWatchers.ts',{'../state':{getCurrentStateIfDefined:()=>({name:'on',proxyEnabled:false}),privacyFault:()=>events.push('hold'),connectionLifecycle:{guard:()=>()=>true}},'./features/PreventWebrtcLeak':{PreventWebrtcLeak:{create:async()=>({getConfig:async()=>({value:true})})}},'../webrtc/state':{WebRTCState:{DISABLED:'disable_non_proxied_udp'}}},{chrome:{proxy:{onProxyError:{addListener:fn=>callbacks.proxy=fn}},webRequest:{onErrorOccurred:{addListener:fn=>callbacks.request=fn}},privacy:{network:{webRTCIPHandlingPolicy:{onChange:{addListener:fn=>callbacks.privacy=fn}}}}}});source.initPrivacyWatchers();source.initPrivacyWatchers();callbacks.proxy({});callbacks.request({error:'net::ERR_PROXY_CONNECTION_FAILED'});callbacks.request({error:'net::ERR_BLOCKED_BY_CLIENT'});callbacks.privacy({levelOfControl:'controlled_by_other_extensions',value:'default'});await tick();assert.deepEqual(events,['hold','hold','hold']);});
+test('request failures ask for verification and browser fallback or unsafe WebRTC block immediately', () => {
+ const callbacks = {}, events = [];
+ const {initPrivacyWatchers} = load('vpn/runtime/vpn/initPrivacyWatchers.ts', {
+  '../state': {
+   getCurrentStateIfDefined: () => ({name: 'on', proxyEnabled: false}),
+   privacyFault: () => events.push(['hold']),
+   checkProxyConnection: (...args) => events.push(['verify', ...args]),
+  },
+  '../webrtc/state': {WebRTCState: {DISABLED: 'disable_non_proxied_udp'}},
+ }, {chrome: {
+  proxy: {onProxyError: {addListener: fn => callbacks.proxy = fn}},
+  webRequest: {onErrorOccurred: {addListener: fn => callbacks.request = fn}},
+  privacy: {network: {webRTCIPHandlingPolicy: {onChange: {addListener: fn => callbacks.privacy = fn}}}},
+ }});
+ initPrivacyWatchers();
+ initPrivacyWatchers();
+ callbacks.proxy({fatal: true});
+ callbacks.request({error: 'net::ERR_NETWORK_CHANGED', url: 'https://site.test/', timeStamp: 99});
+ callbacks.request({error: 'net::ERR_INVALID_AUTH_CREDENTIALS'});
+ callbacks.request({error: 'net::ERR_BLOCKED_BY_CLIENT'});
+ callbacks.proxy({fatal: false});
+ callbacks.privacy({levelOfControl: 'controlled_by_other_extensions', value: 'default'});
+ assert.deepEqual(events, [['verify'], ['verify', 'https://site.test/', 99], ['hold'], ['hold']]);
+});
 test('legacy credential nudge performs no request and the state adapter no longer invokes it',()=>{let fetched=false;load('vpn/runtime/vpn/transmitCredentialsToProxy.ts',{}, {fetch:()=>{fetched=true;}}).transmitCredentialsToProxy('evil.test','private-user','private-password');assert.equal(fetched,false);assert.ok(!fs.readFileSync(path.resolve(__dirname,'../vpn/runtime/state.ts'),'utf8').includes('transmitCredentialsToProxy'));});
 test('speculative networking protection verifies control, disables prediction and restores only its regular preference',async()=>{
  let details={value:true,levelOfControl:'controllable_by_this_extension'},cleared=0;const api={runtime:{},privacy:{network:{networkPredictionEnabled:{get:(_,done)=>done(details),set:(value,done)=>{assert.equal(value.scope,'regular');assert.equal(value.value,false);details={value:false,levelOfControl:'controlled_by_this_extension'};done();},clear:(options,done)=>{assert.equal(options.scope,'regular');cleared++;done();}}}}};

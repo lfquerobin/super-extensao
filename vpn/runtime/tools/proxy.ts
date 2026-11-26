@@ -11,8 +11,6 @@ import {
 	clearAuthInterceptor,
 	initAuthInterceptor,
 } from "../vpn/initAuthInterceptor";
-import { ErrorCode, getErrorCode } from "../tools/getErrorCode";
-import { retryCredentials } from "./retryCredentials";
 import {
 	apiDomainsExclusion,
 	excludeApiFromProxy,
@@ -40,7 +38,6 @@ import { networkGuard } from "../vpn/networkGuard";
 import { ProxyController } from "../../engine/controller";
 import { chromiumProxy } from "../../engine/chromium";
 let controller: ProxyController | undefined;
-let proxyErrorWatched = false;
 const getController = () =>
 	controller ||
 	(controller = new ProxyController({
@@ -51,24 +48,6 @@ const getController = () =>
 		},
 		prepare() {
 			if (!setupHandleProxyRequest()) throw new Error("VpnProxyUnavailable");
-			if (!proxyErrorWatched) {
-				proxyErrorWatched = true;
-				chrome.proxy.onProxyError?.addListener?.((event) => {
-					if (
-						[
-							ErrorCode.TIMED_OUT,
-							ErrorCode.TUNNEL_CONNECTION_FAILED,
-							ErrorCode.PROXY_CONNECTION_FAILED,
-						].includes(getErrorCode(event.error))
-					) {
-						void hasProxy()
-							.then((active) => {
-								if (active) retryCredentials(true);
-							})
-							.catch(() => undefined);
-					}
-				});
-			}
 		},
 		protect: async () => {
 			await chromiumPrediction(chrome).protect();

@@ -13,11 +13,12 @@ const recovery = new RecoveryLoop({
 		});
 	},
 	arm: async () => {
-		await chrome.alarms.create(recoveryAlarm, {periodInMinutes: 0.5});
+		if (!(await chrome.alarms.get(recoveryAlarm)))
+			await chrome.alarms.create(recoveryAlarm, {periodInMinutes: 0.5});
 	},
 	async recover() {
 		await waitForReadyState();
-		await maintainConnectionCredentials();
+		await maintainConnectionCredentials().catch(handleError);
 		await getCurrentState().refreshState?.();
 	},
 	failed: (error) => handleError(error),
