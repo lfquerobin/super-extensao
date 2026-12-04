@@ -28,6 +28,9 @@
   <UiNotice v-if="legacyWarning" class="ui-notice sync-notice">
     {{ legacyWarning }}
   </UiNotice>
+  <UiNotice v-if="account.data.ignoredBookmarks > 0 && !account.data.syncing && !account.data.error" class="ui-notice sync-notice">
+    {{ t('SyncIgnoredBookmarks').replace('{count}', account.data.ignoredBookmarks) }}
+  </UiNotice>
   <UiNotice v-if="!account.data.failsafe" class="ui-notice sync-notice">
     {{ t("StatusFailsafeoff") }}
   </UiNotice>

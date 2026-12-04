@@ -14,7 +14,11 @@ async function fixture(initial={},options={}) {
   });
   const requests=[];
   w.chrome={storage:{local:area(local,'local'),sync:area(sync,'sync'),onChanged:{addListener:fn=>listeners.push(fn),removeListener:()=>{}}},
-    runtime:{sendMessage:async payload=>{requests.push(payload);return {ok:true,cleared:true};}},
+    runtime:{sendMessage:async payload=>{
+      requests.push(payload);
+      if (payload.action==='setCleanupNotifications') await w.chrome.storage.local.set({cleanupNotifications:payload.value});
+      return {ok:true,cleared:true};
+    }},
     permissions:{request:async()=>true},bookmarks:{getTree:async()=>[{id:'0',title:'',children:[{id:'1',title:'Sites',children:[{url:'https://cookie.example/path'},{url:'https://new.example'}]}]}]}};
   w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.confirm=()=>true;
   for(const file of ['ui.js','preferences.js','i18n.js','rules.js','ui/bookmark-preview.js','ui/domain-list.js','ui/async-state.js','ui/confirmation.js','ui/domain-editor.js','ui/bookmark-importer.js','popup.js'])w.eval(fs.readFileSync(path.join(root,file),'utf8'));
@@ -23,6 +27,35 @@ async function fixture(initial={},options={}) {
   return {w,d:w.document,local,requests,errors,close:()=>w.close()};
 }
 async function add(f,prefix,value) {f.d.getElementById(prefix+'DomainInput').value=value;f.d.getElementById(prefix+'DomainForm').dispatchEvent(new f.w.Event('submit',{bubbles:true,cancelable:true}));await tick();}
+test('preferência de notificação preserva a alteração após falha e permite tentar novamente', async () => {
+  let fail = true;
+  const writes = [];
+  const f = await fixture({}, {set: async values => {
+    if (!Object.hasOwn(values, 'cleanupNotifications')) return;
+    writes.push(values.cleanupNotifications);
+    if (fail) throw Error('Falha simulada');
+  }});
+  try {
+    const setting = f.d.getElementById('cleanupNotifications');
+    const retry = f.d.getElementById('cleanupNotificationRetry');
+    assert.equal(setting.checked, true);
+    setting.click();
+    await tick();
+    assert.equal(setting.checked, false);
+    assert.equal(retry.hidden, false);
+    assert.equal(f.local.cleanupNotifications, undefined);
+    fail = false;
+    retry.click();
+    await tick();
+    assert.equal(f.local.cleanupNotifications, false);
+    setting.click();
+    setting.click();
+    await tick();
+    assert.deepEqual(writes, [false, false, true, false]);
+    assert.equal(f.local.cleanupNotifications, false);
+    assert.equal(retry.hidden, true);
+  } finally { f.close(); }
+});
 test('novas abas salvam e removem exceções isoladamente, com ações de limpeza só na primeira aba',async()=>{
   const f=await fixture();try{
     assert.deepEqual(f.errors,[]);

@@ -9,9 +9,10 @@ vm.runInContext(fs.readFileSync(path.join(base, 'rules.js'), 'utf8'), rulesConte
 const R = rulesContext.ClearRules;
 const plain = value => JSON.parse(JSON.stringify(value));
 const defaults = {enabled:true, clearHistory:true, clearCache:false, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false, excludedSites:[]};
-function worker(initial = {}) {
+function worker(initial = {}, beforeWrite) {
   const state = {...defaults, ...initial};
   const calls = [];
+  const notifications = [];
   const listeners = {};
   const event = name => ({addListener(fn) { listeners[name] = fn; }});
   const chrome = {
@@ -21,7 +22,7 @@ function worker(initial = {}) {
         if (Array.isArray(keys)) return Object.fromEntries(keys.filter(k => k in state).map(k => [k, state[k]]));
         return {...keys, ...state};
       },
-      async set(values) { Object.assign(state, values); }
+      async set(values) { await beforeWrite?.(values); Object.assign(state, values); }
     }},
     browsingData: {
       async remove(options, data) { calls.push({method:'remove', options, data}); if (state.fail) throw new Error('simulated API failure'); },
@@ -31,7 +32,7 @@ function worker(initial = {}) {
     runtime: {onStartup:event('startup'), onInstalled:event('installed'), onMessage:event('message'), getURL: x => x},
     action: {async setBadgeText() {}, async setBadgeBackgroundColor() {}},
     alarms: {async clear() {}, create() {}, onAlarm:event('alarm')},
-    notifications: {async create() {}, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
+    notifications: {async create(id, options) { notifications.push({id, options}); }, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
     i18n: {getMessage: key => key}
   };
   const context = vm.createContext({chrome, URL, console, setTimeout:() => 0, crypto:require('node:crypto').webcrypto});
@@ -39,8 +40,39 @@ function worker(initial = {}) {
   // by its dedicated integration suite.
   context.importScripts = (...files) => { for (const file of files) if (file !== 'tab-guard.js' && !file.startsWith('sync/') && (!file.startsWith('vpn/') || file === 'vpn/engine/routing.js')) vm.runInContext(fs.readFileSync(path.join(base, file), 'utf8'), context); };
   vm.runInContext(fs.readFileSync(path.join(base, 'background.js'), 'utf8'), context);
-  return {state, calls, listeners, context};
+  return {state, calls, notifications, listeners, context};
 }
+test('notificações de conclusão são opcionais e dispensáveis, inclusive após reiniciar', async () => {
+  const receipt = {id:'one', trigger:'exit', finishedAt:Date.now(), typeKeys:['history']};
+  for (const cleanupNotifications of [true, false]) {
+    const w = worker({cleanupNotifications, pendingClearNotification:receipt});
+    assert.equal(await vm.runInContext('deliverPendingClearNotification({id:"one", trigger:"exit"}, {deferred:true})', w.context), true);
+    assert.equal(w.state.pendingClearNotification, null);
+    assert.equal(w.notifications.length, Number(cleanupNotifications));
+    if (cleanupNotifications) assert.notEqual(w.notifications[0].options.requireInteraction, true);
+  }
+});
+test('o worker serializa a preferência de notificações de janelas diferentes', async () => {
+  let release, start;
+  const stalled = new Promise(resolve => { release = resolve; });
+  const started = new Promise(resolve => { start = resolve; });
+  const writes = [];
+  const w = worker({}, async values => {
+    if (!Object.hasOwn(values, 'cleanupNotifications')) return;
+    writes.push(values.cleanupNotifications);
+    if (writes.length === 1) { start(); await stalled; }
+  });
+  const send = value => new Promise(resolve => w.listeners.message({action:'setCleanupNotifications', value}, {}, resolve));
+  const first = send(false);
+  await started;
+  const second = send(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [false]);
+  release();
+  assert.deepEqual(plain(await Promise.all([first, second])), [{ok:true}, {ok:true}]);
+  assert.deepEqual(writes, [false, true]);
+  assert.equal(w.state.cleanupNotifications, true);
+});
 test('normaliza URLs, internacionalização e duplicados; rejeita esquemas e curingas', () => {
   assert.equal(R.normalizeDomain(' HTTPS://ExAmPle.com/path?q=1 '), 'example.com');
   assert.equal(R.normalizeDomain('https://ação.com'), 'xn--ao-siap.com');

@@ -92,6 +92,26 @@ describe('Floccus', function() {
             .to.deep.equal(['chrome://newtab/', 'http://supported.example/'])
         }
       })
+
+      it('reports the number of local bookmarks rejected by the server', async function() {
+        const resource = await account.getResource()
+        await resource.createBookmark(new Bookmark({
+          parentId: (await resource.getBookmarksTree()).id,
+          title: 'ignored',
+          url: 'https://ignored.example/',
+          location: ItemLocation.LOCAL,
+        }))
+        const accepts = account.server.acceptsBookmark.bind(account.server)
+        account.server.acceptsBookmark = bookmark => bookmark.url !== 'https://ignored.example/' && accepts(bookmark)
+        await account.sync()
+        expect(account.getData().error).to.not.be.ok
+        expect(account.getData().ignoredBookmarks).to.equal(1)
+        expect((await resource.getBookmarksTree()).children).to.have.lengthOf(1)
+        account.server.acceptsBookmark = accepts
+        await account.sync()
+        expect(account.getData().error).to.not.be.ok
+        expect(account.getData().ignoredBookmarks).to.equal(0)
+      })
     })
   })
 })

@@ -991,6 +991,11 @@
   "uiCleanupConfirm": {
     "message": "Limpar os dados selecionados agora, respeitando o modo e a lista de cada tipo? Apagar cookies pode desconectar contas."
   },
+  "uiCleanupNotifications": {"message": "Notificações de conclusão"},
+  "uiCleanupNotificationsSaving": {"message": "Salvando preferência de notificações…"},
+  "uiCleanupNotificationsSaved": {"message": "Preferência de notificações salva."},
+  "uiCleanupNotificationsFailed": {"message": "Não foi possível salvar a preferência de notificações."},
+  "uiCleanupNotificationsRetry": {"message": "Tentar salvar novamente"},
   "uiCleanupGlobalNotice": {
     "message": "As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente."
   },

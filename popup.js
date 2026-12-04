@@ -304,6 +304,25 @@ async function init() {
   $("language").value=SuperI18n.locale;
   const settings = await chrome.storage.local.get({...DEFAULTS, popupView:null});
   for (const key of TOGGLES) $(key).checked = settings[key] === true;
+  const cleanupNotifications = $("cleanupNotifications");
+  const notificationRetry = $("cleanupNotificationRetry");
+  cleanupNotifications.checked = settings.cleanupNotifications !== false;
+  let notificationRevision = 0;
+  function saveNotificationPreference() {
+    const revision = ++notificationRevision;
+    const value = cleanupNotifications.checked;
+    notificationRetry.hidden = true;
+    notifyMessage("uiCleanupNotificationsSaving", undefined, "loading", "cleanup");
+    return message({action:"setCleanupNotifications", value}).then(() => {
+      if (revision === notificationRevision) notifyMessage("uiCleanupNotificationsSaved", undefined, "success", "cleanup");
+    }, () => {
+      if (revision !== notificationRevision) return;
+      notificationRetry.hidden = false;
+      notifyMessage("uiCleanupNotificationsFailed", undefined, "error", "cleanup");
+    });
+  }
+  cleanupNotifications.addEventListener("change", saveNotificationPreference);
+  notificationRetry.addEventListener("click", saveNotificationPreference);
   const stopTheme = SuperPreferences.bindTheme(document.documentElement, theme => {
     $("theme").value = theme;
   });

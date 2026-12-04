@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 export const uiMessages = {
+  SyncIgnoredBookmarks: {
+    "pt-BR": "Favoritos ignorados por endereço incompatível: {count}.",
+    en: "Bookmarks skipped due to unsupported addresses: {count}.",
+  },
   SuperOAuthHelp: {
     "pt-BR": "O Google Drive exige credenciais OAuth próprias desta extensão. Cadastre o endereço de redirecionamento abaixo no aplicativo Google. Configure o Git no próprio perfil.",
     en: "Google Drive requires OAuth credentials for this extension. Register the redirect address below in your Google app. Configure Git in its profile.",

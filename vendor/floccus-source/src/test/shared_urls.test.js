@@ -1,5 +1,17 @@
 import { expect } from './utils'
 import { extractSharedUrls } from '../lib/SharedUrls'
+import { edgeUrlToChrome, isEdge } from '../lib/browser/EdgeUrls'
+
+describe('Browser bookmark URLs', function() {
+  it('reads Edge internal bookmarks in the same form Chrome uses', function() {
+    const original = 'chrome://settings/privacy?search=cache#results'
+    expect(isEdge('Mozilla/5.0 Chrome/155.0 Edg/155.0')).to.equal(true)
+    expect(isEdge('Mozilla/5.0 Chrome/155.0')).to.equal(false)
+    expect(edgeUrlToChrome('edge://settings/privacy?search=cache#results')).to.equal(original)
+    expect(edgeUrlToChrome(original)).to.equal(original)
+    expect(edgeUrlToChrome('https://example.test/edge:')).to.equal('https://example.test/edge:')
+  })
+})
 
 describe('extractSharedUrls', function() {
   it('returns a single shared URL unchanged', function() {

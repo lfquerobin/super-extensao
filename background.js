@@ -37,6 +37,7 @@ const SETTINGS_WINDOW = {
 };
 let pendingSettingsWindowCreates = 0;
 let clearQueue = Promise.resolve();
+let notificationPreferenceQueue = Promise.resolve();
 const pendingSessionClears = new Map();
 
 function getTypeLabels() {
@@ -395,7 +396,6 @@ async function showClearNotification(receipt, { deferred = false } = {}) {
         ? m("desktopNotifRecoveryBody", [timeStr])
         : m("desktopNotifBody", [triggerLabel, timeStr, clearedTypeText]),
     priority: isExitNotification ? 2 : 1,
-    requireInteraction: isExitNotification,
     buttons: [
       { title: m("desktopNotifSettings") }
     ]
@@ -412,7 +412,8 @@ async function deliverPendingClearNotification(receipt, options = {}) {
   if (!receipt || typeof receipt.id !== "string") return false;
 
   try {
-    await showClearNotification(receipt, options);
+    const { cleanupNotifications } = await chrome.storage.local.get({cleanupNotifications: true});
+    if (cleanupNotifications !== false) await showClearNotification(receipt, options);
     const { pendingClearNotification = null } = await chrome.storage.local.get({
       pendingClearNotification: null
     });
@@ -596,7 +597,7 @@ SuperModuleHost.listen("cleanup", chrome.runtime.onInstalled, async () => {
 
 // ====== ポップアップからの操作 ======
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!['pause','resume','clearNow'].includes(msg?.action)) return;
+  if (!['pause','resume','clearNow','setCleanupNotifications'].includes(msg?.action)) return;
   void SuperModuleHost.ready.then(() => {
     if (!SuperModuleHost.isEnabled('cleanup')) {sendResponse({ok:false,error:'ModuleDisabled'});return;}
     handleCleanupMessage(msg,sender,sendResponse);
@@ -604,6 +605,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 function handleCleanupMessage(msg, sender, sendResponse) {
+  if (msg.action === "setCleanupNotifications") {
+    const value = msg.value;
+    if (typeof value !== "boolean") {
+      sendResponse({ok:false, error:"Invalid notification preference"});
+      return false;
+    }
+    const write = notificationPreferenceQueue.then(() => chrome.storage.local.set({cleanupNotifications:value}));
+    notificationPreferenceQueue = write.catch(() => {});
+    write.then(() => sendResponse({ok:true}), () => sendResponse({ok:false, error:"Notification preference unavailable"}));
+    return true;
+  }
   if (msg.action === "pause") {
     handlePause(msg.duration)
       .then(() => sendResponse({ ok: true }))

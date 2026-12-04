@@ -9,6 +9,10 @@
         <ui-toggle class="toggle-line"><span data-i18n="uiFormdata06d50">Dados de formulários</span><input id="clearFormData" type="checkbox" role="switch" class="ui-switch"></ui-toggle>
         <ui-toggle class="toggle-line"><span><span data-i18n="uiLocalstorage3d640">Armazenamento local</span><small data-i18n="uiWebsitelocalStorage2e49d">localStorage dos sites</small></span><input id="clearLocalStorage" type="checkbox" role="switch" class="ui-switch"></ui-toggle>
       </ui-card>
+      <ui-card class="options">
+        <ui-toggle class="toggle-line"><span data-i18n="uiCleanupNotifications">Notificações de conclusão</span><input id="cleanupNotifications" type="checkbox" role="switch" class="ui-switch"></ui-toggle>
+        <ui-button id="cleanupNotificationRetry" class="ui-button-secondary" hidden data-i18n="uiCleanupNotificationsRetry">Tentar salvar novamente</ui-button>
+      </ui-card>
       <ui-note class="note" data-i18n="uiSavedpasswordsarenotdeleted74677">Senhas salvas não são apagadas. A limpeza pode ser concluída na próxima abertura se o navegador encerrar antes de terminar.</ui-note>
       <ui-note class="note" data-i18n="uiCleanupGlobalNotice">As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente.</ui-note>
     </section>

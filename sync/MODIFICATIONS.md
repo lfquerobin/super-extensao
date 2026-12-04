@@ -1,3 +1,7 @@
+# Sincronização Git — Super Extensão 1.7.61
+
+O adaptador Git legado recebeu as gravações condicionais e a retomada de falhas transitórias do [Floccus #2439](https://github.com/floccusaddon/floccus/pull/2439). O motor confirma o envio do plano principal antes da aplicação local e mantém a revisão confirmada para retomar após uma interrupção. A sincronização usa um bloqueio temporário quando disponível e mantém compatibilidade com os clientes que usam tags de bloqueio. Os favoritos ignorados por endereço incompatível são exibidos como uma contagem no perfil, sem gravar os endereços no aviso. No adaptador legado, endereços internos lidos do Edge usam o formato compartilhado com o Chrome.
+
 # Estado atual — Super Extensão 1.6.8
 
 As telas agora usam o catálogo comum por `Ui*` e os adaptadores validados `Sync*`. A aparência Vuetify está em `ui/vue.css`, e a fronteira dos controles em `sync/source/components/ui/engine.js`. Essa mudança preserva o motor, modelos, validação, eventos e fluxos existentes. [Componentes e compilação](../docs/ui-components.md).

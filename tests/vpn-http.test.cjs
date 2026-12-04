@@ -135,6 +135,32 @@ test('deadline also covers session setup and prevents sending after setup finish
  await assert.rejects(f.client.raw('vpn/v2'),error=>error.code==='VpnHttpTimedOut');session.resolve(f.session());await tick();assert.equal(f.calls.length,0);
 });
 
+test('a late unauthorized response reuses the rotated session without refreshing again', async () => {
+ const {SessionStore} = load('session');
+ let state = {uid:'A', accessToken:'old', refreshToken:'original'}, refreshes = 0;
+ const delayed = deferred(), started = deferred();
+ const store = new SessionStore({read:async()=>({...state}), write:async value=>{state=value;}, remove:async()=>{state={};}, changed:async()=>{}});
+ const f = fixture();
+ f.ports.session = async () => ({...await store.read(), generation:store.capture()});
+ f.ports.current = session => session.generation === store.capture();
+ f.ports.refresh = async original => ({...await store.refresh(async session => {
+   refreshes++;
+   return {...session, accessToken:'rotated', refreshToken:'next'};
+ }, original), generation:store.capture()});
+ f.ports.fetch = async (url, init) => {
+   if (init.headers.get('authorization') === 'Bearer rotated') return json({ok:true});
+   if (url.endsWith('/slow')) { started.resolve(); await delayed.promise; }
+   return json({Code:401, Error:'Old'}, 401);
+ };
+ const slow = f.client.json('vpn/v2/slow');
+ await started.promise;
+ assert.equal((await f.client.json('vpn/v2/fast')).ok, true);
+ delayed.resolve();
+ assert.equal((await slow).ok, true);
+ assert.equal(refreshes, 1);
+ assert.equal(state.refreshToken, 'next');
+});
+
 function adapterFixture(){
  let state={uid:'A',accessToken:'private-old',refreshToken:'r'},epoch=0,update,onStorage;const data={},calls=[],events=[];
  const area={get(key,done){done({[key]:data[key]});},set(value,done){Object.assign(data,value);done();}};

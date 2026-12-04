@@ -991,6 +991,11 @@
   "uiCleanupConfirm": {
     "message": "Clear the selected data now, respecting each type’s list and mode? Deleting cookies may sign accounts out."
   },
+  "uiCleanupNotifications": {"message": "Completion notifications"},
+  "uiCleanupNotificationsSaving": {"message": "Saving notification preference…"},
+  "uiCleanupNotificationsSaved": {"message": "Notification preference saved."},
+  "uiCleanupNotificationsFailed": {"message": "Could not save the notification preference."},
+  "uiCleanupNotificationsRetry": {"message": "Retry saving"},
   "uiCleanupGlobalNotice": {
     "message": "Site lists affect only cookies, cache and local storage. History and form data are still cleared globally."
   },
