@@ -16,6 +16,9 @@ const originalCancel = controller.cancelSync.bind(controller);
 const originalCheck = controller.checkAccount.bind(controller);
 const active = new Map();
 let queue = Promise.resolve();
+let notificationQueue = Promise.resolve();
+const failurePrefix = "super-sync-failed-";
+const failures = new Set();
 let unlockingProfiles = false;
 const originalUnlock = controller.unlock.bind(controller);
 const key = (id) => `superSync:engine[${id}]`;
@@ -44,6 +47,44 @@ async function unlocked() {
     (await controller.getUnlocked())
   );
 }
+function reportSyncOutcome(id, provider, outcome) {
+  if (!outcome || !chrome.notifications) return;
+  const notificationId = failurePrefix + id;
+  notificationQueue = notificationQueue.then(async () => {
+    if (!(await unlocked())) return;
+    const session = chrome.storage.session;
+    const alreadyReported = failures.has(id) || (await session?.get(notificationId))?.[notificationId];
+    if (outcome === "success") {
+      if (!alreadyReported) return;
+      await chrome.notifications.clear(notificationId);
+      await session?.remove(notificationId);
+      failures.delete(id);
+      return;
+    }
+    if (alreadyReported) return;
+    const locale = await globalThis.SuperPreferences.locale.get();
+    const text = key => uiMessages[key]?.[locale] || uiMessages[key].en;
+    const service = provider === "git" ? "Git" : "Google Drive";
+    await chrome.notifications.create(notificationId, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      title: `${text("SyncFailureNoticeTitle")} · ${service}`,
+      message: text("SyncFailureNoticeBody"),
+    });
+    failures.add(id);
+    await session?.set({[notificationId]: true});
+  }).catch(() => Logger.log("Super Sync: failure notification unavailable"));
+  return notificationQueue;
+}
+function openSyncFromNotice(id) {
+  if (!id.startsWith(failurePrefix)) return;
+  return Promise.allSettled([
+    chrome.notifications.clear(id),
+    chrome.tabs.create({url: chrome.runtime.getURL("sync/html/options.html#/")}),
+  ]);
+}
+if (globalThis.SuperModuleHost) SuperModuleHost.event("sync", "notifications.onClicked", openSyncFromNotice);
+else chrome.notifications?.onClicked?.addListener(openSyncFromNotice);
 async function supported(account) {
   if (isSupportedProvider(account.getData().type)) return true;
   // Preserve configuration and credentials, but stop all automatic execution.
@@ -162,6 +203,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     20000
   );
   account.syncing = true;
+  let outcome;
   try {
     await account.setData({
       syncing: 0.05,
@@ -198,6 +240,7 @@ async function execute(id, strategy, abort, dryRun = false) {
         syncEngine: "super-drive-v1",
       });
       await controller.clearPendingNotification(id);
+      outcome = "success";
       Logger.log(`Super Sync ${id}: completed`);
     }
   } catch (error) {
@@ -238,6 +281,7 @@ async function execute(id, strategy, abort, dryRun = false) {
           "SyncStorageFailed",
         ].includes(code),
       });
+    if (!dryRun && !lockedNow && code !== "SyncCancelled" && !abort.signal.aborted) outcome = "failure";
     Logger.log(
       `Super Sync ${id}: ${code}${
         Number.isInteger(error.status) ? ` HTTP ${error.status}` : ""
@@ -254,6 +298,7 @@ async function execute(id, strategy, abort, dryRun = false) {
         .accountsLocked;
     if (!lockedNow) await account.setData({ syncing: false, scheduled: false });
     controller.updateStatus();
+    if (!dryRun) await reportSyncOutcome(id, "google-drive", outcome);
   }
 }
 function enqueue(id, strategy, dryRun) {
@@ -282,8 +327,11 @@ controller.syncAccount = async (id, strategy, force) => {
   if (!(await unlocked())) return;
   const account = await Account.get(id);
   if (!(await supported(account))) return;
-  if (!usesOwnEngine(account.getData()))
-    return originalSync(id, strategy, force);
+  if (!usesOwnEngine(account.getData())) {
+    const outcome = await originalSync(id, strategy, force);
+    await reportSyncOutcome(id, account.getData().type, outcome);
+    return;
+  }
   return enqueue(id, strategy, false);
 };
 controller.checkAccount = async (id) => {

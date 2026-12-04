@@ -183,7 +183,7 @@
   for (const name of ['tabs.onUpdated','tabs.onRemoved','tabs.onMoved','tabs.onDetached',
     'tabGroups.onCreated','tabGroups.onMoved','tabGroups.onRemoved','tabGroups.onUpdated',
     'bookmarks.onChanged','bookmarks.onMoved','bookmarks.onRemoved','bookmarks.onCreated',
-    'alarms.onAlarm','runtime.onStartup']) {
+    'alarms.onAlarm','runtime.onStartup','notifications.onClicked']) {
     const [area,event] = name.split('.');
     api[area]?.[event]?.addListener((...args) => {
       void host.ready.then(async () => {

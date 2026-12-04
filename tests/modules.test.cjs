@@ -16,6 +16,7 @@ function worker(initial = {}, options = {}) {
       session:{get:async defaults=>({...defaults,...session}),set:async values=>Object.assign(session,values)}},
     alarms:{onAlarm:{addListener:fn=>{wake.alarm=fn;}},create:async name=>calls.push('restore:'+name),getAll:async()=>[{name:'superVpn:recovery'},{name:'super-sync:checkSync'},{name:'pause-resume'},{name:'unrelated'}],clear:async name=>calls.push('alarm:'+name)},
     bookmarks:{onCreated:{addListener:fn=>{wake.bookmark=fn;}}},
+    notifications:{onClicked:{addListener:fn=>{wake.notification=fn;}}},
     webRequest:{onAuthRequired:{addListener:fn=>{wake.auth=fn;}}},
     action:{setBadgeText:async()=>{}},
     proxy:{settings:{get:async()=>({levelOfControl:controlled?'controlled_by_this_extension':'controllable_by_this_extension'}),clear:async()=>{calls.push('proxy-clear');if(!options.releaseFail)controlled=false;}}},
@@ -69,6 +70,18 @@ test('disabled module factories never initialize; cold worker requests wait for 
   const off = await w.message({channel:'super-vpn',type:'connectionState'});
   assert.equal(off.result.error.message,'ModuleDisabled');
   assert.ok(w.scripts.every(script=>script.id.startsWith('super-autoplay')));
+});
+
+test('sync notification clicks wake an enabled module and wait for its handler', async () => {
+  for (const enabled of [true, false]) {
+    const w = worker({'superModules:sync': enabled});
+    const received = [];
+    w.host.register('sync', () => w.host.event('sync', 'notifications.onClicked', id => received.push(id)));
+    w.wake.notification('super-sync-failed-test');
+    await w.host.ready;
+    await tick();
+    assert.deepEqual(received, enabled ? ['super-sync-failed-test'] : []);
+  }
 });
 
 test('all modules can be off without initializing any engine or registering content scripts',async()=>{

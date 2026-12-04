@@ -17,6 +17,7 @@ import { isOAuthAccount } from './AccountAuthorization'
 import {
   ClientsideAdditionFailsafeError,
   ClientsideDeletionFailsafeError,
+  CancelledSyncError,
   FileUnreadableError,
   FloccusError,
   GitPushError,
@@ -259,7 +260,8 @@ export default class Account {
     throw new Error('Not implemented')
   }
 
-  async sync(strategy?:TAccountStrategy, forceSync = false):Promise<void> {
+  async sync(strategy?:TAccountStrategy, forceSync = false):Promise<'success' | 'failure' | void> {
+    let outcome: 'success' | 'failure' | void = 'success'
     let mappings: Mappings
     try {
       if (this.getData().syncing || this.syncing) return
@@ -513,6 +515,7 @@ export default class Account {
     } catch (e) {
       console.log(e)
       const message = await Account.stringifyError(e)
+      outcome = matchAllErrors(e, error => error.code === new CancelledSyncError().code) ? undefined : 'failure'
 
       // Catch MappingFailureError and gracefully resume with reset cache
       if (matchAllErrors(e, e => e.code === 48)) {
@@ -589,6 +592,7 @@ export default class Account {
     this.syncProcess = null
     this.localCachingResource = null
     await Logger.persist()
+    return outcome
   }
 
   private static chooseStrategy(strategy: TAccountStrategy, cacheTree: Folder<typeof ItemLocation.LOCAL>): {

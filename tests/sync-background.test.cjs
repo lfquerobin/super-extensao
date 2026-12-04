@@ -4,6 +4,8 @@ const fs = require('node:fs'), vm = require('node:vm'), ts = require('typescript
 const { fingerprint } = require('../sync/engine/crypto.cjs');
 function boot(config = {}) {
   const calls = [], store = { accountsLocked: null, oauthClients: { googleClientId: 'client' } };
+  const session = config.session || {};
+  let clickNotification;
   const account = id => {
     const data = { type: 'google-drive', localRoot: id === 'a' ? '1' : '2', bookmark_file: 'bookmarks.xbel', refreshToken: 'private', strategy: 'default', enabled: true };
     return { id, data, getData: () => data, async setData(change) { Object.assign(data, change); }, storage: { async getAccountData() { return { ...data }; }, async getMappings() { return { getSnapshot: () => ({ LocalToServer: { folder: {}, bookmark: {} } }) }; }, async getCache() { return {}; } } };
@@ -11,10 +13,22 @@ function boot(config = {}) {
   const accounts = { a: account('a'), b: account('b') };
   const get = async keys => typeof keys === 'string' ? { [keys]: store[keys] } : { ...keys, ...Object.fromEntries(Object.keys(keys).filter(key => key in store).map(key => [key, store[key]])) };
   const chrome = { storage: { local: { get, async set(values) { Object.assign(store, values); } } }, bookmarks: { async getSubTree(id) { return [{ id, title: '', children: [] }]; }, async get(id) { return [{ id, title: '', children: [] }]; } } };
+  chrome.storage.session = {
+    async get(key) { return {[key]:session[key]}; },
+    async set(values) { Object.assign(session, values); },
+    async remove(key) { delete session[key]; },
+  };
+  chrome.runtime = {getURL: path => `chrome-extension://test/${path}`};
+  chrome.tabs = {async create({url}) { calls.push(['open', url]); }};
+  chrome.notifications = {
+    onClicked:{addListener(fn) { clickNotification = fn; }},
+    async create(id, options) { calls.push(['failure-notice', id, options]); },
+    async clear(id) { calls.push(['clear-notice', id]); },
+  };
   const browser = { storage: { local: { get } }, tabs: { getCurrent: async () => ({}) } };
   class Controller {
     constructor() { this.enabled = true; }
-    async syncAccount(id) { calls.push(['legacy', id]); }
+    async syncAccount(id) { calls.push(['legacy', id]); return config.legacyOutcome?.(id); }
     async checkAccount(id) { calls.push(['legacy-check', id]); }
     async scheduleSync(id) { calls.push(['schedule', id]); }
     async scheduleCheck(id) { calls.push(['schedule-check', id]); }
@@ -34,7 +48,9 @@ function boot(config = {}) {
     '@sync-engine/browser-api': { default: browser },
     '@sync-engine/Logger': { default: { log(value) { calls.push(['log', value]); } } },
     '@sync-engine/native/I18n': { i18n: { setLocales() {}, async load() {} } },
-    '../source/messages': { uiMessages: { SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' } }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
+    '../source/messages': { uiMessages: { SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
+      SyncFailureNoticeTitle: {'pt-BR':'Falha na sincronização'}, SyncFailureNoticeBody: {'pt-BR':'Abra a sincronização.'},
+    }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
     './crypto.cjs': { fingerprint },
     '../providers.cjs': require('../sync/providers.cjs'),
     './runner.cjs': { async synchronize(input) { calls.push(['own', input.id, input.profile.strategy, input.dryRun]); await input.validate(); return config.execute ? config.execute(input) : { local: 0, server: 0 }; } },
@@ -43,8 +59,44 @@ function boot(config = {}) {
   const exports = {};
   const source = ts.transpileModule(fs.readFileSync(require.resolve('../sync/engine/background-entry.js'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   vm.runInNewContext(source, { exports, require: name => { if (!dependencies[name]) throw Error(name); return dependencies[name]; }, chrome, setInterval, clearInterval, setTimeout, clearTimeout, AbortController, console, SuperPreferences: { locale: { get: async () => 'pt-BR', watch() {} } } });
-  return { controller: exports.controller, accounts, store, calls };
+  return { controller: exports.controller, accounts, store, calls, clickNotification };
 }
+test('failed real syncs notify once per profile until success, including across a worker restart', async () => {
+  const session = {};
+  let fails = true;
+  const config = {session, legacyOutcome: () => fails ? 'failure' : 'success', async execute() {
+    if (fails) throw Object.assign(Error('private remote URL'), {code:'SyncConflict'});
+    return {local:0, server:0};
+  }};
+  let f = boot(config);
+  f.accounts.b.data.type = 'git';
+  await f.controller.checkAccount('a');
+  assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 0);
+  await f.controller.syncAccount('a');
+  await f.controller.syncAccount('a');
+  await f.controller.syncAccount('b');
+  const notices = f.calls.filter(([type]) => type === 'failure-notice');
+  assert.equal(notices.length, 2);
+  assert.match(notices[0][2].title, /Google Drive/);
+  assert.match(notices[1][2].title, /Git/);
+  assert.doesNotMatch(JSON.stringify(notices), /private remote URL|Conflito seguro/);
+  await f.clickNotification(notices[0][1]);
+  assert.ok(f.calls.some(([type,url]) => type === 'open' && url.endsWith('sync/html/options.html#/')));
+
+  f = boot(config);
+  await f.controller.syncAccount('a');
+  assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 0);
+  fails = false;
+  await f.controller.syncAccount('a');
+  fails = true;
+  await f.controller.syncAccount('a');
+  assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 1);
+});
+test('cancelled syncs do not post a failure notification', async () => {
+  const f = boot({execute: async () => { throw Object.assign(Error('cancelled'), {code:'SyncCancelled'}); }});
+  await f.controller.syncAccount('a');
+  assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 0);
+});
 test('normal Google Drive synchronization uses the own core while Git and tab profiles keep legacy execution', async () => {
   const f = boot();
   await f.controller.syncAccount('a');

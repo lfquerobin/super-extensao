@@ -1,5 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 export const uiMessages = {
+  SyncFailureNoticeTitle: {"pt-BR": "Falha na sincronização", en: "Sync failed"},
+  SyncFailureNoticeBody: {
+    "pt-BR": "Abra a Sincronização para ver os detalhes e tentar novamente.",
+    en: "Open Sync to see the details and try again.",
+  },
   SyncIgnorePinnedTabs: {"pt-BR": "Ignorar abas fixadas", en: "Ignore pinned tabs"},
   SyncIgnoredBookmarks: {
     "pt-BR": "Favoritos ignorados por endereço incompatível: {count}.",

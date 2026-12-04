@@ -561,8 +561,9 @@ export default class BrowserController {
     // executes long-running async work without letting the service worker to die
     const interval = setInterval(() => browser.tabs.getCurrent(), 2e4)
     setTimeout(() => this.updateStatus(), 500)
+    let outcome
     try {
-      await account.sync(strategy, forceSync)
+      outcome = await account.sync(strategy, forceSync)
     } catch (error) {
       console.error(error)
     }
@@ -571,6 +572,7 @@ export default class BrowserController {
       await this.clearPendingNotification(accountId)
     }
     this.updateStatus()
+    return outcome
   }
 
   async updateStatus() {
