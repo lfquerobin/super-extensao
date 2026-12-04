@@ -21,6 +21,7 @@
   <UiNotice v-if="!loading && !supported" kind="warning">{{ t("SyncProviderDisabled") }}</UiNotice>
   <UiButton v-if="!loading && !supported" @click="onDeleteUnsupported">{{ t("LabelRemoveaccount") }}</UiButton>
   <SyncForm v-if="!loading && supported" class="mt-3 mb-3">
+    <SyncSwitch v-if="data.localRoot === 'tabs'" :label="t('SyncIgnorePinnedTabs')" :input-value="data.ignorePinnedTabs === true" @change="data.ignorePinnedTabs = $event" />
     <OptionsGit
       v-if="data.type === 'git'"
       v-bind="data"

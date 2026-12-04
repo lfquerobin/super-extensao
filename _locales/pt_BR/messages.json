@@ -996,6 +996,16 @@
   "uiCleanupNotificationsSaved": {"message": "Preferência de notificações salva."},
   "uiCleanupNotificationsFailed": {"message": "Não foi possível salvar a preferência de notificações."},
   "uiCleanupNotificationsRetry": {"message": "Tentar salvar novamente"},
+  "uiCleanupServiceTemplates": {"message": "Modelos de proteção"},
+  "uiCleanupService": {"message": "Serviço"},
+  "uiCleanupServiceAdd": {"message": "Adicionar à proteção"},
+  "uiCleanupServiceOpen": {"message": "Abrir serviço para conferir a sessão"},
+  "uiCleanupServiceChoose": {"message": "Escolha pelo menos uma lista."},
+  "uiCleanupServiceInclude": {"message": "A lista está em modo inclusão"},
+  "uiCleanupServiceListed": {"message": "Domínios presentes nas exceções"},
+  "uiCleanupServiceMissing": {"message": "Domínios a adicionar às exceções"},
+  "uiCleanupServiceAdded": {"message": "Domínios adicionados às listas selecionadas."},
+  "uiCleanupServiceSkipped": {"message": "Somente as listas em modo exclusão foram atualizadas."},
   "uiCleanupGlobalNotice": {
     "message": "As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente."
   },

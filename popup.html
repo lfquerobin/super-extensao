@@ -66,6 +66,19 @@
       </div>
       <p class="ui-note note" data-i18n="uiSavedpasswordsarenotdeleted74677">Senhas salvas não são apagadas. A limpeza pode ser concluída na próxima abertura se o navegador encerrar antes de terminar.</p>
       <p class="ui-note note" data-i18n="uiCleanupGlobalNotice">As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente.</p>
+      <div class="ui-card options">
+        <h3 data-i18n="uiCleanupServiceTemplates">Modelos de proteção</h3>
+        <form id="cleanupServiceForm">
+          <label for="cleanupService" data-i18n="uiCleanupService">Serviço</label>
+          <select id="cleanupService" class="ui-control"><option value="gmail">Gmail</option><option value="github">GitHub</option></select>
+          <p id="cleanupServiceCoverage" role="status"></p>
+          <label class="toggle-line"><input type="checkbox" name="protection" value="cookies" checked> Cookies</label>
+          <label class="toggle-line"><input type="checkbox" name="protection" value="cache"> <span data-i18n="uiBrowsercache18f9e">Cache do navegador</span></label>
+          <label class="toggle-line"><input type="checkbox" name="protection" value="localStorage"> <span data-i18n="uiLocalstorage3d640">Armazenamento local</span></label>
+          <button type="submit" class="ui-button ui-button-secondary" data-i18n="uiCleanupServiceAdd">Adicionar à proteção</button>
+          <a id="cleanupServiceOpen" target="_blank" rel="noopener noreferrer" data-i18n="uiCleanupServiceOpen">Abrir serviço para conferir a sessão</a>
+        </form>
+      </div>
     </section>
 
     <section id="panel-exceptions" aria-labelledby="tab-exceptions" hidden="">

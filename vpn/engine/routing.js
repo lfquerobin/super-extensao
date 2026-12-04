@@ -8,7 +8,7 @@
   // Self-contained on purpose: the PAC and the icon execute this same function.
   // CIDR rules match IP literals only; never resolve protected hostnames outside the proxy.
   function routeHost(host, port, policy, isInNetFn) {
-    host = host.toLowerCase();
+    host = host.toLowerCase().replace(/\.$/, "");
     function ipv4(value) {
       if (!/^\d+(\.\d+){3}$/.test(value)) return undefined;
       const parts = value.split(".").map(Number);

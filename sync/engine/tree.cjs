@@ -8,6 +8,7 @@ function fail(code) {
 }
 function normalizeUrl(value) {
   try {
+    value = value.replace(/^edge:\/\//i, "chrome://");
     const parsed = new URL(value);
     if (["http:", "https:", "ftp:"].includes(parsed.protocol))
       return parsed.href;

@@ -27,6 +27,22 @@ async function fixture(initial={},options={}) {
   return {w,d:w.document,local,requests,errors,close:()=>w.close()};
 }
 async function add(f,prefix,value) {f.d.getElementById(prefix+'DomainInput').value=value;f.d.getElementById(prefix+'DomainForm').dispatchEvent(new f.w.Event('submit',{bubbles:true,cancelable:true}));await tick();}
+test('modelos adicionam domínios somente às listas de exclusão escolhidas', async () => {
+  const f = await fixture({cacheCleanupMode:'include', includedCacheSites:['keep.example']});
+  try {
+    await select(f, 'cleanupService', 'github');
+    assert.match(f.d.getElementById('cleanupServiceCoverage').textContent, /github\.com/);
+    f.d.querySelector('[name="protection"][value="cache"]').checked = true;
+    f.d.querySelector('[name="protection"][value="localStorage"]').checked = true;
+    f.d.getElementById('cleanupServiceForm').dispatchEvent(new f.w.Event('submit',{bubbles:true,cancelable:true}));
+    await tick();
+    assert.deepEqual(f.local.excludedSites, ['cookie.example','github.com']);
+    assert.deepEqual(f.local.includedCacheSites, ['keep.example']);
+    assert.deepEqual(f.local.excludedLocalStorageSites, ['gist.github.com','github.com']);
+    assert.equal(f.d.getElementById('cleanupServiceOpen').href, 'https://github.com/');
+    assert.match(f.d.getElementById('popupStatus').textContent, /modo exclusão/);
+  } finally { f.close(); }
+});
 test('preferência de notificação preserva a alteração após falha e permite tentar novamente', async () => {
   let fail = true;
   const writes = [];

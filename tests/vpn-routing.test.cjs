@@ -41,6 +41,17 @@ test('PAC and indicator agree on exact hosts, suffixes, API bypasses, private ne
         assert.equal(route(url) !== 'DIRECT', routing.usesVpn(url, config.rules), JSON.stringify({ split, url }));
   }
 });
+test('internationalized hostnames and DNS trailing dots follow the same PAC and indicator rules', () => {
+  const filters = require('./helpers/load-ts.cjs')(path.join(root,'vpn/runtime/vpn/getDomainFilterList.ts'));
+  const domains = filters.getDomainFilterList([{domain:'Ação.test.', withSubDomains:true}]);
+  assert.deepEqual(Array.from(domains), ['xn--ao-siap.test', '.xn--ao-siap.test']);
+  const config = fixed({mode:'exclude', filteredDomains:domains});
+  for (const url of ['https://ação.test.', 'https://sub.ação.test.']) {
+    assert.equal(pac(config)(url), 'DIRECT');
+    assert.equal(routing.usesVpn(url, config.rules), false);
+  }
+  assert.equal(routing.usesVpn('https://outraação.test', config.rules), true);
+});
 test('empty include mode retains only required service routing and exclusion always wins', () => {
   const config = fixed({ mode: 'include' }), route = pac(config);
   assert.equal(route('https://other.test'), 'DIRECT');

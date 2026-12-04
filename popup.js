@@ -43,6 +43,47 @@ const EXCEPTION_LISTS = {
   cache: {key:"excludedCacheSites", tab:"cache", prefix:"cache"},
   localStorage: {key:"excludedLocalStorageSites", tab:"local-storage", prefix:"localStorage"}
 };
+const CLEANUP_SERVICES = {
+  gmail: {url:"https://mail.google.com/", cookies:["google.com"], origins:["accounts.google.com", "mail.google.com", "www.google.com"]},
+  github: {url:"https://github.com/", cookies:["github.com"], origins:["github.com", "gist.github.com"]}
+};
+const serviceDomains = (service, type) => type === "cookies" ? service.cookies : service.origins;
+let serviceCoverageRevision = 0;
+async function refreshServiceProtection() {
+  const revision = ++serviceCoverageRevision;
+  const service = CLEANUP_SERVICES[$("cleanupService").value];
+  $("cleanupServiceOpen").href = service.url;
+  const settings = await chrome.storage.local.get(DEFAULTS);
+  if (revision !== serviceCoverageRevision) return;
+  const lines = Object.keys(EXCEPTION_LISTS).map(type => {
+    const filter = filterTarget(type, "exclude");
+    const required = serviceDomains(service, type);
+    const existing = Array.isArray(settings[filter.key]) ? settings[filter.key] : [];
+    return `${SuperI18n.text(LABELS[type])}: ${required.join(", ")} · ${SuperI18n.t(
+      ClearRules.normalizeMode(settings[filter.modeKey]) !== "exclude" ? "uiCleanupServiceInclude" :
+        required.every(domain => existing.includes(domain)) ? "uiCleanupServiceListed" : "uiCleanupServiceMissing")}`;
+  });
+  $("cleanupServiceCoverage").replaceChildren(...lines.flatMap((line, index) => index ? [document.createElement("br"), line] : [line]));
+}
+async function addServiceProtection(form) {
+  const service = CLEANUP_SERVICES[$("cleanupService").value];
+  const types = new FormData(form).getAll("protection").filter(type => Object.hasOwn(EXCEPTION_LISTS,type));
+  if (!types.length) { notifyMessage("uiCleanupServiceChoose", undefined, "warning", "cleanup"); return; }
+  const added = await serializeMutation(async () => {
+    const settings = await chrome.storage.local.get(DEFAULTS);
+    const update = {};
+    for (const type of types) {
+      const filter = filterTarget(type, "exclude");
+      if (ClearRules.normalizeMode(settings[filter.modeKey]) !== "exclude") continue;
+      update[filter.key] = ClearRules.normalizeList([...settings[filter.key], ...serviceDomains(service, type)]);
+    }
+    if (Object.keys(update).length) await chrome.storage.local.set(update);
+    return Object.keys(update).length;
+  });
+  await refreshServiceProtection();
+  notifyMessage(added === types.length ? "uiCleanupServiceAdded" : "uiCleanupServiceSkipped", undefined,
+    added === types.length ? "success" : "warning", "cleanup");
+}
 const currentModes = Object.fromEntries(Object.keys(EXCEPTION_LISTS).map(type => [type,'exclude']));
 const listRevisions = {};
 const pendingModes = new Set();
@@ -294,7 +335,7 @@ async function refreshLanguage(){
   $("language").value=SuperI18n.locale;
   SuperI18n.apply();renderNotice();
   bookmarkImporter?.render();
-  await Promise.all([refreshReport(),refreshPause(),refreshList(),refreshPreview()]);
+  await Promise.all([refreshReport(),refreshPause(),refreshList(),refreshPreview(),refreshServiceProtection()]);
 }
 async function init() {
   await SuperI18n.ready;
@@ -323,6 +364,11 @@ async function init() {
   }
   cleanupNotifications.addEventListener("change", saveNotificationPreference);
   notificationRetry.addEventListener("click", saveNotificationPreference);
+  $("cleanupService").addEventListener("change", handle(refreshServiceProtection, "cleanup"));
+  $("cleanupServiceForm").addEventListener("submit", event => {
+    event.preventDefault();
+    void addServiceProtection(event.currentTarget).catch(error => showError(error, "cleanup"));
+  });
   const stopTheme = SuperPreferences.bindTheme(document.documentElement, theme => {
     $("theme").value = theme;
   });
@@ -438,9 +484,12 @@ async function init() {
       const tab = selectedImport && document.body.dataset.activeTab === "bookmarks" ? "bookmarks" : EXCEPTION_LISTS[type].tab;
       (selectedImport ? refreshPreview() : refreshList(type)).catch(error => showError(error, tab));
     }
+    if (Object.values(ClearRules.SITE_FILTERS).some(filter => Object.values(filter).some(key => changes[key]))) {
+      refreshServiceProtection().catch(error => showError(error, "cleanup"));
+    }
     if (changes.lastClearTime || changes.lastClearErrorAt || changes.activeCleanupReport || changes.cleanupReports) refreshReport().catch(showError);
     if (changes.paused || changes.pauseUntil) refreshPause().catch(showError);
   });
-  await refreshReport(); await refreshPause(); await refreshList();
+  await refreshReport(); await refreshPause(); await refreshList(); await refreshServiceProtection();
 }
 init().catch(showError);

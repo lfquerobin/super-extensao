@@ -132,9 +132,8 @@ export default class CachingAdapter implements Adapter, BulkImportResource<TItem
         ])
       }
 
-      return Boolean(schemes.includes(
-        new URL(bm.url).protocol
-      ))
+      const protocol = new URL(bm.url).protocol
+      return schemes.includes(protocol) || /^(web|ext)\+[a-z]+:$/.test(protocol)
     } catch (e) {
       return false
     }

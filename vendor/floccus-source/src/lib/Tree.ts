@@ -968,7 +968,8 @@ export class Folder<L extends TItemLocation> {
     }
   }
 
-  inspect(depth = 0): string {
+  inspect(depth = 0, formatterContext?: unknown): string {
+    if (formatterContext) return this.logSummary()
     return (
       Array(depth < 0 ? 0 : depth)
         .fill('  ')
@@ -986,7 +987,11 @@ export class Folder<L extends TItemLocation> {
 
   // Honored by node.js' util.inspect (e.g. console.log) without requiring 'util'
   [Symbol.for('nodejs.util.inspect.custom')](): string {
-    return this.inspect(0)
+    return this.logSummary()
+  }
+
+  private logSummary(): string {
+    return `+ #${this.id}[${this.title}] parentId: ${this.parentId}, children: ${this.children.length}`
   }
 
   visitCreate(resource: TResource<L>): Promise<number | string> {

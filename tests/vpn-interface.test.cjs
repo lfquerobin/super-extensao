@@ -229,6 +229,21 @@ async function openCountry(ui, key) {
   details.open = true;
   await tick();
 }
+
+test('VPN distinguishes an offline device from missing incognito permission', async () => {
+  const ui = await boot(snapshot(), {browser:{extension:{isAllowedIncognitoAccess:callback => callback(false)}}});
+  try {
+    const panel = ui.w.document.getElementById('vpnPanel');
+    assert.match(panel.textContent, /modo anônimo/);
+    let online = false;
+    Object.defineProperty(ui.w.navigator, 'onLine', {get:() => online});
+    ui.w.dispatchEvent(new ui.w.Event('offline'));
+    assert.match(panel.textContent, /sem conexão de rede/);
+    online = true;
+    ui.w.dispatchEvent(new ui.w.Event('online'));
+    assert.doesNotMatch(panel.textContent, /sem conexão de rede/);
+  } finally { await ui.close(); }
+});
 test("shared automation precedes the cleanup-only actions; VPN shares header gutters", () => {
   const html = fs.readFileSync(path.join(root, "popup.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "popup.css"), "utf8");

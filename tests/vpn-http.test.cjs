@@ -111,6 +111,17 @@ test('Retry-After accepts seconds and HTTP dates, clamps excessive values and ha
  assert.equal(retryAfter(json({},429,{'Retry-After':'bad'}),now),now+10000);
  assert.equal(retryAfter(json({},429,{'Retry-After':'999999999999'}),now),now+7*86400000);
 });
+test('the last fraction of a cooldown still reports one second', async () => {
+ const f = fixture();
+ f.ports.fetch = async () => { f.calls.push(1); return json({},429,{'Retry-After':'20'}); };
+ await f.client.raw('vpn/v2');
+ f.advance(19999);
+ assert.equal((await f.client.raw('vpn/v2')).headers.get('Retry-After'), '1');
+ assert.equal(f.calls.length, 1);
+ f.advance(1);
+ await f.client.raw('vpn/v2');
+ assert.equal(f.calls.length, 2);
+});
 test('URL and redirect guards never send tokens to another origin',async()=>{
  for(const url of ['https://evil.test/token','//evil.test/token','http://api.test/api/x','https://user:pass@api.test/api/x']){
  const f=fixture();assert.throws(()=>f.client.json(url),error=>error.code==='VpnHttpInvalidUrl');assert.equal(f.calls.length,0);}

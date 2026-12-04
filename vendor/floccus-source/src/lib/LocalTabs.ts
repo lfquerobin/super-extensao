@@ -19,6 +19,23 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
   // needs two placeholders and they may only go while the group keeps two tabs
   private minGroupSize = 1
   private flattenedFolderCount = 0
+  private ignorePinnedTabs = false
+  private previousTree?: Folder<typeof ItemLocation.LOCAL>
+
+  configureTabSync(ignorePinnedTabs: boolean, previousTree?: Folder<typeof ItemLocation.LOCAL>) {
+    this.ignorePinnedTabs = ignorePinnedTabs
+    this.previousTree = previousTree
+    this.previousTree?.createIndex()
+  }
+
+  private isSpareTab(tab: {url?: string, pendingUrl?: string}) {
+    const spare = browser.runtime?.getURL?.('spare-tab.html')
+    return Boolean(spare && [tab.url, tab.pendingUrl].some(url => url?.split(/[?#]/)[0] === spare))
+  }
+
+  private excludedTab(tab: {pinned?: boolean, url?: string, pendingUrl?: string}) {
+    return Boolean(this.ignorePinnedTabs && tab.pinned) || this.isSpareTab(tab)
+  }
 
   // see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/create#url
   public static URL_SCHEME_BLACKLIST = [
@@ -92,10 +109,14 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
     const placeholderTabIds = new Set(
       [...this.placeholderTabs.values()].flat()
     )
-    tabs = tabs.filter(
-      (tab) => !tab.incognito && !placeholderTabIds.has(tab.id) &&
-        !this.isUnsupportedFirefoxUrl(tab.url)
-    )
+    tabs = tabs.filter((tab) => !tab.incognito && !placeholderTabIds.has(tab.id) &&
+      !this.isUnsupportedFirefoxUrl(tab.url) && !this.isSpareTab(tab))
+    // A previously synchronized pinned tab stays represented by its previous
+    // snapshot. Omitting it would send a deletion to devices sharing the file.
+    const maintained = new Map(tabs.filter(tab => this.ignorePinnedTabs && tab.pinned).map(tab => [tab.id,
+      this.previousTree?.findBookmark(tab.id),
+    ]))
+    tabs = tabs.filter(tab => !maintained.has(tab.id) || maintained.get(tab.id))
 
     // Get all tab groups
     let tabGroups = []
@@ -123,7 +144,7 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
             .filter((t) => !t.groupId || t.groupId === -1)
             .sort((t1, t2) => t1.index - t2.index)
             .map(
-              (t) =>
+              (t) => maintained.get(t.id)?.copy(true) ||
                 new Bookmark({
                   id: t.id,
                   title: t.title,
@@ -142,7 +163,7 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
                   groupId: group.id,
                 })
               )
-                .filter((t) => !placeholderTabIds.has(t.id) &&
+                .filter((t) => windowTabs.some(tab => tab.id === t.id) &&
                   !this.isUnsupportedFirefoxUrl(t.url))
                 .sort((t1, t2) => t1.index - t2.index)
                 .map(
@@ -221,6 +242,9 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
     Logger.log('(tabs)CREATE', bookmark)
     if (bookmark.parentId === 'tabs') {
       throw new UnsupportedItemError('Tabs can only be opened in a window')
+    }
+    if (this.excludedTab({url: bookmark.url})) {
+      throw new UnsupportedItemError('The extension manages its own spare tab')
     }
     if (this.isUnsupportedFirefoxUrl(bookmark.url)) {
       throw new UnsupportedItemError(
@@ -305,12 +329,15 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
       return
     }
 
-    // Update the tab's URL
-    await this.queue.add(() =>
-      browser.tabs.update(bookmark.id, {
-        url: bookmark.url,
-      })
-    )
+    const editable = await this.queue.add(async () => {
+      const tab = await browser.tabs.get(Number(bookmark.id))
+      if (this.excludedTab(tab)) return false
+      if ((tab.pendingUrl || tab.url) !== bookmark.url) {
+        await browser.tabs.update(bookmark.id, { url: bookmark.url })
+      }
+      return true
+    })
+    if (!editable) return
 
     if (this.isFlattenedFolder(bookmark.parentId)) {
       Logger.log('Parent was flattened, not moving the tab')
@@ -404,7 +431,10 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
       Logger.log('Parent is "tabs", ignoring this one.')
       return
     }
-    await this.queue.add(() => browser.tabs.remove(bookmarkId))
+    await this.queue.add(async () => {
+      const tab = await browser.tabs.get(Number(bookmarkId))
+      if (!this.excludedTab(tab)) await browser.tabs.remove(bookmarkId)
+    })
     await awaitTabsUpdated()
   }
 
@@ -563,10 +593,16 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
           }
         } else {
           // Process folders first
-          let currentIndex = 0
-          for (let i = 0; i < order.length; i++) {
-            if (order[i].type === 'folder') {
-              const folder = order[i]
+          const pinned = String(id).startsWith('window-')
+            ? await browser.tabs.query({windowId: this.getWindowIdFromFolderId(id), pinned: true}) : []
+          const pinnedIds = new Set(pinned.map(tab => String(tab.id)))
+          const protectedIds = new Set(pinned.filter(tab => this.excludedTab(tab)).map(tab => String(tab.id)))
+          const isPinned = item => item.type !== 'folder' && pinnedIds.has(String(item.id))
+          const windowOrder = [...order.filter(item => isPinned(item) && !protectedIds.has(String(item.id))), ...order.filter(item => !isPinned(item))]
+          let currentIndex = pinned.length - windowOrder.filter(isPinned).length
+          for (let i = 0; i < windowOrder.length; i++) {
+            if (windowOrder[i].type === 'folder') {
+              const folder = windowOrder[i]
               Logger.log(
                 'Moving tab group',
                 folder.id,
@@ -606,7 +642,7 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
                 }
               }
             } else {
-              const bookmark = order[i]
+              const bookmark = windowOrder[i]
               Logger.log('Moving tab', bookmark.id, 'to index', currentIndex)
               await this.queue.add(() =>
                 browser.tabs.move(bookmark.id, { index: currentIndex })
@@ -662,6 +698,15 @@ export default class LocalTabs implements OrderFolderResource<typeof ItemLocatio
     if (this.isFlattenedFolder(id)) {
       Logger.log('Folder was flattened, nothing to remove')
       return
+    }
+
+    if (folder.parentId === 'tabs' && LocalTabs.windowsSupported()) {
+      const tabs = await browser.tabs.query({windowId: this.getWindowIdFromFolderId(id)})
+      if (tabs.some(tab => this.excludedTab(tab))) {
+        const removable = tabs.filter(tab => !this.excludedTab(tab)).map(tab => tab.id)
+        if (removable.length) await this.queue.add(() => browser.tabs.remove(removable))
+        return
+      }
     }
 
     if (folder.parentId === 'tabs' && !LocalTabs.windowsSupported()) {

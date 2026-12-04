@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 export const messages = {
+  offline: {"pt-BR": "O dispositivo está sem conexão de rede.", en: "Your device is offline."},
+  incognitoUnavailable: {"pt-BR": "Permita esta extensão no modo anônimo para proteger essas janelas.", en: "Allow this extension in incognito to protect those windows."},
   reconnectFastest: {"pt-BR": "Reconectar ao mais rápido quando cair", en: "Reconnect to fastest after a drop"},
   reconnectFastestHelp: {"pt-BR": "Após uma queda, reconecta automaticamente ao servidor disponível mais bem classificado para seu plano. O país pode mudar. Mantém o Secure Core e as regras de sites. Com a opção desligada, tenta o servidor atual.", en: "After a drop, automatically reconnects to the best-ranked available server for your plan. The country may change. Preserves Secure Core and website rules. When off, retries the current server."},
   blockDirectOnFailure: {"pt-BR": "Bloquear também sites que não usam VPN quando ela cair", en: "Also block sites that bypass the VPN when it drops"},
@@ -181,6 +183,7 @@ export const messages = {
   },
   loadingServers: { "pt-BR": "Carregando servidores…", en: "Loading servers…" },
   loadingAccount: { "pt-BR": "Consultando conta…", en: "Loading account…" },
+  accountUnavailable: {"pt-BR": "Plano indisponível", en: "Plan unavailable"},
   loading: {
     "pt-BR": "Carregando VPN…",
     en: "Loading VPN…",

@@ -1,4 +1,4 @@
-const { fail } = require("./tree.cjs");
+const { fail, normalizeUrl } = require("./tree.cjs");
 const ROOT = "$root";
 const copy = (value) => JSON.parse(JSON.stringify(value));
 function index(tree) {
@@ -9,6 +9,7 @@ function index(tree) {
       const id = String(item.id);
       if (!item.id || id === ROOT || nodes[id]) fail("SyncDuplicateIds");
       const { children: ignored, ...data } = item;
+      if (data.kind === "bookmark" && /^edge:\/\//i.test(data.url)) data.url = normalizeUrl(data.url);
       nodes[id] = { ...copy(data), id, parent };
       order[parent].push(id);
       if (item.kind === "folder") {

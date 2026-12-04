@@ -22,14 +22,21 @@ export const LOG_RETENTION = 1000
  * seconds, so this only ever bites when storage fails or falls behind.
  */
 const MAX_PENDING = 10000
+const MAX_LINE_LENGTH = 10000
+
+export function truncateLogLine(line) {
+  if (typeof line !== 'string' || line.length <= MAX_LINE_LENGTH) return line
+  const suffix = ' … [truncated]'
+  return line.slice(0, MAX_LINE_LENGTH - suffix.length) + suffix
+}
 
 export default class Logger {
   static log() {
-    const logMsg = [new Date().toISOString(), ...arguments]
+    const line = truncateLogLine(util.format(new Date().toISOString(), ...arguments))
 
     // log to console
-    DEBUG && console.log(util.format.apply(util, logMsg))
-    this.messages.push(util.format.apply(util, logMsg))
+    DEBUG && console.log(line)
+    this.messages.push(line)
     // Diagnostic: skip timer-driven trim/persist under test so they don't race
     // with in-flight sync mutations.
     if (isTest) return

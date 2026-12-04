@@ -1,5 +1,13 @@
 # Avaliação das extensões de origem — 15/11/2026
 
+## Adaptações na Super Extensão 1.7.62
+
+- Do Floccus, foram adaptados a opção de ignorar abas fixadas, a atualização de abas sem recarga quando o endereço é o mesmo, o limite de tamanho dos logs e o suporte aos esquemas `web+` e `ext+` no adaptador legado. A aba de reserva fica fora da sincronização e o motor do Google Drive trata `edge://` e `chrome://` como o mesmo endereço interno. [Floccus 5.14.0](https://github.com/floccusaddon/floccus/releases/tag/v5.14.0) · [Abas fixadas](https://github.com/floccusaddon/floccus/commit/a7fb4c2)
+- Da extensão da Kuuloa, os modelos Gmail e GitHub acrescentam domínios às listas de exclusão escolhidas. A interface mostra o estado das listas e oferece um link para conferir a sessão no próprio serviço. [Auto Clear History on Exit](https://github.com/kuuloa-llc/auto-clear-history-on-exit#210)
+- No módulo Proton VPN, a interface passou a indicar falta de rede e de permissão para janelas anônimas. O roteamento do túnel dividido aceita regras legadas com domínios internacionalizados e endereços DNS terminados em ponto. Sessão e reconexão com conta real ainda exigem validação autenticada. [Changelog do Proton](https://github.com/ProtonVPN/proton-vpn-browser-extension/blob/ff5434622063287f2f82a4b50a8d838899935c09/changelog.md)
+
+## Avaliação de novembro
+
 Esta rodada compara as origens públicas com as bases registradas, sem substituir os motores próprios.
 
 | Origem | Resultado e decisão |

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 export const uiMessages = {
+  SyncIgnorePinnedTabs: {"pt-BR": "Ignorar abas fixadas", en: "Ignore pinned tabs"},
   SyncIgnoredBookmarks: {
     "pt-BR": "Favoritos ignorados por endereço incompatível: {count}.",
     en: "Bookmarks skipped due to unsupported addresses: {count}.",

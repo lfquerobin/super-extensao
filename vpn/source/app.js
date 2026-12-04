@@ -27,6 +27,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     locale: await preferences.locale.get(),
     snapshot: { signedIn: false },
     loading: true,
+    offline: window.navigator.onLine === false,
+    incognitoAllowed: undefined,
     networkBlocked: false,
     connectionUncertain: false,
     serversLoading: false,
@@ -170,6 +172,15 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     root.innerHTML = renderUi(
       `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card ui-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t("loginHelp"))}</p>${button(t("login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card ui-card"><p>${e(t("blockedHelp"))}</p><a class="vpn-button ui-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</a>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
     );
+    const statusMessage = model.offline ? "offline" :
+      model.snapshot.signedIn && model.incognitoAllowed === false ? "incognitoUnavailable" : "";
+    if (statusMessage) {
+      const notice = document.createElement("p");
+      notice.className = "vpn-note ui-notice";
+      notice.setAttribute("role", "status");
+      notice.textContent = t(statusMessage);
+      root.querySelector(".vpn-app").prepend(notice);
+    }
     const domainList = root.querySelector("[data-domain-list]");
     if (domainList) {
       renderDomainList(domainList, domainRules(model.draft, model.draft.mode).map(rule => ({
@@ -561,6 +572,19 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       void refresh();
     }
   };
+  const onNetworkChange = () => {
+    model.offline = window.navigator.onLine === false;
+    render();
+  };
+  window.addEventListener("offline", onNetworkChange);
+  window.addEventListener("online", onNetworkChange);
+  try {
+    browser?.extension?.isAllowedIncognitoAccess?.(allowed => {
+      if (browser.runtime?.lastError) return;
+      model.incognitoAllowed = allowed;
+      render();
+    });
+  } catch { /* Older Chromium variants may omit the permission query. */ }
   root.addEventListener("super-vpn:show", show);
   const initialRevision = stateRevision;
   const [saved, connection] = await Promise.all([
@@ -595,6 +619,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     unsubscribe();
     stopLocale();
     stopTheme();
+    window.removeEventListener("offline", onNetworkChange);
+    window.removeEventListener("online", onNetworkChange);
     root.removeEventListener("toggle", toggleCountry, true);
     root.removeEventListener("click", click);
     hostNavigation?.removeEventListener("click", click);

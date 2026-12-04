@@ -48,6 +48,15 @@ function setup(localTree, remoteTree, extra = {}) {
   return { d, remote, data, writes, args, run: overrides => synchronize({ ...args, ...overrides }) };
 }
 function content(tree) { return tree.children.map(node => ({ kind: node.kind, title: node.title, ...(node.kind === 'bookmark' ? { url: node.url } : { children: content(node) }) })); }
+test('Drive treats the Edge rewrite of a Chromium bookmark as the same address', async () => {
+  const f = setup(root([bookmark('a', 'Settings', 'edge://settings/privacy')]),
+    root([bookmark('1', 'Settings', 'chrome://settings/privacy')]));
+  await f.run();
+  await f.run();
+  assert.equal(f.d.tree.children.length, 1);
+  assert.equal(f.d.calls.length, 0);
+  assert.equal(parseXbel(f.remote.file.content).children[0].url, 'chrome://settings/privacy');
+});
 test('first synchronization merges both sides, preserves IDs and backs up before writing', async () => {
   const f = setup(root([bookmark('a', 'local')]), root([bookmark('1', 'remote')]));
   await f.run();

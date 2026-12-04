@@ -42,6 +42,7 @@ export interface IAccountData {
   /** What the last check found would be done by the next sync; null if nothing */
   pendingChanges?: IPendingChanges | null
   ignoredBookmarks?: number
+  ignorePinnedTabs?: boolean
   /** When a notify-only profile was last checked for changes */
   lastCheck?: number
   /** A check is due as soon as no other profile is syncing */
