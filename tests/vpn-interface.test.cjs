@@ -464,17 +464,8 @@ test("split tunneling autosaves each domain change and preserves both modes", as
     const toggle = ui.w.document.querySelector(
       '[data-feature="preventWebrtcLeak"]',
     );
-    toggle.checked = true;
-    toggle.dispatchEvent(new ui.w.Event("change", { bubbles: true }));
-    await tick();
-    assert.ok(
-      ui.calls.some(
-        (call) =>
-          call[0] === "toggle" &&
-          call[1] === "preventWebrtcLeak" &&
-          call[2] === true,
-      ),
-    );
+    assert.equal(toggle.checked, true);
+    assert.equal(toggle.disabled, true);
   } finally {
     await ui.close();
   }
@@ -818,6 +809,8 @@ test("adapter retains Proton sign-in, tier checks, namespaced messages and activ
 
   await engine.setToggle("preventWebrtcLeak", true);
   assert.ok(calls.some((call) => call[0] === "webrtc" && call[1] === true));
+  await assert.rejects(() => engine.setToggle("preventWebrtcLeak", false), /VpnWebRTCRequired/);
+  assert.ok(!calls.some((call) => call[0] === "webrtc-state" || call[0] === "webrtc" && call[1] === false));
   await assert.rejects(
     () => engine.setToggle("secureCore", true),
     /cannot be changed/,

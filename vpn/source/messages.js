@@ -317,6 +317,7 @@ export const messages = {
     "pt-BR": "Proteção WebRTC",
     en: "WebRTC protection",
   },
+  VpnWebRTCRequired: {"pt-BR": "A proteção WebRTC é obrigatória para a VPN.", en: "WebRTC protection is required for the VPN."},
   preventWebrtcLeakHelp: {
     "pt-BR":
       "Obrigatória enquanto a VPN está ativa. Impede UDP WebRTC fora do proxy.",

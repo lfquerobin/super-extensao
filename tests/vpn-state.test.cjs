@@ -69,6 +69,42 @@ test('a boot failure settles readiness and a later explicit connection still wor
   f.ports.readServer=async()=>undefined;await connect(f);
   assert.equal(f.machine.peek().proxyEnabled,true);
 });
+test('a transient saved-server read failure preserves intent and retries on wake', async () => {
+  const f = fixture(server('saved'));
+  let reads = 0;
+  f.ports.readServer = async () => {
+    if (++reads === 1) throw Error('temporary storage failure');
+    return f.saved;
+  };
+  await f.machine.ready();
+  assert.equal(f.saved.name, 'saved');
+  assert.equal(f.events.some(([kind]) => kind === 'persist'), false);
+  await f.machine.refresh();
+  await f.machine.refresh();
+  assert.equal(f.machine.peek().proxyEnabled, true);
+});
+test('an existing verified browser proxy resumes without blocking or reapplying', async () => {
+  const f = fixture(server('saved'));
+  f.ports.restoreProxy = async (_, current) => current() ? pair : undefined;
+  f.ports.hasProxy = async () => true;
+  f.ports.hold = async () => f.events.push(['hold']);
+  await f.machine.ready();
+  await f.machine.refresh();
+  assert.equal(f.machine.peek().proxyEnabled, true);
+  assert.deepEqual(phases(f), ['connected']);
+  assert.ok(!f.events.some(([kind]) => ['hold','apply','clear'].includes(kind)));
+});
+test('successful credential rotation changes auth without holding or reapplying a connected proxy', async () => {
+  const f = fixture();
+  f.ports.hold = async () => f.events.push(['hold']);
+  await connect(f);
+  const writes = f.events.filter(([kind]) => kind === 'hold' || kind === 'apply').length;
+  f.machine.setCredentials({Username:'new', Password:'replacement'});
+  await tick();
+  assert.equal(f.machine.peek().data.credsData.Username, 'new');
+  assert.equal(f.machine.peek().proxyEnabled, true);
+  assert.equal(f.events.filter(([kind]) => kind === 'hold' || kind === 'apply').length, writes);
+});
 test('pending credentials cannot reconnect after disconnect or logout', async () => {
   for(const command of ['disconnect','logOut']) {
     const f=fixture(), credentials=deferred();f.ports.getCredentials=()=>credentials.promise;

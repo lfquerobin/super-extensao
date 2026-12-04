@@ -24,6 +24,7 @@ export interface MachineState<S> {
 export type ConnectionPhase = "connecting" | "blocked" | "connected" | "disconnected" | "logged-out";
 export interface StatePorts<S extends StateServer, C extends CredentialPair> {
     readServer(): Promise<S | undefined>;
+    restoreProxy?(server: S | undefined, current: () => boolean): Promise<CredentialPair | undefined>;
     saveServer(server?: S): Promise<unknown>;
     signedIn(): Promise<boolean>;
     autoConnect(): Promise<void>;
@@ -66,6 +67,8 @@ export declare class ConnectionMachine<S extends StateServer, C extends Credenti
     readonly lifecycle: ConnectionLifecycle;
     private state?;
     private boot?;
+    private restorePending;
+    private restoring;
     private persistence;
     private attempt?;
     private recovery?;

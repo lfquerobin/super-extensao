@@ -233,7 +233,7 @@ test('the VPN service loads the polyfill first and defers the compiled worker to
   assert.equal(typeof registrations[0].start, 'function');
 });
 
-test('worker installs its listeners and restores the traffic guard before the saved proxy', async () => {
+test('worker installs its listeners before asynchronous connection restoration settles', async () => {
   const events = [];
   const pending = [];
   let resumeRestore, stop, indicator;
@@ -269,7 +269,7 @@ test('worker installs its listeners and restores the traffic guard before the sa
     './vpn/initPrivacyWatchers': { initPrivacyWatchers: mark('privacy') },
     './vpn/initProxySettingsWatcher': { initProxySettingsWatcher: mark('proxy-watch') },
     './vpn/initState': {
-      initState: async () => mark('restore')(),
+      initState: async () => { await guard; mark('restore')(); },
       initStateRecovery: mark('recovery-listener'),
     },
     './vpn/networkGuard': {
@@ -293,7 +293,7 @@ test('worker installs its listeners and restores the traffic guard before the sa
 
   resumeRestore();
   await Promise.all(pending);
-  assert.deepEqual(events.slice(-3), ['notify', 'temporary-proxy', 'restore']);
+  assert.equal(events.at(-1), 'restore');
 
   await stop(true);
   assert.equal(events.includes('disconnect'), false);

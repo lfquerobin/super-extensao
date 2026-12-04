@@ -148,6 +148,20 @@ export class ProxyController {
       return true;
     });
   }
+  adopt(value: ProxyConfig, current: () => boolean): Promise<boolean> {
+    const config: ProxyConfig = JSON.parse(JSON.stringify(value));
+    validateProxyConfig(config);
+    const generation = this.generation;
+    return this.enqueue(async () => {
+      if (!current() || generation !== this.generation) return false;
+      const details = await this.ports.read();
+      if (!current() || generation !== this.generation || !owns(details) || !equalConfig(details.value, config)) return false;
+      this.ports.prepare();
+      this.ports.attachAuth();
+      this.effective = config;
+      return true;
+    });
+  }
   async isApplied(): Promise<boolean> {
     const expected = this.effective;
     if (!expected) return false;

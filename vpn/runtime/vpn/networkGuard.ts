@@ -228,6 +228,14 @@ export const networkGuard = new NetworkGuard({
 	status: read,
 });
 
+/** A worker restart leaves the browser session rules in place. Validate them
+ * against the current policy before trusting the existing allowance. */
+export async function canKeepNetworkAllowance(): Promise<boolean> {
+	directRules = directTrafficRules(await storedSplitTunneling.get(), [rule(blockId, 10000, "block"), pageRule, returnPageRule]);
+	const {armed, blocked} = await read();
+	return armed && !blocked;
+}
+
 /** Upgrade legacy durable rules before any restoration; never retain an old allowance. */
 export async function bootstrapNetworkGuard(): Promise<void> {
 	const dynamic = await api().getDynamicRules();

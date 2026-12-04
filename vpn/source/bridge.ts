@@ -24,8 +24,6 @@ import {
   getLogicalsFilteredByChoice,
 } from "@vpn-engine/vpn/lastChoice";
 import { preventLeak } from "@vpn-engine/webrtc/preventLeak";
-import { setWebRTCState } from "@vpn-engine/webrtc/setWebRTCState";
-import { WebRTCState } from "@vpn-engine/webrtc/state";
 import { storage } from "@vpn-engine/tools/storage";
 import { getRuntime } from "@vpn-engine/tools/getRuntime";
 import { updateLastActivityTime } from "@vpn-engine/tools/activity";
@@ -85,10 +83,11 @@ export function createEngine(initialConnection?: () => Promise<any>) {
           return [
             key,
             {
-              enabled: item.config.value,
+              enabled: key === "preventWebrtcLeak" || item.config.value,
               available: item.feature.isAvailable(),
               controllable:
                 Boolean(user) &&
+                key !== "preventWebrtcLeak" &&
                 item.feature.isControllable() &&
                 (key !== "secureCore" || getUserMaxTier(user) > 0),
               message: item.feature.getControlMessage(),
@@ -273,6 +272,11 @@ export function createEngine(initialConnection?: () => Promise<any>) {
         return featureSummary();
       }
       const item = features[name];
+      if (name === "preventWebrtcLeak") {
+        if (!value || !item?.feature.isAvailable()) throw new Error("VpnWebRTCRequired");
+        if (connected) await preventLeak(true);
+        return featureSummary();
+      }
       if (
         !item?.feature.isAvailable() ||
         !item.feature.isControllable() ||
@@ -281,11 +285,6 @@ export function createEngine(initialConnection?: () => Promise<any>) {
         throw new Error("This option cannot be changed.");
       await item.feature.getCacheItem().set({ value });
       item.config = { value };
-      if (name === "preventWebrtcLeak") {
-        await (connected
-          ? preventLeak(value)
-          : setWebRTCState(WebRTCState.CLEAR));
-      }
       if (name === "recents" && !value) forgetLastChoices();
       return featureSummary();
     },

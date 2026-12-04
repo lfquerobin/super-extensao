@@ -172,7 +172,7 @@ function serviceFixture(request) {
   '../getAccessToken':{getAccessToken:async()=>'access'},'../refreshToken':{refreshToken:async()=>events.push(['refresh'])},
   '../fetchWithUserInfo':{fetchWithUserInfo:async(url,init)=>{events.push(['http',url,init.headers['x-pm-try-number'],!!init.signal]);return request();}},
   '../../config':{tokenDuration:3600},'../../api':api,
-  '../../state':{getCurrentState:()=>state,disconnect:()=>events.push(['disconnect']),logOut:()=>events.push(['logout']),reportNetworkFailure:()=>events.push(['network']),requestConnectionRecovery:async()=>events.push(['recover'])},
+  '../../state':{getCurrentState:()=>state,checkProxyConnection:()=>events.push(['verify-proxy']),disconnect:()=>events.push(['disconnect']),logOut:()=>events.push(['logout']),reportNetworkFailure:()=>events.push(['network']),requestConnectionRecovery:async()=>events.push(['recover'])},
   '../../vpn/initAuthInterceptor':{initAuthInterceptor:()=>events.push(['interceptor'])},'../../tools/getErrorMessage':{getErrorAsString:()=> 'service error'},
   '../../tools/sentry':{handleError:()=>events.push(['error'])},'../../tools/triggerPromise':{triggerPromise:value=>Promise.resolve(value).catch(()=>{})},
  };
@@ -191,6 +191,20 @@ test('real service adapter moves expired network failures into recovery instead 
  const f=serviceFixture(async()=>{throw {name:'NetworkError'};});assert.equal(await f.manager.get(true),undefined);
  assert.ok(f.events.some(e=>e[0]==='network'));assert.ok(f.events.some(e=>e[0]==='recover'));
  assert.ok(!f.events.some(e=>e[0]==='disconnect'||e[0]==='logout'));
+});
+test('real service adapter verifies the existing tunnel if renewal fails while cached credentials are valid', async () => {
+  let requests=0;
+  const f=serviceFixture(async()=>{
+    if (++requests === 1) return token('valid');
+    throw {name:'NetworkError'};
+  });
+  await f.manager.get();
+  f.manager.memory.cache.renewAt = Date.now() - 1;
+  await f.manager.wake();
+  assert.equal(requests, 2);
+  assert.equal(f.manager.last().credentials.Username, 'valid');
+  assert.ok(f.events.some(([kind]) => kind === 'verify-proxy'));
+  assert.ok(!f.events.some(([kind]) => kind === 'network' || kind === 'recover'));
 });
 test('account storage events from a different extension page invalidate old credential responses',async()=>{
  const first=deferred();let n=0;const f=serviceFixture(()=>++n===1?first.promise:Promise.resolve(token('B')));

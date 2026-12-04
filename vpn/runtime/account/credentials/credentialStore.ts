@@ -18,6 +18,7 @@ import {
 } from "../../api";
 import {
 	getCurrentState,
+	checkProxyConnection,
 	disconnect,
 	logOut,
 	reportNetworkFailure,
@@ -67,6 +68,13 @@ export const credentialManager: CredentialManager<Credentials> =
 			}
 		},
 		failed(error, kind) {
+			if ((kind === "network" || kind === "retryable") && credentialManager.last()?.credentials && getCurrentState().proxyEnabled) {
+				// An API outage is independent from the data tunnel while the
+				// currently cached credentials still authorize the proxy.
+				checkProxyConnection();
+				handleError(error);
+				return;
+			}
 			if (kind === "network") reportNetworkFailure(error);
 			else if (kind === "retryable")
 				reportNetworkFailure(error, {

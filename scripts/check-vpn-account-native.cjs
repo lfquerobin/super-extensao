@@ -44,7 +44,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(extension, "worker.js"),
-  `globalThis.accountRequests=0;globalThis.fetch=async input=>{const url=String(input);if(url.includes('/api/vpn/v2')){accountRequests++;return new Response(JSON.stringify({Code:1000,User:{VPN:{Name:'Fixture',MaxTier:2,PlanName:'fixture',Groups:[]}}}),{headers:{'content-type':'application/json'}});}if(url.includes('/api/core/v4/users'))return new Response(JSON.stringify({User:{ID:'fixture',Name:'Fixture'}}),{headers:{'content-type':'application/json'}});return new Response('{}',{headers:{'content-type':'application/json'}});};importScripts('/vpn/js/browser-polyfill.min.js','/vpn/js/background.js');`,
+  `globalThis.workerGeneration=crypto.randomUUID();globalThis.accountRequests=0;globalThis.tunnelProbes=0;globalThis.fetch=async input=>{const url=String(input);if(url==='https://protonvpn.com/')tunnelProbes++;if(url.includes('/api/vpn/v2')){accountRequests++;return new Response(JSON.stringify({Code:1000,User:{VPN:{Name:'Fixture',MaxTier:2,PlanName:'fixture',Groups:[]}}}),{headers:{'content-type':'application/json'}});}if(url.includes('/api/core/v4/users'))return new Response(JSON.stringify({User:{ID:'fixture',Name:'Fixture'}}),{headers:{'content-type':'application/json'}});return new Response('{}',{headers:{'content-type':'application/json'}});};importScripts('/vpn/js/browser-polyfill.min.js','/vpn/js/background.js');`,
 );
 const proc = spawn(
   process.env.CHROMIUM_PATH ||
@@ -204,6 +204,45 @@ async function evaluate(call, expression) {
   );
   assert.equal(cache["superVpn:user"].owner, "fixture");
   assert.equal(cache["superVpn:pmUser"].owner, "fixture");
+  await evaluate(workerCall, `(async () => {
+    await chrome.storage.local.set({'superVpn:credentials':{sessionUid:'fixture',credentials:{Code:1000,Username:'test',Password:'fixture-only',Expire:3600},time:Date.now()+3600000}});
+    await chrome.storage.session.set({'superVpn:connectedServer':{value:{id:'test',name:'Local fixture',exitCountry:'US',proxyHost:'vpn-fixture.invalid',proxyPort:443}}});
+  })()`);
+  const latestWorker = async () => {
+    const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+    const target = targets.find(t => t.type === "service_worker" && t.url.endsWith("/worker.js"));
+    assert.ok(target, "expected a running extension worker");
+    return connect(target.webSocketDebuggerUrl);
+  };
+  async function readConnected() {
+    for (let i = 0; i < 80; i++) {
+      const result = await send("connectionState");
+      if (result?.result?.state?.state === "connected") return;
+      await pause(100);
+    }
+    assert.fail("fixture connection did not reach confirmed state");
+  }
+  await pageCall("ServiceWorker.enable");
+  await pageCall("ServiceWorker.stopAllWorkers");
+  await readConnected();
+  const firstConnection = await latestWorker();
+  let generation = await evaluate(firstConnection, "workerGeneration");
+  assert.equal(await evaluate(firstConnection, "tunnelProbes"), 1, "initial connection must verify the tunnel");
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await pageCall("ServiceWorker.stopAllWorkers");
+    await readConnected();
+    const resumed = await latestWorker();
+    const next = await evaluate(resumed, "workerGeneration");
+    assert.notEqual(next, generation);
+    generation = next;
+    assert.equal(await evaluate(resumed, "tunnelProbes"), 0, "healthy same-session wake must not reapply the proxy");
+    assert.equal(await evaluate(resumed, "(async () => (await chrome.proxy.settings.get({})).value.rules.singleProxy.host)()"), "vpn-fixture.invalid");
+  }
+  await pageCall("ServiceWorker.stopAllWorkers");
+  await evaluate(pageCall, "chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[880002]})");
+  await readConnected();
+  const recovered = await latestWorker();
+  assert.equal(await evaluate(recovered, "tunnelProbes"), 1, "losing the session allowance must require a new verification");
   console.log(
     JSON.stringify({
       native: true,
@@ -214,6 +253,9 @@ async function evaluate(call, expression) {
         "free-to-paid-refresh",
         "pm-user-normalization",
         "owned-cache",
+        "confirmed-synthetic-tunnel",
+        "same-session-worker-restart-without-proxy-reapply",
+        "missing-session-allowance-requires-verification",
       ],
       realNetwork: false,
     }),

@@ -1,4 +1,31 @@
-# Varredura de integridade — 1.7.37
+# Varredura de integridade
+
+## 04/12/2026 — Super Extensão 1.7.64
+
+### VPN
+
+1. **O worker da 1.7.63 interrompia uma conexão válida ao voltar na mesma sessão.** Em Edge 158.0.4370.45, com o worker compilado, o DevTools encerrou o service worker sem fechar o navegador. A versão publicada reaplicou o proxy e executou outra sondagem. A 1.7.64 confirma a regra de liberação da sessão, as políticas de privacidade, a validade das credenciais e a configuração exata do proxy antes de reaproveitar a conexão. A correção passou em três reinícios consecutivos do worker. Quando a liberação da sessão foi removida, o teste exigiu nova verificação do túnel antes de confirmar a conexão. O servidor e as respostas da API eram fictícios.
+2. **A renovação de credenciais podia interromper o proxy.** A troca bem-sucedida atualiza a autenticação sem reconstruir uma conexão ativa. Uma falha transitória da API com credenciais ainda válidas aciona a verificação do túnel em uso. Credenciais expiradas ou falha confirmada continuam acionando a recuperação protegida.
+3. **Falhas de leitura podiam apagar a intenção de reconectar.** Um erro transitório na leitura do servidor salvo agora preserva esse registro e repete a leitura no próximo evento de recuperação.
+4. **O controle de WebRTC podia provocar o próprio bloqueio da VPN.** O motor já exigia a proteção enquanto conectado. A interface agora mostra a proteção obrigatória e o adaptador recusa o comando que a desligaria.
+
+### Cobertura executada
+
+Passaram 613 testes da extensão, 26 da Nova guia e 19 da seleção Git e URLs do navegador no Floccus. O worker e a interface VPN passaram nas verificações TypeScript.
+
+| Área | Evidência |
+| --- | --- |
+| Extensão instalável | Manifesto, versões, 66 referências estáticas, sintaxe, interface gerada, integridade do Git e carregamento do worker e dos painéis em Edge. |
+| VPN | Queda do proxy local, perda de configuração, bloqueio no reinício, liberação explícita, inclusão/exclusão, retorno GET e desafio 407. O contador registrou zero pedidos HTTP diretos ao destino protegido antes da liberação. O worker completo foi exercitado com dados de conta sintéticos, incluindo mudança de plano e retomada. |
+| Limpeza e módulos | Cookies, cache e armazenamento local em duas origens de teste. Inclusão vazia, exclusões independentes e desligamento/reativação dos módulos com dados preservados. |
+| Sincronização | Dois provedores na extensão instalada, assistente de perfil e seleção de pastas no Edge. A suíte usa repositório Git descartável, respostas Drive simuladas e testa conflitos, retomada, exclusões, registros e notificações. |
+| Autoplay, abas e Nova guia | Cobertura automatizada de regras de autoplay e da última aba. No navegador foram conferidos os widgets, editor, imagens locais, notas, idioma entre abas, importação/exportação e retomada após reiniciar. |
+
+O `npm audit --omit=dev` de 04/12 retornou zero entradas para raiz, VPN, Nova guia e pacote próprio de sincronização. Na árvore vendorizada do Floccus, retornou oito entradas, com uma crítica, três altas e quatro moderadas. A entrada crítica de `cross-spawn` aparece via CLI do Capacitor na cadeia Node da origem. Esse resultado é da árvore npm e, por si só, não confirma exposição no bundle instalado.
+
+A investigação usou perfis descartáveis, proxy local e respostas sintéticas. Continua pendente medir a sessão Proton autenticada do usuário em troca de rede, suspensão, reconexão, DNS, IPv6 e conexões já abertas. A auditoria encontrou causas reproduzíveis no código, sem atribuir a elas todas as quedas relatadas.
+
+## Registro histórico — 1.7.37
 
 **Atualização 1.7.38:** a migração de interface e a remoção de Sentry estão concluídas. Consulte [o estado atual das dependências e os limites](sync-migration.md). Os números abaixo registram a fotografia histórica da 1.7.37.
 

@@ -37,6 +37,17 @@ test('controller confirms ownership/configuration and clears before restoring We
   assert.ok(f.events.indexOf('protect') < f.events.indexOf('write:a.test'));
   assert.deepEqual(f.events.slice(-4), ['clear','auth-','restore','flush']);
 });
+test('controller adopts only the exact owned browser proxy, without writing settings', async () => {
+  const f = fixture();
+  f.setDetails({levelOfControl:'controlled_by_other_extensions', value:config('a.test')});
+  assert.equal(await f.controller.adopt(config('a.test'), () => true), false);
+  f.setDetails({levelOfControl:'controlled_by_this_extension', value:config('other.test')});
+  assert.equal(await f.controller.adopt(config('a.test'), () => true), false);
+  f.setDetails({levelOfControl:'controlled_by_this_extension', value:config('a.test')});
+  assert.equal(await f.controller.adopt(config('a.test'), () => true), true);
+  assert.equal(await f.controller.isApplied(), true);
+  assert.deepEqual(f.events, ['prepare','auth+']);
+});
 test('another extension or policy cannot be mistaken for this VPN', async () => {
   for (const levelOfControl of ['controlled_by_other_extensions','not_controllable',undefined]) {
     const f=fixture();f.setDetails({levelOfControl,value:config('other.test')});
@@ -161,8 +172,8 @@ function vendorLoad(file, mocks = {}, globals = {}) {
   const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
   vm.runInNewContext(code,{exports,Promise,fetch,setTimeout,clearTimeout,setInterval:()=>{},...globals,require:id=>mocks[id]||{}},{filename});return exports;
 }
-function stateFixture() {
-  const events=[],errors=[],credentials=deferred();let saved;
+function stateFixture(options = {}) {
+  const events=[],errors=[],credentials=deferred();let saved=options.saved;
   const c={Username:'u',Password:'private',Expire:3600};
   const noop=()=>{};
   const state=vendorLoad('state',{
@@ -172,13 +183,21 @@ function stateFixture() {
     './log/log':{bind:()=>noop},
     './intervals':{getActivityCheckInterval:()=>10000,getLogicalCheckUpRefreshInterval:()=>60000},
     './tools/triggerPromise':{triggerPromise:p=>{if(p?.catch)p.catch(e=>errors.push(e));}},
-    './vpn/networkGuard':{networkGuard:{block:async()=>{},open:async valid=>valid(),disarm:async()=>{},status:async()=>({armed:false,blocked:false})}},
+    './vpn/networkGuard':{canKeepNetworkAllowance:async()=>options.allow,
+      bootstrapNetworkGuard:async()=>{events.push(['bootstrap-guard']);},
+      networkGuard:{block:async()=>events.push(['block']),open:async valid=>valid(),disarm:async()=>{},status:async()=>({armed:true,blocked:!options.allow})}},
+    '../engine/chromium-prediction':{chromiumPrediction:()=>({isProtected:async()=>options.privacy})},
+    '../engine/chromium-privacy':{chromiumPrivacy:()=>({read:async()=>({value:'disable_non_proxied_udp',levelOfControl:'controlled_by_this_extension'})})},
+    './webrtc/state':{WebRTCState:{DISABLED:'disable_non_proxied_udp'}},
     '../engine/tunnel-probe':{verifyTunnel:async()=>true},
     '../engine/routing':{usesVpn:()=>true},
     './notifications/privacyWarning':{emitPrivacyWarning:noop},
     './tools/sentry':{handleError:e=>errors.push(e)},
-    './tools/proxy':{getFixedServerConfig:()=>({rules:{}}),invalidateProxyOperations:noop,hasProxy:async()=>events.some(([kind])=>kind==='apply'),clearProxy:async()=>true,proxyToServer:async(server,split,guard)=>{if(guard())events.push(['apply',server.name]);return guard();}},
-    './account/credentials/getConnectionCredentials':{cancelNextCredentialFetch:noop,loadCredentials:async()=>c,getCredentials:()=>credentials.promise,loadCachedCredentials:async()=>({time:Date.now()+60000})},
+    './tools/proxy':{getFixedServerConfig:()=>({rules:{}}),invalidateProxyOperations:noop,
+      adoptProxy:async()=>{events.push(['adopt']); return options.match !== false;},
+      setProxyToWaiterHost:async()=>{events.push(['waiter']);},
+      hasProxy:async()=>events.some(([kind])=>kind==='apply'||kind==='adopt'),clearProxy:async()=>true,proxyToServer:async(server,split,guard)=>{if(guard())events.push(['apply',server.name]);return guard();}},
+    './account/credentials/getConnectionCredentials':{cancelNextCredentialFetch:noop,loadCredentials:async()=>c,getCredentials:()=>credentials.promise,loadCachedCredentials:async()=>({credentials:options.saved ? c : undefined,time:Date.now()+60000})},
     './vpn/connectedServer':{connectedServer:{get:async()=>({value:saved}),setValue:async value=>{saved=value;}}},
     './tools/notifyStateChange':{notifyStateChange:(name)=>events.push(['status',name])},
     './tools/browserAction':{setButton:noop},
@@ -193,11 +212,25 @@ function stateFixture() {
     './vpn/getLogicals':{shouldStayOnLogical:async()=>true},
     './messaging/MessageType':{SettingChange:{BYPASS_LIST:'rules'}},
     './tools/getErrorMessage':{getErrorAsString:e=>e.message},
-  });
-  state.logIn();
+  }, {chrome:{}});
+  if (!options.saved) state.logIn();
   return {state,credentials,events,errors,c};
 }
 const server=name=>({id:name,name,proxyHost:name+'.test',proxyPort:443});
+test('VPN runtime keeps a verified session on worker wake and blocks on missing protection', async () => {
+  const live = stateFixture({saved:server('a'), allow:true, privacy:true});
+  await live.state.waitForReadyState();
+  assert.equal(live.state.isCurrentStateConnected(), true);
+  assert.ok(live.events.some(([kind])=>kind==='adopt'));
+  assert.ok(!live.events.some(([kind])=>['bootstrap-guard','block','waiter','apply'].includes(kind)));
+  for (const config of [{allow:false,privacy:true},{allow:true,privacy:false},{allow:true,privacy:true,match:false}]) {
+    const failed = stateFixture({saved:server('a'), ...config});
+    await failed.state.waitForReadyState();
+    assert.equal(failed.state.isCurrentStateConnected(), false);
+    assert.ok(failed.events.findIndex(([kind])=>kind==='bootstrap-guard') < failed.events.findIndex(([kind])=>kind==='waiter'));
+    failed.state.disconnect();
+  }
+});
 test('real state adapter cannot reconnect when credentials complete after disconnect', async () => {
   const f=stateFixture();await f.state.connect({server:server('a')});await tick();
   assert.equal(f.state.isCurrentStateConnected(),false);

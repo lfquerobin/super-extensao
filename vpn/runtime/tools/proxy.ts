@@ -104,6 +104,11 @@ export const proxyToServer = async (
 	);
 };
 
+export const adoptProxy = (server: ProxyServer, current: () => boolean): Promise<boolean> => {
+	const config = getFixedServerConfig(server.proxyHost, server.proxyPort, server.splitTunneling);
+	return getController().adopt(config.rules.includeOnly === undefined ? config : getPacScript(config), current);
+};
+
 export const setProxyToWaiterHost = async (
 	guard: () => boolean = () => true,
 ): Promise<boolean> =>

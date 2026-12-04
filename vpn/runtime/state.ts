@@ -3,7 +3,10 @@ import { bestCandidate, filterByChoice } from "../engine/selection";
 import { verifyTunnel } from "../engine/tunnel-probe";
 import { createConnectionDiagnostics } from "../engine/diagnostics";
 import { usesVpn } from "../engine/routing";
-import { networkGuard } from "./vpn/networkGuard";
+import { bootstrapNetworkGuard, canKeepNetworkAllowance, networkGuard } from "./vpn/networkGuard";
+import { chromiumPrediction } from "../engine/chromium-prediction";
+import { chromiumPrivacy } from "../engine/chromium-privacy";
+import { WebRTCState } from "./webrtc/state";
 import { emitPrivacyWarning } from "./notifications/privacyWarning";
 import { assertServerAccess } from "./vpn/assertServerAccess";
 // TODO: Remove this when VPNBEX-238 is done.
@@ -35,11 +38,13 @@ import type { Credentials } from "./account/credentials/Credentials";
 import { getCountryAndCoordinates } from "./account/getLocation";
 import { setButton } from "./tools/browserAction";
 import {
+	adoptProxy,
 	clearProxy,
 	hasProxy,
 	proxyToServer,
 	getFixedServerConfig,
 	invalidateProxyOperations,
+	setProxyToWaiterHost,
 } from "./tools/proxy";
 import {
 	ConnectionMachine,
@@ -320,6 +325,33 @@ const diagnostics = createConnectionDiagnostics(entry => console.warn("[Super VP
 const machine = new ConnectionMachine<ProxyServer, Credentials>({
 	diagnostic: (stage, outcome, error) => diagnostics.record(stage, outcome, error),
 	readServer: async () => (await connectedServer.get())?.value,
+	async restoreProxy(server, current) {
+		try {
+			if (server && current() && await canKeepNetworkAllowance()) {
+				const [cached, prediction, rtc] = await Promise.all([
+					loadCachedCredentials(), chromiumPrediction(chrome).isProtected(), chromiumPrivacy(chrome).read(),
+				]);
+				if (current() && cached.credentials && (cached.time || 0) > Date.now() && prediction &&
+					rtc.levelOfControl === "controlled_by_this_extension" && rtc.value === WebRTCState.DISABLED &&
+					await adoptProxy(server, current) && current() && await canKeepNetworkAllowance()) {
+					return { Username: cached.credentials.Username, Password: cached.credentials.Password };
+				}
+			}
+		} catch (error) { handleError(error); }
+		if (!current()) return undefined;
+		try {
+			await bootstrapNetworkGuard();
+			if (server && current()) {
+				if (!(await networkGuard.status()).blocked) await networkGuard.block();
+				if (current()) await setProxyToWaiterHost(current);
+			}
+			if (current() && (await networkGuard.status()).blocked) emitPrivacyWarning();
+		} catch (error) {
+			handleError(error);
+			if (current()) emitPrivacyWarning();
+		}
+		return undefined;
+	},
 	saveServer: (server) => connectedServer.setValue(server),
 	signedIn: async () => !!(await getAccessToken()),
 	autoConnect: () => checkAutoConnect(),

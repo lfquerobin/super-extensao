@@ -30,6 +30,7 @@ export type ConnectionPhase =
   | "logged-out";
 export interface StatePorts<S extends StateServer, C extends CredentialPair> {
   readServer(): Promise<S | undefined>;
+  restoreProxy?(server: S | undefined, current: () => boolean): Promise<CredentialPair | undefined>;
   saveServer(server?: S): Promise<unknown>;
   signedIn(): Promise<boolean>;
   autoConnect(): Promise<void>;
@@ -72,6 +73,8 @@ export class ConnectionMachine<
   readonly lifecycle = new ConnectionLifecycle();
   private state?: MachineState<S>;
   private boot?: Promise<void>;
+  private restorePending = false;
+  private restoring = false;
   private persistence: Promise<unknown> = Promise.resolve();
   private attempt?: { generation: number; promise: Promise<boolean> };
   private recovery?: { generation: number; promise: Promise<void> };
@@ -147,6 +150,7 @@ export class ConnectionMachine<
       this.ports.changed(this.state);
       const initial = this.state,
         generation = this.lifecycle.capture();
+      this.restorePending = true;
       this.boot = this.restore(initial, generation);
     }
     return this.state;
@@ -159,10 +163,22 @@ export class ConnectionMachine<
     initial: MachineState<S>,
     generation: number,
   ): Promise<void> {
+    if (this.restoring) return;
+    this.restoring = true;
     try {
       const server = await this.ports.readServer();
       if (!this.valid(initial, generation)) return;
+      const credentials = await this.ports.restoreProxy?.(server, () => this.valid(initial, generation));
+      if (!this.valid(initial, generation)) return;
       if (server) {
+        if (credentials) {
+          const restored = this.transition("on", { server, credsData: credentials });
+          restored.proxyEnabled = true;
+          this.notified = true;
+          this.stage = "connected";
+          this.ports.present("connected", restored);
+          return;
+        }
         this.activate({ server }, server.name);
         void this.refresh().catch((error) => this.ports.failed(error));
       } else {
@@ -174,8 +190,17 @@ export class ConnectionMachine<
         if (signedIn && current()) await this.ports.autoConnect();
       }
     } catch (error) {
-      if (this.valid(initial, generation)) this.transition("off", { error });
+      if (this.valid(initial, generation)) {
+        initial.data.error = error;
+        this.ports.present("disconnected", initial);
+        // A failed storage read does not mean the saved connection is empty.
+        // Keep the restart protection and retry the read on the next wake.
+        try { await this.ports.restoreProxy?.(undefined, () => this.valid(initial, generation)); }
+        catch (failure) { this.ports.failed(failure); }
+      }
       this.ports.failed(error);
+    } finally {
+      this.restoring = false;
     }
   }
   private transition(
@@ -183,6 +208,7 @@ export class ConnectionMachine<
     data: ConnectionData<S>,
   ): MachineState<S> {
     this.invalidate();
+    this.restorePending = false;
     // Explicit commands also settle readiness without restoring an old intent later.
     this.boot ||= Promise.resolve();
     const state = (this.state = {
@@ -294,6 +320,9 @@ export class ConnectionMachine<
       Password: credentials.Password,
     };
     state.data.credsTry = 0;
+    // The proxy authentication handler reads the active pair from this state.
+    // Renewing it does not require changing the browser proxy or closing traffic.
+    if (state.proxyEnabled) return;
     void this.connectCurrentServer().catch((error) => this.ports.failed(error));
   }
   connectCurrentServer(): Promise<boolean> {
@@ -368,7 +397,7 @@ export class ConnectionMachine<
     if (state.name === "on" && state.data.blocked && this.now() < this.retryNotBefore)
       return Promise.resolve();
     if (state.name === "on" && !state.proxyEnabled) this.connectingAt ??= this.now();
-    const operation = this.recover(state, generation);
+    const operation = this.restorePending ? this.restore(state, generation) : this.recover(state, generation);
     const promise = state.name === "on" ? this.bounded(operation, state, generation, undefined) : operation;
     this.recovery = { generation, promise };
     void promise

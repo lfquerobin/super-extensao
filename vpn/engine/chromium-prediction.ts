@@ -20,12 +20,16 @@ export function chromiumPrediction(api: typeof chrome) {
       }
     });
   }
+  const read = () => call<chrome.types.ChromeSettingGetResult<boolean>>(
+    (done) => setting()!.get({ incognito: false }, done),
+  );
   return {
+    async isProtected(): Promise<boolean> {
+      return !!setting() && predictionIsProtected(await read());
+    },
     async protect(): Promise<void> {
       if (!setting()) throw new Error("VpnNetworkPredictionFailed");
-      const before = await call<chrome.types.ChromeSettingGetResult<boolean>>(
-        (done) => setting()!.get({ incognito: false }, done),
-      );
+      const before = await read();
       // Another extension or browser policy can already enforce OFF. Check the
       // effective value rather than demanding ownership; onChange still blocks
       // the connection if that protection is removed.

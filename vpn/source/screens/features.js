@@ -26,8 +26,9 @@ export function createFeaturesView({model, t}) {
       .filter((key) => features[key]?.available)
       .map((key) => {
         const config = features[key];
-        const enabled = key === "reconnectFastest" ? model.reconnectDraft ?? config.enabled : config.enabled;
-        return `<ui-toggle class="vpn-toggle"><span><strong>${e(t(key))}</strong><small>${e(pending ? t("featuresLoading") : !config.controllable ? (key === "secureCore" && model.snapshot.account?.tier === 0 ? t("paid") : t("managed")) : t(key + "Help"))}</small></span><input type="checkbox" role="switch" data-feature="${key}" ${enabled ? "checked" : ""} ${pending || model.busy || !config.controllable ? "disabled" : ""} class="ui-switch"></ui-toggle>`;
+        const mandatory = key === "preventWebrtcLeak";
+        const enabled = mandatory || (key === "reconnectFastest" ? model.reconnectDraft ?? config.enabled : config.enabled);
+        return `<ui-toggle class="vpn-toggle"><span><strong>${e(t(key))}</strong><small>${e(pending ? t("featuresLoading") : mandatory || config.controllable ? t(key + "Help") : (key === "secureCore" && model.snapshot.account?.tier === 0 ? t("paid") : t("managed")))}</small></span><input type="checkbox" role="switch" data-feature="${key}" ${enabled ? "checked" : ""} ${pending || model.busy || mandatory || !config.controllable ? "disabled" : ""} class="ui-switch"></ui-toggle>`;
       })
       .join("");
     const reconnectStatus = model.reconnectStatus || {};

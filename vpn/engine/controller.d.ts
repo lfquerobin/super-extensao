@@ -46,5 +46,6 @@ export declare class ProxyController {
     private cleanup;
     apply(value: ProxyConfig, guard?: () => boolean): Promise<boolean>;
     disconnect(): Promise<boolean>;
+    adopt(value: ProxyConfig, current: () => boolean): Promise<boolean>;
     isApplied(): Promise<boolean>;
 }
