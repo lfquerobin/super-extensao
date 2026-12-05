@@ -179,8 +179,9 @@ const { GoogleDriveClient } = require('../sync/engine/google-drive.cjs');
 const { createHash } = require('node:crypto');
 function httpDrive(initial, config = {}) {
   let file = initial ? { id: 'file', content: serializeXbel(initial, 20), props: {}, version: 1 } : null;
+  let previousFile, visibleFile, staleListings = 0;
   const calls = [];
-  const meta = () => ({ id: file.id, name: 'bookmarks.xbel', version: String(file.version), size: String(Buffer.byteLength(file.content)), md5Checksum: createHash('md5').update(file.content).digest('hex'), appProperties: file.props });
+  const meta = (snapshot = file) => ({ id: snapshot.id, name: 'bookmarks.xbel', version: String(snapshot.version), size: String(Buffer.byteLength(snapshot.content)), md5Checksum: createHash('md5').update(snapshot.content).digest('hex'), appProperties: snapshot.props });
   const etag = () => '"etag-' + file.version + '"';
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
   const fetchImpl = async (url, init) => {
@@ -196,6 +197,8 @@ function httpDrive(initial, config = {}) {
     if (method === 'PUT') {
       if (config.stale) { file.content = serializeXbel(root([bookmark('9', 'concurrent')]), 20); file.version++; config.stale = false; }
       if (init.headers['If-Match'] !== etag()) return json({}, 412);
+      previousFile = { ...file };
+      staleListings = config.staleListingsAfterUpload || 0;
       file.content = init.body; file.version++;
       if (config.afterPut) config.afterPut();
       return json({ id: file.id });
@@ -206,12 +209,21 @@ function httpDrive(initial, config = {}) {
       const metadata = JSON.parse(parts[1].split('\r\n\r\n')[1].trim());
       if (file) return json({}, 409);
       const content = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');
+      previousFile = null;
+      staleListings = config.staleListingsAfterUpload || 0;
       file = { id: metadata.id, content, props: {}, version: 1 };
       return json(meta());
     }
-    if (url.includes('alt=media')) return new Response(file.content);
-    if (/\/files\?/.test(url)) return json({ files: file ? [meta()] : [] });
-    return json(meta());
+    if (/\/files\?/.test(url)) {
+      visibleFile = file;
+      if (staleListings > 0) {
+        staleListings--;
+        visibleFile = previousFile;
+      }
+      return json({ files: visibleFile ? [meta(visibleFile)] : [] });
+    }
+    if (url.includes('alt=media')) return new Response(visibleFile.content);
+    return json(meta(visibleFile));
   };
   return { fetchImpl, calls, get file() { return file; } };
 }
@@ -230,7 +242,8 @@ test('a stale production Drive ETag never overwrites concurrent data or applies 
   const f = setup(root([bookmark('local', 'local')]), null), config = { stale: true };
   const drive = httpDrive(root([bookmark('1', 'remote')]), config);
   const client = new GoogleDriveClient({ oauth: f.args.oauth, refreshToken: 'secret', fetchImpl: drive.fetchImpl });
-  await assert.rejects(() => f.run({ client }), /SyncRemoteFileChanged/);
+  await assert.rejects(() => f.run({ client }), { code: 'SyncRemoteFileChanged', status: 412 });
+  assert.equal(drive.calls.filter(call => call.method === 'PUT').length, 1);
   assert.equal(f.d.calls.length, 0);
   assert.equal(parseXbel(drive.file.content).children[0].title, 'concurrent');
   assert.equal(drive.file.props.locked, 'false');
@@ -248,6 +261,33 @@ test('production transport creates with a persisted generated ID and does not cr
   await f.run({ client });
   await f.run({ client });
   assert.equal(drive.calls.filter(call => call.method === 'POST' && call.url.includes('/upload/')).length, 1);
+  assert.equal(f.data.profile.fileId, 'generated-id');
+});
+test('adding a favorite survives a stale read after upload without writing twice', async () => {
+  const f = setup(root([bookmark('existing', 'existing')]), null);
+  const drive = httpDrive(root([bookmark('1', 'existing')]), { staleListingsAfterUpload: 1 });
+  const client = new GoogleDriveClient({ oauth: f.args.oauth, refreshToken: 'secret', fetchImpl: drive.fetchImpl });
+  await f.run({ client });
+  const previousUploads = drive.calls.filter(call => call.method === 'PUT').length;
+  f.d.edit(tree => tree.children.push(bookmark('local', 'local')));
+  await f.run({ client });
+  assert.equal(drive.calls.filter(call => call.method === 'PUT').length, previousUploads + 1);
+  assert.equal(f.data.profile.journal, null);
+  assert.deepEqual(content(f.d.tree), content(parseXbel(drive.file.content)));
+});
+test('when a created file remains invisible the next run resumes verification without recreating it', async () => {
+  const f = setup(root([bookmark('local', 'local')]), null);
+  const drive = httpDrive(null, { staleListingsAfterUpload: 5 });
+  const client = new GoogleDriveClient({ oauth: f.args.oauth, refreshToken: 'secret', fetchImpl: drive.fetchImpl });
+  await assert.rejects(() => f.run({ client }), { code: 'SyncRemoteFileChanged', requestStage: 'download' });
+  assert.equal(f.data.profile.journal.phase, 'uploaded');
+  assert.equal(f.data.profile.journal.fileId, 'generated-id');
+  assert.equal(f.d.calls.length, 0);
+  const resumed = new GoogleDriveClient({ oauth: f.args.oauth, refreshToken: 'secret', fetchImpl: drive.fetchImpl });
+  await f.run({ client: resumed });
+  assert.equal(drive.calls.filter(call => call.method === 'POST' && call.url.includes('/upload/')).length, 1);
+  assert.equal(drive.calls.filter(call => call.url.includes('/generateIds')).length, 1);
+  assert.equal(f.data.profile.journal, null);
   assert.equal(f.data.profile.fileId, 'generated-id');
 });
 test('cancellation after a remote upload preserves the journal and releases the lease', async () => {

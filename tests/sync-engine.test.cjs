@@ -68,6 +68,36 @@ test('changed remote revisions and truncated content cannot be presented as cons
   const truncated = fixture({ content: '<xbel/>' });
   await assert.rejects(() => truncated.reader.read(profile.bookmark_file), /SyncRemoteFileChanged/);
 });
+test('a temporarily inconsistent Drive snapshot is read again without refreshing OAuth', async () => {
+  let listings = 0;
+  const f = fixture({ fetch: async url => {
+    if (url.includes('oauth2.googleapis.com')) return Response.json({ access_token: 'private-access' });
+    if (url.includes('alt=media')) return new Response(xml);
+    if (url.includes('/file-id?')) return Response.json(metadata);
+    const listed = ++listings === 1 ? { ...metadata, version: '6' } : metadata;
+    return Response.json({ files: [listed] });
+  } });
+  const file = await f.reader.read(profile.bookmark_file);
+  assert.equal(file.content, xml);
+  assert.equal(file.revision, '7');
+  assert.equal(listings, 2);
+  assert.equal(f.calls.filter(({ url }) => url.includes('oauth2.googleapis.com')).length, 1);
+});
+test('canceling while waiting for the next Drive read stops verification', async () => {
+  const cancel = new AbortController();
+  let listings = 0;
+  const f = fixture({ signal: cancel.signal, fetch: async url => {
+    if (url.includes('oauth2.googleapis.com')) return Response.json({ access_token: 'private-access' });
+    if (url.includes('alt=media')) {
+      setTimeout(() => cancel.abort(), 0);
+      return new Response('short download');
+    }
+    listings++;
+    return Response.json({ files: [metadata] });
+  } });
+  await assert.rejects(f.reader.read(profile.bookmark_file), /SyncCancelled/);
+  assert.equal(listings, 1);
+});
 test('authorization and rate failures never expose response bodies or credentials', async () => {
   for (const [status, code] of [[400, 'SyncGoogleAuthorizationRequired'], [401, 'SyncGoogleAuthorizationRequired'], [429, 'SyncGoogleRateLimited'], [500, 'SyncGoogleRequestFailed']]) {
     const f = fixture({ fetch: async () => new Response('private-refresh private-secret', { status }) });

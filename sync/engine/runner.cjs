@@ -139,7 +139,13 @@ async function synchronizeCore({
     refreshToken: profile.refreshToken,
     signal,
   });
-  const file = await client.read(profile.bookmark_file);
+  const interrupted = state.journal;
+  const file = await client.read(
+    profile.bookmark_file,
+    !dryRun && interrupted?.phase === "uploaded"
+      ? { id: interrupted.fileId, content: interrupted.payload }
+      : undefined
+  );
   check();
   if (locked(file) && file.appProperties?.superSyncOwner !== owner)
     fail("SyncRemoteLocked");
@@ -147,7 +153,6 @@ async function synchronizeCore({
   // Rebase a stale checkpoint only when no browser API operation is in doubt.
   // The expected local checkpoint is the merge base: using the remote target
   // here would mistake remote items not yet downloaded for local deletions.
-  const interrupted = state.journal;
   if (!dryRun && interrupted && !interrupted.pending &&
       interrupted.scope === scope &&
       interrupted.root === String(profile.localRoot) &&
@@ -329,9 +334,8 @@ async function synchronizeCore({
       } catch (error) {
         // Definitive precondition failures made no changes: allow a fresh plan.
         if (
-          ["SyncRemoteFileChanged", "SyncWritePrecondition"].includes(
-            error.code
-          )
+          error.code === "SyncWritePrecondition" ||
+          (error.status === 412 && error.requestStage === "upload")
         ) {
           const latest = await client
             .read(profile.bookmark_file)
@@ -343,9 +347,18 @@ async function synchronizeCore({
         }
         throw error;
       }
+      // Once Drive accepts the upload, a lagging read must only retry
+      // verification. Persist that before reading the file again.
+      journal.phase = "uploaded";
+      await save(journal);
     } else fail("SyncRecoveryConflict");
   }
-  const confirmedRemote = await client.read(profile.bookmark_file);
+  const confirmedRemote = await client.read(
+    profile.bookmark_file,
+    journal.phase === "uploaded"
+      ? { id: journal.fileId, content: journal.payload }
+      : undefined
+  );
   if (
     !confirmedRemote.exists ||
     confirmedRemote.id !== journal.fileId ||

@@ -1,6 +1,27 @@
-// Independent, read-only Google Drive connector. Credentials stay in memory.
+// Google Drive connector. Credentials stay in memory.
 const { LIMITS, fail } = require("./tree.cjs");
 const API = "https://www.googleapis.com/drive/v3/files";
+const CONSISTENCY_RETRY_DELAYS = [250, 750, 1500];
+function remoteFileChanged(stage) {
+  throw Object.assign(new Error("SyncRemoteFileChanged"), {
+    code: "SyncRemoteFileChanged",
+    requestStage: stage,
+  });
+}
+function waitForRetry(delay, signal) {
+  if (signal?.aborted) fail("SyncCancelled");
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, delay);
+    function cancel() {
+      clearTimeout(timer);
+      reject(Object.assign(new Error("SyncCancelled"), { code: "SyncCancelled" }));
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
 function requestStage(url, options = {}) {
   const address = new URL(url);
   if (address.hostname === "oauth2.googleapis.com") return "oauth";
@@ -113,7 +134,27 @@ class GoogleDriveReader {
       fail("SyncInvalidResponse");
     }
   }
-  async read(name) {
+  async read(name, expected) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const file = await this.#readSnapshot(name);
+        if (expected && (file.id !== expected.id || file.content !== expected.content))
+          remoteFileChanged("download");
+        return file;
+      } catch (error) {
+        // Only a disagreement between successful reads is safe to retry here.
+        const delay = CONSISTENCY_RETRY_DELAYS[attempt];
+        if (
+          delay === undefined ||
+          error.code !== "SyncRemoteFileChanged" ||
+          error.status !== undefined
+        )
+          throw error;
+        await waitForRetry(delay, this.signal);
+      }
+    }
+  }
+  async #readSnapshot(name) {
     if (typeof name !== "string" || !name.trim() || name.includes("/"))
       fail("SyncInvalidFileName");
     if (!this.headers) {
@@ -170,14 +211,14 @@ class GoogleDriveReader {
     const url = API + "/" + encodeURIComponent(file.id);
     const content = await this.request(url + "?alt=media", { headers });
     if (new TextEncoder().encode(content).length !== Number(file.size))
-      fail("SyncRemoteFileChanged");
+      remoteFileChanged("download");
     const after = await this.json(url + "?fields=" + fields, { headers });
     if (
       String(after.version) !== String(file.version) ||
       String(after.size) !== String(file.size) ||
       after.md5Checksum !== file.md5Checksum
     )
-      fail("SyncRemoteFileChanged");
+      remoteFileChanged("metadata");
     return {
       exists: true,
       content,
@@ -256,14 +297,6 @@ class GoogleDriveClient extends GoogleDriveReader {
         }
       );
     }
-    const after = await this.read(name);
-    if (
-      !after.exists ||
-      after.id !== (file.id || createId) ||
-      after.content !== content
-    )
-      fail("SyncRemoteFileChanged");
-    return after;
   }
   async generateId() {
     const data = await this.json(
