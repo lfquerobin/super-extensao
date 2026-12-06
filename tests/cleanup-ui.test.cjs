@@ -27,20 +27,25 @@ async function fixture(initial={},options={}) {
   return {w,d:w.document,local,requests,errors,close:()=>w.close()};
 }
 async function add(f,prefix,value) {f.d.getElementById(prefix+'DomainInput').value=value;f.d.getElementById(prefix+'DomainForm').dispatchEvent(new f.w.Event('submit',{bubbles:true,cancelable:true}));await tick();}
-test('modelos adicionam domínios somente às listas de exclusão escolhidas', async () => {
-  const f = await fixture({cacheCleanupMode:'include', includedCacheSites:['keep.example']});
+test('remover os modelos de proteção preserva os domínios já gravados', async () => {
+  const f = await fixture({
+    excludedSites: ['google.com'],
+    excludedCacheSites: ['mail.google.com'],
+    excludedLocalStorageSites: ['accounts.google.com'],
+  });
   try {
-    await select(f, 'cleanupService', 'github');
-    assert.match(f.d.getElementById('cleanupServiceCoverage').textContent, /github\.com/);
-    f.d.querySelector('[name="protection"][value="cache"]').checked = true;
-    f.d.querySelector('[name="protection"][value="localStorage"]').checked = true;
-    f.d.getElementById('cleanupServiceForm').dispatchEvent(new f.w.Event('submit',{bubbles:true,cancelable:true}));
-    await tick();
-    assert.deepEqual(f.local.excludedSites, ['cookie.example','github.com']);
-    assert.deepEqual(f.local.includedCacheSites, ['keep.example']);
-    assert.deepEqual(f.local.excludedLocalStorageSites, ['gist.github.com','github.com']);
-    assert.equal(f.d.getElementById('cleanupServiceOpen').href, 'https://github.com/');
-    assert.match(f.d.getElementById('popupStatus').textContent, /modo exclusão/);
+    assert.equal(f.d.getElementById('cleanupServiceForm'), null);
+    const lists = [
+      ['exceptions', 'domainList', 'excludedSites', 'google.com'],
+      ['cache', 'cacheDomainList', 'excludedCacheSites', 'mail.google.com'],
+      ['local-storage', 'localStorageDomainList', 'excludedLocalStorageSites', 'accounts.google.com'],
+    ];
+    for (const [tab, list, key, domain] of lists) {
+      f.d.getElementById('tab-' + tab).click();
+      assert.ok(f.d.getElementById(list).textContent.includes(domain));
+      assert.deepEqual(f.local[key], [domain]);
+    }
+    assert.deepEqual(f.errors, []);
   } finally { f.close(); }
 });
 test('preferência de notificação preserva a alteração após falha e permite tentar novamente', async () => {

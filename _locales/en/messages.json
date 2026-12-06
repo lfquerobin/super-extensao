@@ -996,16 +996,6 @@
   "uiCleanupNotificationsSaved": {"message": "Notification preference saved."},
   "uiCleanupNotificationsFailed": {"message": "Could not save the notification preference."},
   "uiCleanupNotificationsRetry": {"message": "Retry saving"},
-  "uiCleanupServiceTemplates": {"message": "Protection templates"},
-  "uiCleanupService": {"message": "Service"},
-  "uiCleanupServiceAdd": {"message": "Add protection"},
-  "uiCleanupServiceOpen": {"message": "Open the service to check your session"},
-  "uiCleanupServiceChoose": {"message": "Choose at least one list."},
-  "uiCleanupServiceInclude": {"message": "The list is in inclusion mode"},
-  "uiCleanupServiceListed": {"message": "Domains are on the exception list"},
-  "uiCleanupServiceMissing": {"message": "Domains to add to the exception list"},
-  "uiCleanupServiceAdded": {"message": "Domains added to the selected lists."},
-  "uiCleanupServiceSkipped": {"message": "Only lists in exclusion mode were updated."},
   "uiCleanupGlobalNotice": {
     "message": "Site lists affect only cookies, cache and local storage. History and form data are still cleared globally."
   },
