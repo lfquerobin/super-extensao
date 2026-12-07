@@ -12,45 +12,29 @@ export type Point = {
 export type Wire = { parent: Point; children: Point[]; trunk?: number };
 type Scene = { points: Point[]; wires: Wire[]; rootY: number; width: number; height: number };
 
-export function centerBranch(scene: Scene, id: string, center: number, branchY?: number): Scene {
-  const wire = scene.wires.find(connection => connection.parent.node.id === id);
-  if (!wire) return scene;
-  const ys = new Map<string, number>();
-  if (branchY !== undefined && wire.parent.depth > 1) ys.set(id, branchY);
-  const middle = (wire.children.length - 1) / 2;
-  const gap = 34;
-  const shift = center - wire.children[Math.floor(middle)].y;
-  const byId = new Map(scene.points.map(point => [point.node.id, point]));
-  for (const [index, child] of wire.children.entries()) {
-    ys.set(child.node.id, center + (index - middle) * gap);
-    const pending = [...(child.node.children || [])];
-    while (pending.length) {
-      const node = pending.pop()!;
-      const point = byId.get(node.id);
-      if (point) ys.set(node.id, point.y + shift);
-      for (const next of node.children || []) pending.push(next);
-    }
-  }
-  let min = 0, max = scene.height;
-  for (const point of scene.points) {
-    const y = ys.get(point.node.id) ?? point.y;
-    min = Math.min(min, y - point.height / 2 - 16);
-    max = Math.max(max, y + point.height / 2 + 32);
-  }
-  const points = scene.points.map(point => ({ ...point, y: (ys.get(point.node.id) ?? point.y) - min }));
-  const updated = new Map(points.map(point => [point.node.id, point]));
-  const outgoing = new Map(scene.wires.map(connection => [connection.parent.node.id, connection]));
-  const wireGaps = new Map(wire.children.map((point, index) => {
-    const childWire = outgoing.get(point.node.id);
-    const headroom = childWire ? childWire.children[0].x - point.x - point.width : 0;
-    return [point.node.id, headroom > 0 ? point.x + point.width + headroom * (index + 1) / (wire.children.length + 1) : undefined];
-  }));
-  const wires = scene.wires.map(wire => ({
-    parent: updated.get(wire.parent.node.id)!,
-    children: wire.children.map(child => updated.get(child.node.id)!),
-    trunk: wireGaps.get(wire.parent.node.id) ?? wire.trunk,
-  }));
-  return { ...scene, points, wires, rootY: scene.rootY - min, height: max - min };
+export function previewBranch(scene: Scene, branch: Bookmark, center: number): Scene {
+  const parent = scene.points.find(point => point.node.id === branch.id);
+  if (!parent || !branch.children?.length) return scene;
+  const middle = (branch.children.length - 1) / 2;
+  const children = branch.children.map((node, index) =>
+    makePoint(node, 3, parent.x + parent.width + 24, center + (index - middle) * 34, ""));
+  const offset = Math.max(0, 28 - children[0].y);
+  const points = [scene.points[0], parent, ...children].map(point => ({ ...point, y: point.y + offset }));
+  const last = points[points.length - 1];
+  return {
+    points,
+    wires: [{ parent: points[1], children: points.slice(2) }],
+    rootY: scene.rootY + offset,
+    width: Math.max(scene.width, parent.x + parent.width + 24 + 148 + 180),
+    height: Math.max(scene.height + offset, last.y + 80),
+  };
+}
+
+function makePoint(node: Bookmark, depth: number, x: number, y: number, focus: string, rootWidth = 66): Point {
+  const active = node.id === focus && depth !== 0;
+  const width = depth === 0 ? rootWidth : depth === 1 ? 186 : node.url === undefined ? 132 : 148;
+  const height = depth < 2 ? 30 : 24;
+  return { node, x, y, width: active ? width + 10 : width, height: active ? height + 4 : height, depth };
 }
 
 export function wirePath(parent: Point, children: readonly Point[], channel?: number): string {
@@ -77,49 +61,33 @@ export function mapLayout(
   root: Bookmark,
   viewport: { width: number; height: number; centerY: number },
   focus: string,
+  rootWidth = 66,
 ) {
   const points: Point[] = [];
   const wires: Wire[] = [];
-  const weights = new Map<string, number>();
   const secondLevel: Point[] = [];
   const pitch = 30;
   let row = 0;
 
-  function weight(node: Bookmark): number {
-    const previous = weights.get(node.id);
-    if (previous !== undefined) return previous;
-    const total = Math.max(1, (node.children || []).reduce((sum, child) => sum + weight(child), 0));
-    weights.set(node.id, total);
-    return total;
-  }
-
   function addPoint(node: Bookmark, depth: number, x: number, y: number): Point {
-    const active = node.id === focus && depth !== 0;
-    const width = depth === 0 ? 66 : depth === 1 ? 186 : node.url === undefined ? 132 : 148;
-    const height = depth < 2 ? 30 : 24;
-    const point = { node, x, y, width: active ? width + 10 : width, height: active ? height + 4 : height, depth };
+    const point = makePoint(node, depth, x, y, focus, rootWidth);
     points.push(point);
     if (depth === 2) secondLevel.push(point);
     return point;
   }
 
-  function placeBranch(node: Bookmark, depth: number, x: number): Point {
-    const span = weight(node) * pitch;
-    const parent = addPoint(node, depth, x, row + span / 2);
-    const children = (node.children || []).map(child => placeBranch(child, depth + 1, x + parent.width + 24));
-    if (children.length) wires.push({ parent, children });
-    else row += pitch;
-    return parent;
-  }
-
   const rootCenter = Math.max(57, Math.min(360, Math.round(viewport.width * .22)));
-  const origin = addPoint(root, 0, rootCenter - 33, 0);
+  const origin = addPoint(root, 0, Math.max(12, rootCenter - rootWidth / 2), 0);
   const firstLevel = root.children || [];
   // Each main folder gets its own channel so long branches never draw on the same trunk.
   const firstLevelGap = firstLevel.length * 4 + 26;
   const first = firstLevel.map((node, index) => {
     const parent = addPoint(node, 1, origin.x + origin.width + 34, (index - (firstLevel.length - 1) / 2) * 38);
-    const children = (node.children || []).map(child => placeBranch(child, 2, parent.x + parent.width + firstLevelGap));
+    const children = (node.children || []).map(child => {
+      const point = addPoint(child, 2, parent.x + parent.width + firstLevelGap, row + pitch / 2);
+      row += pitch;
+      return point;
+    });
     if (children.length) {
       wires.push({ parent, children, trunk: parent.x + 204 + index * 4 });
       row += 12;

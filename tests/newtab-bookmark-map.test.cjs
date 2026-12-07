@@ -35,7 +35,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const item = { id: "3", parentId: "4", title: "Cloudflare", url: "https://www.cloudflare.com/" };
   const archive = { id: "2", parentId: "0", title: "Arquivo", children: [] };
   const reference = { id: "6", parentId: "4", title: "Documentação", children: [
-    { id: "7", parentId: "6", title: "Referência", url: "https://example.test/guide" },
+    { id: "7", parentId: "6", title: "Referência", children: [
+      { id: "9", parentId: "7", title: "Guia", url: "https://example.test/guide" },
+    ] },
   ] };
   const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item, reference] };
   const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder] }, archive] };
@@ -102,43 +104,37 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, true);
     assert.equal(query('[data-bookmark-id="3"]').textContent, "Cloudflare");
     assert.equal(query('[data-bookmark-id="1"]'), null);
-    assert.equal(query(".bm-point[hidden]"), null);
+    const node = id => query(`[data-bookmark-id="${id}"]`);
+    const current = () => query(".bm-trail [aria-current]").textContent;
+    const hover = async id => act(async () => {
+      Simulate.pointerMove(node(id), { pointerType: "mouse", clientX: 320, clientY: 200 });
+      await settle();
+    });
+    assert.equal(node("6").closest(".bm-point").dataset.depth, "2");
+    assert.equal(node("7"), null);
     assert.equal(bookmarks.onChanged.count(), 1);
-    await act(async () => key("ArrowRight"));
-    assert.equal(doc.activeElement.dataset.bookmarkId, "4");
-    assert.equal(query(".bm-point[hidden]"), null);
-    await act(async () => doc.activeElement.click());
-    assert.equal(query(".bm-point[hidden]"), null);
-    const wireCount = doc.querySelectorAll(".bm-wires path").length;
-    await act(async () => {
-      Simulate.pointerMove(query('[data-bookmark-id="6"]'), { pointerType: "mouse", clientX: 320, clientY: 200 });
-      await settle();
-    });
-    assert.ok(query('[data-bookmark-id="3"]').closest("[hidden]"));
-    assert.equal(query('[data-bookmark-id="2"]').closest("[hidden]"), null);
-    assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
-    assert.equal(doc.querySelectorAll(".bm-wires path").length, wireCount);
+    await hover("4");
+    assert.ok(node("2"));
+    assert.equal(node("7"), null);
+    await hover("6");
+    assert.equal(current(), "Bookmark root");
+    assert.equal(node("4"), null);
+    assert.equal(node("3"), null);
+    assert.ok(node("7"));
+    assert.equal(node("9"), null);
     await act(async () => Simulate.pointerLeave(query(".bm-layout"), { pointerType: "mouse" }));
-    assert.equal(query(".bm-point[hidden]"), null);
-    archive.children = [{ id: "8", parentId: archive.id, title: "Item externo", url: "https://example.test/elsewhere" }];
-    await act(async () => { bookmarks.onCreated.fire(); await settle(); });
-    await act(async () => {
-      Simulate.pointerMove(query('[data-bookmark-id="4"]'), { pointerType: "mouse", clientX: 140, clientY: 210 });
-      await settle();
-    });
-    assert.ok(query('[data-bookmark-id="8"]').closest("[hidden]"));
-    assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
-    await act(async () => query('[data-bookmark-id="6"]').click());
-    await act(async () => Simulate.pointerLeave(query(".bm-layout"), { pointerType: "mouse" }));
-    assert.ok(query('[data-bookmark-id="8"]').closest("[hidden]"));
-    assert.ok(query('[data-bookmark-id="3"]').closest("[hidden]"));
-    assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
+    assert.ok(node("4"));
+    assert.equal(node("7"), null);
+    await hover("6");
+    await act(async () => node("6").click());
+    assert.equal(query(".bm-origin button"), node("6"));
+    assert.equal(current(), "Documentação");
+    assert.equal(node("7").closest(".bm-point").dataset.depth, "1");
+    assert.equal(node("9").closest(".bm-point").dataset.depth, "2");
     await act(async () => key("Backspace"));
-    assert.equal(query(".bm-trail [aria-current]").textContent, "Infraestrutura");
-    assert.equal(query('[data-bookmark-id="3"]').closest("[hidden]"), null);
+    assert.equal(current(), "Infraestrutura");
     await act(async () => key("Backspace"));
-    assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
-    assert.equal(query(".bm-point[hidden]"), null);
+    assert.equal(current(), "Bookmark root");
     await act(async () => key("ArrowRight"));
     await act(async () => key("ArrowRight"));
     assert.equal(doc.activeElement.dataset.bookmarkId, "3");
@@ -173,7 +169,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       frame.dispatchEvent(new w.Event("scroll"));
       await settle();
     });
-    assert.equal(canvas.querySelectorAll(".bm-link").length, 402);
+    assert.equal(canvas.querySelectorAll(".bm-link").length, 401);
     assert.equal(canvas.querySelectorAll(".bm-point[hidden]").length, 0);
     assert.equal(canvas.style.getPropertyValue("--bm-fit"), "");
     await act(async () => query(".bm-pan-ahead").click());

@@ -504,6 +504,8 @@ template {
 }
 .bm-origin button {
   width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
   border: 1px solid var(--bm-edge);
   background: var(--bm-glass-raised);
@@ -515,7 +517,6 @@ template {
 .bm-dock[data-sticky] { position: sticky; }
 .bm-dock :is(.bm-origin, .bm-point) { pointer-events: auto; }
 .bm-point { position: absolute; z-index: 2; }
-.bm-point[hidden] { display: none; }
 .bm-node {
   position: relative;
   display: flex;
@@ -543,7 +544,7 @@ template {
 }
 .bm-major > span { flex: 1; }
 .bm-node.bm-link { color: var(--text); background: var(--bm-glass); }
-.bm-dialog .bm-node:is(:hover, :focus-visible, [data-selected]), .bm-link-wrap:focus-within .bm-link {
+.bm-dialog .bm-node:is(:hover, :focus-visible), .bm-link-wrap:focus-within .bm-link {
   color: var(--bm-accent);
   outline: 0;
   border-color: var(--bm-edge);

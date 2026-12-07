@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.8.8.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.8.9.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
 
@@ -61,7 +61,7 @@ A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botõ
 
 Na **Nova guia**, abra o editor e selecione **Adicionar widget → Mapa de favoritos**. Posicione a estrela pelos ajustes de exibição do widget e passe o mouse sobre ela ou clique para abrir a árvore. Use as setas para percorrer os nós, **Enter** para ativar e **R** para voltar à raiz.
 
-O mapa começa aberto, com a raiz à esquerda, alinhada ao centro vertical. Ao passar o ponteiro sobre um nó, o ramo recebe foco temporário. Clicar numa pasta traz o ramo para a posição de referência e mantém o foco nele ao retirar o ponteiro. Os ancestrais ficam à esquerda. Para voltar, use a trilha, **Backspace** para subir um nível ou **R** para abrir toda a árvore na raiz. A câmera acompanha o ponteiro perto das bordas. Também dá para arrastar o fundo, usar o trackpad ou clicar nas setas laterais quando aparecerem.
+O mapa abre com dois níveis e a raiz à esquerda, alinhada ao centro vertical. Passe o ponteiro sobre uma pasta do segundo nível para ver os filhos dela. Ao clicar numa pasta, ela ocupa a posição da raiz e os dois níveis seguintes aparecem. Para voltar, use a trilha, **Backspace** para subir um nível ou **R** para voltar à raiz. A câmera acompanha o ponteiro perto das bordas. Também dá para arrastar o fundo, usar o trackpad ou clicar nas setas laterais quando aparecerem.
 
 Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. **Abrir em guia privada** é uma preferência local por favorito. Para usá-la, permita a execução da Super Extensão no modo privado nas configurações do navegador.
 
