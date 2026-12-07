@@ -100,6 +100,10 @@ function bookmarkTitle(node: Bookmark) {
   return node.title || node.url || t("Unnamed folder");
 }
 
+function normalizeSearch(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
 function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
   const saved = graph.data.privateIds.has(node.id);
   const { state, writer } = useWriter<boolean>(enabled => setPrivate(node.id, enabled));
@@ -173,10 +177,18 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const [focusId, setFocusId] = useState(data.root.id);
   const [editId, setEditId] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(false);
+  const [query, setQuery] = useState<string>();
+  const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | undefined>();
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const searchReturnFocus = useRef<HTMLElement | null>(null);
+  const restoreSearchFocus = useRef(false);
+  const selectedResult = useRef<HTMLLIElement>(null);
+  const resultsId = useId();
   const drag = useRef<Drag>();
   const motion = useRef<PointerMotion>();
   const lastOrigin = useRef<number>();
@@ -208,6 +220,21 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const visibleIds = useMemo(() => new Set(scene.points.map(point => point.node.id)), [scene]);
   const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
+  const searching = query !== undefined;
+  const searchIndex = useMemo(() => Array.from(data.nodes.values())
+    .filter(node => node.id !== top)
+    .map(node => ({
+      node,
+      text: normalizeSearch(`${bookmarkTitle(node)} ${node.url ?? ""}`),
+    })), [data, top]);
+  const results = useMemo(() => {
+    const text = normalizeSearch(query?.trim() ?? "");
+    if (!text) return [];
+    const terms = text.split(/\s+/);
+    return searchIndex.filter(entry => terms.every(term => entry.text.includes(term)));
+  }, [query, searchIndex]);
+  const selectedIndex = Math.min(resultIndex, results.length - 1);
+  const resultId = (index: number) => `${resultsId}-${index}`;
 
   const stopFollowing = () => {
     if (!motion.current) return;
@@ -219,6 +246,31 @@ function BookmarkGraph({ data, dialog, active, close }: {
     canvas.current?.style.removeProperty("--bm-look-x");
     canvas.current?.style.removeProperty("--bm-look-y");
   };
+  const startSearch = (text = "") => {
+    resetLook();
+    searchReturnFocus.current = document.activeElement as HTMLElement | null;
+    setQuery(text);
+    setResultIndex(0);
+  };
+  const closeSearch = (restoreFocus = true) => {
+    restoreSearchFocus.current = restoreFocus;
+    setQuery(undefined);
+  };
+
+  useLayoutEffect(() => {
+    if (searching) {
+      searchInput.current?.focus();
+      const end = searchInput.current?.value.length ?? 0;
+      searchInput.current?.setSelectionRange(end, end);
+    } else if (restoreSearchFocus.current) {
+      restoreSearchFocus.current = false;
+      const previous = searchReturnFocus.current;
+      (previous?.isConnected ? previous : searchButton.current)?.focus({ preventScroll: true });
+    }
+  }, [searching]);
+  useLayoutEffect(() => {
+    selectedResult.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedIndex, results]);
 
   const followPointer = (frame: HTMLDivElement, time: number) => {
     const state = motion.current;
@@ -298,6 +350,10 @@ function BookmarkGraph({ data, dialog, active, close }: {
       setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
     });
   };
+  const openResult = (node: Bookmark) => {
+    closeSearch();
+    activate(node);
+  };
   const graph: GraphState = {
     data, activate,
     focus: node => setFocusId(node.id),
@@ -323,6 +379,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!active) {
       lastOrigin.current = undefined;
       setPreviewId(undefined);
+      setQuery(undefined);
       return;
     }
     const frame = viewport.current;
@@ -347,19 +404,40 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [active, scene, size.centerY]);
 
   const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
     const key = event.key;
     if (key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       if (editorOpen) closeEditor();
+      else if (searching) closeSearch();
       else close();
       return;
     }
     if (editorOpen || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (key.toLowerCase() === "r") {
+    if (searching) {
+      if (event.target !== searchInput.current) return;
+      if (key === "Enter" && selectedIndex >= 0) {
+        event.preventDefault();
+        openResult(results[selectedIndex].node);
+      }
+      if ((key === "ArrowUp" || key === "ArrowDown") && results.length) {
+        event.preventDefault();
+        const step = key === "ArrowDown" ? 1 : -1;
+        setResultIndex((selectedIndex + step + results.length) % results.length);
+      }
+      return;
+    }
+    if (key === "R" && event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
       enter(top, true);
+      return;
+    }
+    if (Array.from(key).length === 1 && key.trim()) {
+      event.preventDefault();
+      event.stopPropagation();
+      startSearch(key);
       return;
     }
     if (key === "Backspace") {
@@ -469,7 +547,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
           {id === top ? t("Bookmark root") : data.nodes.get(id)?.title || t("Unnamed folder")}
         </button>)}
       </nav>
-      <div className="bm-stage">
+      <div className="bm-stage" onPointerDownCapture={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={() => {
             resetLook();
             if (!editorOpen) setPreviewId(undefined);
@@ -498,6 +576,39 @@ function BookmarkGraph({ data, dialog, active, close }: {
           </div>
         </div>
       </div>
+      {!editorOpen && <div className="bm-search">
+        <button type="button" className="bm-search-trigger" ref={searchButton} hidden={searching}
+          aria-label={t("Search bookmarks")} title={t("Search bookmarks")} onClick={() => startSearch()}>
+          <Icon name="search" size={17} />
+        </button>
+        {searching && <div className="bm-search-panel">
+          <div className="bm-search-field">
+            <Icon name="search" size={17} />
+            <input ref={searchInput} type="text" role="combobox" aria-label={t("Search bookmarks")}
+              aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
+              aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
+              placeholder={t("Search bookmarks")} value={query} onChange={event => {
+                setQuery(event.target.value);
+                setResultIndex(0);
+              }} />
+            <button type="button" aria-label={t("Close search")} onClick={() => closeSearch()}>
+              <Icon name="x" size={17} />
+            </button>
+          </div>
+          <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}>
+            {results.map(({ node }, index) => {
+              const folders = pathTo(data, node.id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
+              const selected = index === selectedIndex;
+              return <li key={node.id} id={resultId(index)} role="option" aria-selected={selected}
+                ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}>
+                <Icon name={node.url === undefined ? "folder" : "arrow-up-right"} size={15} />
+                <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
+              </li>;
+            })}
+          </ul>
+          {query?.trim() && !results.length && <p role="status">{t("No matching bookmarks.")}</p>}
+        </div>}
+      </div>}
       {editable?.url !== undefined && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
       {notice && <div className="bm-notice" role="alert">
         {notice === "private" ? t("Allow the extension in private mode to open this bookmark.") : t("Could not open this bookmark.")}

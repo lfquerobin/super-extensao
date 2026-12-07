@@ -165,7 +165,7 @@
   text-align: left;
   font: 13px/1.4 system-ui, sans-serif;
 }
-.bm-origin button, .bm-dialog .bm-node, .bm-editor, .bm-notice {
+.bm-origin button, .bm-dialog .bm-node, .bm-editor, .bm-notice, .bm-search-panel, .bm-search-trigger {
   border: 1px solid var(--line);
   border-top-color: var(--bm-edge);
   border-radius: var(--control-radius);
@@ -240,6 +240,47 @@
 .bm-editor button, .bm-notice button, .bm-save-error button { border: 0; background: transparent; text-decoration: underline; padding: 2px 4px; }
 .bm-editor [role="alert"], .bm-save-error { color: var(--danger); }
 .bm-link-tools .bm-save-error { max-width: 170px; white-space: normal; }
+.bm-search {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  right: clamp(16px, 4vw, 60px);
+  width: min(440px, calc(100% - 32px));
+  pointer-events: none;
+}
+.bm-search-panel, .bm-search-trigger { pointer-events: auto; }
+.bm-search-trigger:not([hidden]) {
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  width: 38px;
+  height: 38px;
+}
+.bm-search-panel { border-radius: var(--card-radius); }
+.bm-search-field { display: flex; align-items: center; gap: 9px; padding: 8px 12px; }
+.bm-search-field input { flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--control-radius); background: transparent; }
+.bm-search-field input::placeholder { color: var(--muted); opacity: 1; }
+.bm-search-field:focus-within { box-shadow: inset 0 -1px var(--bm-edge); }
+.bm-search-field button { display: grid; place-items: center; border: 0; background: transparent; padding: 4px; }
+.bm-search-panel ul { max-height: min(55vh, 400px); overflow: auto; overscroll-behavior: contain; padding: 5px; }
+.bm-search-panel li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--control-radius);
+  cursor: pointer;
+}
+.bm-search-panel li:is(:hover, [aria-selected="true"]) { background: var(--bm-glass-active); color: var(--bm-accent); }
+.bm-search-panel li span { min-width: 0; }
+.bm-search-panel strong, .bm-search-panel small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bm-search-panel small, .bm-search-panel p { color: var(--muted); }
+.bm-search-panel p { margin: 8px 12px 12px; }
 @media (max-width: 660px) {
   .bm-trail { display: flex; flex-wrap: wrap; max-width: calc(100% - 50px); }
 }

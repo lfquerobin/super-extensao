@@ -97,7 +97,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const widget = load("BookmarkMap.tsx").default;
   const renderer = createRoot(doc.getElementById("root"));
   const query = selector => doc.querySelector(selector);
-  const key = value => doc.activeElement.dispatchEvent(new w.KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true }));
+  const key = (value, modifiers) => doc.activeElement.dispatchEvent(new w.KeyboardEvent("keydown", {
+    key: value, bubbles: true, cancelable: true, ...modifiers,
+  }));
   const settle = () => new Promise(resolve => setTimeout(resolve, 115));
   try {
     await act(async () => renderer.render(React.createElement(React.StrictMode, null, React.createElement(widget))));
@@ -105,6 +107,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, true);
     const node = id => query(`[data-bookmark-id="${id}"]`);
     const current = () => query(".bm-trail [aria-current]").textContent;
+    const search = () => query(".bm-search input");
+    const searchFor = async text => act(async () => { search().value = text; Simulate.change(search()); });
     const edgeButtons = ".bm-pan-ahead, .bm-pan-back, .bm-home-edge";
     assert.equal(node("1"), null);
     assert.ok(node("2"));
@@ -112,6 +116,22 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("3"), null);
     assert.equal(query(edgeButtons), null);
     assert.equal(bookmarks.onChanged.count(), 1);
+    await act(async () => key("r"));
+    assert.equal(doc.activeElement, search());
+    assert.equal(search().value, "r");
+    await searchFor("guia configuracao");
+    const result = query('.bm-search [aria-selected="true"]');
+    assert.match(result.textContent, /Infraestrutura › Documentação › Referência/);
+    assert.equal(node("9"), null);
+    await act(async () => key("Enter"));
+    assert.equal(tabs.pop()[1].url, "https://example.test/guide");
+    assert.equal(search(), null);
+    await act(async () => query(".bm-search-trigger").click());
+    await searchFor("nenhum resultado");
+    assert.equal(query(".bm-search [role=status]").textContent, "No matching bookmarks.");
+    await act(async () => key("Escape"));
+    assert.equal(query("dialog").open, true);
+    assert.equal(search(), null);
     const hover = async id => act(async () => Simulate.pointerMove(node(id), { pointerType: "mouse", clientX: 320, clientY: 200 }));
     await hover("4");
     assert.ok(node("3"));
@@ -173,9 +193,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query('[data-bookmark-id="3"]').textContent, item.title);
     await act(async () => key("Escape"));
     assert.equal(query(".bm-editor").hidden, true);
-    await act(async () => key("r"));
+    await act(async () => key("R", { shiftKey: true }));
     assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
     assert.equal(query(".bm-point[hidden]"), null);
+    await act(async () => key("c"));
+    await searchFor("www.cloudflare.com");
+    await act(async () => key("Enter"));
+    assert.equal(windows.at(-1).incognito, true);
+    assert.equal(windows.at(-1).url, item.url);
+    await act(async () => key("d"));
+    await searchFor("documentacao");
+    await act(async () => key("ArrowDown"));
+    await act(async () => key("Enter"));
+    assert.equal(current(), "Documentação");
+    await act(async () => key("R", { shiftKey: true }));
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");
     archive.children = Array.from({ length: 400 }, (_, index) => ({
@@ -191,7 +222,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(canvas.querySelectorAll(".bm-link").length, 400);
     assert.equal(query(edgeButtons), null);
     frame.scrollLeft = 100;
-    await act(async () => key("r"));
+    await act(async () => key("R", { shiftKey: true }));
     assert.equal(frame.scrollLeft, 0);
     assert.equal(query(".bm-canvas"), canvas);
     await act(async () => key("Escape"));
