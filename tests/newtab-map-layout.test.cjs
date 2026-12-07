@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -45,6 +45,13 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(isNearWire(wire, wireTrunk, (wire.parent.y + childY) / 2, 15), true);
   assert.equal(isNearWire(wire, wire.children[0].x - 2, childY + 15, 15), true);
   assert.equal(isNearWire(wire, wire.children[0].x - 2, childY + 16, 15), false);
+  const from = { x: second.x + second.width / 2, y: second.y };
+  const diagonal = { x: (from.x + wire.children[0].x) / 2, y: (from.y + childY) / 2 };
+  assert.equal(isNearWire(wire, diagonal.x, diagonal.y, 15), false);
+  assert.equal(isInPreviewApproach(wire, from, diagonal, 15), true);
+  assert.equal(isInPreviewApproach(wire, from, { x: wire.children[0].x + 4, y: (wire.children[0].y + childY) / 2 }, 15), true);
+  assert.equal(isInPreviewApproach(wire, from, { ...diagonal, y: diagonal.y + 45 }, 15), false);
+  assert.equal(isInPreviewApproach(wire, from, { x: from.x, y: second.y + 25 }, 15), false);
   assert.equal(preview.wires[1].children[0].x, second.x + 196 + 34);
   assert.ok(first.x + first.width > preview.wires[1].children[0].x);
   assert.equal(preview.wires[2].children[0].x, preview.wires[2].parent.x + preview.wires[2].parent.width + 34);

@@ -8,7 +8,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, openBookmark, openPrivateSettings,
   PrivateAccessRequired, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
+import { isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -211,6 +211,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const resultsId = useId();
   const drag = useRef<Drag>();
   const motion = useRef<PointerMotion>();
+  const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<number>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
   const top = data.root.id;
@@ -576,13 +577,14 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const tools = target.closest<HTMLElement>("[data-tools-for]");
     const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
     const id = item?.dataset.bookmarkId ?? tools?.dataset.toolsFor;
-    if (id === chosen) setHoveredId(undefined);
+    let nextHover = hoveredId;
+    if (id === chosen) nextHover = undefined;
     else if (id !== hoveredId) {
       const point = id === undefined ? undefined : visiblePoints.get(id);
       const hovered = hoveredId === undefined ? undefined : visiblePoints.get(hoveredId);
       const bounds = hovered && buttonFor(hovered.node.id)?.getBoundingClientRect();
       const onBranch = point && (point.node.parentId === hoveredId || preview.has(point.node.id));
-      if (!bounds || onBranch) setHoveredId(point?.node.id);
+      if (!bounds || onBranch) nextHover = point?.node.id;
       else {
         const margin = bounds.height / 2;
         const distanceX = Math.max(0, bounds.left - event.clientX, event.clientX - bounds.right);
@@ -590,13 +592,26 @@ function BookmarkGraph({ data, dialog, active, close }: {
         if (Math.hypot(distanceX, distanceY) > margin) {
           const wire = scene.wires.find(wire => wire.parent === hovered);
           const canvasBounds = wire && canvas.current?.getBoundingClientRect();
-          const nearWire = wire && canvasBounds && isNearWire(wire,
-            (event.clientX - canvasBounds.left) / mapZoom,
-            (event.clientY - canvasBounds.top) / mapZoom, margin / mapZoom);
-          if (!nearWire) setHoveredId(point?.node.id);
+          const anchor = hoverAnchor.current;
+          let approaching = false;
+          if (wire && canvasBounds) {
+            const toCanvas = (x: number, y: number) => ({
+              x: (x - canvasBounds.left) / mapZoom, y: (y - canvasBounds.top) / mapZoom,
+            });
+            const pointer = toCanvas(event.clientX, event.clientY);
+            const tolerance = margin / mapZoom;
+            approaching = isNearWire(wire, pointer.x, pointer.y, tolerance) ||
+              (!!anchor && anchor.id === hoveredId &&
+                isInPreviewApproach(wire, toCanvas(anchor.x, anchor.y), pointer, tolerance));
+          }
+          if (!approaching) nextHover = point?.node.id;
         }
       }
     }
+    if (nextHover !== hoveredId) setHoveredId(nextHover);
+    if (item && id !== undefined && id === nextHover) {
+      hoverAnchor.current = { id, x: event.clientX, y: event.clientY };
+    } else if (nextHover !== hoveredId) hoverAnchor.current = undefined;
     if (tools || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       stopFollowing();
       return;
