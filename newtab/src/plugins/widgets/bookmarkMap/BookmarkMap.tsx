@@ -133,14 +133,15 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
   );
 }
 
-function Branch({ point, graph, preview }: { point: Point; graph: GraphState; preview: ReadonlySet<string> }) {
-  const { node, width, expandedWidth, height, x, y } = point;
-  const expanded = preview.has(node.id);
+function Branch({ point, graph, expanded, foreground }: {
+  point: Point; graph: GraphState; expanded: boolean; foreground: boolean;
+}) {
+  const { node, width, height, x, y } = point;
   const isFolder = node.url === undefined;
   const buttonClass = "bm-node bm-major";
   return (
-    <li className="bm-point" data-path={expanded || undefined} data-preview={preview.has(node.parentId ?? "") || undefined}
-      style={{ left: x, top: y - height / 2, width, height, "--bm-expanded-width": expandedWidth + "px" } as React.CSSProperties}>
+    <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined}
+      style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? (
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
           title={bookmarkTitle(node)} aria-expanded={node.children?.length ? expanded : undefined}
@@ -205,6 +206,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const scene = useMemo(() => mapLayout(currentRoot, size, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
     node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
   const visibleIds = useMemo(() => new Set(scene.points.map(point => point.node.id)), [scene]);
+  const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
 
   const stopFollowing = () => {
@@ -487,7 +489,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
               </button>
             </div>
             <ul>
-              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} preview={preview} />)}
+              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)}
+                foreground={foreground !== undefined && point.node.parentId === foreground} />)}
               {!scene.points.length && <li className="bm-empty" style={{ position: "absolute", left: scene.origin.x + scene.origin.width + 16, top: scene.origin.y - 14 }}>
                 {t(chosen === top ? "No bookmarks yet." : "Empty folder")}
               </li>}

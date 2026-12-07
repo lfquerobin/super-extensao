@@ -5,7 +5,6 @@ export type Point = {
   x: number;
   y: number;
   width: number;
-  expandedWidth: number;
   height: number;
 };
 
@@ -48,7 +47,6 @@ export function mapLayout(
     x: Math.max(12, rootCenter - rootWidth / 2),
     y: Math.max(viewport.centerY, halfHeight + 28),
     width: rootWidth,
-    expandedWidth: rootWidth,
     height: 30,
   };
   const points: Point[] = [];
@@ -62,12 +60,13 @@ export function mapLayout(
     const nodes = parent.node.children;
     const middle = (nodes.length - 1) / 2;
     const start = parent === origin ? origin.y - middle * pitch : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
+    let columnRight = x;
     const column = nodes.map((node, index) => {
-      const width = node.id === focus ? 196 : 186;
+      const minWidth = node.id === focus ? 196 : 186;
+      columnRight = Math.max(columnRight, x + minWidth);
       const point: Point = {
         node, x, y: start + index * pitch,
-        width,
-        expandedWidth: Math.max(width, Math.ceil(titleWidth(node)) + 56),
+        width: Math.max(minWidth, Math.ceil(titleWidth(node)) + 56),
         height: node.id === focus ? 34 : 30,
       };
       right = Math.max(right, point.x + point.width);
@@ -75,11 +74,12 @@ export function mapLayout(
       points.push(point);
       return point;
     });
-    wires.push({ parent: { ...parent, width: parent.expandedWidth }, children: column });
+    wires.push({ parent, children: column });
     const folder = column.find(point => preview.has(point.node.id));
     if (!folder) break;
     parent = folder;
-    x = Math.max(right, folder.x + folder.expandedWidth) + 34;
+    // A long title can cross into the next column without moving the preview of a different folder.
+    x = Math.max(columnRight, folder.x + folder.width) + 34;
   }
 
   return {

@@ -39,13 +39,11 @@ test("the map connects only direct children to the centered root", () => {
   assert.deepEqual(preview.points.slice(0, 2), scene.points);
   assert.equal(preview.wires[1].parent.node.id, "light");
   assert.equal(preview.wires[2].parent.node.id, "nested");
-  assert.equal(preview.wires[1].children[0].x, second.x + first.width + 34);
-  assert.ok(first.expandedWidth > first.width);
-  assert.equal(preview.wires[2].parent.width, preview.wires[2].parent.expandedWidth);
+  assert.equal(preview.wires[1].children[0].x, second.x + 196 + 34);
+  assert.ok(first.x + first.width > preview.wires[1].children[0].x);
   assert.equal(preview.wires[2].children[0].x, preview.wires[2].parent.x + preview.wires[2].parent.width + 34);
   assert.equal(preview.points.at(-1).node.id, "final");
-  assert.equal(preview.points.at(-1).width, 186);
-  assert.ok(preview.points.at(-1).expandedWidth > titleWidth(finalLink));
+  assert.ok(preview.points.at(-1).width > titleWidth(finalLink));
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 
