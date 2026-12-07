@@ -561,21 +561,19 @@ template {
 }
 .bm-link-tools { top: 50%; left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
 .bm-folder-tools {
-  top: 100%;
+  top: calc(100% + 2px);
   left: 0;
   grid-template-columns: auto auto;
   align-items: center;
   column-gap: 12px;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--control-radius);
-  background: linear-gradient(155deg, var(--bm-glass-raised), var(--bm-glass) 78%), var(--bg);
-  box-shadow: var(--bm-glass-shadow);
-  backdrop-filter: var(--bm-glass-blur);
 }
-.bm-point .bm-folder-tools { left: 55%; }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools, .bm-origin .bm-folder-tools {
-  visibility: visible; opacity: 1; pointer-events: auto;
+  visibility: visible; opacity: 1;
+}
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools,
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools :is(label, button),
+.bm-origin .bm-folder-tools :is(label, button) {
+  pointer-events: auto;
 }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
 .bm-node-tools label, .bm-node-tools > button {
