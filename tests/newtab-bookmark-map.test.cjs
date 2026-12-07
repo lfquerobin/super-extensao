@@ -47,19 +47,25 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
     getTree: async () => structuredClone([tree]),
     update: async (id, change) => {
-      assert.equal(id, item.id);
-      Object.assign(item, change);
+      const target = id === folder.id ? folder : item;
+      assert.equal(id, target.id);
+      Object.assign(target, change);
       bookmarks.onChanged.fire(id, change);
-      return structuredClone(item);
+      return structuredClone(target);
     },
   };
   const windows = [], tabs = [], newTabs = [], values = {};
   let privateAllowed = false;
+  let rejectFolderPrivacy = false;
   const storage = {
     onChanged: signal(),
     local: {
       get: async keys => Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])),
-      set: async changes => { Object.assign(values, changes); storage.onChanged.fire(changes, "local"); },
+      set: async changes => {
+        if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
+        Object.assign(values, changes);
+        storage.onChanged.fire(changes, "local");
+      },
       remove: async key => { delete values[key]; storage.onChanged.fire({ [key]: {} }, "local"); },
     },
   };
@@ -271,6 +277,50 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("ArrowDown"));
     await act(async () => key("Enter"));
     assert.equal(current(), "Documentação");
+    await act(async () => key("r"));
+    const tools = id => query(`[data-tools-for="${id}"]`);
+    const folderPrivacy = () => tools("4").querySelector("input");
+    await hover("4");
+    await pointerAt(folderPrivacy(), 335, 246);
+    assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
+    rejectFolderPrivacy = true;
+    await act(async () => folderPrivacy().click());
+    assert.match(tools("4").querySelector("[role=alert]").textContent, /could not be saved/);
+    const beforeFailure = windows.length;
+    await act(async () => node("3").click());
+    assert.equal(windows.length, beforeFailure);
+    assert.equal(tabs.length, 0);
+    await act(async () => node("4").click());
+    assert.ok(query(".bm-origin").contains(tools("4")));
+    rejectFolderPrivacy = false;
+    await act(async () => tools("4").querySelector("[role=alert] button").click());
+    assert.equal(values["superBookmarkMap/private/4"], true);
+    assert.equal(tools("6").querySelector("input").disabled, true);
+    assert.equal(tools("6").querySelector("input").checked, true);
+    await act(async () => key("f"));
+    await searchFor("guia configuracao");
+    await act(async () => auxClick(query('.bm-search [aria-selected="true"]')));
+    assert.equal(windows.length, beforeFailure + 1);
+    assert.equal(windows.at(-1).url, "https://example.test/guide");
+    assert.equal(windows.at(-1).incognito, true);
+    assert.equal(newTabs.length, 0);
+    await act(async () => key("Escape"));
+    await act(async () => folderPrivacy().click());
+    assert.equal(values["superBookmarkMap/private/4"], undefined);
+    assert.equal(values["superBookmarkMap/private/3"], true);
+    assert.equal(tools("6").querySelector("input").disabled, false);
+    await act(async () => key("f"));
+    await searchFor("guia configuracao");
+    await act(async () => key("Enter"));
+    assert.equal(tabs.pop()[1].url, "https://example.test/guide");
+    await act(async () => tools("4").querySelector("button").click());
+    const folderName = query(".bm-editor input");
+    assert.equal(query(".bm-editor").getAttribute("aria-label"), "Edit folder");
+    assert.equal(query(".bm-editor input[type=url]"), null);
+    await act(async () => { folderName.value = "Infraestrutura digital"; Simulate.change(folderName); await settle(); });
+    assert.equal(folder.title, "Infraestrutura digital");
+    assert.equal(current(), folder.title);
+    await act(async () => key("Escape"));
     await act(async () => key("r"));
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");

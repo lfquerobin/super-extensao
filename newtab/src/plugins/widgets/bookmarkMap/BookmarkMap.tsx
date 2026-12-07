@@ -16,10 +16,12 @@ type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModa
 type Drag = { pointer: number; x: number; y: number; left: number; top: number };
 type PointerMotion = { x: number; y: number; fractionX: number; fractionY: number; request: number; time?: number };
 const mapZoom = 1.08;
+type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
 type GraphState = {
-  data: BookmarkSnapshot;
+  privacy: (node: Bookmark) => { enabled: boolean; inherited: boolean; draft?: PrivacyDraft };
+  setPrivacy: (id: string, enabled: boolean) => void;
   focus: (node: Bookmark) => void;
-  activate: (node: Bookmark, privateMode?: boolean, backgroundTab?: boolean) => void;
+  activate: (node: Bookmark, backgroundTab?: boolean) => void;
   edit: (node: Bookmark) => void;
 };
 
@@ -59,6 +61,7 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
   const activePatches = useRef<Patch>({});
   const validTitle = title.trim().length > 0 || title === node.title;
   const validUrl = bookmarkUrl(url);
+  const editLabel = node.url === undefined ? t("Edit folder") : t("Edit bookmark");
   useEffect(() => {
     if (!hidden) titleInput.current?.focus();
   }, [hidden]);
@@ -85,14 +88,16 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
     });
   };
   return (
-    <section className="bm-editor" hidden={hidden} aria-label={t("Edit bookmark")}>
-      <header><strong>{t("Edit bookmark")}</strong><button type="button" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button></header>
+    <section className="bm-editor" hidden={hidden} aria-label={editLabel}>
+      <header><strong>{editLabel}</strong><button type="button" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button></header>
       <label>{t("Name")}<input ref={titleInput} value={title} aria-invalid={!validTitle} onChange={event => saveTitle(event.target.value)} /></label>
       {!validTitle && <span role="alert">{t("Enter a bookmark name.")}</span>}
       <SaveStatus slot={titleWriter} />
-      <label>{t("Address")}<input type="url" value={url} aria-invalid={!validUrl} onChange={event => saveUrl(event.target.value)} /></label>
-      {!validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
-      <SaveStatus slot={urlWriter} />
+      {node.url !== undefined && <>
+        <label>{t("Address")}<input type="url" value={url} aria-invalid={!validUrl} onChange={event => saveUrl(event.target.value)} /></label>
+        {!validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
+        <SaveStatus slot={urlWriter} />
+      </>}
     </section>
   );
 }
@@ -109,18 +114,30 @@ function preventMiddleAutoScroll(event: React.MouseEvent) {
   if (event.button === 1) event.preventDefault();
 }
 
+function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
+  const { enabled, inherited, draft } = graph.privacy(node);
+  const folder = node.url === undefined;
+  const label = folder ? t("Open all in private tabs") : t("Open in private tab");
+  const inheritedLabel = t("Required by a parent folder");
+  return (
+    <span className={`bm-node-tools ${folder ? "bm-folder-tools" : "bm-link-tools"}`} data-tools-for={node.id}>
+      <label title={inherited ? inheritedLabel : undefined}>
+        <input type="checkbox" checked={enabled} disabled={inherited}
+          aria-label={inherited ? `${label} · ${inheritedLabel}` : label}
+          onChange={event => graph.setPrivacy(node.id, event.target.checked)} />
+        <span className="bm-switch" aria-hidden="true" />{label}
+      </label>
+      {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
+        <Icon name="edit-2" size={12} />{t("Edit")}
+      </button>}
+      {draft && <SaveStatus slot={draft} />}
+    </span>
+  );
+}
+
 function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
-  const saved = graph.data.privateIds.has(node.id);
-  const { state, writer } = useWriter<boolean>(enabled => setPrivate(node.id, enabled));
-  const [pending, setPending] = useState<boolean>();
-  useEffect(() => {
-    if (!state.saving && !state.error && pending === saved) setPending(undefined);
-  }, [pending, saved, state.error, state.saving]);
-  const enabled = pending ?? saved;
+  const { enabled } = graph.privacy(node);
   const title = bookmarkTitle(node);
-  const open = (backgroundTab = false) => {
-    if (!state.saving && !state.error) graph.activate(node, enabled, backgroundTab);
-  };
   return (
     <span className="bm-link-wrap">
       <button type="button" className={buttonClass + " bm-link"} data-bookmark-id={node.id}
@@ -128,21 +145,11 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
         title={title}
         onFocus={() => graph.focus(node)}
         onMouseDown={preventMiddleAutoScroll}
-        onClick={() => open()}
-        onAuxClick={event => { if (event.button === 1) open(true); }}>
+        onClick={() => graph.activate(node)}
+        onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}>
         <span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
       </button>
-      <span className="bm-link-tools">
-        <label><input type="checkbox" checked={enabled} onChange={event => {
-          const next = event.target.checked;
-          setPending(next);
-          void writer.set(next);
-        }} /><span className="bm-switch" aria-hidden="true" />{t("Open in private tab")}</label>
-        {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${title}`} onClick={() => graph.edit(node)}>
-          <Icon name="edit-2" size={12} />{t("Edit")}
-        </button>}
-        <SaveStatus slot={{ state, writer }} />
-      </span>
+      <BookmarkTools node={node} graph={graph} />
     </span>
   );
 }
@@ -156,7 +163,7 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
   return (
     <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined}
       style={{ left: x, top: y - height / 2, width, height }}>
-      {isFolder ? (
+      {isFolder ? <>
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
           title={bookmarkTitle(node)} aria-expanded={node.children?.length ? expanded : undefined}
           onClick={() => graph.activate(node)}
@@ -164,7 +171,8 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
           <Icon name="folder" size={15} /><span>{bookmarkTitle(node)}</span>
           <Icon name="chevron-right" size={13} />
         </button>
-      ) : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
+        <BookmarkTools node={node} graph={graph} />
+      </> : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
     </li>
   );
 }
@@ -189,7 +197,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const [editorOpen, setEditorOpen] = useState(false);
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
-  const [notice, setNotice] = useState<"private" | "open" | undefined>();
+  const [notice, setNotice] = useState<"private" | "open" | "saving" | "saveError" | undefined>();
+  const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
+  const privacyWriters = useRef(new Map<string, AutoSave<boolean>>());
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -252,6 +262,51 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [query, searchIndex]);
   const selectedIndex = Math.min(resultIndex, results.length - 1);
   const resultId = (index: number) => `${resultsId}-${index}`;
+
+  useEffect(() => {
+    setPrivacyDrafts(current => {
+      const settled = Object.keys(current).filter(id => {
+        const { enabled, state } = current[id];
+        return !state.saving && !state.error && enabled === data.privateIds.has(id);
+      });
+      if (!settled.length) return current;
+      const remaining = { ...current };
+      for (const id of settled) delete remaining[id];
+      return remaining;
+    });
+  }, [data.privateIds, privacyDrafts]);
+
+  useEffect(() => {
+    if (notice !== "saving") return;
+    const drafts = Object.values(privacyDrafts);
+    if (!drafts.some(draft => draft.state.saving)) {
+      setNotice(drafts.some(draft => draft.state.error) ? "saveError" : undefined);
+    }
+  }, [notice, privacyDrafts]);
+
+  const setPrivacy = (id: string, enabled: boolean) => {
+    let writer = privacyWriters.current.get(id);
+    if (!writer) {
+      const autosave: AutoSave<boolean> = createAutoSave<boolean>({
+        write: value => setPrivate(id, value),
+        onState: state => setPrivacyDrafts(current => ({
+          ...current, [id]: { ...current[id], state, writer: autosave },
+        })),
+      });
+      privacyWriters.current.set(id, autosave);
+      writer = autosave;
+    }
+    const slot = { enabled, writer, state: { saving: true, error: null } };
+    setPrivacyDrafts(current => ({ ...current, [id]: slot }));
+    setNotice(undefined);
+    void writer.set(enabled);
+  };
+
+  const privateRule = (id: string) => privacyDrafts[id]?.enabled ?? data.privateIds.has(id);
+  const privacy = (node: Bookmark) => {
+    const inherited = pathTo(data, node.id).slice(0, -1).some(privateRule);
+    return { enabled: inherited || privateRule(node.id), inherited, draft: privacyDrafts[node.id] };
+  };
 
   const stopFollowing = () => {
     if (!motion.current) return;
@@ -358,13 +413,16 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setEditorOpen(false);
     if (editId !== undefined) focusButton(editId);
   };
-  const activate = (node: Bookmark, privateMode?: boolean, backgroundTab = false) => {
+  const activate = (node: Bookmark, backgroundTab = false) => {
     if (node.url === undefined) {
       enter(node.id, true);
       return;
     }
+    const path = pathTo(data, node.id);
+    if (path.some(id => privacyDrafts[id]?.state.saving)) { setNotice("saving"); return; }
+    if (path.some(id => privacyDrafts[id]?.state.error)) { setNotice("saveError"); return; }
     setNotice(undefined);
-    void openBookmark(node.url, privateMode ?? data.privateIds.has(node.id), backgroundTab).catch(error => {
+    void openBookmark(node.url, path.some(privateRule), backgroundTab).catch(error => {
       setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
     });
   };
@@ -373,7 +431,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     activate(node);
   };
   const graph: GraphState = {
-    data, activate,
+    privacy, setPrivacy, activate,
     focus: node => setFocusId(node.id),
     edit: node => { resetLook(); setNotice(undefined); setEditId(node.id); setEditorOpen(true); },
   };
@@ -515,9 +573,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
       stopFollowing();
       return;
     }
-    const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]")
-      ?? target.closest(".bm-link-wrap")?.querySelector<HTMLButtonElement>(".bm-link");
-    const id = item?.dataset.bookmarkId;
+    const tools = target.closest<HTMLElement>("[data-tools-for]");
+    const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
+    const id = item?.dataset.bookmarkId ?? tools?.dataset.toolsFor;
     if (id === chosen) setHoveredId(undefined);
     else if (id !== hoveredId) {
       const point = id === undefined ? undefined : visiblePoints.get(id);
@@ -539,7 +597,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
         }
       }
     }
-    if (target.closest("input, label, .bm-link-tools") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (tools || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       stopFollowing();
       return;
     }
@@ -596,10 +654,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
             {scene.wires.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
               {scene.wires.slice(1).map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
             </svg>}
-            <div className="bm-origin" style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
+            <div className="bm-origin" data-folder={chosen !== top || undefined}
+              style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
               <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}>
                 {originLabel}
               </button>
+              {chosen !== top && <BookmarkTools node={currentRoot} graph={graph} />}
             </div>
             <ul>
               {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)}
@@ -638,7 +698,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
                 ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}
                 onMouseDown={node.url === undefined ? undefined : preventMiddleAutoScroll}
                 onAuxClick={event => {
-                  if (event.button === 1 && node.url !== undefined) activate(node, undefined, true);
+                  if (event.button === 1 && node.url !== undefined) activate(node, true);
                 }}>
                 <Icon name={node.url === undefined ? "folder" : "arrow-up-right"} size={15} />
                 <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
@@ -648,9 +708,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
           {query?.trim() && !results.length && <p role="status">{t("No matching bookmarks.")}</p>}
         </div>}
       </div>}
-      {editable?.url !== undefined && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
+      {editable && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
       {notice && <div className="bm-notice" role="alert">
-        {notice === "private" ? t("Allow the extension in private mode to open this bookmark.") : t("Could not open this bookmark.")}
+        {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
+        {notice === "open" && t("Could not open this bookmark.")}
+        {notice === "saving" && t("Saving bookmark…")}
+        {notice === "saveError" && t("Bookmark change could not be saved.")}
         {notice === "private" && <button type="button" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
       </div>}
     </div>

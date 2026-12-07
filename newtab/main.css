@@ -444,7 +444,7 @@ template {
 }
 .bm-trail { position: absolute; z-index: 4; inset: 14px auto auto 28px; display: grid; gap: 3px; max-width: min(180px, 25%); }
 .bm-trail[data-at-root] { visibility: hidden; }
-.bm-trail button, .bm-origin button {
+.bm-trail button, .bm-origin > button {
   width: max-content;
   max-width: 100%;
   border: 0;
@@ -456,7 +456,7 @@ template {
 }
 .bm-trail button { overflow: hidden; text-overflow: ellipsis; }
 .bm-trail button:not([aria-current])::before { content: "‹ "; color: var(--bm-accent); }
-.bm-trail button[aria-current], .bm-origin button { color: var(--bm-accent); }
+.bm-trail button[aria-current], .bm-origin > button { color: var(--bm-accent); }
 .bm-trail button:hover { background: var(--bm-glass-active); border-radius: var(--control-radius); }
 .bm-stage { position: absolute; inset: 0; }
 .bm-viewport {
@@ -482,7 +482,8 @@ template {
   transform: translateY(-50%);
   z-index: 1;
 }
-.bm-origin button {
+.bm-origin[data-folder] { z-index: 4; }
+.bm-origin > button {
   width: 100%;
   font: 13px/1.4 system-ui, sans-serif;
   text-align: center;
@@ -523,7 +524,7 @@ template {
   text-align: left;
   font: 13px/1.4 system-ui, sans-serif;
 }
-.bm-origin button, .bm-dialog .bm-node, .bm-editor, .bm-notice, .bm-search-panel, .bm-search-trigger {
+.bm-origin > button, .bm-dialog .bm-node, .bm-editor, .bm-notice, .bm-search-panel, .bm-search-trigger {
   border: 1px solid var(--line);
   border-top-color: var(--bm-edge);
   border-radius: var(--control-radius);
@@ -534,7 +535,7 @@ template {
 .bm-node i { color: var(--bm-accent); }
 .bm-dialog .bm-node.bm-major { padding-inline: 9px; border-radius: var(--newtab-controls-radius); }
 .bm-major > span { flex: 1; min-width: max-content; }
-.bm-origin button:hover, .bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),
+.bm-origin > button:hover, .bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),
 .bm-point[data-hovered] .bm-node, .bm-link-wrap:has(:focus-visible) .bm-link {
   color: var(--bm-accent);
   outline: 0;
@@ -542,16 +543,13 @@ template {
   background: linear-gradient(138deg, var(--bm-glass-active), var(--bm-glass-raised));
 }
 .bm-link-wrap { position: relative; display: block; width: 100%; height: 100%; }
-.bm-link-tools {
+.bm-node-tools {
   position: absolute;
   z-index: 4;
-  top: 50%;
-  left: 100%;
   display: grid;
   width: max-content;
   align-items: start;
   gap: 2px;
-  padding-left: 12px;
   white-space: nowrap;
   color: var(--text);
   text-shadow: 0 1px 5px var(--bg);
@@ -559,13 +557,28 @@ template {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  transform: translate(4px, -50%);
   transition: opacity .16s ease, transform .16s ease;
 }
-.bm-point[data-hovered] .bm-link-tools, .bm-link-wrap:has(:focus-visible) .bm-link-tools {
-  visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%);
+.bm-link-tools { top: 50%; left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
+.bm-folder-tools {
+  top: 100%;
+  left: 0;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: linear-gradient(155deg, var(--bm-glass-raised), var(--bm-glass) 78%), var(--bg);
+  box-shadow: var(--bm-glass-shadow);
+  backdrop-filter: var(--bm-glass-blur);
 }
-.bm-link-tools label, .bm-link-tools > button {
+.bm-point .bm-folder-tools { left: 55%; }
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools, .bm-origin .bm-folder-tools {
+  visibility: visible; opacity: 1; pointer-events: auto;
+}
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
+.bm-node-tools label, .bm-node-tools > button {
   display: grid;
   grid-template-columns: 17px auto;
   align-items: center;
@@ -576,13 +589,16 @@ template {
   text-align: left;
   padding: 0;
 }
-.bm-link-tools label { position: relative; cursor: pointer; }
-.bm-link-tools label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.bm-node-tools label { position: relative; cursor: pointer; }
+.bm-node-tools label:has(input:disabled) { cursor: default; }
+.bm-node-tools label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .bm-switch { position: relative; height: 10px; border: 1px solid var(--muted); border-radius: 8px; pointer-events: none; }
 .bm-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
-.bm-link-tools input:checked + .bm-switch { border-color: var(--success); box-shadow: 0 0 7px color-mix(in srgb, var(--success) 28%, transparent); }
-.bm-link-tools input:checked + .bm-switch::after { transform: translateX(7px); background: var(--success); }
-.bm-link-tools input:focus-visible + .bm-switch { outline: 2px solid var(--bm-accent); outline-offset: 2px; }
+.bm-node-tools input:checked + .bm-switch { border-color: var(--success); box-shadow: 0 0 7px color-mix(in srgb, var(--success) 28%, transparent); }
+.bm-node-tools input:checked + .bm-switch::after { transform: translateX(7px); background: var(--success); }
+.bm-node-tools input:focus-visible + .bm-switch { outline: 2px solid var(--bm-accent); outline-offset: 2px; }
+.bm-folder-tools > :is([role="alert"], [role="status"]) { grid-column: 1 / -1; }
+.bm-node-tools [role="status"]:empty { display: none; }
 .bm-empty, .bm-loading { color: var(--bm-quiet); padding: 8px 18px; }
 .bm-editor, .bm-notice {
   position: fixed;
@@ -600,7 +616,7 @@ template {
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
 .bm-editor button, .bm-notice button, .bm-save-error button { border: 0; background: transparent; text-decoration: underline; padding: 2px 4px; }
 .bm-editor [role="alert"], .bm-save-error { color: var(--danger); }
-.bm-link-tools .bm-save-error { max-width: 170px; white-space: normal; }
+.bm-node-tools .bm-save-error { max-width: 170px; white-space: normal; }
 .bm-search {
   position: absolute;
   z-index: 5;
