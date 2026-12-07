@@ -8,7 +8,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, openBookmark, openPrivateSettings,
   PrivateAccessRequired, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
+import { isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -523,16 +523,20 @@ function BookmarkGraph({ data, dialog, active, close }: {
       const point = id === undefined ? undefined : visiblePoints.get(id);
       const hovered = hoveredId === undefined ? undefined : visiblePoints.get(hoveredId);
       const bounds = hovered && buttonFor(hovered.node.id)?.getBoundingClientRect();
-      // Long titles can catch the pointer behind the active branch or past the folder's right edge.
-      const behind = hovered && bounds && point && !preview.has(point.node.id) && (
-        point.x < hovered.x ||
-        (point.x === hovered.x && foreground === hovered.node.id && event.clientX > bounds.right)
-      );
-      if (!bounds || (point && !behind)) setHoveredId(point?.node.id);
+      const onBranch = point && (point.node.parentId === hoveredId || preview.has(point.node.id));
+      if (!bounds || onBranch) setHoveredId(point?.node.id);
       else {
+        const margin = bounds.height / 2;
         const distanceX = Math.max(0, bounds.left - event.clientX, event.clientX - bounds.right);
         const distanceY = Math.max(0, bounds.top - event.clientY, event.clientY - bounds.bottom);
-        if (Math.hypot(distanceX, distanceY) > bounds.height * 2) setHoveredId(point?.node.id);
+        if (Math.hypot(distanceX, distanceY) > margin) {
+          const wire = scene.wires.find(wire => wire.parent === hovered);
+          const canvasBounds = wire && canvas.current?.getBoundingClientRect();
+          const nearWire = wire && canvasBounds && isNearWire(wire,
+            (event.clientX - canvasBounds.left) / mapZoom,
+            (event.clientY - canvasBounds.top) / mapZoom, margin / mapZoom);
+          if (!nearWire) setHoveredId(point?.node.id);
+        }
       }
     }
     if (target.closest("input, label, .bm-link-tools") || matchMedia("(prefers-reduced-motion: reduce)").matches) {

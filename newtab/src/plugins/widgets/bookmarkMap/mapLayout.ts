@@ -9,17 +9,32 @@ export type Point = {
 };
 
 type Wire = { parent: Point; children: Point[] };
+type Segment = [x1: number, y1: number, x2: number, y2: number];
 
-export function wirePath(origin: Point, children: readonly Point[]): string {
-  if (!children.length) return "";
+function wireSegments(origin: Point, children: readonly Point[]): Segment[] {
+  if (!children.length) return [];
   const start = origin.x + origin.width;
   const trunk = (start + children[0].x) / 2;
   const minY = Math.min(origin.y, children[0].y);
   const maxY = Math.max(origin.y, children[children.length - 1].y);
   return [
-    `M${start},${origin.y}H${trunk} M${trunk},${minY}V${maxY}`,
-    ...children.map(child => `M${trunk},${child.y}H${child.x}`),
-  ].join(" ");
+    [start, origin.y, trunk, origin.y],
+    [trunk, minY, trunk, maxY],
+    ...children.map<Segment>(child => [trunk, child.y, child.x, child.y]),
+  ];
+}
+
+export function wirePath(origin: Point, children: readonly Point[]): string {
+  return wireSegments(origin, children).map(([x1, y1, x2, y2]) =>
+    `M${x1},${y1}${y1 === y2 ? `H${x2}` : `V${y2}`}`).join(" ");
+}
+
+export function isNearWire({ parent, children }: Wire, x: number, y: number, margin: number) {
+  return wireSegments(parent, children).some(([x1, y1, x2, y2]) => {
+    const dx = Math.max(0, x1 - x, x - x2);
+    const dy = Math.max(0, y1 - y, y - y2);
+    return Math.hypot(dx, dy) <= margin;
+  });
 }
 
 export function pointerCameraSpeed(position: number, extent: number): number {
