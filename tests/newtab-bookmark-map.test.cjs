@@ -15,6 +15,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   global.document = doc;
   global.IS_REACT_ACT_ENVIRONMENT = true;
   w.HTMLElement.prototype.attachEvent = w.HTMLElement.prototype.detachEvent = () => {};
+  w.HTMLElement.prototype.scrollTo = function ({ left = 0, top = 0 }) {
+    this.scrollLeft = Math.max(0, left);
+    this.scrollTop = Math.max(0, top);
+  };
+  w.HTMLElement.prototype.scrollBy = function ({ left = 0, top = 0 }) {
+    this.scrollTo({ left: this.scrollLeft + left, top: this.scrollTop + top });
+  };
   w.HTMLDialogElement.prototype.showModal = function () { this.open = true; this.querySelector("button").focus(); };
   w.HTMLDialogElement.prototype.close = function () { this.open = false; };
   const signal = () => {
@@ -116,6 +123,24 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("r"));
     assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
     assert.equal(query("[inert]"), null);
+    const frame = query(".bm-viewport");
+    const canvas = query(".bm-canvas");
+    Object.defineProperties(frame, { clientWidth: { value: 900 }, scrollWidth: { value: 2600 } });
+    archive.children = Array.from({ length: 400 }, (_, index) => ({
+      id: String(10 + index), parentId: archive.id, title: `Favorito ${index} · ${"Título longo ".repeat(12)}`, url: `https://example.test/${index}`,
+    }));
+    await act(async () => {
+      bookmarks.onImportEnded.fire();
+      frame.dispatchEvent(new w.Event("scroll"));
+      await settle();
+    });
+    assert.equal(canvas.querySelectorAll(".bm-link").length, 401);
+    assert.equal(canvas.style.getPropertyValue("--bm-fit"), "");
+    await act(async () => query(".bm-pan-ahead").click());
+    assert.ok(frame.scrollLeft > 0);
+    await act(async () => key("r"));
+    assert.equal(frame.scrollLeft, 0);
+    assert.equal(query(".bm-canvas"), canvas);
     await act(async () => key("Escape"));
     assert.equal(query("dialog").open, false);
     assert.equal(bookmarks.onChanged.count(), 0);
