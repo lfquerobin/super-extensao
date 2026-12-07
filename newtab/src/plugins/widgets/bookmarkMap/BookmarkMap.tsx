@@ -19,7 +19,7 @@ const mapZoom = 1.08;
 type GraphState = {
   data: BookmarkSnapshot;
   focus: (node: Bookmark) => void;
-  activate: (node: Bookmark, privateMode?: boolean) => void;
+  activate: (node: Bookmark, privateMode?: boolean, backgroundTab?: boolean) => void;
   edit: (node: Bookmark) => void;
 };
 
@@ -105,6 +105,10 @@ function normalizeSearch(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+function preventMiddleAutoScroll(event: React.MouseEvent) {
+  if (event.button === 1) event.preventDefault();
+}
+
 function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
   const saved = graph.data.privateIds.has(node.id);
   const { state, writer } = useWriter<boolean>(enabled => setPrivate(node.id, enabled));
@@ -114,13 +118,18 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
   }, [pending, saved, state.error, state.saving]);
   const enabled = pending ?? saved;
   const title = bookmarkTitle(node);
+  const open = (backgroundTab = false) => {
+    if (!state.saving && !state.error) graph.activate(node, enabled, backgroundTab);
+  };
   return (
     <span className="bm-link-wrap">
       <button type="button" className={buttonClass + " bm-link"} data-bookmark-id={node.id}
         aria-label={enabled ? `${title} · ${t("Open in private tab")}` : title}
         title={title}
         onFocus={() => graph.focus(node)}
-        onClick={() => { if (!state.saving && !state.error) graph.activate(node, enabled); }}>
+        onMouseDown={preventMiddleAutoScroll}
+        onClick={() => open()}
+        onAuxClick={event => { if (event.button === 1) open(true); }}>
         <span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
       </button>
       <span className="bm-link-tools">
@@ -252,10 +261,10 @@ function BookmarkGraph({ data, dialog, active, close }: {
     canvas.current?.style.removeProperty("--bm-look-x");
     canvas.current?.style.removeProperty("--bm-look-y");
   };
-  const startSearch = (text = "") => {
+  const startSearch = () => {
     resetLook();
     searchReturnFocus.current = document.activeElement as HTMLElement | null;
-    setQuery(text);
+    setQuery("");
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
@@ -346,13 +355,13 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setEditorOpen(false);
     if (editId !== undefined) focusButton(editId);
   };
-  const activate = (node: Bookmark, privateMode?: boolean) => {
+  const activate = (node: Bookmark, privateMode?: boolean, backgroundTab = false) => {
     if (node.url === undefined) {
       enter(node.id, true);
       return;
     }
     setNotice(undefined);
-    void openBookmark(node.url, privateMode ?? data.privateIds.has(node.id)).catch(error => {
+    void openBookmark(node.url, privateMode ?? data.privateIds.has(node.id), backgroundTab).catch(error => {
       setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
     });
   };
@@ -433,16 +442,16 @@ function BookmarkGraph({ data, dialog, active, close }: {
       }
       return;
     }
-    if (key === "R" && event.shiftKey) {
+    if (key.toLowerCase() === "r") {
       event.preventDefault();
       event.stopPropagation();
       enter(top, true);
       return;
     }
-    if (Array.from(key).length === 1 && key.trim()) {
+    if (key.toLowerCase() === "f") {
       event.preventDefault();
       event.stopPropagation();
-      startSearch(key);
+      startSearch();
       return;
     }
     if (key === "Backspace") {
@@ -583,7 +592,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       </div>
       {!editorOpen && <div className="bm-search">
         <button type="button" className="bm-search-trigger" ref={searchButton} hidden={searching}
-          aria-label={t("Search bookmarks")} title={t("Search bookmarks")} onClick={() => startSearch()}>
+          aria-label={t("Search bookmarks")} aria-keyshortcuts="F" title={t("Search bookmarks")} onClick={startSearch}>
           <Icon name="search" size={17} />
         </button>
         {searching && <div className="bm-search-panel">
@@ -605,7 +614,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
               const folders = pathTo(data, node.id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
               const selected = index === selectedIndex;
               return <li key={node.id} id={resultId(index)} role="option" aria-selected={selected}
-                ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}>
+                ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}
+                onMouseDown={node.url === undefined ? undefined : preventMiddleAutoScroll}
+                onAuxClick={event => {
+                  if (event.button === 1 && node.url !== undefined) activate(node, undefined, true);
+                }}>
                 <Icon name={node.url === undefined ? "folder" : "arrow-up-right"} size={15} />
                 <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
               </li>;

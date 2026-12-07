@@ -52,7 +52,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       return structuredClone(item);
     },
   };
-  const windows = [], tabs = [], values = {};
+  const windows = [], tabs = [], newTabs = [], values = {};
   let privateAllowed = false;
   const storage = {
     onChanged: signal(),
@@ -66,7 +66,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     storage, bookmarks,
     extension: { isAllowedIncognitoAccess: async () => privateAllowed },
     windows: { create: async value => windows.push(value) },
-    tabs: { getCurrent: async () => ({ id: 7 }), update: async (id, value) => tabs.push([id, value]) },
+    tabs: {
+      getCurrent: async () => ({ id: 7 }),
+      update: async (id, value) => tabs.push([id, value]),
+      create: async value => newTabs.push(value),
+    },
   };
   const mocks = {
     react: React, "react-dom": ReactDOM, "webextension-polyfill": browser,
@@ -101,6 +105,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     key: value, bubbles: true, cancelable: true, ...modifiers,
   }));
   const settle = () => new Promise(resolve => setTimeout(resolve, 115));
+  const auxClick = (element, button = 1) => element.dispatchEvent(new w.MouseEvent("auxclick", {
+    button, bubbles: true, cancelable: true,
+  }));
   try {
     await act(async () => renderer.render(React.createElement(React.StrictMode, null, React.createElement(widget))));
     await act(async () => query(".bm-trigger").click());
@@ -116,13 +123,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("3"), null);
     assert.equal(query(edgeButtons), null);
     assert.equal(bookmarks.onChanged.count(), 1);
-    await act(async () => key("r"));
+    await act(async () => key("c"));
+    assert.equal(search(), null);
+    await act(async () => key("f"));
     assert.equal(doc.activeElement, search());
-    assert.equal(search().value, "r");
+    assert.equal(search().value, "");
     await searchFor("guia configuracao");
+    await act(async () => { key("r"); key("f"); });
+    assert.equal(doc.activeElement, search());
     const result = query('.bm-search [aria-selected="true"]');
     assert.match(result.textContent, /Infraestrutura › Documentação › Referência/);
     assert.equal(node("9"), null);
+    await act(async () => auxClick(result));
+    assert.deepEqual({ ...newTabs.pop() }, { url: "https://example.test/guide", active: false });
+    assert.equal(tabs.length, 0);
+    assert.equal(doc.activeElement, search());
     await act(async () => key("Enter"));
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
     assert.equal(search(), null);
@@ -148,6 +163,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("7").closest(".bm-point").dataset.path, "true");
     await hover("9");
     assert.equal(current(), "Bookmark root");
+    await act(async () => {
+      auxClick(guide, 2);
+      auxClick(node("7"));
+    });
+    assert.equal(newTabs.length, 0);
+    assert.equal(current(), "Bookmark root");
+    assert.equal(guide.dispatchEvent(new w.MouseEvent("mousedown", {
+      button: 1, bubbles: true, cancelable: true,
+    })), false);
+    await act(async () => auxClick(guide));
+    assert.deepEqual({ ...newTabs.pop() }, { url: "https://example.test/guide", active: false });
+    assert.equal(tabs.length, 0);
     await act(async () => guide.click());
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
     assert.equal(current(), "Bookmark root");
@@ -183,9 +210,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(tabs.length, 0);
     assert.equal(windows.length, 0);
     privateAllowed = true;
-    await act(async () => query('[data-bookmark-id="3"]').click());
+    await act(async () => auxClick(node("3")));
     assert.equal(windows[0].incognito, true);
     assert.equal(windows[0].url, item.url);
+    assert.equal(newTabs.length, 0);
     await act(async () => query(".bm-link-tools button").click());
     const name = query(".bm-editor input");
     await act(async () => { name.value = "Cloudflare DNS"; Simulate.change(name); await settle(); });
@@ -193,20 +221,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query('[data-bookmark-id="3"]').textContent, item.title);
     await act(async () => key("Escape"));
     assert.equal(query(".bm-editor").hidden, true);
-    await act(async () => key("R", { shiftKey: true }));
+    await act(async () => key("r"));
     assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
     assert.equal(query(".bm-point[hidden]"), null);
-    await act(async () => key("c"));
+    await act(async () => key("f"));
     await searchFor("www.cloudflare.com");
     await act(async () => key("Enter"));
     assert.equal(windows.at(-1).incognito, true);
     assert.equal(windows.at(-1).url, item.url);
-    await act(async () => key("d"));
+    await act(async () => key("f"));
     await searchFor("documentacao");
     await act(async () => key("ArrowDown"));
     await act(async () => key("Enter"));
     assert.equal(current(), "Documentação");
-    await act(async () => key("R", { shiftKey: true }));
+    await act(async () => key("r"));
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");
     archive.children = Array.from({ length: 400 }, (_, index) => ({
@@ -222,7 +250,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(canvas.querySelectorAll(".bm-link").length, 400);
     assert.equal(query(edgeButtons), null);
     frame.scrollLeft = 100;
-    await act(async () => key("R", { shiftKey: true }));
+    await act(async () => key("r"));
     assert.equal(frame.scrollLeft, 0);
     assert.equal(query(".bm-canvas"), canvas);
     await act(async () => key("Escape"));

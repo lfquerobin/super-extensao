@@ -32,12 +32,16 @@ export function bookmarkUrl(value: string): string | undefined {
 
 export class PrivateAccessRequired extends Error {}
 
-export async function openBookmark(url: string, isPrivate: boolean) {
+export async function openBookmark(url: string, isPrivate: boolean, backgroundTab = false) {
   const destination = bookmarkUrl(url);
   if (!destination) throw new Error("Unsupported bookmark URL");
   if (isPrivate) {
     if (!await browser.extension.isAllowedIncognitoAccess()) throw new PrivateAccessRequired();
     await browser.windows.create({ incognito: true, focused: true, url: destination });
+    return;
+  }
+  if (backgroundTab) {
+    await browser.tabs.create({ url: destination, active: false });
     return;
   }
   const current = await browser.tabs.getCurrent();
