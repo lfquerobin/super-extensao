@@ -15,6 +15,7 @@ type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type Drag = { pointer: number; x: number; y: number; left: number; top: number };
 type PointerMotion = { x: number; y: number; fractionX: number; fractionY: number; request: number; time?: number };
+const mapZoom = 1.08;
 type GraphState = {
   data: BookmarkSnapshot;
   focus: (node: Bookmark) => void;
@@ -215,8 +216,13 @@ function BookmarkGraph({ data, dialog, active, close }: {
       return width;
     };
   }, [data]);
-  const scene = useMemo(() => mapLayout(currentRoot, size, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
-    node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
+  const scene = useMemo(() => mapLayout(currentRoot, {
+    width: size.width / mapZoom,
+    height: size.height / mapZoom,
+    centerY: size.centerY / mapZoom,
+  }, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
+  node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
+  const rootScroll = scene.origin.y * mapZoom - size.centerY;
   const visibleIds = useMemo(() => new Set(scene.points.map(point => point.node.id)), [scene]);
   const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
@@ -298,7 +304,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!frame || !button) return;
     const behavior = center && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     if (id === chosen && center) {
-      frame.scrollTo({ top: scene.origin.y - size.centerY, left: 0, behavior });
+      frame.scrollTo({ top: rootScroll, left: 0, behavior });
       return;
     }
     const visible = frame.getBoundingClientRect();
@@ -385,7 +391,6 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const frame = viewport.current;
     if (!frame) return;
     if (frame.clientHeight) {
-      const rootScroll = scene.origin.y - size.centerY;
       const delta = lastOrigin.current === undefined ? rootScroll - frame.scrollTop : rootScroll - lastOrigin.current;
       if (delta) {
         frame.scrollTop += delta;
@@ -401,7 +406,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       }
       else focusButton(intent.id);
     }
-  }, [active, scene, size.centerY]);
+  }, [active, scene, rootScroll]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
@@ -553,7 +558,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
             if (!editorOpen) setPreviewId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
-          <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height }}>
+          <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
             <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
               {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children)} />}
             </svg>
