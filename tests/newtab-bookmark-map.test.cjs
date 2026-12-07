@@ -122,7 +122,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const guide = node("9");
     const guideTitle = reference.children[0].children[0].title;
     assert.equal(guide.textContent, guideTitle);
-    assert.ok(parseInt(guide.closest(".bm-point").style.width, 10) > guideTitle.length * 8);
+    const guideRow = guide.closest(".bm-point");
+    assert.equal(guideRow.style.width, "186px");
+    assert.ok(parseInt(guideRow.style.getPropertyValue("--bm-expanded-width"), 10) > guideTitle.length * 8);
+    assert.equal(guideRow.dataset.preview, "true");
+    assert.equal(node("7").closest(".bm-point").dataset.path, "true");
     await hover("9");
     assert.equal(current(), "Bookmark root");
     await act(async () => guide.click());

@@ -5,7 +5,7 @@ const { mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.c
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
-  const heavy = { id: "heavy", children: links };
+  const heavy = { id: "heavy", title: "Long sibling ".repeat(24), children: links };
   const light = { id: "light", children: [{ id: "light-link", url: "https://example.test/light" }] };
   const root = { id: "root", children: [heavy, light] };
   const viewport = { width: 1200, height: 700, centerY: 315 };
@@ -32,15 +32,20 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(entered.height > viewport.height);
 
   const finalLink = { id: "final", title: "A very long title ".repeat(16), url: "https://example.test/final" };
-  const nested = { id: "nested", children: [finalLink] };
+  const nested = { id: "nested", title: "Long active folder ".repeat(3), children: [finalLink] };
   light.children.push(nested);
   const preview = mapLayout(root, viewport, "heavy", 66, titleWidth, new Set(["light", "nested"]));
   assert.equal(preview.wires.length, 3);
   assert.deepEqual(preview.points.slice(0, 2), scene.points);
   assert.equal(preview.wires[1].parent.node.id, "light");
   assert.equal(preview.wires[2].parent.node.id, "nested");
+  assert.equal(preview.wires[1].children[0].x, second.x + first.width + 34);
+  assert.ok(first.expandedWidth > first.width);
+  assert.equal(preview.wires[2].parent.width, preview.wires[2].parent.expandedWidth);
+  assert.equal(preview.wires[2].children[0].x, preview.wires[2].parent.x + preview.wires[2].parent.width + 34);
   assert.equal(preview.points.at(-1).node.id, "final");
-  assert.ok(preview.points.at(-1).width > titleWidth(finalLink));
+  assert.equal(preview.points.at(-1).width, 186);
+  assert.ok(preview.points.at(-1).expandedWidth > titleWidth(finalLink));
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 

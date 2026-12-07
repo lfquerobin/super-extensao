@@ -133,12 +133,14 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
   );
 }
 
-function Branch({ point, graph, expanded }: { point: Point; graph: GraphState; expanded: boolean }) {
-  const { node, width, height, x, y } = point;
+function Branch({ point, graph, preview }: { point: Point; graph: GraphState; preview: ReadonlySet<string> }) {
+  const { node, width, expandedWidth, height, x, y } = point;
+  const expanded = preview.has(node.id);
   const isFolder = node.url === undefined;
   const buttonClass = "bm-node bm-major";
   return (
-    <li className="bm-point" style={{ left: x, top: y - height / 2, width, height }}>
+    <li className="bm-point" data-path={expanded || undefined} data-preview={preview.has(node.parentId ?? "") || undefined}
+      style={{ left: x, top: y - height / 2, width, height, "--bm-expanded-width": expandedWidth + "px" } as React.CSSProperties}>
       {isFolder ? (
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
           title={bookmarkTitle(node)} aria-expanded={node.children?.length ? expanded : undefined}
@@ -473,15 +475,19 @@ function BookmarkGraph({ data, dialog, active, close }: {
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height }}>
             <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
-              {scene.wires.map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
+              {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children)} />}
             </svg>
+            <div className="bm-scrim" aria-hidden="true" />
+            {scene.wires.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
+              {scene.wires.slice(1).map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
+            </svg>}
             <div className="bm-origin" style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
               <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}>
                 {originLabel}
               </button>
             </div>
             <ul>
-              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)} />)}
+              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} preview={preview} />)}
               {!scene.points.length && <li className="bm-empty" style={{ position: "absolute", left: scene.origin.x + scene.origin.width + 16, top: scene.origin.y - 14 }}>
                 {t(chosen === top ? "No bookmarks yet." : "Empty folder")}
               </li>}

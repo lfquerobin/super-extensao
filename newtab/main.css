@@ -488,6 +488,21 @@ template {
 .bm-wires { position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
 .bm-point { position: absolute; z-index: 2; }
+.bm-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgb(0 0 0 / .46);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s ease;
+}
+.bm-canvas:has(.bm-point:is(:hover, [data-path]), .bm-point :focus-visible) .bm-scrim { opacity: 1; }
+.bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
+.bm-point:is(:hover, :has(:focus-visible)) { z-index: 5; }
+.bm-point:is(:hover, [data-path], :has(:focus-visible)) > :is(.bm-node, .bm-link-wrap) {
+  width: var(--bm-expanded-width);
+}
 .bm-dialog .bm-node {
   position: relative;
   display: flex;
@@ -512,9 +527,9 @@ template {
   border-top-color: var(--bm-edge);
   backdrop-filter: blur(11px) saturate(145%);
 }
-.bm-major > span { flex: 1; }
+.bm-major > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bm-node.bm-link { color: var(--text); background: var(--bm-glass); }
-.bm-dialog .bm-node:is(:hover, :focus-visible, [aria-expanded="true"]), .bm-link-wrap:focus-within .bm-link {
+.bm-dialog .bm-node:is(:hover, :focus-visible, [aria-expanded="true"]), .bm-link-wrap:has(:focus-visible) .bm-link {
   color: var(--bm-accent);
   outline: 0;
   border-color: var(--bm-edge);
@@ -542,8 +557,7 @@ template {
   transform: translate(4px, -50%);
   transition: opacity .16s ease, transform .16s ease;
 }
-.bm-link-wrap:is(:hover, :focus-within) .bm-link-tools { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
-.bm-point:has(.bm-link-wrap:is(:hover, :focus-within)) { z-index: 4; }
+.bm-link-wrap:is(:hover, :has(:focus-visible)) .bm-link-tools { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
 .bm-link-tools label, .bm-link-tools > button {
   display: grid;
   grid-template-columns: 17px auto;

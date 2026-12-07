@@ -5,6 +5,7 @@ export type Point = {
   x: number;
   y: number;
   width: number;
+  expandedWidth: number;
   height: number;
 };
 
@@ -47,6 +48,7 @@ export function mapLayout(
     x: Math.max(12, rootCenter - rootWidth / 2),
     y: Math.max(viewport.centerY, halfHeight + 28),
     width: rootWidth,
+    expandedWidth: rootWidth,
     height: 30,
   };
   const points: Point[] = [];
@@ -61,9 +63,11 @@ export function mapLayout(
     const middle = (nodes.length - 1) / 2;
     const start = parent === origin ? origin.y - middle * pitch : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
     const column = nodes.map((node, index) => {
+      const width = node.id === focus ? 196 : 186;
       const point: Point = {
         node, x, y: start + index * pitch,
-        width: Math.max(186, Math.ceil(titleWidth(node)) + 56) + (node.id === focus ? 10 : 0),
+        width,
+        expandedWidth: Math.max(width, Math.ceil(titleWidth(node)) + 56),
         height: node.id === focus ? 34 : 30,
       };
       right = Math.max(right, point.x + point.width);
@@ -71,11 +75,11 @@ export function mapLayout(
       points.push(point);
       return point;
     });
-    wires.push({ parent, children: column });
+    wires.push({ parent: { ...parent, width: parent.expandedWidth }, children: column });
     const folder = column.find(point => preview.has(point.node.id));
     if (!folder) break;
     parent = folder;
-    x = right + 44;
+    x = Math.max(right, folder.x + folder.expandedWidth) + 34;
   }
 
   return {
