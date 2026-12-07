@@ -10,6 +10,48 @@ export type Point = {
 };
 
 export type Wire = { parent: Point; children: Point[]; trunk?: number };
+type Scene = { points: Point[]; wires: Wire[]; rootY: number; width: number; height: number };
+
+export function centerBranch(scene: Scene, id: string, center: number, branchY?: number): Scene {
+  const wire = scene.wires.find(connection => connection.parent.node.id === id);
+  if (!wire) return scene;
+  const ys = new Map<string, number>();
+  if (branchY !== undefined && wire.parent.depth > 1) ys.set(id, branchY);
+  const middle = (wire.children.length - 1) / 2;
+  const gap = 34;
+  const shift = center - wire.children[Math.floor(middle)].y;
+  const byId = new Map(scene.points.map(point => [point.node.id, point]));
+  for (const [index, child] of wire.children.entries()) {
+    ys.set(child.node.id, center + (index - middle) * gap);
+    const pending = [...(child.node.children || [])];
+    while (pending.length) {
+      const node = pending.pop()!;
+      const point = byId.get(node.id);
+      if (point) ys.set(node.id, point.y + shift);
+      for (const next of node.children || []) pending.push(next);
+    }
+  }
+  let min = 0, max = scene.height;
+  for (const point of scene.points) {
+    const y = ys.get(point.node.id) ?? point.y;
+    min = Math.min(min, y - point.height / 2 - 16);
+    max = Math.max(max, y + point.height / 2 + 32);
+  }
+  const points = scene.points.map(point => ({ ...point, y: (ys.get(point.node.id) ?? point.y) - min }));
+  const updated = new Map(points.map(point => [point.node.id, point]));
+  const outgoing = new Map(scene.wires.map(connection => [connection.parent.node.id, connection]));
+  const wireGaps = new Map(wire.children.map((point, index) => {
+    const childWire = outgoing.get(point.node.id);
+    const headroom = childWire ? childWire.children[0].x - point.x - point.width : 0;
+    return [point.node.id, headroom > 0 ? point.x + point.width + headroom * (index + 1) / (wire.children.length + 1) : undefined];
+  }));
+  const wires = scene.wires.map(wire => ({
+    parent: updated.get(wire.parent.node.id)!,
+    children: wire.children.map(child => updated.get(child.node.id)!),
+    trunk: wireGaps.get(wire.parent.node.id) ?? wire.trunk,
+  }));
+  return { ...scene, points, wires, rootY: scene.rootY - min, height: max - min };
+}
 
 export function wirePath(parent: Point, children: readonly Point[], channel?: number): string {
   if (!children.length) return "";

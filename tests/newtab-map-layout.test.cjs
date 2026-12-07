@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { centerBranch, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the open map holds the first level steady while giving dense branches space and joining the connectors", () => {
   const links = Array.from({ length: 630 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -51,4 +51,21 @@ test("pointer camera accelerates at either edge while leaving the center still",
   assert.equal(pointerCameraSpeed(800, 800), 1.4);
   assert.ok(pointerCameraSpeed(780, 800) > pointerCameraSpeed(650, 800));
   assert.ok(pointerCameraSpeed(20, 800) < pointerCameraSpeed(150, 800));
+});
+
+test("direct children are centered under focus while distant descendants keep their spacing", () => {
+  const children = ["a", "b", "c"].map(id => ({
+    id, children: Array.from({ length: 40 }, (_, index) => ({ id: id + index, url: "https://example.test/" + index })),
+  }));
+  const root = { id: "root", children: [{ id: "work", children }] };
+  const overview = mapLayout(root, { width: 900, height: 600, centerY: 270 }, "root");
+  const scene = centerBranch(overview, "work", 300);
+  const find = id => scene.points.find(point => point.node.id === id);
+  const shift = scene.rootY - overview.rootY;
+  assert.equal(find("b").y, 300 + shift);
+  assert.equal(find("b").y - find("a").y, 34);
+  assert.equal(find("c").y - find("b").y, 34);
+  assert.equal(find("b1").y - find("b0").y, 30);
+  const route = scene.wires.find(wire => wire.parent.node.id === "work");
+  assert.equal(route.children[1], find("b"));
 });

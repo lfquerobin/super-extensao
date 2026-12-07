@@ -8,7 +8,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, openBookmark, openPrivateSettings,
   PrivateAccessRequired, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { mapLayout, pointerCameraSpeed, Point, Wire, wirePath } from "./mapLayout";
+import { centerBranch, mapLayout, pointerCameraSpeed, Point, Wire, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -227,6 +227,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const motion = useRef<PointerMotion>();
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>();
   const previewTarget = useRef<string>();
+  const hoverPosition = useRef<{ center: number; nodeY: number }>();
+  const selectedPosition = useRef<{ id: string; y: number }>();
   const cursor = useRef<{ x: number; y: number }>();
   const lastOrigin = useRef<number>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
@@ -234,8 +236,16 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const top = data.root.id;
   const chosen = data.nodes.has(selected) ? selected : top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
-  const scene = useMemo(() => mapLayout(data.root, size, focusId), [data, size, focusId]);
+  const overview = useMemo(() => mapLayout(data.root, size, focusId), [data, size, focusId]);
   const branchId = hoveredBranch ?? (chosen !== top ? chosen : undefined);
+  const scene = useMemo(() => {
+    if (!branchId) return overview;
+    const point = overview.points.find(point => point.node.id === branchId);
+    if (!point) return overview;
+    const hover = hoveredBranch ? hoverPosition.current : undefined;
+    const anchor = selectedPosition.current?.id === branchId ? selectedPosition.current.y : point.y;
+    return centerBranch(overview, branchId, hover?.center ?? anchor, hover?.nodeY ?? anchor);
+  }, [overview, branchId, hoveredBranch]);
   const isolated = useMemo(() => {
     const branch = branchId === undefined ? undefined : data.nodes.get(branchId);
     if (!branch) return;
@@ -333,9 +343,10 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const left = center ? point.x + point.width / 2 - referenceX
       : reveal(point.x, point.x + point.width, frame.scrollLeft, visible.width);
     const docked = point.depth === 1 && levels.first.length * 38 <= size.height - 40;
-    const firstChild = docked ? point.node.children?.[0] : undefined;
-    const firstPoint = firstChild && pointsById.get(firstChild.id);
-    const y = center && firstPoint ? firstPoint.y - size.centerY :
+    const children = point.node.children || [];
+    const first = children.length && pointsById.get(children[0].id);
+    const last = children.length && pointsById.get(children[children.length - 1].id);
+    const y = center && docked && first && last ? (first.y + last.y) / 2 - size.centerY :
       center && !docked ? point.y - size.centerY :
         reveal(bounds.top - visible.top + frame.scrollTop, bounds.bottom - visible.top + frame.scrollTop, frame.scrollTop, visible.height);
     const boundedLeft = Math.max(0, Math.min(left, frame.scrollWidth - frame.clientWidth));
@@ -351,6 +362,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const enter = (id: string, focusButtonToo = false) => {
     resetLook();
     clearTimeout(edgeTimer.current);
+    const point = pointsById.get(id);
+    selectedPosition.current = point && id !== top ? { id, y: point.y - (scene.rootY - overview.rootY) } : undefined;
     returnToOverview();
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId && !hoveredBranch) {
@@ -530,7 +543,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
       if (previewTarget.current !== candidate) {
         clearTimeout(hoverTimer.current);
         previewTarget.current = candidate;
-        if (candidate) hoverTimer.current = setTimeout(() => setHoveredBranch(candidate), 90);
+        if (candidate && point) hoverTimer.current = setTimeout(() => {
+          const offset = scene.rootY - overview.rootY;
+          hoverPosition.current = { center: frame.scrollTop + size.centerY - offset, nodeY: point.y - offset };
+          setHoveredBranch(candidate);
+        }, 90);
       }
       if (point?.depth === 0) returnToOverview();
     }
