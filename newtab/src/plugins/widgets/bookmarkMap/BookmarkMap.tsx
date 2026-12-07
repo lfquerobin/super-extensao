@@ -1,12 +1,13 @@
-import React, { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createAutoSave, AutoSave, AutoSaveState } from "../../../../../ui/autosave";
 import { UiContext } from "../../../contexts/ui";
 import { t } from "../../../locales/ui";
+import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
-  PrivateAccessRequired, setPrivate, updateBookmark, useBookmarkTree,
+  PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
@@ -835,18 +836,62 @@ function BookmarkGraph({ data, dialog, active, close }: {
   );
 }
 
+const BookmarkMapContext = createContext<{
+  id: string;
+  active: boolean;
+  open: (trigger: HTMLButtonElement) => void;
+  preference: React.ReactNode;
+} | null>(null);
+
+export function BookmarkMapSetting() {
+  return <>{useContext(BookmarkMapContext)?.preference}</>;
+}
+
 export default function BookmarkMap() {
+  const map = useContext(BookmarkMapContext);
+  if (!map) return null;
+  return (
+    <button type="button" className="bm-trigger" aria-label={t("Bookmark map")} title={t("Bookmark map")}
+      aria-controls={map.id} aria-expanded={map.active} onClick={event => map.open(event.currentTarget)}
+      onPointerEnter={event => { if (event.pointerType === "mouse") map.open(event.currentTarget); }}>
+      <Icon name="star" size="1em" />
+    </button>
+  );
+}
+
+export function BookmarkMapProvider({ children }: { children: React.ReactNode }) {
   const { settings } = useContext(UiContext);
   const [active, setActive] = useState(false);
+  const [autoOpen, setAutoOpenDraft] = useState<boolean>();
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const preferenceWriter = useWriter(setAutoOpen);
+  const startupHandled = useRef(false);
   const dialog = useRef<NativeDialog>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const id = useId();
   const { data, failed, reload } = useBookmarkTree(active);
   const close = () => {
+    startupHandled.current = true;
     setActive(false);
     dialog.current?.close();
     trigger.current?.focus({ preventScroll: true });
+    trigger.current = null;
   };
+  useEffect(() => {
+    let disposed = false;
+    void readAutoOpen().then(enabled => {
+      if (disposed) return;
+      setAutoOpenDraft(enabled);
+      if (enabled && !startupHandled.current) setActive(true);
+      startupHandled.current = true;
+    }).catch(() => {
+      if (disposed) return;
+      startupHandled.current = true;
+      setLoadError(true);
+    });
+    return () => { disposed = true; };
+  }, [loadAttempt]);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (active && !settings && element && !element.open) element.showModal();
@@ -859,13 +904,36 @@ export default function BookmarkMap() {
     element.addEventListener("cancel", cancel);
     return () => element.removeEventListener("cancel", cancel);
   }, [active]);
+  const { state: saveState, writer } = preferenceWriter;
+  const preference = (
+    <div>
+      <UiCheck>
+        <UiInput type="checkbox" checked={autoOpen === true} disabled={autoOpen === undefined}
+          onChange={event => {
+            const enabled = event.currentTarget.checked;
+            setAutoOpenDraft(enabled);
+            void writer.set(enabled);
+          }} />{" "}
+        {t("Open the bookmark map in every new tab")}
+      </UiCheck>
+      {loadError ? (
+        <UiAsyncState kind="error" text={t("Could not load the bookmark map setting.")} retry={t("Try again")}
+          onRetry={() => { setLoadError(false); setLoadAttempt(attempt => attempt + 1); }} />
+      ) : (
+        <UiAsyncState kind={saveState.error ? "error" : saveState.saving || autoOpen === undefined ? "loading" : ""}
+          text={t(saveState.error ? "The bookmark map setting could not be saved." : saveState.saving ? "Saving settings…" : "Loading...")}
+          retry={saveState.error ? t("Try again") : undefined} onRetry={() => void writer.retry()} />
+      )}
+    </div>
+  );
   return (
-    <>
-      <button type="button" ref={trigger} className="bm-trigger" aria-label={t("Bookmark map")} title={t("Bookmark map")}
-        aria-controls={id} aria-expanded={active} onClick={() => { if (!settings) setActive(true); }}
-        onPointerEnter={event => { if (!settings && event.pointerType === "mouse") setActive(true); }}>
-        <Icon name="star" size="1em" />
-      </button>
+    <BookmarkMapContext.Provider value={{ id, active, preference, open: button => {
+      if (settings || active) return;
+      startupHandled.current = true;
+      trigger.current = button;
+      setActive(true);
+    } }}>
+      {children}
       {createPortal(
         <dialog id={id} className="bm-dialog" ref={dialog} aria-label={t("Bookmark map")}>
           <header className="bm-header">
@@ -878,6 +946,6 @@ export default function BookmarkMap() {
         </dialog>,
         document.body,
       )}
-    </>
+    </BookmarkMapContext.Provider>
   );
 }

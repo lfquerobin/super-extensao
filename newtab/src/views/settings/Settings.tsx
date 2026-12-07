@@ -5,6 +5,7 @@ import { confirmAction } from "../../../../ui/confirmation";
 import { UiContext } from "../../contexts/ui";
 import { db, cache } from "../../db/state";
 import { catalog } from "../../plugins";
+import { BookmarkMapSetting } from "../../plugins/widgets/bookmarkMap/BookmarkMap";
 import { t } from "../../locales/ui";
 import * as ui from "../../ui";
 import Logo from "../shared/Logo";
@@ -26,6 +27,7 @@ export default function SettingsAdapter() {
       popLoader={popLoader}
       confirm={confirm}
       Logo={Logo}
+      extraSystemSettings={<BookmarkMapSetting />}
       TimeZoneInput={TimeZoneInput}
       Failure={Crashed}
       Icon={Icon}

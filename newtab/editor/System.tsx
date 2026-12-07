@@ -8,6 +8,7 @@ const System: React.FC = () => {
     t,
     db,
     TimeZoneInput,
+    extraSystemSettings,
     ui: { UiField, UiSelect, UiStack },
   } = useEditor();
   const [locale, setLocale] = useKey(db, "locale");
@@ -33,6 +34,7 @@ const System: React.FC = () => {
           {t("Time Zone")}
           <TimeZoneInput timeZone={timeZone} onChange={setTimeZone} />
         </UiField>
+        {extraSystemSettings}
       </UiStack>
     </div>
   );

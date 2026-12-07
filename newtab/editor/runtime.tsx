@@ -48,6 +48,7 @@ export interface EditorServices {
   popLoader(): void;
   confirm(message: string): Promise<boolean>;
   Logo: React.ComponentType;
+  extraSystemSettings?: React.ReactNode;
   TimeZoneInput: React.ComponentType<{
     timeZone: string | null;
     onChange(value: string | null): void;

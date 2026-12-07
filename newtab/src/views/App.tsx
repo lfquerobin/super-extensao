@@ -6,6 +6,7 @@ import { UiContext } from "../contexts/ui";
 import { migrate } from "../db/migrate";
 import { cacheStorage, dbStorage } from "../db/state";
 import { Stream } from "../lib";
+import { BookmarkMapProvider } from "../plugins/widgets/bookmarkMap/BookmarkMap";
 import { Dashboard } from "./dashboard";
 import { Settings } from "./settings";
 import Errors from "./shared/Errors";
@@ -111,8 +112,10 @@ const App: React.FC = () => {
 
   return (
     <>
-      {ready ? <Dashboard /> : null}
-      {ready && settings ? <Settings /> : null}
+      {ready && <BookmarkMapProvider>
+        <Dashboard />
+        {settings && <Settings />}
+      </BookmarkMapProvider>}
       {errors ? <Errors onClose={toggleErrors} /> : null}
       {error ? <StoreError onClose={() => setError(false)} /> : null}
     </>

@@ -68,12 +68,15 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const windows = [], tabs = [], newTabs = [], values = {};
   let privateAllowed = false;
   let rejectFolderPrivacy = false;
+  let rejectAutoOpen = false;
+  const autoOpenKey = "superBookmarkMap/openOnNewTab";
   const storage = {
     onChanged: signal(),
     local: {
       get: async keys => Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])),
       set: async changes => {
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
+        if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
         Object.assign(values, changes);
         storage.onChanged.fire(changes, "local");
       },
@@ -94,6 +97,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     react: React, "react-dom": ReactDOM, "webextension-polyfill": browser,
     "../../../contexts/ui": { UiContext: React.createContext({ settings: false }) },
     "../../../locales/ui": { t: text => text },
+    "../../../ui": {
+      UiCheck: "label", UiInput: "input",
+      UiAsyncState: ({ kind, text, retry, onRetry }) => kind && React.createElement(
+        "div", { role: kind === "error" ? "alert" : "status" }, text,
+        retry && React.createElement("button", { onClick: onRetry }, retry),
+      ),
+    },
     "../../../views/shared": { Icon: () => null },
     "../../../../../ui/autosave": require("../ui/autosave"),
   };
@@ -116,7 +126,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     }, { filename: file });
     return exports;
   }
-  const widget = load("BookmarkMap.tsx").default;
+  const { default: widget, BookmarkMapProvider, BookmarkMapSetting } = load("BookmarkMap.tsx");
   const renderer = createRoot(doc.getElementById("root"));
   const query = selector => doc.querySelector(selector);
   const key = (value, modifiers) => doc.activeElement.dispatchEvent(new w.KeyboardEvent("keydown", {
@@ -126,8 +136,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const auxClick = (element, button = 1) => element.dispatchEvent(new w.MouseEvent("auxclick", {
     button, bubbles: true, cancelable: true,
   }));
+  const renderPage = (page, withWidget) => renderer.render(React.createElement(
+    React.StrictMode, null, React.createElement(BookmarkMapProvider, { key: page },
+      withWidget && React.createElement(widget), React.createElement(BookmarkMapSetting)),
+  ));
   try {
-    await act(async () => renderer.render(React.createElement(React.StrictMode, null, React.createElement(widget))));
+    await act(async () => renderPage(1, true));
+    assert.equal(query("dialog").open, false);
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
     const node = id => query(`[data-bookmark-id="${id}"]`);
@@ -374,6 +389,26 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("Escape"));
     assert.equal(query("dialog").open, false);
     assert.equal(bookmarks.onChanged.count(), 0);
+
+    const setting = () => query("#root input[type=checkbox]");
+    rejectAutoOpen = true;
+    await act(async () => setting().click());
+    assert.equal(setting().checked, true);
+    assert.equal(values[autoOpenKey], undefined);
+    assert.match(query("#root [role=alert]").textContent, /could not be saved/);
+    rejectAutoOpen = false;
+    await act(async () => query("#root [role=alert] button").click());
+    assert.equal(values[autoOpenKey], true);
+    assert.equal(query("dialog").open, false);
+    await act(async () => renderPage(2, false));
+    assert.equal(query(".bm-trigger"), null);
+    assert.equal(query("dialog").open, true);
+    await act(async () => query(".bm-header button").click());
+    assert.equal(query("dialog").open, false);
+    await act(async () => setting().click());
+    assert.equal(values[autoOpenKey], false);
+    await act(async () => renderPage(3, false));
+    assert.equal(query("dialog").open, false);
   } finally {
     await act(async () => renderer.unmount());
     w.close();

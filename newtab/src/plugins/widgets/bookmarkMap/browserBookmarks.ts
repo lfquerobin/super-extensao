@@ -4,12 +4,21 @@ import { useEffect, useState } from "react";
 export type Bookmark = Bookmarks.BookmarkTreeNode;
 const privatePrefix = "superBookmarkMap/private/";
 const keyFor = (id: string) => privatePrefix + id;
+const autoOpenKey = "superBookmarkMap/openOnNewTab";
 
 function serialWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
   const locks = (navigator as Navigator & {
     locks?: { request<V>(name: string, callback: () => Promise<V>): Promise<V> };
   }).locks;
   return locks ? locks.request(key, write) : write();
+}
+
+export async function readAutoOpen() {
+  return (await browser.storage.local.get([autoOpenKey]))[autoOpenKey] === true;
+}
+
+export function setAutoOpen(enabled: boolean) {
+  return serialWrite(autoOpenKey, () => browser.storage.local.set({ [autoOpenKey]: enabled }));
 }
 
 export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) {
