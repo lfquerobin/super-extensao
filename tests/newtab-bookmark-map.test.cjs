@@ -128,6 +128,14 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     assert.ok(query('[data-bookmark-id="8"]').closest("[hidden]"));
     assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
+    await act(async () => query('[data-bookmark-id="6"]').click());
+    await act(async () => Simulate.pointerLeave(query(".bm-layout"), { pointerType: "mouse" }));
+    assert.ok(query('[data-bookmark-id="8"]').closest("[hidden]"));
+    assert.ok(query('[data-bookmark-id="3"]').closest("[hidden]"));
+    assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
+    await act(async () => key("Backspace"));
+    assert.equal(query(".bm-trail [aria-current]").textContent, "Infraestrutura");
+    assert.equal(query('[data-bookmark-id="3"]').closest("[hidden]"), null);
     await act(async () => key("Backspace"));
     assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
     assert.equal(query(".bm-point[hidden]"), null);

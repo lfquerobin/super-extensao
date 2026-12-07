@@ -235,8 +235,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const chosen = data.nodes.has(selected) ? selected : top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
   const scene = useMemo(() => mapLayout(data.root, size, focusId), [data, size, focusId]);
+  const branchId = hoveredBranch ?? (chosen !== top ? chosen : undefined);
   const isolated = useMemo(() => {
-    const branch = hoveredBranch === undefined ? undefined : data.nodes.get(hoveredBranch);
+    const branch = branchId === undefined ? undefined : data.nodes.get(branchId);
     if (!branch) return;
     const ids = new Set<string>();
     const pending = [branch];
@@ -253,9 +254,10 @@ function BookmarkGraph({ data, dialog, active, close }: {
       top = Math.min(top, point.y - point.height / 2 - 16);
       bottom = Math.max(bottom, point.y + point.height / 2 + 16);
     }
-    return { ids, left, right, top, bottom };
-  }, [data, hoveredBranch, scene]);
-  const visible = (point: Point) => point.depth < 2 || !isolated || isolated.ids.has(point.node.id);
+    return { ids, ancestors: new Set(pathTo(data, branch.id)), left, right, top, bottom };
+  }, [data, branchId, scene]);
+  const visible = (point: Point) => point.depth < 2 || !isolated ||
+    isolated.ids.has(point.node.id) || isolated.ancestors.has(point.node.id);
   const levels = useMemo(() => ({
     first: scene.points.filter(point => point.depth === 1),
     deeper: scene.points.filter(point => point.depth >= 2),
@@ -272,7 +274,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setHoveredBranch(undefined);
   };
   const checkHover = () => {
-    if (!isolated || !cursor.current || !canvas.current || editorOpen) return;
+    if (!hoveredBranch || !isolated || !cursor.current || !canvas.current || editorOpen) return;
     const bounds = canvas.current.getBoundingClientRect();
     const x = cursor.current.x - bounds.left, y = cursor.current.y - bounds.top;
     if (x < isolated.left || x > isolated.right || y < isolated.top || y > isolated.bottom) returnToOverview();
@@ -351,7 +353,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     clearTimeout(edgeTimer.current);
     returnToOverview();
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
-    if (id === chosen && id === focusId && !isolated) {
+    if (id === chosen && id === focusId && !hoveredBranch) {
       if (focusButtonToo) buttonFor(id)?.focus({ preventScroll: true });
       moveTo(id, true);
       cameraTarget.current = undefined;
@@ -436,7 +438,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
     }
   }, [active, scene, size.centerY, hoveredBranch]);
 
-  const available = (node: Bookmark | undefined) => node?.children || [];
+  const available = (node: Bookmark | undefined) => (node?.children || []).filter(child =>
+    chosen === top || child.parentId === top || trail.includes(child.id) || pathTo(data, child.id).includes(chosen));
   const onKey = (event: KeyboardEvent) => {
     const key = event.key;
     if (key === "Escape") {
@@ -489,7 +492,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       }
     }
     if (next) {
-      if (next.id === focusId && !isolated) {
+      if (next.id === focusId && !hoveredBranch) {
         focusButton(next.id);
         return;
       }
