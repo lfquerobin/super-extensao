@@ -34,7 +34,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   };
   const item = { id: "3", parentId: "4", title: "Cloudflare", url: "https://www.cloudflare.com/" };
   const archive = { id: "2", parentId: "0", title: "Arquivo", children: [] };
-  const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item] };
+  const reference = { id: "6", parentId: "4", title: "Documentação", children: [
+    { id: "7", parentId: "6", title: "Referência", url: "https://example.test/guide" },
+  ] };
+  const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item, reference] };
   const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder] }, archive] };
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
@@ -92,20 +95,31 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const renderer = createRoot(doc.getElementById("root"));
   const query = selector => doc.querySelector(selector);
   const key = value => doc.activeElement.dispatchEvent(new w.KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true }));
-  const settle = () => new Promise(resolve => setTimeout(resolve, 80));
+  const settle = () => new Promise(resolve => setTimeout(resolve, 115));
   try {
     await act(async () => renderer.render(React.createElement(React.StrictMode, null, React.createElement(widget))));
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
     assert.equal(query('[data-bookmark-id="3"]').textContent, "Cloudflare");
     assert.equal(query('[data-bookmark-id="1"]'), null);
-    assert.ok(query('[data-bookmark-id="3"]').closest("[data-stacked]"));
+    assert.equal(query(".bm-point[hidden]"), null);
     assert.equal(bookmarks.onChanged.count(), 1);
     await act(async () => key("ArrowRight"));
     assert.equal(doc.activeElement.dataset.bookmarkId, "4");
-    assert.equal(query('[data-bookmark-id="3"]').closest("[data-stacked]"), null);
+    assert.equal(query(".bm-point[hidden]"), null);
     await act(async () => doc.activeElement.click());
-    assert.ok(query('[data-bookmark-id="2"]').closest("[inert]"));
+    assert.equal(query(".bm-point[hidden]"), null);
+    const wireCount = doc.querySelectorAll(".bm-wires path").length;
+    await act(async () => {
+      Simulate.pointerEnter(query('[data-bookmark-id="6"]'), { pointerType: "mouse", clientX: 320, clientY: 200 });
+      await settle();
+    });
+    assert.ok(query('[data-bookmark-id="3"]').closest("[hidden]"));
+    assert.equal(query('[data-bookmark-id="2"]').closest("[hidden]"), null);
+    assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
+    assert.equal(doc.querySelectorAll(".bm-wires path").length, wireCount);
+    await act(async () => Simulate.pointerLeave(query(".bm-layout"), { pointerType: "mouse" }));
+    assert.equal(query(".bm-point[hidden]"), null);
     await act(async () => key("ArrowRight"));
     assert.equal(doc.activeElement.dataset.bookmarkId, "3");
     await act(async () => query(".bm-link-tools input").click());
@@ -127,7 +141,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(".bm-editor").hidden, true);
     await act(async () => key("r"));
     assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
-    assert.equal(query("[inert]"), null);
+    assert.equal(query(".bm-point[hidden]"), null);
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");
     Object.defineProperties(frame, { clientWidth: { value: 900 }, scrollWidth: { value: 2600 } });
@@ -139,8 +153,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       frame.dispatchEvent(new w.Event("scroll"));
       await settle();
     });
-    assert.equal(canvas.querySelectorAll(".bm-link").length, 401);
-    assert.equal(canvas.querySelectorAll("[data-stacked]").length, 401);
+    assert.equal(canvas.querySelectorAll(".bm-link").length, 402);
+    assert.equal(canvas.querySelectorAll(".bm-point[hidden]").length, 0);
     assert.equal(canvas.style.getPropertyValue("--bm-fit"), "");
     await act(async () => query(".bm-pan-ahead").click());
     assert.ok(frame.scrollLeft > 0);

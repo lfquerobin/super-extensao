@@ -360,7 +360,6 @@ template {
   --bm-accent: #a0ffe9;
   --bm-quiet: #bfd3e7;
   --bm-wire: #587d95;
-  --bm-wire-back: #8baacc24;
   color: #eff7ff;
 }
 .bm-trigger {
@@ -460,6 +459,7 @@ template {
   position: absolute;
   inset: 0;
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: none;
   cursor: grab;
@@ -503,14 +503,11 @@ template {
 }
 .bm-wires { position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
-.bm-wires path[data-faded] { stroke: var(--bm-wire-back); }
+.bm-dock { position: absolute; top: 0; width: 100%; height: 0; z-index: 3; pointer-events: none; }
+.bm-dock[data-sticky] { position: sticky; }
+.bm-dock :is(.bm-origin, .bm-point) { pointer-events: auto; }
 .bm-point { position: absolute; z-index: 2; }
-.bm-point[data-foreground]:not([data-stacked]) { z-index: 3; }
-.bm-point[data-muted] { opacity: .48; }
-.bm-point[data-foreground]:not([data-stacked]):not(:has(.bm-major)) {
-  border-radius: 8px;
-  background: #14273a;
-}
+.bm-point[hidden] { display: none; }
 .bm-node {
   position: relative;
   display: flex;
@@ -545,15 +542,6 @@ template {
   background: linear-gradient(138deg, #ccfff53b, #75d8e327 48%, #849afa33);
   box-shadow: 0 5px 16px #04182163, inset 0 1px #e0fff448;
 }
-.bm-point[data-stacked] { z-index: 1; }
-.bm-dialog .bm-point[data-stacked] .bm-node {
-  color: #a0b7c9;
-  border-color: #53718a69;
-  background: linear-gradient(155deg, #1a2b40, #111d30 72%);
-  box-shadow: 0 2px 5px #04091465;
-}
-.bm-dialog .bm-point[data-stacked] .bm-node i { color: #799aaa; }
-.bm-point[data-stacked] .bm-link-tools { display: none; }
 .bm-link-wrap { position: relative; display: block; width: 100%; height: 100%; }
 .bm-link-tools {
   position: absolute;
@@ -576,7 +564,7 @@ template {
   transition: opacity .16s ease, transform .16s ease;
 }
 .bm-link-wrap:is(:hover, :focus-within) .bm-link-tools { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
-.bm-point:not([data-stacked]):has(.bm-link-wrap:is(:hover, :focus-within)) { z-index: 4; }
+.bm-point:has(.bm-link-wrap:is(:hover, :focus-within)) { z-index: 4; }
 .bm-link-tools label, .bm-link-tools > button {
   display: grid;
   grid-template-columns: 17px auto;

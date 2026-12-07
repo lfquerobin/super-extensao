@@ -7,10 +7,21 @@ export type Point = {
   width: number;
   height: number;
   depth: number;
-  stacked: boolean;
 };
 
-export type Wire = { parent: Point; stacked: boolean; d: string };
+export type Wire = { parent: Point; children: Point[]; trunk?: number };
+
+export function wirePath(parent: Point, children: readonly Point[], channel?: number): string {
+  if (!children.length) return "";
+  const start = parent.x + parent.width;
+  const trunk = channel ?? (start + children[0].x) / 2;
+  const minY = Math.min(parent.y, children[0].y);
+  const maxY = Math.max(parent.y, children[children.length - 1].y);
+  return [
+    `M${start},${parent.y}H${trunk} M${trunk},${minY}V${maxY}`,
+    ...children.map(child => `M${trunk},${child.y}H${child.x}`),
+  ].join(" ");
+}
 
 export function pointerCameraSpeed(position: number, extent: number): number {
   const edge = Math.min(190, extent * .27);
@@ -23,16 +34,14 @@ export function pointerCameraSpeed(position: number, extent: number): number {
 export function mapLayout(
   root: Bookmark,
   viewport: { width: number; height: number; centerY: number },
-  expanded: ReadonlySet<string>,
   focus: string,
 ) {
   const points: Point[] = [];
   const wires: Wire[] = [];
   const weights = new Map<string, number>();
-  const branches = new Map<Point, Point[]>();
-  let top = 0;
-  let bottom = 0;
-  let right = 0;
+  const secondLevel: Point[] = [];
+  const pitch = 30;
+  let row = 0;
 
   function weight(node: Bookmark): number {
     const previous = weights.get(node.id);
@@ -42,53 +51,51 @@ export function mapLayout(
     return total;
   }
 
-  function place(node: Bookmark, depth: number, x: number, y: number, lane: number, stacked: boolean): Point {
-    const active = node.id === focus && depth !== 0 && !stacked;
+  function addPoint(node: Bookmark, depth: number, x: number, y: number): Point {
+    const active = node.id === focus && depth !== 0;
     const width = depth === 0 ? 66 : depth === 1 ? 186 : node.url === undefined ? 132 : 148;
     const height = depth < 2 ? 30 : 24;
-    const point = { node, x, y, width: active ? width + 10 : width, height: active ? height + 4 : height, depth, stacked };
+    const point = { node, x, y, width: active ? width + 10 : width, height: active ? height + 4 : height, depth };
     points.push(point);
-    top = Math.min(top, y - point.height / 2);
-    bottom = Math.max(bottom, y + point.height / 2);
-    right = Math.max(right, x + point.width);
-    const children = node.children || [];
-    if (!children.length) return point;
-
-    const readable = depth === 0 || expanded.has(node.id);
-    const pitch = depth === 0 ? 38 : 30;
-    const total = readable ? pitch * children.length : Math.max(.01, lane * .9);
-    const units = readable ? children.length : weight(node);
-    const childX = stacked ? x + 21 : x + point.width + (depth === 0 ? 34 : readable ? 24 : 16);
-    // Keep the start of a long expanded list within reach of its parent.
-    const above = readable && depth > 0
-      ? Math.min(total / 2, Math.max(60, viewport.centerY + y - 30))
-      : total / 2;
-    let boundary = y - above;
-    const descendants = children.map(child => {
-      const space = total * (readable ? 1 : weight(child)) / units;
-      const next = place(child, depth + 1, childX, boundary + space / 2, space, !readable);
-      boundary += space;
-      return next;
-    });
-    branches.set(point, descendants);
+    if (depth === 2) secondLevel.push(point);
     return point;
   }
 
-  const rootX = Math.max(24, Math.round(viewport.width / 2) - 33);
-  place(root, 0, rootX, 0, 38, false);
+  function placeBranch(node: Bookmark, depth: number, x: number): Point {
+    const span = weight(node) * pitch;
+    const parent = addPoint(node, depth, x, row + span / 2);
+    const children = (node.children || []).map(child => placeBranch(child, depth + 1, x + parent.width + 24));
+    if (children.length) wires.push({ parent, children });
+    else row += pitch;
+    return parent;
+  }
+
+  const origin = addPoint(root, 0, Math.max(24, Math.round(viewport.width / 2) - 33), 0);
+  const firstLevel = root.children || [];
+  // Each main folder gets its own channel so long branches never draw on the same trunk.
+  const firstLevelGap = firstLevel.length * 4 + 26;
+  const first = firstLevel.map((node, index) => {
+    const parent = addPoint(node, 1, origin.x + origin.width + 34, (index - (firstLevel.length - 1) / 2) * 38);
+    const children = (node.children || []).map(child => placeBranch(child, 2, parent.x + parent.width + firstLevelGap));
+    if (children.length) {
+      wires.push({ parent, children, trunk: parent.x + 204 + index * 4 });
+      row += 12;
+    }
+    return parent;
+  });
+  if (first.length) wires.push({ parent: origin, children: first });
+
+  // Center an actual second-level node instead of landing between two long branches.
+  const offset = secondLevel[Math.floor(secondLevel.length / 2)]?.y || 0;
+  let top = 0, bottom = 0, right = 0;
+  for (const point of points) {
+    if (point.depth >= 2) point.y -= offset;
+    top = Math.min(top, point.y - point.height / 2);
+    bottom = Math.max(bottom, point.y + point.height / 2);
+    right = Math.max(right, point.x + point.width);
+  }
   const rootY = Math.max(viewport.centerY, 28 - top);
   for (const point of points) point.y += rootY;
-  for (const [parent, children] of branches) {
-    const start = parent.stacked ? parent.x + 12 : parent.x + parent.width;
-    const trunk = (start + children[0].x) / 2;
-    const minY = Math.min(parent.y, children[0].y);
-    const maxY = Math.max(parent.y, children[children.length - 1].y);
-    const d = [
-      `M${start},${parent.y}H${trunk} M${trunk},${minY}V${maxY}`,
-      ...children.map(child => `M${trunk},${child.y}H${child.x}`),
-    ].join(" ");
-    wires.push({ parent, stacked: children[0].stacked, d });
-  }
   return {
     points, wires, rootY,
     width: Math.max(viewport.width, right + 170),

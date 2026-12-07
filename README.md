@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.8.3.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.8.4.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
 
@@ -61,7 +61,7 @@ A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botõ
 
 Na **Nova guia**, abra o editor e selecione **Adicionar widget → Mapa de favoritos**. Posicione a estrela pelos ajustes de exibição do widget e passe o mouse sobre ela ou clique para abrir a árvore. Use as setas para percorrer os nós, **Enter** para ativar e **R** para voltar à raiz.
 
-O mapa abre com a raiz no centro e os itens da barra de favoritos logo ao lado, junto às outras pastas principais. Os níveis seguintes ficam sobrepostos e escurecidos em tamanho normal. Ao passar o ponteiro sobre uma pasta, o ramo se abre à frente dos demais. A câmera acompanha o ponteiro perto das bordas. Também dá para arrastar o fundo, usar o trackpad ou clicar nas setas laterais quando aparecerem.
+O mapa abre com a raiz no centro e os itens da barra de favoritos logo ao lado, junto às outras pastas principais. A árvore começa toda aberta, e os níveis seguintes recebem espaço conforme o tamanho de cada ramo. Ao passar o ponteiro sobre um nó do segundo nível, a raiz, as pastas principais e o ramo em foco continuam visíveis. Ao sair do ramo, a visão geral volta. A câmera acompanha o ponteiro perto das bordas. Também dá para arrastar o fundo, usar o trackpad ou clicar nas setas laterais quando aparecerem.
 
 Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. **Abrir em guia privada** é uma preferência local por favorito. Para usá-la, permita a execução da Super Extensão no modo privado nas configurações do navegador.
 

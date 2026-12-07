@@ -1,20 +1,20 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { mapLayout, pointerCameraSpeed } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
-test("the map holds the root and first level steady while opening a dense branch and joining the connectors", () => {
+test("the open map holds the first level steady while giving dense branches space and joining the connectors", () => {
   const links = Array.from({ length: 630 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
   const heavy = { id: "heavy", children: [{ id: "subtree", children: links }] };
   const light = { id: "light", children: [{ id: "light-link", url: "https://example.test/light" }] };
   const root = { id: "root", children: [heavy, light] };
   const viewport = { width: 1200, height: 700, centerY: 315 };
-  const overview = mapLayout(root, viewport, new Set(["root"]), "root");
-  const zoomed = mapLayout(root, viewport, new Set(["root", "heavy", "subtree"]), "heavy");
+  const overview = mapLayout(root, viewport, "root");
+  const zoomed = mapLayout(root, viewport, "heavy");
   const find = (scene, id) => scene.points.find(point => point.node.id === id);
   assert.equal(overview.points.length, 635);
-  assert.equal(overview.height, viewport.height);
-  assert.equal(overview.rootY, viewport.centerY);
+  assert.ok(overview.height > viewport.height);
+  assert.ok(overview.rootY >= viewport.centerY);
   assert.equal(find(overview, "root").x + find(overview, "root").width / 2, 600);
   for (const scene of [overview, zoomed]) {
     const first = find(scene, "heavy");
@@ -23,19 +23,24 @@ test("the map holds the root and first level steady while opening a dense branch
     assert.equal((first.y + second.y) / 2, scene.rootY);
     const wire = scene.wires.find(wire => wire.parent.node.id === "heavy");
     const child = find(scene, "subtree");
-    const trunk = (first.x + first.width + child.x) / 2;
-    assert.match(wire.d, new RegExp(`M${first.x + first.width},${first.y}H${trunk}.*M${trunk},${child.y}H${child.x}`));
+    const trunk = wire.trunk;
+    assert.notEqual(trunk, scene.wires.find(wire => wire.parent.node.id === "light").trunk);
+    assert.match(wirePath(wire.parent, wire.children, trunk), new RegExp(`M${first.x + first.width},${first.y}H${trunk}.*M${trunk},${child.y}H${child.x}`));
   }
-  const stacked = find(overview, "link-0");
+  const firstLink = find(overview, "link-0");
   const opened = find(zoomed, "link-0");
-  assert.ok(stacked.stacked && !opened.stacked);
-  assert.equal(stacked.width, opened.width);
-  assert.equal(stacked.height, opened.height);
-  assert.ok(find(overview, "link-1").y - stacked.y < stacked.height);
+  assert.equal(firstLink.width, opened.width);
+  assert.equal(firstLink.height, opened.height);
+  assert.ok(find(overview, "link-1").y - firstLink.y > firstLink.height);
   assert.ok(find(zoomed, "link-1").y - opened.y > opened.height);
-  assert.ok(stacked.x < find(overview, "subtree").x + find(overview, "subtree").width);
-  assert.ok(find(zoomed, "light-link").stacked);
+  assert.ok(firstLink.x > find(overview, "subtree").x + find(overview, "subtree").width);
+  assert.ok(find(zoomed, "light-link").y > find(zoomed, "link-629").y + opened.height);
   assert.ok(find(zoomed, "subtree").x > find(overview, "subtree").x);
+  const leafWires = overview.wires.find(wire => wire.parent.node.id === "subtree");
+  assert.equal(wirePath(leafWires.parent, []), "");
+  const filtered = wirePath(leafWires.parent, [leafWires.children[1]]);
+  assert.ok(filtered.includes(`,${leafWires.children[1].y}H${leafWires.children[1].x}`));
+  assert.ok(!filtered.includes(`,${leafWires.children[0].y}H${leafWires.children[0].x}`));
 });
 
 test("pointer camera accelerates at either edge while leaving the center still", () => {
