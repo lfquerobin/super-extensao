@@ -59,6 +59,16 @@ export function isInPreviewApproach({ children }: Wire, from: Position, pointer:
   }, margin);
 }
 
+export function isBetweenPreviewRows({ children }: Wire, current: Point, { x, y }: Position) {
+  const index = children.indexOf(current);
+  if (index < 0) return false;
+  const neighbor = children[index + (y < current.y ? -1 : 1)];
+  if (!neighbor) return false;
+  const [upper, lower] = y < current.y ? [neighbor, current] : [current, neighbor];
+  return y >= upper.y + upper.height / 2 && y <= lower.y - lower.height / 2 &&
+    x >= current.x && x <= current.x + Math.max(current.width, neighbor.width);
+}
+
 export function pointerCameraSpeed(position: number, extent: number): number {
   const edge = Math.min(190, extent * .27);
   if (edge <= 0) return 0;

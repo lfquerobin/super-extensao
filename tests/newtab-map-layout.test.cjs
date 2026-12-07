@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -63,6 +63,23 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(preview.points.at(-1).node.id, "final");
   assert.ok(preview.points.at(-1).width > titleWidth(finalLink));
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
+});
+
+test("preview gaps follow adjacent rows without extending beyond the column", () => {
+  const children = [
+    { x: 300, y: 100, width: 186, height: 30 },
+    { x: 300, y: 138, width: 235, height: 30 },
+    { x: 300, y: 176, width: 186, height: 34 },
+  ];
+  const wire = { children };
+  const [first, middle, last] = children;
+  assert.equal(isBetweenPreviewRows(wire, middle, { x: 520, y: 120 }), true);
+  assert.equal(isBetweenPreviewRows(wire, first, { x: 350, y: 120 }), true);
+  assert.equal(isBetweenPreviewRows(wire, middle, { x: 350, y: 155 }), true);
+  assert.equal(isBetweenPreviewRows(wire, middle, { x: 299, y: 120 }), false);
+  assert.equal(isBetweenPreviewRows(wire, middle, { x: 536, y: 120 }), false);
+  assert.equal(isBetweenPreviewRows(wire, middle, { x: 350, y: 110 }), false);
+  assert.equal(isBetweenPreviewRows(wire, last, { x: 350, y: 200 }), false);
 });
 
 test("pointer camera accelerates at either edge while leaving the center still", () => {

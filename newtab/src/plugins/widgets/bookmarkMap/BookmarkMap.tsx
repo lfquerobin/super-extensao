@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
+import { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -689,17 +689,24 @@ function BookmarkGraph({ data, dialog, active, close }: {
             top: actionBounds.top, bottom: actionBounds.bottom,
           }, margin);
         }
-        const wire = scene.wires.find(wire => wire.parent === hovered);
-        const canvasBounds = wire && canvas.current?.getBoundingClientRect();
-        if (!approaching && wire && canvasBounds && pointer.x > anchor.x) {
+        const canvasBounds = canvas.current?.getBoundingClientRect();
+        if (!approaching && canvasBounds) {
           const toCanvas = ({ x, y }: { x: number; y: number }) => ({
             x: (x - canvasBounds.left) / mapZoom, y: (y - canvasBounds.top) / mapZoom,
           });
           const position = toCanvas(pointer);
           const tolerance = margin / mapZoom;
-          approaching = isInPreviewApproach(wire, toCanvas(anchor), position, tolerance) ||
-            (position.x >= wire.parent.x + wire.parent.width && position.x <= wire.children[0].x &&
-              isNearWire(wire, position.x, position.y, tolerance));
+          const outgoing = scene.wires.find(wire => wire.parent === hovered);
+          if (outgoing && pointer.x > anchor.x) {
+            approaching = isInPreviewApproach(outgoing, toCanvas(anchor), position, tolerance) ||
+              (position.x >= hovered.x + hovered.width && position.x <= outgoing.children[0].x &&
+                isNearWire(outgoing, position.x, position.y, tolerance));
+          }
+          // While crossing between preview rows, an empty pixel or a background node can receive the event.
+          if (!approaching && (!point || point.node.parentId !== hovered.node.parentId)) {
+            const incoming = scene.wires.find(wire => wire.parent !== scene.origin && wire.parent.node.id === hovered.node.parentId);
+            approaching = incoming !== undefined && isBetweenPreviewRows(incoming, hovered, position);
+          }
         }
       }
       if (!approaching) nextHover = point?.node.id;
