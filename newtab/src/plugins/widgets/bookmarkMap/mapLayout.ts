@@ -11,6 +11,7 @@ export type Point = {
 type Wire = { parent: Point; children: Point[] };
 type Segment = [x1: number, y1: number, x2: number, y2: number];
 type Position = { x: number; y: number };
+type CorridorTarget = { nearX: number; farX: number; top: number; bottom: number };
 
 function wireSegments(origin: Point, children: readonly Point[]): Segment[] {
   if (!children.length) return [];
@@ -38,16 +39,24 @@ export function isNearWire({ parent, children }: Wire, x: number, y: number, mar
   });
 }
 
+export function isInPointerCorridor(from: Position, pointer: Position, target: CorridorTarget, margin: number) {
+  const direction = Math.sign(target.nearX - from.x);
+  const distance = (pointer.x - from.x) * direction;
+  if (distance <= 0 || (pointer.x - target.farX) * direction > 0) return false;
+  const progress = Math.min(1, distance / Math.abs(target.nearX - from.x));
+  const top = from.y + (target.top - from.y) * progress;
+  const bottom = from.y + (target.bottom - from.y) * progress;
+  return pointer.y >= top - margin && pointer.y <= bottom + margin;
+}
+
 export function isInPreviewApproach({ children }: Wire, from: Position, pointer: Position, margin: number) {
   const first = children[0];
-  if (!first || from.x >= first.x || pointer.x <= from.x + margin / 2) return false;
-  const previewRight = children.reduce((right, child) => Math.min(right, child.x + child.width), first.x + first.width);
-  if (pointer.x > previewRight) return false;
+  if (!first || from.x >= first.x) return false;
   const last = children[children.length - 1];
-  const progress = Math.min(1, (pointer.x - from.x) / (first.x - from.x));
-  const top = from.y + (first.y - first.height / 2 - from.y) * progress;
-  const bottom = from.y + (last.y + last.height / 2 - from.y) * progress;
-  return pointer.y >= top - margin && pointer.y <= bottom + margin;
+  const farX = children.reduce((right, child) => Math.min(right, child.x + child.width), first.x + first.width);
+  return isInPointerCorridor(from, pointer, {
+    nearX: first.x, farX, top: first.y - first.height / 2, bottom: last.y + last.height / 2,
+  }, margin);
 }
 
 export function pointerCameraSpeed(position: number, extent: number): number {

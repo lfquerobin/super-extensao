@@ -43,9 +43,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item, reference] };
   const overlapping = { id: "8", parentId: "1", title: "Título em segundo plano ".repeat(14), url: "https://example.test/overlap" };
   const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder, overlapping] }, archive] };
+  const createdBookmarks = [];
+  let rejectCreate = false;
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
     getTree: async () => structuredClone([tree]),
+    create: async change => {
+      if (rejectCreate) throw Error("Write failed");
+      assert.equal(change.parentId, folder.id);
+      const created = { id: "500", ...change };
+      folder.children.push(created);
+      createdBookmarks.push(created);
+      bookmarks.onCreated.fire(created.id, created);
+      return structuredClone(created);
+    },
     update: async (id, change) => {
       const target = id === folder.id ? folder : item;
       assert.equal(id, target.id);
@@ -162,37 +173,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await hover("4");
     assert.ok(node("3"));
     assert.equal(node("7"), null);
-    node("4").getBoundingClientRect = () => ({ left: 320, right: 506, top: 185, bottom: 215, height: 30 });
-    await pointerAt(background, 306, 200);
+    query('[data-tools-for="4"]').getBoundingClientRect = () => ({ left: 100, right: 320, top: 168, bottom: 232 });
+    await pointerAt(background, 314, 198);
     assert.ok(node("3"));
     assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
-    await pointerAt(background, 306, 226);
+    await pointerAt(background, 413, 221);
     assert.equal(node("3"), null);
     assert.equal(query(".bm-point[data-hovered]"), null);
     await hover("4");
-    await pointerAt(background, 360, 230);
-    assert.ok(node("3"));
-    await pointerAt(background, 360, 231);
-    assert.equal(node("3"), null);
-    await hover("4");
     await pointerAt(node("8"), 413, 226);
-    assert.ok(node("3"));
-    assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
-    await pointerAt(node("8"), 413, 238);
-    assert.equal(node("3"), null);
+    assert.equal(Boolean(node("3")), false);
     assert.equal(node("8").closest(".bm-point").dataset.hovered, "true");
     await hover("4");
     await hover("6");
     assert.ok(node("7"));
-    node("6").getBoundingClientRect = () => ({ left: 540, right: 726, top: 204, bottom: 234, height: 30 });
-    await pointerAt(node("8"), 600, 245);
-    assert.ok(node("7"));
-    assert.equal(node("6").closest(".bm-point").dataset.hovered, "true");
-    await pointerAt(node("8"), 790, 245);
-    assert.equal(node("7"), null);
-    assert.equal(node("8").closest(".bm-point").dataset.hovered, "true");
-    await hover("4");
-    await hover("6");
     await hover("7");
     const guide = node("9");
     const guideTitle = reference.children[0].children[0].title;
@@ -321,6 +315,43 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(folder.title, "Infraestrutura digital");
     assert.equal(current(), folder.title);
     await act(async () => key("Escape"));
+    const addButton = () => tools("4").querySelector('[type=button]:last-of-type');
+    await act(async () => addButton().click());
+    assert.equal(query(".bm-add-bookmark").getAttribute("aria-label"), "Add bookmark");
+    await act(async () => key("Escape"));
+    assert.equal(query(".bm-add-bookmark"), null);
+    await act(async () => key("r"));
+    await hover("4");
+    await act(async () => addButton().click());
+    const addForm = () => query(".bm-add-bookmark");
+    const formInputs = () => addForm().querySelectorAll("input");
+    const submit = () => Simulate.submit(addForm());
+    await act(async () => submit());
+    assert.equal(createdBookmarks.length, 0);
+    assert.equal(addForm().querySelectorAll('[aria-invalid="true"]').length, 2);
+    await act(async () => {
+      const [title, address] = formInputs();
+      title.value = " Novo favorito ";
+      address.value = "https://example.test";
+      Simulate.change(title);
+      Simulate.change(address);
+    });
+    rejectCreate = true;
+    await act(async () => submit());
+    assert.match(addForm().querySelector("[role=alert]").textContent, /Could not add/);
+    assert.equal(formInputs()[0].value, " Novo favorito ");
+    rejectCreate = false;
+    await act(async () => {
+      submit();
+      submit();
+      await settle();
+    });
+    assert.equal(createdBookmarks.length, 1);
+    assert.equal(createdBookmarks[0].title, "Novo favorito");
+    assert.equal(createdBookmarks[0].url, "https://example.test/");
+    assert.equal(addForm(), null);
+    assert.equal(current(), folder.title);
+    assert.equal(doc.activeElement, node("500"));
     await act(async () => key("r"));
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");

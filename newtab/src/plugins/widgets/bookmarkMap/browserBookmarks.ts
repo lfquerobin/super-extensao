@@ -16,6 +16,10 @@ export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) 
   return serialWrite("superBookmarkMap/bookmark/" + id, () => browser.bookmarks.update(id, change));
 }
 
+export function createBookmark(parentId: string, title: string, url: string) {
+  return browser.bookmarks.create({ parentId, title, url });
+}
+
 export function setPrivate(id: string, enabled: boolean) {
   const key = keyFor(id);
   return serialWrite(key, () => enabled ? browser.storage.local.set({ [key]: true }) : browser.storage.local.remove(key));

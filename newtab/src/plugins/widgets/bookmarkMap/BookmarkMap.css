@@ -253,6 +253,7 @@
 .bm-editor input { min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--bg); }
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
 .bm-editor button, .bm-notice button, .bm-save-error button { border: 0; background: transparent; text-decoration: underline; padding: 2px 4px; }
+.bm-add-bookmark > button { justify-self: end; }
 .bm-editor [role="alert"], .bm-save-error { color: var(--danger); }
 .bm-node-tools .bm-save-error { max-width: 170px; white-space: normal; }
 .bm-search {

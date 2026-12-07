@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -52,6 +52,11 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(isInPreviewApproach(wire, from, { x: wire.children[0].x + 4, y: (wire.children[0].y + childY) / 2 }, 15), true);
   assert.equal(isInPreviewApproach(wire, from, { ...diagonal, y: diagonal.y + 45 }, 15), false);
   assert.equal(isInPreviewApproach(wire, from, { x: from.x, y: second.y + 25 }, 15), false);
+  const actions = { nearX: from.x - 100, farX: from.x - 275, top: from.y - 30, bottom: from.y + 30 };
+  assert.equal(isInPointerCorridor(from, { x: from.x - 50, y: from.y + 16 }, actions, 6), true);
+  assert.equal(isInPointerCorridor(from, { x: from.x - 170, y: from.y + 24 }, actions, 6), true);
+  assert.equal(isInPointerCorridor(from, { x: from.x - 4, y: from.y + 16 }, actions, 6), false);
+  assert.equal(isInPointerCorridor(from, { x: from.x + 50, y: from.y }, actions, 6), false);
   assert.equal(preview.wires[1].children[0].x, second.x + 196 + 34);
   assert.ok(first.x + first.width > preview.wires[1].children[0].x);
   assert.equal(preview.wires[2].children[0].x, preview.wires[2].parent.x + preview.wires[2].parent.width + 34);
