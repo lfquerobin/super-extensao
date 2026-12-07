@@ -111,7 +111,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(".bm-point[hidden]"), null);
     const wireCount = doc.querySelectorAll(".bm-wires path").length;
     await act(async () => {
-      Simulate.pointerEnter(query('[data-bookmark-id="6"]'), { pointerType: "mouse", clientX: 320, clientY: 200 });
+      Simulate.pointerMove(query('[data-bookmark-id="6"]'), { pointerType: "mouse", clientX: 320, clientY: 200 });
       await settle();
     });
     assert.ok(query('[data-bookmark-id="3"]').closest("[hidden]"));
@@ -120,6 +120,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(doc.querySelectorAll(".bm-wires path").length, wireCount);
     await act(async () => Simulate.pointerLeave(query(".bm-layout"), { pointerType: "mouse" }));
     assert.equal(query(".bm-point[hidden]"), null);
+    archive.children = [{ id: "8", parentId: archive.id, title: "Item externo", url: "https://example.test/elsewhere" }];
+    await act(async () => { bookmarks.onCreated.fire(); await settle(); });
+    await act(async () => {
+      Simulate.pointerMove(query('[data-bookmark-id="4"]'), { pointerType: "mouse", clientX: 140, clientY: 210 });
+      await settle();
+    });
+    assert.ok(query('[data-bookmark-id="8"]').closest("[hidden]"));
+    assert.equal(query('[data-bookmark-id="7"]').closest("[hidden]"), null);
+    await act(async () => key("Backspace"));
+    assert.equal(query(".bm-trail [aria-current]").textContent, "Bookmark root");
+    assert.equal(query(".bm-point[hidden]"), null);
+    await act(async () => key("ArrowRight"));
     await act(async () => key("ArrowRight"));
     assert.equal(doc.activeElement.dataset.bookmarkId, "3");
     await act(async () => query(".bm-link-tools input").click());

@@ -70,7 +70,8 @@ export function mapLayout(
     return parent;
   }
 
-  const origin = addPoint(root, 0, Math.max(24, Math.round(viewport.width / 2) - 33), 0);
+  const rootCenter = Math.max(57, Math.min(360, Math.round(viewport.width * .22)));
+  const origin = addPoint(root, 0, rootCenter - 33, 0);
   const firstLevel = root.children || [];
   // Each main folder gets its own channel so long branches never draw on the same trunk.
   const firstLevelGap = firstLevel.length * 4 + 26;
@@ -94,11 +95,11 @@ export function mapLayout(
     bottom = Math.max(bottom, point.y + point.height / 2);
     right = Math.max(right, point.x + point.width);
   }
-  const rootY = Math.max(viewport.centerY, 28 - top);
+  const rootY = viewport.centerY + 28 - top;
   for (const point of points) point.y += rootY;
   return {
     points, wires, rootY,
-    width: Math.max(viewport.width, right + 170),
-    height: Math.max(viewport.height, rootY + bottom + 28),
+    width: Math.max(viewport.width, right + Math.max(170, viewport.width - rootCenter)),
+    height: Math.max(viewport.height, rootY + bottom + viewport.height - viewport.centerY),
   };
 }

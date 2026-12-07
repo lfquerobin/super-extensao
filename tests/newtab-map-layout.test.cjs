@@ -15,7 +15,7 @@ test("the open map holds the first level steady while giving dense branches spac
   assert.equal(overview.points.length, 635);
   assert.ok(overview.height > viewport.height);
   assert.ok(overview.rootY >= viewport.centerY);
-  assert.equal(find(overview, "root").x + find(overview, "root").width / 2, 600);
+  assert.equal(find(overview, "root").x + find(overview, "root").width / 2, 264);
   for (const scene of [overview, zoomed]) {
     const first = find(scene, "heavy");
     const second = find(scene, "light");
