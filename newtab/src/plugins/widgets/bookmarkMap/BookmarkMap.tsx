@@ -164,41 +164,45 @@ function pathTo(data: BookmarkSnapshot, id: string): string[] {
   return path;
 }
 
-function FirstLevel({ root, rootWire, wires, points, viewport, width, height, viewportHeight, centerY, graph, visible, goRoot }: {
+function FirstLevel({ root, rootWire, wires, points, viewport, width, height, viewportHeight, centerY, graph, visible, goRoot, syncWires }: {
   root: Point; rootWire?: Wire; wires: Wire[]; points: Point[]; viewport: React.RefObject<HTMLDivElement>;
   width: number; height: number; viewportHeight: number; centerY: number; graph: GraphState;
   visible(point: Point): boolean; goRoot(): void;
+  syncWires: React.MutableRefObject<(() => void) | undefined>;
 }) {
-  const [scrollTop, setScrollTop] = useState(0);
-  useLayoutEffect(() => {
-    const frame = viewport.current;
-    if (!frame) return;
-    const read = () => {
-      if (frame.clientHeight) setScrollTop(frame.scrollTop);
-    };
-    read();
-    frame.addEventListener("scroll", read, { passive: true });
-    return () => frame.removeEventListener("scroll", read);
-  }, [viewport, root.y]);
   const fits = points.length * 38 <= viewportHeight - 40;
   const anchor = points.find(point => point.node.id === graph.chosen) || root;
   const dockOffset = fits ? centerY - anchor.y : 0;
   const position = (point: Point) => ({ ...point, y: point.y + dockOffset });
-  const wirePosition = (point: Point) => point.depth < 2
-    ? { ...point, y: point.y + (fits ? scrollTop : 0) + dockOffset }
-    : point;
+  const connected = wires.map(wire => ({ ...wire, children: wire.children.filter(visible) })).filter(wire => wire.children.length);
+  const paths = useRef(new Map<string, SVGPathElement>());
+  useLayoutEffect(() => {
+    const frame = viewport.current;
+    if (!frame) return;
+    const update = () => {
+      const scrollTop = fits ? frame.scrollTop : 0;
+      for (const wire of connected) {
+        const path = wirePath(position(wire.parent), wire.children.map(point => ({ ...point, y: point.y - scrollTop })), wire.trunk);
+        paths.current.get(wire.parent.node.id)?.setAttribute("d", path);
+      }
+    };
+    update();
+    syncWires.current = update;
+    frame.addEventListener("scroll", update, { passive: true });
+    return () => {
+      frame.removeEventListener("scroll", update);
+      syncWires.current = undefined;
+    };
+  });
   return (
-    <>
-      <svg width={width} height={height} className="bm-wires" aria-hidden="true">
-        {wires.map(wire => {
-          const path = wirePath(wirePosition(wire.parent), wire.children.filter(visible).map(wirePosition), wire.trunk);
-          return path && <path key={wire.parent.node.id} d={path} />;
-        })}
-      </svg>
       <div className="bm-dock" data-sticky={fits || undefined}>
-        {rootWire && <svg width={width} height={fits ? viewportHeight : height} className="bm-wires" aria-hidden="true">
-          <path d={wirePath(position(rootWire.parent), rootWire.children.map(position))} />
-        </svg>}
+        <svg width={width} height={fits ? viewportHeight : height} className="bm-wires" aria-hidden="true">
+          {rootWire && <path d={wirePath(position(rootWire.parent), rootWire.children.map(position))} />}
+          {connected.map(wire => <path key={wire.parent.node.id} data-wire-from={wire.parent.node.id} ref={element => {
+            if (element) paths.current.set(wire.parent.node.id, element);
+            else paths.current.delete(wire.parent.node.id);
+          }} />)}
+        </svg>
         <div className="bm-origin" style={{ left: root.x, top: position(root).y, width: root.width }}>
           <button type="button" data-bookmark-id={root.node.id} onClick={goRoot}>{t("Bookmark root")}</button>
         </div>
@@ -206,7 +210,6 @@ function FirstLevel({ root, rootWire, wires, points, viewport, width, height, vi
           {points.map(point => <Branch key={point.node.id} point={position(point)} graph={graph} visible />)}
         </ul>
       </div>
-    </>
   );
 }
 
@@ -223,6 +226,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const syncWires = useRef<() => void>();
   const drag = useRef<Drag>();
   const motion = useRef<PointerMotion>();
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -312,6 +316,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const top = Math.max(0, Math.min(maxTop, frame.scrollTop + state.fractionY + state.y * elapsed));
     frame.scrollLeft = left;
     frame.scrollTop = top;
+    syncWires.current?.();
     state.fractionX = left - frame.scrollLeft;
     state.fractionY = top - frame.scrollTop;
     const canMoveX = state.x < 0 ? left > 0 : state.x > 0 && left < maxLeft;
@@ -436,7 +441,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       const delta = lastOrigin.current === undefined ? rootScroll - frame.scrollTop : rootScroll - lastOrigin.current;
       if (delta) {
         frame.scrollTop += delta;
-        frame.dispatchEvent(new Event("scroll"));
+        syncWires.current?.();
       }
       lastOrigin.current = rootScroll;
     }
@@ -533,6 +538,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (start && start.pointer === event.pointerId) {
       frame.scrollLeft = start.left + start.x - event.clientX;
       frame.scrollTop = start.top + start.y - event.clientY;
+      syncWires.current?.();
       return;
     }
     if (event.pointerType === "mouse" && !editorOpen) {
@@ -629,7 +635,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
           </svg>
           <FirstLevel root={scene.points[0]} rootWire={levels.rootWire} points={levels.first} wires={levels.dockedWires} viewport={viewport}
             width={scene.width} height={scene.height} viewportHeight={size.height} centerY={size.centerY}
-            graph={graph} visible={visible} goRoot={() => enter(top)} />
+            graph={graph} visible={visible} goRoot={() => enter(top)} syncWires={syncWires} />
           <ul className="bm-branches">
             {levels.deeper.map(point => <Branch key={point.node.id} point={point} graph={graph} visible={visible(point)} />)}
             {!data.root.children?.length && <li className="bm-empty" style={{ position: "absolute", left: scene.points[0].x + 74, top: scene.rootY - 14 }}>{t("No bookmarks yet.")}</li>}

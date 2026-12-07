@@ -41,6 +41,8 @@ Popup e favicons, cabeçalho/editor/controle da Nova guia, aba de reserva, pági
 
 O fundo padrão da Nova guia sem cores salvas passa a #121015. Configurações explícitas de fotos, cores e widgets existentes são preservadas.
 
+O Mapa de favoritos deriva os fundos translúcidos, os reflexos, os conectores e os estados de foco dos tokens de `ui-theme.css`. O mapa acompanha o tema ativo da Nova guia, e os controles de erro e confirmação usam as cores semânticas compartilhadas.
+
 ## Validação
 
 Ícones inspecionados em 16/32/48/128 px; SVG validado e renderizado. As combinações de texto, texto secundário e destaque sobre fundo/superfícies apresentam contraste mínimo calculado de 7,34:1 no escuro e 5,61:1 no claro. Isso verifica as combinações de tokens, não uma auditoria de todos os estados/overlays.
