@@ -57,8 +57,17 @@ export type BookmarkSnapshot = {
 };
 
 async function readBookmarks(): Promise<BookmarkSnapshot> {
-  const [root] = await browser.bookmarks.getTree();
-  if (!root) throw new Error("Missing bookmark root");
+  const [nativeRoot] = await browser.bookmarks.getTree();
+  if (!nativeRoot) throw new Error("Missing bookmark root");
+  const sections = nativeRoot.children || [];
+  const bar = sections.find(node => (node as Bookmark & { folderType?: string }).folderType === "bookmarks-bar")
+    ?? sections.find(node => node.id === "1" && node.url === undefined);
+  const root = bar ? {
+    ...nativeRoot,
+    children: sections.flatMap(node => node === bar
+      ? (bar.children || []).map(child => ({ ...child, parentId: nativeRoot.id }))
+      : [node]),
+  } : nativeRoot;
   const nodes = new Map<string, Bookmark>();
   const stack = [root];
   for (let index = 0; index < stack.length; index += 1) {

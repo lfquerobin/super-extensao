@@ -32,9 +32,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       count: () => handlers.size,
     };
   };
-  const item = { id: "3", parentId: "1", title: "Cloudflare", url: "https://www.cloudflare.com/" };
+  const item = { id: "3", parentId: "4", title: "Cloudflare", url: "https://www.cloudflare.com/" };
   const archive = { id: "2", parentId: "0", title: "Arquivo", children: [] };
-  const tree = { id: "0", title: "", children: [{ id: "1", parentId: "0", title: "Infraestrutura", children: [item] }, archive] };
+  const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item] };
+  const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder] }, archive] };
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
     getTree: async () => structuredClone([tree]),
@@ -81,6 +82,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         if (id in mocks) return mocks[id];
         if (id.endsWith(".css")) return {};
         if (id === "./browserBookmarks") return load("browserBookmarks.ts");
+        if (id === "./mapLayout") return load("mapLayout.ts");
         throw Error(id);
       },
     }, { filename: file });
@@ -96,9 +98,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
     assert.equal(query('[data-bookmark-id="3"]').textContent, "Cloudflare");
+    assert.equal(query('[data-bookmark-id="1"]'), null);
+    assert.ok(query('[data-bookmark-id="3"]').closest("[data-compact]"));
     assert.equal(bookmarks.onChanged.count(), 1);
     await act(async () => key("ArrowRight"));
-    assert.equal(doc.activeElement.dataset.bookmarkId, "1");
+    assert.equal(doc.activeElement.dataset.bookmarkId, "4");
+    assert.equal(query('[data-bookmark-id="3"]').closest("[data-compact]"), null);
     await act(async () => doc.activeElement.click());
     assert.ok(query('[data-bookmark-id="2"]').closest("[inert]"));
     await act(async () => key("ArrowRight"));
@@ -135,6 +140,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       await settle();
     });
     assert.equal(canvas.querySelectorAll(".bm-link").length, 401);
+    assert.equal(canvas.querySelectorAll("[data-compact]").length, 401);
     assert.equal(canvas.style.getPropertyValue("--bm-fit"), "");
     await act(async () => query(".bm-pan-ahead").click());
     assert.ok(frame.scrollLeft > 0);
