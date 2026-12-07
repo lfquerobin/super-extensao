@@ -133,10 +133,13 @@
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
 .bm-point { position: absolute; z-index: 2; }
 .bm-scrim {
+  --bm-scrim-color: color-mix(in srgb, var(--bg) 24%, rgb(0 0 0 / .46));
   position: absolute;
   inset: 0;
   z-index: 3;
-  background: color-mix(in srgb, var(--bg) 24%, rgb(0 0 0 / .46));
+  background: var(--bm-scrim-color);
+  /* Cover the pointer parallax without increasing the scrollable area. */
+  outline: 12px solid var(--bm-scrim-color);
   opacity: var(--bm-scrim-opacity, 0);
   pointer-events: none;
   transition: opacity .16s ease;
