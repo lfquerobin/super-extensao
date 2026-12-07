@@ -137,12 +137,17 @@
   inset: 0;
   z-index: 3;
   background: color-mix(in srgb, var(--bg) 24%, rgb(0 0 0 / .46));
-  backdrop-filter: blur(6px);
-  opacity: 0;
+  opacity: var(--bm-scrim-opacity, 0);
   pointer-events: none;
   transition: opacity .16s ease;
 }
-.bm-canvas:has(.bm-point:is(:hover, [data-path]), .bm-point :focus-visible) .bm-scrim { opacity: 1; }
+.bm-canvas:has(.bm-point:is(:hover, [data-path]), .bm-point :focus-visible) {
+  --bm-scrim-opacity: 1;
+  --bm-inactive-filter: blur(.8px);
+}
+.bm-point:not(:hover, :has(:focus-visible), [data-path], [data-preview]) .bm-node {
+  filter: var(--bm-inactive-filter, none);
+}
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
 .bm-point:is(:hover, :has(:focus-visible)) { z-index: 5; }
 .bm-dialog .bm-node {
