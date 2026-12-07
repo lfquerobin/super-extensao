@@ -81,7 +81,7 @@
 }
 .bm-trail { position: absolute; z-index: 4; inset: 14px auto auto 28px; display: grid; gap: 3px; max-width: min(180px, 25%); }
 .bm-trail[data-at-root] { visibility: hidden; }
-.bm-trail button, .bm-origin button, .bm-home-edge {
+.bm-trail button, .bm-origin button {
   width: max-content;
   max-width: 100%;
   border: 0;
@@ -95,15 +95,6 @@
 .bm-trail button:not([aria-current])::before { content: "‹ "; color: var(--bm-accent); }
 .bm-trail button[aria-current], .bm-origin button { color: var(--bm-accent); }
 .bm-trail button:hover, .bm-origin button:hover { background: var(--bm-glass-active); border-radius: 7px; }
-.bm-home-edge {
-  position: absolute;
-  z-index: 4;
-  inset: 0 auto 0 0;
-  width: 25px;
-  padding: 2px;
-  background: linear-gradient(90deg, var(--bm-reflection), transparent);
-  color: var(--bm-accent);
-}
 .bm-stage { position: absolute; inset: 0; }
 .bm-viewport {
   position: absolute;
@@ -116,22 +107,6 @@
 }
 .bm-viewport::-webkit-scrollbar { display: none; }
 .bm-viewport[data-dragging] { cursor: grabbing; user-select: none; }
-.bm-pan-edge {
-  position: absolute;
-  top: 50%;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 42px;
-  transform: translateY(-50%);
-  background: var(--bm-glass-raised);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: var(--shadow);
-}
-.bm-pan-back { left: 5px; }
-.bm-pan-ahead { right: 5px; }
 .bm-canvas {
   position: relative;
   transform: translate(var(--bm-look-x, 0px), var(--bm-look-y, 0px));
@@ -155,9 +130,6 @@
 }
 .bm-wires { position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
-.bm-dock { position: absolute; top: 0; width: 100%; height: 0; z-index: 3; pointer-events: none; }
-.bm-dock[data-sticky] { position: sticky; }
-.bm-dock :is(.bm-origin, .bm-point) { pointer-events: auto; }
 .bm-point { position: absolute; z-index: 2; }
 .bm-node {
   position: relative;
@@ -259,7 +231,6 @@
 .bm-link-tools .bm-save-error { max-width: 170px; white-space: normal; }
 @media (max-width: 660px) {
   .bm-trail { display: flex; flex-wrap: wrap; max-width: calc(100% - 50px); }
-  .bm-home-edge { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bm-dialog, .bm-dialog * { animation: none !important; transition: none !important; }
