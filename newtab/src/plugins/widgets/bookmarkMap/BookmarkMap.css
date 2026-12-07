@@ -144,15 +144,15 @@
   pointer-events: none;
   transition: opacity .16s ease;
 }
-.bm-canvas:has(.bm-point:is(:hover, [data-path]), .bm-point :focus-visible) {
+.bm-canvas:has(.bm-point[data-hovered], .bm-point :focus-visible) {
   --bm-scrim-opacity: 1;
   --bm-inactive-filter: blur(.8px);
 }
-.bm-point:not(:hover, :has(:focus-visible), [data-path], [data-preview]) .bm-node {
+.bm-point:not([data-hovered], :has(:focus-visible), [data-path], [data-preview]) .bm-node {
   filter: var(--bm-inactive-filter, none);
 }
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
-.bm-point:is(:hover, :has(:focus-visible)) { z-index: 5; }
+.bm-point:is([data-hovered], :has(:focus-visible)) { z-index: 5; }
 .bm-dialog .bm-node {
   position: relative;
   display: flex;
@@ -176,7 +176,8 @@
 .bm-node i { color: var(--bm-accent); }
 .bm-dialog .bm-node.bm-major { padding-inline: 9px; border-radius: var(--newtab-controls-radius); }
 .bm-major > span { flex: 1; min-width: max-content; }
-.bm-origin button:hover, .bm-dialog .bm-node:is(:hover, :focus-visible, [aria-expanded="true"]), .bm-link-wrap:has(:focus-visible) .bm-link {
+.bm-origin button:hover, .bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),
+.bm-point[data-hovered] .bm-node, .bm-link-wrap:has(:focus-visible) .bm-link {
   color: var(--bm-accent);
   outline: 0;
   border-color: var(--bm-edge);
@@ -203,7 +204,9 @@
   transform: translate(4px, -50%);
   transition: opacity .16s ease, transform .16s ease;
 }
-.bm-link-wrap:is(:hover, :has(:focus-visible)) .bm-link-tools { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
+.bm-point[data-hovered] .bm-link-tools, .bm-link-wrap:has(:focus-visible) .bm-link-tools {
+  visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%);
+}
 .bm-link-tools label, .bm-link-tools > button {
   display: grid;
   grid-template-columns: 17px auto;

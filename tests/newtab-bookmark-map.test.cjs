@@ -147,10 +147,27 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("Escape"));
     assert.equal(query("dialog").open, true);
     assert.equal(search(), null);
-    const hover = async id => act(async () => Simulate.pointerMove(node(id), { pointerType: "mouse", clientX: 320, clientY: 200 }));
+    const pointerAt = (target, clientX, clientY) => act(async () => {
+      Simulate.pointerMove(target, { pointerType: "mouse", clientX, clientY });
+    });
+    const hover = id => pointerAt(node(id), 320, 200);
+    const background = query(".bm-canvas");
     await hover("4");
     assert.ok(node("3"));
     assert.equal(node("7"), null);
+    node("4").getBoundingClientRect = () => ({ left: 320, right: 506, top: 185, bottom: 215, height: 30 });
+    await pointerAt(background, 565, 200);
+    assert.ok(node("3"));
+    assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
+    await pointerAt(background, 565, 255);
+    assert.equal(node("3"), null);
+    assert.equal(query(".bm-point[data-hovered]"), null);
+    await hover("4");
+    await pointerAt(background, 360, 275);
+    assert.ok(node("3"));
+    await pointerAt(background, 360, 276);
+    assert.equal(node("3"), null);
+    await hover("4");
     await hover("6");
     assert.ok(node("7"));
     await hover("7");
@@ -162,6 +179,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(guideRow.dataset.preview, "true");
     assert.equal(node("7").closest(".bm-point").dataset.path, "true");
     await hover("9");
+    assert.equal(guideRow.dataset.hovered, "true");
+    await pointerAt(guideRow.querySelector(".bm-link-tools input"), 0, 0);
+    assert.equal(guideRow.dataset.hovered, "true");
     assert.equal(current(), "Bookmark root");
     await act(async () => {
       auxClick(guide, 2);
