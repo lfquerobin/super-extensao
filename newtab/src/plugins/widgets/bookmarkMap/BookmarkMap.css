@@ -126,6 +126,8 @@
 .bm-pan-ahead { right: 5px; }
 .bm-canvas {
   position: relative;
+  transform: translate(var(--bm-look-x, 0px), var(--bm-look-y, 0px));
+  transition: transform .14s ease;
 }
 .bm-origin {
   position: absolute;
@@ -144,11 +146,10 @@
 .bm-wires { position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
 .bm-wires path[data-faded] { stroke: var(--bm-wire-back); }
-.bm-point { position: absolute; z-index: 1; }
-.bm-point[data-foreground] { z-index: 2; }
+.bm-point { position: absolute; z-index: 2; }
+.bm-point[data-foreground]:not([data-stacked]) { z-index: 3; }
 .bm-point[data-muted] { opacity: .48; }
-.bm-point[data-compact]:not([data-foreground]) { opacity: .18; }
-.bm-point[data-foreground]:not([data-compact]):not(:has(.bm-major)) {
+.bm-point[data-foreground]:not([data-stacked]):not(:has(.bm-major)) {
   border-radius: 8px;
   background: #14273a;
 }
@@ -186,17 +187,15 @@
   background: linear-gradient(138deg, #ccfff53b, #75d8e327 48%, #849afa33);
   box-shadow: 0 5px 16px #04182163, inset 0 1px #e0fff448;
 }
-.bm-point[data-compact] .bm-node {
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: #73a9c6b3;
-  box-shadow: none;
+.bm-point[data-stacked] { z-index: 1; }
+.bm-dialog .bm-point[data-stacked] .bm-node {
+  color: #a0b7c9;
+  border-color: #53718a69;
+  background: linear-gradient(155deg, #1a2b40, #111d30 72%);
+  box-shadow: 0 2px 5px #04091465;
 }
-.bm-point[data-compact] .bm-node.bm-link { background: #90d8d2ad; }
-.bm-point[data-compact] .bm-node > * { visibility: hidden; }
-.bm-point[data-compact] .bm-link-tools { display: none; }
+.bm-dialog .bm-point[data-stacked] .bm-node i { color: #799aaa; }
+.bm-point[data-stacked] .bm-link-tools { display: none; }
 .bm-link-wrap { position: relative; display: block; width: 100%; height: 100%; }
 .bm-link-tools {
   position: absolute;
@@ -219,7 +218,7 @@
   transition: opacity .16s ease, transform .16s ease;
 }
 .bm-link-wrap:is(:hover, :focus-within) .bm-link-tools { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
-.bm-point:has(.bm-link-wrap:is(:hover, :focus-within)) { z-index: 3; }
+.bm-point:not([data-stacked]):has(.bm-link-wrap:is(:hover, :focus-within)) { z-index: 4; }
 .bm-link-tools label, .bm-link-tools > button {
   display: grid;
   grid-template-columns: 17px auto;

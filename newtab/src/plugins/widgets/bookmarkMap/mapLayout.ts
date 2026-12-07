@@ -7,10 +7,18 @@ export type Point = {
   width: number;
   height: number;
   depth: number;
-  compact: boolean;
+  stacked: boolean;
 };
 
-export type Wire = { parent: Point; d: string };
+export type Wire = { parent: Point; stacked: boolean; d: string };
+
+export function pointerCameraSpeed(position: number, extent: number): number {
+  const edge = Math.min(190, extent * .27);
+  if (edge <= 0) return 0;
+  const distance = Math.max(0, Math.min(1, (edge - Math.min(position, extent - position)) / edge));
+  if (!distance) return 0;
+  return (position < extent / 2 ? -1 : 1) * 1.4 * distance ** 2;
+}
 
 export function mapLayout(
   root: Bookmark,
@@ -34,11 +42,11 @@ export function mapLayout(
     return total;
   }
 
-  function place(node: Bookmark, depth: number, x: number, y: number, lane: number, compact: boolean): Point {
-    const active = node.id === focus && depth !== 0 && !compact;
-    const width = compact ? node.url === undefined ? 12 : 7 : depth === 0 ? 66 : depth === 1 ? 186 : node.url === undefined ? 132 : 148;
-    const height = compact ? Math.min(node.url === undefined ? 5 : 3, lane * .8) : depth < 2 ? 30 : 24;
-    const point = { node, x, y, width: active ? width + 10 : width, height: active ? height + 4 : height, depth, compact };
+  function place(node: Bookmark, depth: number, x: number, y: number, lane: number, stacked: boolean): Point {
+    const active = node.id === focus && depth !== 0 && !stacked;
+    const width = depth === 0 ? 66 : depth === 1 ? 186 : node.url === undefined ? 132 : 148;
+    const height = depth < 2 ? 30 : 24;
+    const point = { node, x, y, width: active ? width + 10 : width, height: active ? height + 4 : height, depth, stacked };
     points.push(point);
     top = Math.min(top, y - point.height / 2);
     bottom = Math.max(bottom, y + point.height / 2);
@@ -50,7 +58,7 @@ export function mapLayout(
     const pitch = depth === 0 ? 38 : 30;
     const total = readable ? pitch * children.length : Math.max(.01, lane * .9);
     const units = readable ? children.length : weight(node);
-    const gap = readable ? depth === 0 ? 34 : 24 : 16;
+    const childX = stacked ? x + 21 : x + point.width + (depth === 0 ? 34 : readable ? 24 : 16);
     // Keep the start of a long expanded list within reach of its parent.
     const above = readable && depth > 0
       ? Math.min(total / 2, Math.max(60, viewport.centerY + y - 30))
@@ -58,7 +66,7 @@ export function mapLayout(
     let boundary = y - above;
     const descendants = children.map(child => {
       const space = total * (readable ? 1 : weight(child)) / units;
-      const next = place(child, depth + 1, x + point.width + gap, boundary + space / 2, space, !readable);
+      const next = place(child, depth + 1, childX, boundary + space / 2, space, !readable);
       boundary += space;
       return next;
     });
@@ -71,7 +79,7 @@ export function mapLayout(
   const rootY = Math.max(viewport.centerY, 28 - top);
   for (const point of points) point.y += rootY;
   for (const [parent, children] of branches) {
-    const start = parent.x + parent.width;
+    const start = parent.stacked ? parent.x + 12 : parent.x + parent.width;
     const trunk = (start + children[0].x) / 2;
     const minY = Math.min(parent.y, children[0].y);
     const maxY = Math.max(parent.y, children[children.length - 1].y);
@@ -79,7 +87,7 @@ export function mapLayout(
       `M${start},${parent.y}H${trunk} M${trunk},${minY}V${maxY}`,
       ...children.map(child => `M${trunk},${child.y}H${child.x}`),
     ].join(" ");
-    wires.push({ parent, d });
+    wires.push({ parent, stacked: children[0].stacked, d });
   }
   return {
     points, wires, rootY,

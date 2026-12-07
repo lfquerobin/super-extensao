@@ -99,11 +99,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, true);
     assert.equal(query('[data-bookmark-id="3"]').textContent, "Cloudflare");
     assert.equal(query('[data-bookmark-id="1"]'), null);
-    assert.ok(query('[data-bookmark-id="3"]').closest("[data-compact]"));
+    assert.ok(query('[data-bookmark-id="3"]').closest("[data-stacked]"));
     assert.equal(bookmarks.onChanged.count(), 1);
     await act(async () => key("ArrowRight"));
     assert.equal(doc.activeElement.dataset.bookmarkId, "4");
-    assert.equal(query('[data-bookmark-id="3"]').closest("[data-compact]"), null);
+    assert.equal(query('[data-bookmark-id="3"]').closest("[data-stacked]"), null);
     await act(async () => doc.activeElement.click());
     assert.ok(query('[data-bookmark-id="2"]').closest("[inert]"));
     await act(async () => key("ArrowRight"));
@@ -140,7 +140,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       await settle();
     });
     assert.equal(canvas.querySelectorAll(".bm-link").length, 401);
-    assert.equal(canvas.querySelectorAll("[data-compact]").length, 401);
+    assert.equal(canvas.querySelectorAll("[data-stacked]").length, 401);
     assert.equal(canvas.style.getPropertyValue("--bm-fit"), "");
     await act(async () => query(".bm-pan-ahead").click());
     assert.ok(frame.scrollLeft > 0);

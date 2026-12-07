@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { mapLayout } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { mapLayout, pointerCameraSpeed } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map holds the root and first level steady while opening a dense branch and joining the connectors", () => {
   const links = Array.from({ length: 630 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -26,8 +26,24 @@ test("the map holds the root and first level steady while opening a dense branch
     const trunk = (first.x + first.width + child.x) / 2;
     assert.match(wire.d, new RegExp(`M${first.x + first.width},${first.y}H${trunk}.*M${trunk},${child.y}H${child.x}`));
   }
-  assert.ok(find(overview, "link-0").compact && find(overview, "link-0").height < 3);
-  assert.ok(!find(zoomed, "link-0").compact && find(zoomed, "link-0").height === 24);
-  assert.ok(find(zoomed, "light-link").compact);
+  const stacked = find(overview, "link-0");
+  const opened = find(zoomed, "link-0");
+  assert.ok(stacked.stacked && !opened.stacked);
+  assert.equal(stacked.width, opened.width);
+  assert.equal(stacked.height, opened.height);
+  assert.ok(find(overview, "link-1").y - stacked.y < stacked.height);
+  assert.ok(find(zoomed, "link-1").y - opened.y > opened.height);
+  assert.ok(stacked.x < find(overview, "subtree").x + find(overview, "subtree").width);
+  assert.ok(find(zoomed, "light-link").stacked);
   assert.ok(find(zoomed, "subtree").x > find(overview, "subtree").x);
+});
+
+test("pointer camera accelerates at either edge while leaving the center still", () => {
+  assert.equal(pointerCameraSpeed(400, 800), 0);
+  assert.equal(pointerCameraSpeed(300, 800), 0);
+  assert.equal(pointerCameraSpeed(0, 0), 0);
+  assert.equal(pointerCameraSpeed(0, 800), -1.4);
+  assert.equal(pointerCameraSpeed(800, 800), 1.4);
+  assert.ok(pointerCameraSpeed(780, 800) > pointerCameraSpeed(650, 800));
+  assert.ok(pointerCameraSpeed(20, 800) < pointerCameraSpeed(150, 800));
 });

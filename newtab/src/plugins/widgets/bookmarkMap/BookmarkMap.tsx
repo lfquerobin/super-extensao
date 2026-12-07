@@ -8,12 +8,13 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, openBookmark, openPrivateSettings,
   PrivateAccessRequired, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { mapLayout, Point } from "./mapLayout";
+import { mapLayout, pointerCameraSpeed, Point } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type Drag = { pointer: number; x: number; y: number; left: number; top: number };
+type PointerMotion = { x: number; y: number; fractionX: number; fractionY: number; request: number; time?: number };
 type GraphState = {
   data: BookmarkSnapshot;
   chosen: string;
@@ -133,14 +134,14 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
 function Branch({ point, graph, foreground, disabled }: {
   point: Point; graph: GraphState; foreground: boolean; disabled: boolean;
 }) {
-  const { node, depth, compact, width, height, x, y } = point;
+  const { node, depth, stacked, width, height, x, y } = point;
   const isFolder = node.url === undefined;
   const tail = node.id === graph.chosen;
   const buttonClass = depth === 1 ? "bm-node bm-major" : "bm-node";
   return (
     <li ref={element => { element?.toggleAttribute("inert", disabled); }}
       className="bm-point"
-      data-compact={compact || undefined}
+      data-stacked={stacked || undefined}
       data-foreground={foreground || undefined}
       data-muted={disabled || undefined}
       style={{ left: x, top: y - height / 2, width, height }}>
@@ -181,6 +182,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag>();
+  const motion = useRef<PointerMotion>();
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>();
   const pointerSpot = useRef({ x: -1, y: -1 });
   const lastOrigin = useRef<number>();
@@ -197,6 +199,36 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const foreground = (node: Bookmark) => !focusPath[1] || node.parentId === top || inBranch(node, focusPath[1]);
   const disabled = (node: Bookmark) => chosen !== top && !trail.includes(node.id) && !inBranch(node, chosen);
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
+
+  const stopFollowing = () => {
+    if (!motion.current) return;
+    window.cancelAnimationFrame(motion.current.request);
+    motion.current = undefined;
+  };
+  const resetLook = () => {
+    stopFollowing();
+    canvas.current?.style.removeProperty("--bm-look-x");
+    canvas.current?.style.removeProperty("--bm-look-y");
+  };
+
+  const followPointer = (frame: HTMLDivElement, time: number) => {
+    const state = motion.current;
+    if (!state) return;
+    const elapsed = Math.min(32, Math.max(0, time - (state.time ?? time)));
+    state.time = time;
+    const maxLeft = Math.max(0, frame.scrollWidth - frame.clientWidth);
+    const maxTop = Math.max(0, frame.scrollHeight - frame.clientHeight);
+    const left = Math.max(0, Math.min(maxLeft, frame.scrollLeft + state.fractionX + state.x * elapsed));
+    const top = Math.max(0, Math.min(maxTop, frame.scrollTop + state.fractionY + state.y * elapsed));
+    frame.scrollLeft = left;
+    frame.scrollTop = top;
+    state.fractionX = left - frame.scrollLeft;
+    state.fractionY = top - frame.scrollTop;
+    const canMoveX = state.x < 0 ? left > 0 : state.x > 0 && left < maxLeft;
+    const canMoveY = state.y < 0 ? top > 0 : state.y > 0 && top < maxTop;
+    if (canMoveX || canMoveY) state.request = window.requestAnimationFrame(now => followPointer(frame, now));
+    else motion.current = undefined;
+  };
 
   const buttonFor = (id: string) => canvas.current?.querySelector<HTMLButtonElement>(`[data-bookmark-id="${CSS.escape(id)}"]`);
   const moveTo = (id: string, center: boolean) => {
@@ -223,6 +255,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     moveTo(id, false);
   };
   const enter = (id: string, focusButtonToo = false) => {
+    resetLook();
     clearTimeout(edgeTimer.current);
     clearTimeout(hoverTimer.current);
     cameraTarget.current = { id, center: true };
@@ -234,7 +267,6 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setFocusId(id);
     setNotice(undefined);
     if (focusButtonToo) buttonFor(id)?.focus({ preventScroll: true });
-    moveTo(id, true);
   };
   const closeEditor = () => {
     setEditorOpen(false);
@@ -261,7 +293,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       clearTimeout(hoverTimer.current);
       hoverTimer.current = setTimeout(() => setFocusId(node.id), 90);
     },
-    edit: node => { setNotice(undefined); setEditId(node.id); setEditorOpen(true); },
+    edit: node => { resetLook(); setNotice(undefined); setEditId(node.id); setEditorOpen(true); },
   };
 
   useLayoutEffect(() => {
@@ -332,6 +364,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(key) || event.shiftKey) return;
     event.preventDefault();
     event.stopPropagation();
+    resetLook();
     let node = data.nodes.get((event.target as HTMLElement).dataset.bookmarkId || "") ?? data.root;
     const parentOf = (value: Bookmark) => value.parentId ? data.nodes.get(value.parentId) : undefined;
     let parent = parentOf(node);
@@ -359,6 +392,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input")) return;
+    resetLook();
     const frame = event.currentTarget;
     drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop };
     frame.setPointerCapture(event.pointerId);
@@ -366,10 +400,34 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
-    if (!start || start.pointer !== event.pointerId) return;
     const frame = event.currentTarget;
-    frame.scrollLeft = start.left + start.x - event.clientX;
-    frame.scrollTop = start.top + start.y - event.clientY;
+    if (start && start.pointer === event.pointerId) {
+      frame.scrollLeft = start.left + start.x - event.clientX;
+      frame.scrollTop = start.top + start.y - event.clientY;
+      return;
+    }
+    if (event.pointerType !== "mouse" || editorOpen || (event.target as Element).closest(".bm-link-tools") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      stopFollowing();
+      return;
+    }
+    const bounds = frame.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const offsetX = event.clientX - bounds.left, offsetY = event.clientY - bounds.top;
+    canvas.current?.style.setProperty("--bm-look-x", ((.5 - offsetX / bounds.width) * 18).toFixed(1) + "px");
+    canvas.current?.style.setProperty("--bm-look-y", ((.5 - offsetY / bounds.height) * 14).toFixed(1) + "px");
+    const x = pointerCameraSpeed(offsetX, bounds.width);
+    const y = pointerCameraSpeed(offsetY, bounds.height);
+    if (!x && !y) {
+      stopFollowing();
+      return;
+    }
+    if (motion.current) {
+      motion.current.x = x;
+      motion.current.y = y;
+    } else {
+      motion.current = { x, y, fractionX: 0, fractionY: 0, request: window.requestAnimationFrame(time => followPointer(frame, time)) };
+    }
   };
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer !== event.pointerId) return;
@@ -377,6 +435,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     event.currentTarget.removeAttribute("data-dragging");
   };
   const moveSideways = (direction: number) => {
+    resetLook();
     const frame = viewport.current;
     if (!frame) return;
     frame.scrollBy({ left: frame.clientWidth * .45 * direction, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -388,6 +447,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     return () => dialog.removeEventListener("keydown", onKey);
   }, [active, dialog, onKey]);
   useEffect(() => () => {
+    resetLook();
     clearTimeout(edgeTimer.current);
     clearTimeout(hoverTimer.current);
   }, [active]);
@@ -409,11 +469,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
         </button>)}
       </nav>
       <div className="bm-stage">
-      <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan}
+      <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={resetLook}
         onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
         <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height }}>
           <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
-            {scene.wires.map(wire => <path key={wire.parent.node.id} d={wire.d} data-faded={wire.parent.depth < focusDepth || !foreground(wire.parent.node) || disabled(wire.parent.node) || undefined} />)}
+            {scene.wires.map(wire => <path key={wire.parent.node.id} d={wire.d} data-faded={wire.stacked || wire.parent.depth < focusDepth || !foreground(wire.parent.node) || disabled(wire.parent.node) || undefined} />)}
           </svg>
           <div className="bm-origin" style={{ left: scene.points[0].x, top: scene.rootY, width: scene.points[0].width }}>
             <button type="button" data-bookmark-id={top} onClick={() => enter(top)}>{t("Bookmark root")}</button>
