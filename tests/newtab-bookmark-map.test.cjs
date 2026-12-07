@@ -41,7 +41,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     ] },
   ] };
   const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item, reference] };
-  const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder] }, archive] };
+  const overlapping = { id: "8", parentId: "1", title: "Título em segundo plano ".repeat(14), url: "https://example.test/overlap" };
+  const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder, overlapping] }, archive] };
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
     getTree: async () => structuredClone([tree]),
@@ -168,8 +169,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await pointerAt(background, 360, 276);
     assert.equal(node("3"), null);
     await hover("4");
+    await pointerAt(node("8"), 520, 238);
+    assert.ok(node("3"));
+    assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
     await hover("6");
     assert.ok(node("7"));
+    node("6").getBoundingClientRect = () => ({ left: 540, right: 726, top: 204, bottom: 234, height: 30 });
+    await pointerAt(node("8"), 600, 245);
+    assert.ok(node("7"));
+    assert.equal(node("6").closest(".bm-point").dataset.hovered, "true");
+    await pointerAt(node("8"), 790, 245);
+    assert.equal(node("7"), null);
+    assert.equal(node("8").closest(".bm-point").dataset.hovered, "true");
+    await hover("4");
+    await hover("6");
     await hover("7");
     const guide = node("9");
     const guideTitle = reference.children[0].children[0].title;
@@ -265,7 +278,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       frame.dispatchEvent(new w.Event("scroll"));
       await settle();
     });
-    assert.equal(canvas.querySelectorAll(".bm-link").length, 0);
+    assert.deepEqual(Array.from(canvas.querySelectorAll(".bm-link"), link => link.dataset.bookmarkId), [overlapping.id]);
     await act(async () => node("2").click());
     assert.equal(canvas.querySelectorAll(".bm-link").length, 400);
     assert.equal(query(edgeButtons), null);

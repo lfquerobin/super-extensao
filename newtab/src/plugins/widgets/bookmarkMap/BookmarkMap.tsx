@@ -234,7 +234,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
   node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
   const rootScroll = scene.origin.y * mapZoom - size.centerY;
-  const visibleIds = useMemo(() => new Set(scene.points.map(point => point.node.id)), [scene]);
+  const visiblePoints = useMemo(() => new Map(scene.points.map(point => [point.node.id, point])), [scene]);
   const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
   const searching = query !== undefined;
@@ -468,7 +468,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     event.stopPropagation();
     resetLook();
     const id = (event.target as Element).closest<HTMLElement>("[data-bookmark-id]")?.dataset.bookmarkId;
-    const child = id && visibleIds.has(id) ? data.nodes.get(id) : undefined;
+    const child = id ? visiblePoints.get(id)?.node : undefined;
     const parent = (child?.parentId && data.nodes.get(child.parentId)) || currentRoot;
     const children = parent.children ?? [];
     const index = child ? children.findIndex(node => node.id === child.id) : -1;
@@ -518,15 +518,21 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]")
       ?? target.closest(".bm-link-wrap")?.querySelector<HTMLButtonElement>(".bm-link");
     const id = item?.dataset.bookmarkId;
-    if (id && visibleIds.has(id)) {
-      if (id !== hoveredId) setHoveredId(id);
-    } else if (hoveredId !== undefined) {
-      const bounds = buttonFor(hoveredId)?.getBoundingClientRect();
-      if (id === chosen || !bounds) setHoveredId(undefined);
+    if (id === chosen) setHoveredId(undefined);
+    else if (id !== hoveredId) {
+      const point = id === undefined ? undefined : visiblePoints.get(id);
+      const hovered = hoveredId === undefined ? undefined : visiblePoints.get(hoveredId);
+      const bounds = hovered && buttonFor(hovered.node.id)?.getBoundingClientRect();
+      // Long titles can catch the pointer behind the active branch or past the folder's right edge.
+      const behind = hovered && bounds && point && !preview.has(point.node.id) && (
+        point.x < hovered.x ||
+        (point.x === hovered.x && foreground === hovered.node.id && event.clientX > bounds.right)
+      );
+      if (!bounds || (point && !behind)) setHoveredId(point?.node.id);
       else {
         const distanceX = Math.max(0, bounds.left - event.clientX, event.clientX - bounds.right);
         const distanceY = Math.max(0, bounds.top - event.clientY, event.clientY - bounds.bottom);
-        if (Math.hypot(distanceX, distanceY) > bounds.height * 2) setHoveredId(undefined);
+        if (Math.hypot(distanceX, distanceY) > bounds.height * 2) setHoveredId(point?.node.id);
       }
     }
     if (target.closest("input, label, .bm-link-tools") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
