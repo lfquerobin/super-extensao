@@ -408,6 +408,8 @@ template {
 .bm-dialog[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+}
+.bm-dialog[open][data-opening="manual"] {
   animation: bm-appear .19s ease both;
 }
 @keyframes bm-appear { from { opacity: 0; } to { opacity: 1; } }

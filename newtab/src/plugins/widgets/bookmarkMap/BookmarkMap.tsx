@@ -861,7 +861,8 @@ export default function BookmarkMap() {
 
 export function BookmarkMapProvider({ children }: { children: React.ReactNode }) {
   const { settings } = useContext(UiContext);
-  const [active, setActive] = useState(false);
+  const [opening, setOpening] = useState<"automatic" | "manual">();
+  const active = opening !== undefined;
   const [autoOpen, setAutoOpenDraft] = useState<boolean>();
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -873,7 +874,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const { data, failed, reload } = useBookmarkTree(active);
   const close = () => {
     startupHandled.current = true;
-    setActive(false);
+    setOpening(undefined);
     dialog.current?.close();
     trigger.current?.focus({ preventScroll: true });
     trigger.current = null;
@@ -883,7 +884,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     void readAutoOpen().then(enabled => {
       if (disposed) return;
       setAutoOpenDraft(enabled);
-      if (enabled && !startupHandled.current) setActive(true);
+      if (enabled && !startupHandled.current) setOpening("automatic");
       startupHandled.current = true;
     }).catch(() => {
       if (disposed) return;
@@ -931,11 +932,11 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       if (settings || active) return;
       startupHandled.current = true;
       trigger.current = button;
-      setActive(true);
+      setOpening("manual");
     } }}>
       {children}
       {createPortal(
-        <dialog id={id} className="bm-dialog" ref={dialog} aria-label={t("Bookmark map")}>
+        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
           <header className="bm-header">
             <h2><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <button type="button" aria-label={t("Close")} onClick={close}><Icon name="x" size={22} /></button>
