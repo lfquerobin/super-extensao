@@ -44,6 +44,11 @@ export const pluginDefinitions: readonly PluginDefinition[] = [
     supportsBackdrop: true,
   },
   {
+    key: "widget/bookmark-map",
+    name: "Bookmark map",
+    description: "Explore and edit your browser bookmarks in a visual tree.",
+  },
+  {
     key: "widget/css",
     name: "Custom CSS",
     description: "Make your new tab more style-ish (advanced users).",

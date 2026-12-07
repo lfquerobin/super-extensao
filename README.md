@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão instalada: 1.7.51.** Documentação revisada em 17 de novembro de 2026. Temas escuro, claro e sistema; idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifest.
+**Versão do projeto: 1.8.0.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
 
@@ -56,6 +56,12 @@ Tema e idioma ficam no cabeçalho e atendem toda a extensão. Limpeza, Sincroniz
 Na **1.7.39**, as configurações são salvas automaticamente, sem botões Salvar: perfis e OAuth da sincronização, regras da VPN e chaves de imagens da Nova guia. Campos inválidos e falhas de gravação mostram um aviso; corrija ou use Tentar novamente. Selecionar uma pasta já aplica a seleção, e fechar o diálogo não desfaz uma alteração aplicada. Criar perfis, adicionar regras, importar e remover dados continuam sendo ações explícitas.
 
 A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botões, campos, grupos de ações, cartões, avisos e espaçamento. Popup, sincronização, VPN, editor da nova guia e aba de reserva consomem essa base por seus adaptadores. A sincronização usa Vue 3 e controles HTML nativos; a Nova guia usa React. Os motores existentes permanecem. Detalhes da migração e das dependências em [docs/sync-migration.md](docs/sync-migration.md).
+
+### Mapa de favoritos
+
+Na **Nova guia**, abra o editor e selecione **Adicionar widget → Mapa de favoritos**. Posicione a estrela pelos ajustes de exibição do widget e passe o mouse sobre ela ou clique para abrir a árvore. Use as setas para percorrer os nós, **Enter** para ativar e **R** para voltar à raiz.
+
+Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. **Abrir em guia privada** é uma preferência local por favorito. Para usá-la, permita a execução da Super Extensão no modo privado nas configurações do navegador.
 
 ### Sincronização de favoritos
 

@@ -1,0 +1,129 @@
+import browser, { Bookmarks } from "webextension-polyfill";
+import { useEffect, useState } from "react";
+
+export type Bookmark = Bookmarks.BookmarkTreeNode;
+const privatePrefix = "superBookmarkMap/private/";
+const keyFor = (id: string) => privatePrefix + id;
+
+function serialWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
+  const locks = (navigator as Navigator & {
+    locks?: { request<V>(name: string, callback: () => Promise<V>): Promise<V> };
+  }).locks;
+  return locks ? locks.request(key, write) : write();
+}
+
+export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) {
+  return serialWrite("superBookmarkMap/bookmark/" + id, () => browser.bookmarks.update(id, change));
+}
+
+export function setPrivate(id: string, enabled: boolean) {
+  const key = keyFor(id);
+  return serialWrite(key, () => enabled ? browser.storage.local.set({ [key]: true }) : browser.storage.local.remove(key));
+}
+
+export function bookmarkUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value.trim());
+    if (!["javascript:", "vbscript:", "data:"].includes(url.protocol)) return url.href;
+  } catch {
+    // A partial address stays in the editor until it becomes valid.
+  }
+}
+
+export class PrivateAccessRequired extends Error {}
+
+export async function openBookmark(url: string, isPrivate: boolean) {
+  const destination = bookmarkUrl(url);
+  if (!destination) throw new Error("Unsupported bookmark URL");
+  if (isPrivate) {
+    if (!await browser.extension.isAllowedIncognitoAccess()) throw new PrivateAccessRequired();
+    await browser.windows.create({ incognito: true, focused: true, url: destination });
+    return;
+  }
+  const current = await browser.tabs.getCurrent();
+  if (current?.id !== undefined) await browser.tabs.update(current.id, { url: destination });
+  else await browser.tabs.create({ url: destination });
+}
+
+export function openPrivateSettings() {
+  const scheme = /\bEdg\//.test(navigator.userAgent) ? "edge" : "chrome";
+  return browser.tabs.create({ url: `${scheme}://extensions/?id=${browser.runtime.id}` });
+}
+
+export type BookmarkSnapshot = {
+  root: Bookmark;
+  nodes: Map<string, Bookmark>;
+  privateIds: Set<string>;
+};
+
+async function readBookmarks(): Promise<BookmarkSnapshot> {
+  const [root] = await browser.bookmarks.getTree();
+  if (!root) throw new Error("Missing bookmark root");
+  const nodes = new Map<string, Bookmark>();
+  const stack = [root];
+  for (let index = 0; index < stack.length; index += 1) {
+    const node = stack[index];
+    nodes.set(node.id, node);
+    for (const child of node.children || []) stack.push(child);
+  }
+  const saved = await browser.storage.local.get(Array.from(nodes.keys(), keyFor));
+  const privateIds = new Set(Array.from(nodes.keys()).filter(id => saved[keyFor(id)] === true));
+  return { root, nodes, privateIds };
+}
+
+export function useBookmarkTree(active: boolean) {
+  const [data, setData] = useState<BookmarkSnapshot>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let disposed = false;
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      const request = ++generation;
+      try {
+        const next = await readBookmarks();
+        if (!disposed && request === generation) {
+          setData(next);
+          setFailed(false);
+        }
+      } catch {
+        if (!disposed && request === generation) setFailed(true);
+      }
+    };
+    const refresh = () => {
+      generation += 1;
+      clearTimeout(timer);
+      timer = setTimeout(load, 55);
+    };
+    const changed = (changes: Record<string, unknown>, area: string) => {
+      if (area === "local" && Object.keys(changes).some(key => key.startsWith(privatePrefix))) refresh();
+    };
+    type BookmarkEvent = { addListener(listener: () => void): void; removeListener(listener: () => void): void };
+    const events = browser.bookmarks as typeof browser.bookmarks & {
+      onChildrenReordered?: BookmarkEvent;
+      onImportEnded?: BookmarkEvent;
+    };
+    events.onCreated.addListener(refresh);
+    events.onRemoved.addListener(refresh);
+    events.onChanged.addListener(refresh);
+    events.onMoved.addListener(refresh);
+    events.onChildrenReordered?.addListener(refresh);
+    events.onImportEnded?.addListener(refresh);
+    browser.storage.onChanged.addListener(changed);
+    void load();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      events.onCreated.removeListener(refresh);
+      events.onRemoved.removeListener(refresh);
+      events.onChanged.removeListener(refresh);
+      events.onMoved.removeListener(refresh);
+      events.onChildrenReordered?.removeListener(refresh);
+      events.onImportEnded?.removeListener(refresh);
+      browser.storage.onChanged.removeListener(changed);
+    };
+  }, [active, retry]);
+  return { data, failed, reload: () => { setFailed(false); setRetry(value => value + 1); } };
+}

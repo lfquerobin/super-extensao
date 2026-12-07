@@ -9,7 +9,7 @@ function bindings(value = {}) { return new Map(Array.from(pluginDefinitions, ent
 test('own catalog retains legacy identities, enforces target availability and sorts labels after language changes', () => {
   let translated = false;
   const catalog = createCatalog(bindings({ implementation: true }), text => translated ? ({ Notes: 'AAA', Time: 'ZZZ' }[text] || text) : text);
-  assert.equal(catalog.list('widget').length, 15); assert.equal(catalog.list('background').length, 5);
+  assert.equal(catalog.list('widget').length, 16); assert.equal(catalog.list('background').length, 5);
   assert.equal(catalog.find('widget/js'), undefined); assert.throws(() => catalog.get('widget/js'));
   assert.equal(catalog.get('widget/notes').name, 'Notes');
   translated = true; assert.equal(catalog.get('widget/notes').name, 'AAA');
@@ -17,7 +17,8 @@ test('own catalog retains legacy identities, enforces target availability and so
   assert.equal(catalog.list('widget').at(-1).key, 'widget/time');
   assert.equal(catalog.get('background/image').supportsBackdrop, true);
   assert.equal(catalog.get('widget/notes').implementation, true);
-  assert.equal(createCatalog(bindings(), x => x, 'web').list('widget').length, 16);
+  assert.equal(catalog.get('widget/bookmark-map').name, 'Bookmark map');
+  assert.equal(createCatalog(bindings(), x => x, 'web').list('widget').length, 17);
   assert.throws(() => createCatalog(new Map(), x => x), /Missing plugin binding/);
   assert.throws(() => catalog.get('missing'), /Unable to find config/);
 });

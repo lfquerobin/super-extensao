@@ -10,6 +10,7 @@ import backgrounds_image_dashboardComponent from "./backgrounds/image/Image";
 import backgrounds_image_settingsComponent from "./backgrounds/image/ImageSettings";
 import backgrounds_unsplash_dashboardComponent from "./backgrounds/unsplash/Unsplash";
 import backgrounds_unsplash_settingsComponent from "./backgrounds/unsplash/UnsplashSettings";
+import BookmarkMap from "./widgets/bookmarkMap/BookmarkMap";
 import widgets_css_dashboardComponent from "./widgets/css/Css";
 import widgets_css_settingsComponent from "./widgets/css/CssSettings";
 import widgets_github_dashboardComponent from "./widgets/github/GitHub";
@@ -77,6 +78,10 @@ export const bindings = new Map<
       dashboardComponent: backgrounds_unsplash_dashboardComponent,
       settingsComponent: backgrounds_unsplash_settingsComponent,
     },
+  ],
+  [
+    "widget/bookmark-map",
+    { dashboardComponent: BookmarkMap },
   ],
   [
     "widget/css",

@@ -24,7 +24,7 @@ Na rodada Windows da **1.7.19**, o bundle real passou pelo editor, widgets, imag
 | Controles do dashboard | `newtab/src/views/dashboard/Overlay.tsx` |
 | Inicialização e build | `newtab/src/main.tsx`, `newtab/src/views/App.tsx` e `scripts/build-newtab.cjs` |
 
-O build resolve React e as bibliotecas dos widgets pelo lockfile de `newtab`. O pacote usa somente o destino Chromium. A extensão distribui os 5 fundos e 15 widgets desse destino. Os provedores online continuam dependendo de seus serviços externos.
+O build resolve React e as bibliotecas dos widgets pelo lockfile de `newtab`. O pacote usa somente o destino Chromium. A extensão distribui os 5 fundos e 16 widgets desse destino. Os provedores online continuam dependendo de seus serviços externos.
 
 ## Dashboard e sessões — 1.7.44
 
@@ -38,7 +38,7 @@ Isso não transfere as rotinas internas de cada widget/provedor: timers, requisi
 
 `newtab/editor` possui composição e interação dos painéis de fundos/widgets, posições/aparência/fontes, idioma/fuso e importação/exportação/reset. As ações são ligadas diretamente ao banco e ao motor próprios por `editorActions`; novas escolhas validam tipo e disponibilidade no catálogo. Nenhum botão Salvar/Aplicar foi adicionado. Importar, remover, exportar e resetar continuam sendo ações explícitas.
 
-`catalog.ts` possui os 5 fundos e 15 widgets Chromium existentes, mais o widget JavaScript exclusivo do destino web, com os mesmos IDs/nomenclatura e metadados. Recebe somente implementações pelo mapa de bindings, valida a presença das implementações e recalcula a ordenação pelos nomes traduzidos a cada listagem. A seleção ativa de tipos desconhecidos em dados antigos é preservada: o editor continua acessível, permite trocar um fundo desconhecido e remover widgets desconhecidos sem apagar silenciosamente seus dados. Os módulos nos caminhos antigos são fachadas de compatibilidade, sem uma segunda implementação do editor/catálogo.
+`catalog.ts` possui os 5 fundos e 16 widgets Chromium, mais o widget JavaScript exclusivo do destino web. Recebe somente implementações pelo mapa de bindings, valida a presença das implementações e recalcula a ordenação pelos nomes traduzidos a cada listagem. A seleção ativa de tipos desconhecidos em dados antigos é preservada: o editor continua acessível, permite trocar um fundo desconhecido e remover widgets desconhecidos sem apagar silenciosamente seus dados. Os módulos nos caminhos antigos são fachadas de compatibilidade, sem uma segunda implementação do editor/catálogo.
 
 Os painéis de configuração dos plugins usam sessões próprias: fechamento, remoção e troca invalidam setters tardios e liberam os indicadores pendentes. A edição de blur/luminosidade confere o ID do fundo atual antes de alterar o banco. Fechar o editor invalida leituras de arquivo e confirmações de reset que ainda estejam aguardando resposta. Importação válida continua no JSON v3/v2; exportação continua em `tabliss.json`, sem imagens locais. Arquivo inválido produz erro e preserva o estado anterior. Campos opcionais usam valores controlados desde o início, evitando a transição uncontrolled/controlled.
 
