@@ -96,6 +96,10 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
   );
 }
 
+function bookmarkTitle(node: Bookmark) {
+  return node.title || node.url || t("Unnamed folder");
+}
+
 function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
   const saved = graph.data.privateIds.has(node.id);
   const { state, writer } = useWriter<boolean>(enabled => setPrivate(node.id, enabled));
@@ -104,7 +108,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
     if (!state.saving && !state.error && pending === saved) setPending(undefined);
   }, [pending, saved, state.error, state.saving]);
   const enabled = pending ?? saved;
-  const title = node.title || node.url;
+  const title = bookmarkTitle(node);
   return (
     <span className="bm-link-wrap">
       <button type="button" className={buttonClass + " bm-link"} data-bookmark-id={node.id}
@@ -129,7 +133,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
   );
 }
 
-function Branch({ point, graph }: { point: Point; graph: GraphState }) {
+function Branch({ point, graph, expanded }: { point: Point; graph: GraphState; expanded: boolean }) {
   const { node, width, height, x, y } = point;
   const isFolder = node.url === undefined;
   const buttonClass = "bm-node bm-major";
@@ -137,10 +141,10 @@ function Branch({ point, graph }: { point: Point; graph: GraphState }) {
     <li className="bm-point" style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? (
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
-          title={node.title || t("Unnamed folder")}
+          title={bookmarkTitle(node)} aria-expanded={node.children?.length ? expanded : undefined}
           onClick={() => graph.activate(node)}
           onFocus={() => graph.focus(node)}>
-          <Icon name="folder" size={15} /><span>{node.title || t("Unnamed folder")}</span>
+          <Icon name="folder" size={15} /><span>{bookmarkTitle(node)}</span>
           <Icon name="chevron-right" size={13} />
         </button>
       ) : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
@@ -162,6 +166,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void;
 }) {
   const [selected, setSelected] = useState(data.root.id);
+  const [previewId, setPreviewId] = useState<string>();
   const [focusId, setFocusId] = useState(data.root.id);
   const [editId, setEditId] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -177,8 +182,27 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const chosen = data.nodes.has(selected) ? selected : top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
   const currentRoot = data.nodes.get(chosen) ?? data.root;
-  const scene = useMemo(() => mapLayout(currentRoot, size, focusId, chosen === top ? 66 : 132),
-    [currentRoot, size, focusId, chosen, top]);
+  const originLabel = chosen === top ? t("Bookmark root") : bookmarkTitle(currentRoot);
+  const preview = useMemo(() => {
+    const path = previewId ? pathTo(data, previewId) : [];
+    const index = path.indexOf(chosen);
+    return new Set(index < 0 ? [] : path.slice(index + 1));
+  }, [data, chosen, previewId]);
+  const measureTitle = useMemo(() => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context) context.font = "13px system-ui, sans-serif";
+    const widths = new Map<string, number>();
+    return (title: string) => {
+      const cached = widths.get(title);
+      if (cached !== undefined) return cached;
+      const width = context?.measureText(title).width ?? title.length * 13;
+      widths.set(title, width);
+      return width;
+    };
+  }, [data]);
+  const scene = useMemo(() => mapLayout(currentRoot, size, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
+    node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
+  const visibleIds = useMemo(() => new Set(scene.points.map(point => point.node.id)), [scene]);
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
 
   const stopFollowing = () => {
@@ -245,6 +269,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const enter = (id: string, focusButtonToo = false) => {
     resetLook();
+    setPreviewId(undefined);
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId) {
       if (focusButtonToo) buttonFor(id)?.focus({ preventScroll: true });
@@ -293,6 +318,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   useLayoutEffect(() => {
     if (!active) {
       lastOrigin.current = undefined;
+      setPreviewId(undefined);
       return;
     }
     const frame = viewport.current;
@@ -343,9 +369,10 @@ function BookmarkGraph({ data, dialog, active, close }: {
     event.stopPropagation();
     resetLook();
     const id = (event.target as Element).closest<HTMLElement>("[data-bookmark-id]")?.dataset.bookmarkId;
-    const children = currentRoot.children ?? [];
-    const index = children.findIndex(child => child.id === id);
-    const child = children[index];
+    const child = id && visibleIds.has(id) ? data.nodes.get(id) : undefined;
+    const parent = (child?.parentId && data.nodes.get(child.parentId)) || currentRoot;
+    const children = parent.children ?? [];
+    const index = child ? children.findIndex(node => node.id === child.id) : -1;
     if (key === "ArrowLeft" && !child && currentRoot.parentId) {
       enter(currentRoot.parentId, true);
       return;
@@ -355,8 +382,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
       return;
     }
     let next: Bookmark | undefined;
-    if (key === "ArrowLeft" && child) next = currentRoot;
-    if (key === "ArrowUp" && child) next = children[index - 1] ?? currentRoot;
+    if (key === "ArrowLeft" && child) next = parent;
+    if (key === "ArrowUp" && child) next = children[index - 1] ?? parent;
     if (key === "ArrowDown" || (key === "ArrowRight" && !child)) next = children[index + 1];
     if (next) {
       if (next.id === focusId) {
@@ -384,18 +411,30 @@ function BookmarkGraph({ data, dialog, active, close }: {
       frame.scrollTop = start.top + start.y - event.clientY;
       return;
     }
-    if (event.pointerType !== "mouse" || editorOpen || target.closest("button, input, label, .bm-link-tools") ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (event.pointerType !== "mouse" || editorOpen) {
+      stopFollowing();
+      return;
+    }
+    const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
+    const id = item?.dataset.bookmarkId;
+    if (id === chosen) setPreviewId(undefined);
+    else if (id && visibleIds.has(id) && !preview.has(id)) {
+      const node = data.nodes.get(id);
+      setPreviewId(node?.children?.length ? id : node?.parentId === chosen ? undefined : node?.parentId);
+    }
+    if (target.closest("input, label, .bm-link-tools") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       stopFollowing();
       return;
     }
     const bounds = frame.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     const offsetX = event.clientX - bounds.left, offsetY = event.clientY - bounds.top;
-    canvas.current?.style.setProperty("--bm-look-x", ((.5 - offsetX / bounds.width) * 18).toFixed(1) + "px");
-    canvas.current?.style.setProperty("--bm-look-y", ((.5 - offsetY / bounds.height) * 14).toFixed(1) + "px");
+    if (!item) {
+      canvas.current?.style.setProperty("--bm-look-x", ((.5 - offsetX / bounds.width) * 18).toFixed(1) + "px");
+      canvas.current?.style.setProperty("--bm-look-y", ((.5 - offsetY / bounds.height) * 14).toFixed(1) + "px");
+    }
     const x = pointerCameraSpeed(offsetX, bounds.width);
-    const y = pointerCameraSpeed(offsetY, bounds.height);
+    const y = item ? 0 : pointerCameraSpeed(offsetY, bounds.height);
     if (!x && !y) {
       stopFollowing();
       return;
@@ -427,19 +466,22 @@ function BookmarkGraph({ data, dialog, active, close }: {
         </button>)}
       </nav>
       <div className="bm-stage">
-        <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={resetLook}
+        <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={() => {
+            resetLook();
+            if (!editorOpen) setPreviewId(undefined);
+          }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height }}>
             <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
-              {scene.points.length > 0 && <path d={wirePath(scene.origin, scene.points)} />}
+              {scene.wires.map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
             </svg>
             <div className="bm-origin" style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
               <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}>
-                {chosen === top ? t("Bookmark root") : currentRoot.title || t("Unnamed folder")}
+                {originLabel}
               </button>
             </div>
             <ul>
-              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} />)}
+              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)} />)}
               {!scene.points.length && <li className="bm-empty" style={{ position: "absolute", left: scene.origin.x + scene.origin.width + 16, top: scene.origin.y - 14 }}>
                 {t(chosen === top ? "No bookmarks yet." : "Empty folder")}
               </li>}

@@ -121,8 +121,7 @@
 }
 .bm-origin button {
   width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: 13px/1.4 system-ui, sans-serif;
   text-align: center;
   border: 1px solid var(--bm-edge);
   background: var(--bm-glass-raised);
@@ -131,7 +130,7 @@
 .bm-wires { position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
 .bm-point { position: absolute; z-index: 2; }
-.bm-node {
+.bm-dialog .bm-node {
   position: relative;
   display: flex;
   align-items: center;
@@ -141,14 +140,13 @@
   white-space: nowrap;
   padding: 4px 7px;
   text-align: left;
-  font-size: 13px;
+  font: 13px/1.4 system-ui, sans-serif;
   border: 1px solid var(--line);
   border-top-color: var(--bm-edge);
   border-radius: 8px;
   background: linear-gradient(150deg, var(--bm-glass-raised), var(--bm-glass) 72%);
   box-shadow: var(--shadow), inset 0 1px var(--bm-reflection);
 }
-.bm-node > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm-node i { color: var(--bm-accent); }
 .bm-node.bm-major {
   padding-inline: 9px;
@@ -158,7 +156,7 @@
 }
 .bm-major > span { flex: 1; }
 .bm-node.bm-link { color: var(--text); background: var(--bm-glass); }
-.bm-dialog .bm-node:is(:hover, :focus-visible), .bm-link-wrap:focus-within .bm-link {
+.bm-dialog .bm-node:is(:hover, :focus-visible, [aria-expanded="true"]), .bm-link-wrap:focus-within .bm-link {
   color: var(--bm-accent);
   outline: 0;
   border-color: var(--bm-edge);

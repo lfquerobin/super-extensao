@@ -8,6 +8,8 @@ export type Point = {
   height: number;
 };
 
+type Wire = { parent: Point; children: Point[] };
+
 export function wirePath(origin: Point, children: readonly Point[]): string {
   if (!children.length) return "";
   const start = origin.x + origin.width;
@@ -32,12 +34,14 @@ export function mapLayout(
   root: Bookmark,
   viewport: { width: number; height: number; centerY: number },
   focus: string,
-  rootWidth = 66,
+  rootWidth: number,
+  titleWidth: (node: Bookmark) => number,
+  preview: ReadonlySet<string>,
 ) {
   const children = root.children ?? [];
   const pitch = 38;
   const halfHeight = Math.max(0, (children.length - 1) * pitch / 2) + 17;
-  const rootCenter = Math.max(57, Math.min(360, Math.round(viewport.width * .22)));
+  const rootCenter = Math.max(57, Math.min(500, Math.round(viewport.width * .29)));
   const origin: Point = {
     node: root,
     x: Math.max(12, rootCenter - rootWidth / 2),
@@ -45,19 +49,38 @@ export function mapLayout(
     width: rootWidth,
     height: 30,
   };
-  const childX = origin.x + origin.width + 34;
-  const points: Point[] = children.map((node, index) => ({
-    node,
-    x: childX,
-    y: origin.y + (index - (children.length - 1) / 2) * pitch,
-    width: node.id === focus ? 196 : 186,
-    height: node.id === focus ? 34 : 30,
-  }));
+  const points: Point[] = [];
+  const wires: Wire[] = [];
+  let parent = origin;
+  let x = origin.x + origin.width + 34;
+  let right = x;
+  let bottom = origin.y + halfHeight;
+
+  while (parent.node.children?.length) {
+    const nodes = parent.node.children;
+    const middle = (nodes.length - 1) / 2;
+    const start = parent === origin ? origin.y - middle * pitch : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
+    const column = nodes.map((node, index) => {
+      const point: Point = {
+        node, x, y: start + index * pitch,
+        width: Math.max(186, Math.ceil(titleWidth(node)) + 56) + (node.id === focus ? 10 : 0),
+        height: node.id === focus ? 34 : 30,
+      };
+      right = Math.max(right, point.x + point.width);
+      bottom = Math.max(bottom, point.y + point.height / 2);
+      points.push(point);
+      return point;
+    });
+    wires.push({ parent, children: column });
+    const folder = column.find(point => preview.has(point.node.id));
+    if (!folder) break;
+    parent = folder;
+    x = right + 44;
+  }
 
   return {
-    origin,
-    points,
-    width: Math.max(viewport.width, childX + (children.length ? 196 + 200 : 0)),
-    height: Math.max(viewport.height + origin.y - viewport.centerY, origin.y + halfHeight + 28),
+    origin, points, wires,
+    width: Math.max(viewport.width, right + 200),
+    height: Math.max(viewport.height + origin.y - viewport.centerY, bottom + 28),
   };
 }

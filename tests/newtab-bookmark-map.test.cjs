@@ -14,6 +14,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   global.window = w;
   global.document = doc;
   global.IS_REACT_ACT_ENVIRONMENT = true;
+  w.HTMLCanvasElement.prototype.getContext = () => ({ measureText: title => ({ width: title.length * 8 }) });
   w.HTMLElement.prototype.attachEvent = w.HTMLElement.prototype.detachEvent = () => {};
   w.HTMLElement.prototype.scrollTo = function ({ left = 0, top = 0 }) {
     this.scrollLeft = Math.max(0, left);
@@ -36,7 +37,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const archive = { id: "2", parentId: "0", title: "Arquivo", children: [] };
   const reference = { id: "6", parentId: "4", title: "Documentação", children: [
     { id: "7", parentId: "6", title: "Referência", children: [
-      { id: "9", parentId: "7", title: "Guia", url: "https://example.test/guide" },
+      { id: "9", parentId: "7", title: "Guia completo de configuração · " + "referência ".repeat(9), url: "https://example.test/guide" },
     ] },
   ] };
   const folder = { id: "4", parentId: "1", title: "Infraestrutura", children: [item, reference] };
@@ -111,10 +112,24 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("3"), null);
     assert.equal(query(edgeButtons), null);
     assert.equal(bookmarks.onChanged.count(), 1);
-    await act(async () => {
-      Simulate.pointerMove(node("4"), { pointerType: "mouse", clientX: 320, clientY: 200 });
-      await settle();
-    });
+    const hover = async id => act(async () => Simulate.pointerMove(node(id), { pointerType: "mouse", clientX: 320, clientY: 200 }));
+    await hover("4");
+    assert.ok(node("3"));
+    assert.equal(node("7"), null);
+    await hover("6");
+    assert.ok(node("7"));
+    await hover("7");
+    const guide = node("9");
+    const guideTitle = reference.children[0].children[0].title;
+    assert.equal(guide.textContent, guideTitle);
+    assert.ok(parseInt(guide.closest(".bm-point").style.width, 10) > guideTitle.length * 8);
+    await hover("9");
+    assert.equal(current(), "Bookmark root");
+    await act(async () => guide.click());
+    assert.equal(tabs.pop()[1].url, "https://example.test/guide");
+    assert.equal(current(), "Bookmark root");
+    await hover("2");
+    assert.equal(node("9"), null);
     assert.equal(node("3"), null);
     await act(async () => node("4").click());
     assert.equal(query(".bm-origin button"), node("4"));

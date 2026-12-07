@@ -9,12 +9,13 @@ test("the map connects only direct children to the centered root", () => {
   const light = { id: "light", children: [{ id: "light-link", url: "https://example.test/light" }] };
   const root = { id: "root", children: [heavy, light] };
   const viewport = { width: 1200, height: 700, centerY: 315 };
-  const scene = mapLayout(root, viewport, "heavy");
+  const titleWidth = node => node.title?.length * 8 || 0;
+  const scene = mapLayout(root, viewport, "heavy", 66, titleWidth, new Set());
   const [first, second] = scene.points;
   assert.equal(scene.points.length, 2);
   assert.equal(scene.height, viewport.height);
   assert.equal(scene.origin.y, viewport.centerY);
-  assert.equal(scene.origin.x + scene.origin.width / 2, 264);
+  assert.equal(scene.origin.x + scene.origin.width / 2, 348);
   assert.equal(second.y - first.y, 38);
   assert.equal((first.y + second.y) / 2, scene.origin.y);
   const trunk = (scene.origin.x + scene.origin.width + first.x) / 2;
@@ -22,13 +23,25 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(route.startsWith(`M${scene.origin.x + scene.origin.width},${scene.origin.y}H${trunk}`));
   assert.ok(route.includes(`M${trunk},${first.y}H${first.x}`));
 
-  const entered = mapLayout(heavy, viewport, "heavy", 132);
+  const entered = mapLayout(heavy, viewport, "heavy", 132, titleWidth, new Set());
   assert.equal(entered.origin.node.id, "heavy");
-  assert.equal(entered.origin.x + entered.origin.width / 2, 264);
+  assert.equal(entered.origin.x + entered.origin.width / 2, 348);
   assert.equal(entered.points.length, 60);
   assert.ok(entered.points[0].y > 0);
   assert.ok(entered.points.at(-1).y < entered.height);
   assert.ok(entered.height > viewport.height);
+
+  const finalLink = { id: "final", title: "A very long title ".repeat(16), url: "https://example.test/final" };
+  const nested = { id: "nested", children: [finalLink] };
+  light.children.push(nested);
+  const preview = mapLayout(root, viewport, "heavy", 66, titleWidth, new Set(["light", "nested"]));
+  assert.equal(preview.wires.length, 3);
+  assert.deepEqual(preview.points.slice(0, 2), scene.points);
+  assert.equal(preview.wires[1].parent.node.id, "light");
+  assert.equal(preview.wires[2].parent.node.id, "nested");
+  assert.equal(preview.points.at(-1).node.id, "final");
+  assert.ok(preview.points.at(-1).width > titleWidth(finalLink));
+  assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 
 test("pointer camera accelerates at either edge while leaving the center still", () => {
