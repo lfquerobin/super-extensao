@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
+import { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -674,8 +674,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
       const anchor = hoverAnchor.current;
       const hoverButton = hovered && buttonFor(hovered.node.id);
       const isChild = point && point.node.parentId === hoveredId;
+      const isParent = id !== undefined && id === hovered?.node.parentId;
       let approaching = false;
-      if (hovered && hoverButton && anchor && anchor.id === hoveredId && !isChild) {
+      if (hovered && hoverButton && anchor && anchor.id === hoveredId && !isChild && !isParent) {
         const pointer = { x: event.clientX, y: event.clientY };
         const margin = 6;
         const actions = hoverButton.parentElement?.querySelector<HTMLElement>(".bm-node-tools");
@@ -702,10 +703,10 @@ function BookmarkGraph({ data, dialog, active, close }: {
               (position.x >= hovered.x + hovered.width && position.x <= outgoing.children[0].x &&
                 isNearWire(outgoing, position.x, position.y, tolerance));
           }
-          // While crossing between preview rows, an empty pixel or a background node can receive the event.
           if (!approaching && (!point || point.node.parentId !== hovered.node.parentId)) {
             const incoming = scene.wires.find(wire => wire.parent !== scene.origin && wire.parent.node.id === hovered.node.parentId);
-            approaching = incoming !== undefined && isBetweenPreviewRows(incoming, hovered, position);
+            approaching = incoming !== undefined && (isBetweenPreviewRows(incoming, hovered, position) ||
+              isInParentApproach(incoming.parent, hovered, toCanvas(anchor), position, tolerance));
           }
         }
       }
