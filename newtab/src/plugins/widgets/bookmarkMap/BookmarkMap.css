@@ -27,12 +27,15 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--newtab-controls-background);
   color: var(--text);
   font: var(--font-body)/1.5 var(--ui-font);
   color-scheme: inherit;
 }
-.bm-dialog::backdrop { background: #0008; }
+.bm-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 26%, transparent);
+  backdrop-filter: blur(var(--newtab-controls-blur));
+}
 .bm-dialog[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
