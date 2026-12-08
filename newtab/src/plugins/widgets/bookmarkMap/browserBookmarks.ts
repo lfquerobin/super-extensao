@@ -1,5 +1,5 @@
 import browser, { Bookmarks } from "webextension-polyfill";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 export type Bookmark = Bookmarks.BookmarkTreeNode;
 const privatePrefix = "superBookmarkMap/private/";
@@ -247,7 +247,9 @@ export function canDropBookmark(data: BookmarkSnapshot, id: string, drop: Bookma
     && canDragBookmark(data, reference);
 }
 
-async function applyOrder(parentId: string, children: readonly Bookmark[], sorted: readonly Bookmark[]) {
+type OrderChanges = Map<string, { original: readonly Bookmark[]; current: string[] }>;
+
+async function applyOrder(parentId: string, children: readonly Bookmark[], sorted: readonly Bookmark[], changes?: OrderChanges) {
   if (sorted.every((node, index) => node.id === children[index].id)) return;
   const current = children.map(node => node.id);
   for (let index = 0; index < sorted.length; index += 1) {
@@ -256,20 +258,38 @@ async function applyOrder(parentId: string, children: readonly Bookmark[], sorte
     // Earlier positions are already final, so each move pulls a later sibling forward.
     const previous = current.indexOf(id, index + 1);
     await browser.bookmarks.move(id, { parentId, index });
+    if (changes && !changes.has(parentId)) changes.set(parentId, { original: children, current });
     current.splice(previous, 1);
     current.splice(index, 0, id);
   }
 }
 
-async function sortFolder(folder: Bookmark, mode: OrderMode) {
+async function sortFolder(folder: Bookmark, mode: OrderMode, changes?: OrderChanges) {
   if (mode === "manual" || folder.unmodifiable) return;
   const children = folder.children ?? [];
-  await applyOrder(folder.id, children, children.slice().sort(compareBookmarks));
+  await applyOrder(folder.id, children, children.slice().sort(compareBookmarks), changes);
   if (mode === "recursive") {
     for (const child of children) {
-      if (child.url === undefined) await sortFolder(child, mode);
+      if (child.url === undefined) await sortFolder(child, mode, changes);
     }
   }
+}
+
+async function restoreFolderOrders(changes: OrderChanges) {
+  const errors: unknown[] = [];
+  for (const [id, { original, current }] of Array.from(changes).reverse()) {
+    try {
+      const children = await browser.bookmarks.getChildren(id);
+      // An external edit may have changed the folder after our last move.
+      if (children.length !== current.length || children.some((node, index) => node.id !== current[index])) {
+        throw new Error("Bookmark order changed before it could be restored");
+      }
+      await applyOrder(id, children, original);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return errors;
 }
 
 export function setFolderOrder(id: string, mode: OrderMode) {
@@ -280,9 +300,16 @@ export function setFolderOrder(id: string, mode: OrderMode) {
       throw new Error("Bookmark folder cannot change its order");
     }
     const previous = folderOrder(data, id).mode;
-    // Leaving automatic order retains the visible sequence as the starting manual order.
-    await sortFolder(folder, previous === "recursive" || mode === "manual" ? previous : mode);
-    await browser.storage.local.set({ [orderKey(id)]: mode });
+    const changes: OrderChanges = new Map();
+    try {
+      // Leaving automatic order retains the visible sequence as the starting manual order.
+      await sortFolder(folder, previous === "recursive" || mode === "manual" ? previous : mode, changes);
+      await browser.storage.local.set({ [orderKey(id)]: mode });
+    } catch (error) {
+      const restoreErrors = await restoreFolderOrders(changes);
+      if (restoreErrors.length) throw new AggregateError([error, ...restoreErrors], "Could not restore bookmark order");
+      throw error;
+    }
   });
 }
 
@@ -319,9 +346,10 @@ export function moveBookmark(id: string, drop: BookmarkDrop) {
 
 export function useBookmarkTree(active: boolean) {
   const [data, setData] = useState<BookmarkSnapshot>();
+  const current = useRef<BookmarkSnapshot>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     let disposed = false;
     let generation = 0;
@@ -331,7 +359,8 @@ export function useBookmarkTree(active: boolean) {
       try {
         const next = await serialWrite(treeLock, readBookmarks);
         if (!disposed && request === generation) {
-          setData(orderBookmarkView(next));
+          current.current = orderBookmarkView(next);
+          setData(current.current);
           setFailed(false);
         }
       } catch {
@@ -340,6 +369,7 @@ export function useBookmarkTree(active: boolean) {
     };
     const refresh = () => {
       generation += 1;
+      current.current = undefined;
       clearTimeout(timer);
       timer = setTimeout(load, 55);
     };
@@ -361,6 +391,7 @@ export function useBookmarkTree(active: boolean) {
     void load();
     return () => {
       disposed = true;
+      current.current = undefined;
       clearTimeout(timer);
       events.onCreated.removeListener(refresh);
       events.onRemoved.removeListener(refresh);
@@ -371,5 +402,9 @@ export function useBookmarkTree(active: boolean) {
       browser.storage.onChanged.removeListener(changed);
     };
   }, [active, retry]);
-  return { data, failed, reload: () => { setFailed(false); setRetry(value => value + 1); } };
+  return {
+    data, failed,
+    isCurrent: (snapshot: BookmarkSnapshot) => current.current === snapshot,
+    reload: () => { current.current = undefined; setFailed(false); setRetry(value => value + 1); },
+  };
 }

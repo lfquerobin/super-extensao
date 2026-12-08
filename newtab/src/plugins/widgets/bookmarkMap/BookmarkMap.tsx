@@ -88,9 +88,15 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
   const [title, setTitle] = useState(node.title);
   const [url, setUrl] = useState(node.url ?? "");
   const titleInput = useRef<HTMLInputElement>(null);
-  const titleWriter = useWriter<string>(title => updateBookmark(node.id, { title }));
-  const urlWriter = useWriter<string>(url => updateBookmark(node.id, { url }));
   const activePatches = useRef<Patch>({});
+  const titleWriter = useWriter<string>(async title => {
+    await updateBookmark(node.id, { title });
+    if (activePatches.current.title === title) delete activePatches.current.title;
+  });
+  const urlWriter = useWriter<string>(async url => {
+    await updateBookmark(node.id, { url });
+    if (activePatches.current.url === url) delete activePatches.current.url;
+  });
   const validTitle = title.trim().length > 0 || title === node.title;
   const validUrl = bookmarkUrl(url);
   const editLabel = node.url === undefined ? t("Edit folder") : t("Edit bookmark");
@@ -106,21 +112,26 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
     setTitle(value);
     if (!next || next === (activePatches.current.title ?? node.title)) return;
     activePatches.current.title = next;
-    void titleWriter.writer.set(next).then(() => {
-      if (!titleWriter.writer.error && activePatches.current.title === next) delete activePatches.current.title;
-    });
+    void titleWriter.writer.set(next);
   };
   const saveUrl = (value: string) => {
     const next = bookmarkUrl(value);
     setUrl(value);
     if (!next || next === (activePatches.current.url ?? node.url)) return;
     activePatches.current.url = next;
-    void urlWriter.writer.set(next).then(() => {
-      if (!urlWriter.writer.error && activePatches.current.url === next) delete activePatches.current.url;
-    });
+    void urlWriter.writer.set(next);
+  };
+  const finishOnEnter = async (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || !(event.target as HTMLElement).matches("input")) return;
+    event.preventDefault();
+    const editor = event.currentTarget;
+    if (editor.querySelector('[aria-invalid="true"]')) return;
+    await Promise.all([titleWriter.writer.flush(), urlWriter.writer.flush()]);
+    if (editor.isConnected && !editor.hidden && !editor.querySelector('[aria-invalid="true"]')
+      && !titleWriter.writer.error && !urlWriter.writer.error) onClose();
   };
   return (
-    <section className="bm-editor ui-card" hidden={hidden} aria-label={editLabel}>
+    <section className="bm-editor ui-card" hidden={hidden} aria-label={editLabel} onKeyDown={finishOnEnter}>
       <header><strong className="ui-title">{editLabel}</strong><button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button></header>
       <label className="ui-field">{t("Name")}<input className="ui-control" ref={titleInput} value={title} aria-invalid={!validTitle} onChange={event => saveTitle(event.target.value)} /></label>
       {!validTitle && <span role="alert">{t("Enter a bookmark name.")}</span>}
@@ -435,8 +446,10 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }: {
+function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
+  loadFailed: boolean;
+  isCurrent(snapshot: BookmarkSnapshot): boolean;
   faviconRevision: number;
 }) {
   const [selected, setSelected] = useState(data.root.id);
@@ -451,7 +464,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const openingFolder = useRef(false);
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
-  const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | undefined>();
+  const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | "refresh" | undefined>();
   const [organizing, setOrganizing] = useState(false);
   const [organizeFailure, setOrganizeFailure] = useState<() => void>();
   const organizationWrite = useRef(false);
@@ -555,6 +568,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const resultId = (index: number) => `${resultsId}-${index}`;
 
   useEffect(() => {
+    setNotice(current => current === "refresh" ? undefined : current);
+  }, [data]);
+
+  useEffect(() => {
     setPrivacyDrafts(current => {
       const settled = Object.keys(current).filter(id => {
         const { enabled, state } = current[id];
@@ -593,7 +610,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     void writer.set(enabled);
   };
 
-  const privateRule = (id: string) => privacyDrafts[id]?.enabled ?? data.privateIds.has(id);
+  const storedPrivateRule = (id: string) => data.privateIds.has(id);
+  const privateRule = (id: string) => privacyDrafts[id]?.enabled ?? storedPrivateRule(id);
   const privacy = (node: Bookmark) => {
     const inherited = pathTo(data, node.id).slice(0, -1).some(privateRule);
     return { enabled: inherited || privateRule(node.id), inherited, draft: privacyDrafts[node.id] };
@@ -753,10 +771,15 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     setAddTarget(undefined);
     focusButton(addTarget.parent.id);
   };
+  const requireCurrentTree = () => {
+    if (isCurrent(data)) return true;
+    setNotice("refresh");
+    return false;
+  };
   const canOpenWithRules = (path: readonly string[]) => {
     if (path.some(id => privacyDrafts[id]?.state.saving)) { setNotice("saving"); return false; }
     if (path.some(id => privacyDrafts[id]?.state.error)) { setNotice("saveError"); return false; }
-    return true;
+    return requireCurrentTree();
   };
   const openFolder = ({ folder, ids }: FolderOpening) => {
     if (openingFolder.current) return;
@@ -772,12 +795,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
 
     setNotice(undefined);
     openingFolder.current = true;
-    void openBookmarkTabs(links.map(({ url, path }) => ({ url, isPrivate: path.some(privateRule) })))
+    void openBookmarkTabs(links.map(({ url, path }) => ({ url, isPrivate: path.some(storedPrivateRule) })))
       .catch(error => setNotice(error instanceof PrivateAccessRequired ? "private" : "openFolder"))
       .finally(() => { openingFolder.current = false; });
   };
   const requestOpenFolder = (folder: Bookmark) => {
     if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addTarget || removeNode) return;
+    if (!requireCurrentTree()) return;
     const ids: string[] = [];
     const pending = [folder];
     while (pending.length) {
@@ -808,11 +832,12 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     const path = pathTo(data, node.id);
     if (!canOpenWithRules(path)) return;
     setNotice(undefined);
-    void openBookmark(node.url, path.some(privateRule), backgroundTab).catch(error => {
+    void openBookmark(node.url, path.some(storedPrivateRule), backgroundTab).catch(error => {
       setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
     });
   };
   const openResult = (node: Bookmark) => {
+    if (node.url !== undefined && !requireCurrentTree()) return;
     closeSearch();
     activate(node);
   };
@@ -1549,7 +1574,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
         {t("Could not save the bookmark order.")}{" "}
         <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={organizeFailure}>{t("Try again")}</button>
       </div>}
-      {!organizing && !organizeFailure && notice && <div className="bm-notice ui-notice" role="alert">
+      {!organizing && !organizeFailure && notice === "refresh" && !loadFailed && !isCurrent(data)
+        && <div className="bm-notice ui-notice" role="status">{t("Loading bookmarks…")}</div>}
+      {!organizing && !organizeFailure && notice && notice !== "refresh" && <div className="bm-notice ui-notice" role="alert">
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}
         {notice === "openFolder" && t("Could not open all bookmarks in this folder.")}
@@ -1598,7 +1625,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const dialog = useRef<NativeDialog>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const id = useId();
-  const { data, failed, reload } = useBookmarkTree(active);
+  const { data, failed, reload, isCurrent } = useBookmarkTree(active);
   const close = () => {
     startupHandled.current = true;
     setOpening(undefined);
@@ -1671,7 +1698,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
           </header>
-          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload} faviconRevision={faviconRevision} />}
+          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
+            loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,

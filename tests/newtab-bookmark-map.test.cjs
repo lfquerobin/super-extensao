@@ -48,11 +48,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectCreate = false;
   let rejectRemove = false;
   let rejectMove = false;
+  let rejectTree = false;
+  let rejectUpdate = false;
+  let pendingUpdate;
+  let movesBeforeFailure;
   const findBookmark = (id, node = tree) => node.id === id ? node :
     node.children?.map(child => findBookmark(id, child)).find(Boolean);
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
-    getTree: async () => structuredClone([tree]),
+    getTree: async () => {
+      if (rejectTree) throw Error("Bookmark tree unavailable");
+      return structuredClone([tree]);
+    },
+    getChildren: async id => structuredClone(findBookmark(id).children),
     create: async change => {
       if (rejectCreate) throw Error("Write failed");
       assert.equal(change.parentId, folder.id);
@@ -63,6 +71,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       return structuredClone(created);
     },
     update: async (id, change) => {
+      if (rejectUpdate) throw Error("Write failed");
+      await pendingUpdate;
       const target = id === folder.id ? folder : item;
       assert.equal(id, target.id);
       Object.assign(target, change);
@@ -71,6 +81,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     },
     move: async (id, { parentId, index }) => {
       if (rejectMove) throw Error("Move failed");
+      if (movesBeforeFailure === 0) {
+        movesBeforeFailure = undefined;
+        throw Error("Move failed");
+      }
+      if (movesBeforeFailure !== undefined) movesBeforeFailure--;
       const node = findBookmark(id);
       const from = findBookmark(node.parentId).children;
       const to = findBookmark(parentId).children;
@@ -100,6 +115,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let privateAllowed = false;
   let rejectFolderPrivacy = false;
   let rejectAutoOpen = false;
+  let rejectFolderOrder = false;
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
   const storage = {
     onChanged: signal(),
@@ -108,6 +124,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       set: async changes => {
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
         if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
+        if (rejectFolderOrder && "superBookmarkMap/order/4" in changes) throw Error("Write failed");
         Object.assign(values, changes);
         storage.onChanged.fire(changes, "local");
       },
@@ -206,6 +223,23 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const guideUrl = reference.children[0].children[0].url;
     const backgroundTabs = links => links.map(url => ({ url, active: false }));
     const takeNewTabs = () => newTabs.splice(0).map(tab => ({ ...tab }));
+
+    await act(async () => query(".bm-header button").click());
+    values["superBookmarkMap/private/3"] = true;
+    rejectTree = true;
+    await act(async () => query(".bm-trigger").click());
+    await act(async () => node("4").click());
+    assert.match(query(".bm-notice").textContent, /Could not load bookmarks/);
+    await act(async () => node("3").click());
+    await act(async () => auxClick(node("4")));
+    assert.equal(tabs.length + windows.length + newTabs.length, 0);
+    rejectTree = false;
+    await act(async () => query(".bm-notice button").click());
+    await act(async () => node("3").click());
+    assert.match(query(".bm-notice").textContent, /private mode/);
+    delete values["superBookmarkMap/private/3"];
+    await act(async () => { storage.onChanged.fire({ "superBookmarkMap/private/3": {} }, "local"); await settle(); });
+    await act(async () => key("r"));
 
     await act(async () => auxClick(node("2")));
     assert.match(query(".bm-notice").textContent, /No links to open/);
@@ -530,7 +564,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(current(), "Infraestrutura");
     await act(async () => key("ArrowDown"));
     assert.equal(doc.activeElement, node("3"));
-    await act(async () => query(".bm-link-tools input").click());
+    await act(async () => { query(".bm-link-tools input").click(); await settle(); });
     assert.equal(values["superBookmarkMap/private/3"], true);
     await act(async () => query('[data-bookmark-id="3"]').click());
     assert.match(query(".bm-notice").textContent, /private mode/);
@@ -553,8 +587,17 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.deepEqual(takeNewTabs(), backgroundTabs([guideUrl]));
     await act(async () => query(".bm-link-tools button").click());
     const name = query(".bm-editor input");
-    await act(async () => { name.value = "Cloudflare DNS"; Simulate.change(name); await settle(); });
+    rejectUpdate = true;
+    await act(async () => { name.value = "Cloudflare (edited)"; Simulate.change(name); await settle(); });
+    assert.match(query(".bm-editor [role=alert]").textContent, /could not be saved/);
+    await act(async () => key("Enter"));
+    assert.equal(query(".bm-editor").hidden, false);
+    rejectUpdate = false;
+    await act(async () => { query(".bm-editor [role=alert] button").click(); await settle(); });
+    assert.equal(item.title, "Cloudflare (edited)");
+    await act(async () => { await bookmarks.update(item.id, { title: "Cloudflare DNS" }); await settle(); });
     assert.equal(item.title, "Cloudflare DNS");
+    assert.equal(name.value, item.title);
     assert.equal(query('[data-bookmark-id="3"]').textContent, item.title);
     await act(async () => key("Escape"));
     assert.equal(query(".bm-editor").hidden, true);
@@ -587,7 +630,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => node("4").click());
     assert.ok(query(".bm-origin").contains(tools("4")));
     rejectFolderPrivacy = false;
-    await act(async () => tools("4").querySelector("[role=alert] button").click());
+    await act(async () => { tools("4").querySelector("[role=alert] button").click(); await settle(); });
     assert.equal(values["superBookmarkMap/private/4"], true);
     assert.equal(tools("6").querySelector("input").disabled, true);
     assert.equal(tools("6").querySelector("input").checked, true);
@@ -605,7 +648,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(windows.at(-1).incognito, true);
     assert.equal(newTabs.length, 0);
     await act(async () => key("Escape"));
-    await act(async () => folderPrivacy().click());
+    await act(async () => { folderPrivacy().click(); await settle(); });
     assert.equal(values["superBookmarkMap/private/4"], undefined);
     assert.equal(values["superBookmarkMap/private/3"], true);
     assert.equal(tools("6").querySelector("input").disabled, false);
@@ -617,10 +660,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const folderName = query(".bm-editor input");
     assert.equal(query(".bm-editor").getAttribute("aria-label"), "Edit folder");
     assert.equal(query(".bm-editor input[type=url]"), null);
-    await act(async () => { folderName.value = "Infraestrutura digital"; Simulate.change(folderName); await settle(); });
+    await act(async () => { folderName.value = ""; Simulate.change(folderName); });
+    await act(async () => key("Enter"));
+    assert.equal(query(".bm-editor").hidden, false);
+    let resolveUpdate;
+    pendingUpdate = new Promise(resolve => { resolveUpdate = resolve; });
+    await act(async () => { folderName.value = "Infraestrutura digital"; Simulate.change(folderName); });
+    await act(async () => key("Enter"));
+    assert.equal(query(".bm-editor").hidden, false);
+    await act(async () => { resolveUpdate(); await settle(); });
+    pendingUpdate = undefined;
     assert.equal(folder.title, "Infraestrutura digital");
     assert.equal(current(), folder.title);
-    await act(async () => key("Escape"));
+    assert.equal(query(".bm-editor").hidden, true);
     const action = (id, name) => Array.from(tools(id).querySelectorAll("button")).find(button => button.textContent === name);
     const addButton = () => action("4", "Add bookmark");
     const folderMenu = () => node("4").closest(".bm-point").querySelector(".bm-folder-menu");
@@ -770,7 +822,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(current(), folder.title);
     assert.equal(node("6").closest(".bm-point").dataset.hovered, "true");
     assert.ok(node("7"));
+    const originalFolderOrder = childIds(folder);
+    movesBeforeFailure = 1;
     await chooseOrder("4", "folder");
+    assert.deepEqual(childIds(folder), originalFolderOrder);
+    assert.equal(ordering("4").value, "manual");
+    assert.match(query(".bm-notice").textContent, /Could not save the bookmark order/);
+    rejectFolderOrder = true;
+    await act(async () => { query(".bm-notice button").click(); await settle(); });
+    assert.deepEqual(childIds(folder), originalFolderOrder);
+    assert.equal(values["superBookmarkMap/order/4"], undefined);
+    rejectFolderOrder = false;
+    await act(async () => { query(".bm-notice button").click(); await settle(); });
     assert.deepEqual(childIds(folder), ["502", "6", "501", "3", "500"]);
     assert.equal(ordering("6").disabled, false);
     await act(async () => action("4", "Add folder").click());
