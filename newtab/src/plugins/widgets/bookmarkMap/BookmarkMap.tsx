@@ -15,7 +15,7 @@ import "./BookmarkMap.css";
 type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type Drag = { pointer: number; x: number; y: number; left: number; top: number };
-type PointerPan = { x: number; y: number; fractionX: number; fractionY: number };
+type PointerPan = { x: number; y: number; fractionX: number; fractionY: number; started: boolean };
 const mapZoom = 1.08;
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
 type GraphState = {
@@ -701,22 +701,31 @@ function BookmarkGraph({ data, dialog, active, close }: {
       return;
     }
     const bounds = frame.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
+    if (frame.clientWidth !== size.width || frame.clientHeight !== size.height) return;
     const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
+    if (item && id === chosen) {
+      frame.scrollLeft = marginX;
+      frame.scrollTop = rootScrollTop;
+      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
+      return;
+    }
     const previous = pointerPan.current;
     if (!previous) {
-      pointerPan.current = { x, y, fractionX: 0, fractionY: 0 };
+      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
       return;
     }
     if (previous.x === x && previous.y === y) return;
     const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
-    const dx = pointerCameraOffset(x, bounds.width, rootX) - pointerCameraOffset(previous.x, bounds.width, rootX);
-    const dy = pointerCameraOffset(y, bounds.height, size.centerY) - pointerCameraOffset(previous.y, bounds.height, size.centerY);
+    const atHome = !previous.started &&
+      Math.abs(frame.scrollLeft - marginX) <= 1 && Math.abs(frame.scrollTop - rootScrollTop) <= 1;
+    const fromX = atHome ? rootX : previous.x, fromY = atHome ? size.centerY : previous.y;
+    const dx = pointerCameraOffset(x, bounds.width, rootX) - pointerCameraOffset(fromX, bounds.width, rootX);
+    const dy = pointerCameraOffset(y, bounds.height, size.centerY) - pointerCameraOffset(fromY, bounds.height, size.centerY);
     const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, frame.scrollLeft + previous.fractionX + dx));
     const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, frame.scrollTop + previous.fractionY + dy));
     frame.scrollLeft = left;
     frame.scrollTop = top;
-    pointerPan.current = { x, y, fractionX: left - frame.scrollLeft, fractionY: top - frame.scrollTop };
+    pointerPan.current = { x, y, fractionX: left - frame.scrollLeft, fractionY: top - frame.scrollTop, started: true };
   };
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer !== event.pointerId) return;
