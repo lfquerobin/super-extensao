@@ -47,6 +47,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const removedBookmarks = [];
   let rejectCreate = false;
   let rejectRemove = false;
+  let rejectMove = false;
+  const findBookmark = (id, node = tree) => node.id === id ? node :
+    node.children?.map(child => findBookmark(id, child)).find(Boolean);
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
     getTree: async () => structuredClone([tree]),
@@ -54,7 +57,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       if (rejectCreate) throw Error("Write failed");
       assert.equal(change.parentId, folder.id);
       const created = { id: "500", ...change };
-      folder.children.push(created);
+      folder.children.splice(change.index ?? folder.children.length, 0, created);
       createdBookmarks.push(created);
       bookmarks.onCreated.fire(created.id, created);
       return structuredClone(created);
@@ -65,6 +68,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       Object.assign(target, change);
       bookmarks.onChanged.fire(id, change);
       return structuredClone(target);
+    },
+    move: async (id, { parentId, index }) => {
+      if (rejectMove) throw Error("Move failed");
+      const node = findBookmark(id);
+      const from = findBookmark(node.parentId).children;
+      const to = findBookmark(parentId).children;
+      const previous = from.indexOf(node);
+      from.splice(previous, 1);
+      to.splice(index - Number(from === to && previous < index), 0, node);
+      node.parentId = parentId;
+      bookmarks.onMoved.fire(id);
+      return structuredClone(node);
     },
     remove: async id => {
       if (rejectRemove) throw Error("Removal failed");
@@ -633,6 +648,118 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(frame.scrollLeft, rootOffset);
     assert.equal(query(".bm-canvas"), canvas);
     assert.equal(action("2", "Remove folder"), undefined);
+    await act(async () => node("4").click());
+    const ordering = id => tools(id).querySelector("select");
+    const chooseOrder = (id, mode) => act(async () => {
+      ordering(id).value = mode;
+      Simulate.change(ordering(id));
+      await settle();
+    });
+    const childIds = parent => parent.children.map(child => child.id);
+    const alphabeticalTwin = { id: "501", parentId: folder.id, title: "cLOUDFLARE dns", url: "https://example.test/twin" };
+    const empty = { id: "502", parentId: folder.id, title: "Arquivo vazio", children: [] };
+    folder.children.unshift(alphabeticalTwin);
+    folder.children.push(empty);
+    await act(async () => { bookmarks.onImportEnded.fire(); await settle(); });
+    await chooseOrder("6", "recursive");
+    await chooseOrder("4", "folder");
+    assert.deepEqual(childIds(folder), ["502", "6", "501", "3", "500"]);
+    assert.equal(ordering("6").disabled, false);
+    await chooseOrder("4", "recursive");
+    assert.equal(ordering("6").disabled, true);
+    assert.match(tools("6").textContent, /Sort order inherited from.*Infraestrutura digital/);
+    await act(async () => node("6").click());
+    assert.equal(ordering("7").disabled, true);
+    assert.match(tools("7").textContent, /Sort order inherited from.*Infraestrutura digital/);
+    await act(async () => key("Backspace"));
+    await chooseOrder("4", "manual");
+    assert.deepEqual(childIds(folder), ["502", "6", "501", "3", "500"]);
+    assert.equal(ordering("6").value, "recursive");
+    assert.equal(ordering("6").disabled, false);
+    await act(async () => node("6").click());
+    assert.match(tools("7").textContent, /Sort order inherited from.*Documentação/);
+    await act(async () => key("Backspace"));
+
+    const layout = query(".bm-layout");
+    let captured = false;
+    layout.setPointerCapture = () => { captured = true; };
+    layout.hasPointerCapture = () => captured;
+    layout.releasePointerCapture = () => { captured = false; };
+    let hit;
+    doc.elementFromPoint = () => hit?.();
+    const itemPointer = (kind, target, x, y, buttons) => {
+      const event = new w.MouseEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: y, buttons });
+      Object.defineProperties(event, { pointerType: { value: "mouse" }, pointerId: { value: 25 } });
+      target.dispatchEvent(event);
+    };
+    const startItem = id => itemPointer("pointerdown", node(id), 0, 0, 1);
+    const targetItem = (id, y = 20) => {
+      hit = () => node(id);
+      node(id).getBoundingClientRect = () => ({ top: 0, height: 40 });
+      itemPointer("pointermove", layout, 30, y, 1);
+    };
+    const releaseItem = (y = 20) => itemPointer("pointerup", layout, 30, y, 0);
+    await act(async () => { startItem("501"); targetItem("500", 38); });
+    assert.equal(node("500").closest(".bm-point").dataset.drop, "after");
+    await act(async () => { releaseItem(38); await settle(); });
+    assert.deepEqual(childIds(folder), ["502", "6", "3", "500", "501"]);
+    await act(async () => { startItem("501"); targetItem("502"); });
+    assert.equal(node("502").closest(".bm-point").dataset.drop, "inside");
+    await act(async () => { releaseItem(); await settle(); });
+    assert.deepEqual(childIds(empty), ["501"]);
+
+    await act(async () => node("502").click());
+    assert.equal(current(), "Arquivo vazio");
+    await act(async () => {
+      startItem("501");
+      hit = () => query('[data-trail-id="4"]');
+      itemPointer("pointermove", layout, 30, 20, 1);
+      await new Promise(resolve => setTimeout(resolve, 475));
+    });
+    assert.equal(current(), folder.title);
+    await act(async () => {
+      targetItem("6");
+      await new Promise(resolve => setTimeout(resolve, 475));
+    });
+    assert.ok(node("7"));
+    await act(async () => { targetItem("7"); releaseItem(); await settle(); });
+    assert.equal(alphabeticalTwin.parentId, "7");
+    assert.deepEqual(childIds(reference.children[0]), ["501", "9"]);
+
+    await hover("6");
+    assert.ok(node("7"));
+    await act(async () => { startItem("6"); targetItem("7"); releaseItem(); });
+    assert.equal(reference.parentId, folder.id);
+    await act(async () => {
+      startItem("500");
+      hit = () => null;
+      itemPointer("pointermove", layout, 30, 20, 1);
+      releaseItem();
+    });
+    assert.equal(findBookmark("500").parentId, folder.id);
+    rejectMove = true;
+    const toRoot = () => {
+      startItem("500");
+      hit = () => query('[data-trail-id="0"]');
+      itemPointer("pointermove", layout, 30, 20, 1);
+      releaseItem();
+    };
+    await act(async () => { toRoot(); await settle(); });
+    assert.match(query(".bm-notice").textContent, /Could not save the bookmark order/);
+    assert.equal(findBookmark("500").parentId, folder.id);
+    rejectMove = false;
+    // Use a second link to exercise the browser's fixed Bookmarks Bar destination.
+    await act(async () => {
+      startItem("3");
+      hit = () => query('[data-trail-id="0"]');
+      itemPointer("pointermove", layout, 30, 20, 1);
+      releaseItem();
+      await settle();
+    });
+    assert.equal(item.parentId, "1");
+    await act(async () => key("r"));
+    await act(async () => { startItem("3"); targetItem("4"); releaseItem(); await settle(); });
+    assert.equal(item.parentId, folder.id);
     await act(async () => node("4").click());
     const confirmation = () => query(".bm-remove-bookmark");
     const confirm = () => confirmation().querySelector(".bm-remove-actions button:last-child");

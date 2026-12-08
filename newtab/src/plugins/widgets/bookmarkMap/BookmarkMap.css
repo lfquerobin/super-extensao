@@ -321,3 +321,46 @@
 @media (prefers-reduced-motion: reduce) {
   .bm-dialog, .bm-dialog * { animation: none !important; transition: none !important; }
 }
+
+.bm-folder-tools > .bm-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 250px;
+}
+.bm-order select {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  font: inherit;
+}
+.bm-order select option { color: var(--text); background: var(--surface); }
+.bm-order select:disabled { color: var(--muted); opacity: 1; }
+.bm-order small { flex-basis: 100%; color: var(--muted); white-space: normal; }
+.bm-layout[data-item-dragging], .bm-layout[data-item-dragging] button { cursor: grabbing; user-select: none; }
+.bm-layout[data-item-dragging] .bm-node-tools { visibility: hidden; pointer-events: none; }
+.bm-layout[data-item-dragging] .bm-trail { visibility: visible; }
+.bm-layout[data-item-dragging] .bm-world {
+  --bm-scrim-opacity: 0;
+  --bm-inactive-filter: none;
+}
+.bm-dialog :is(.bm-point, .bm-origin)[data-drop="inside"] > button,
+.bm-dialog .bm-trail button[data-drop="inside"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--accent-bg);
+}
+.bm-point:is([data-drop="before"], [data-drop="after"]) { z-index: 6; }
+.bm-point:is([data-drop="before"], [data-drop="after"])::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.bm-point[data-drop="before"]::after { top: -3px; }
+.bm-point[data-drop="after"]::after { bottom: -3px; }

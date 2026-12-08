@@ -8,7 +8,8 @@ import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openBookmarkTabs, openPrivateSettings,
-  PrivateAccessRequired, readAutoOpen, removeBookmark, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
+  BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
+  readAutoOpen, removeBookmark, setAutoOpen, setFolderOrder, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
@@ -17,6 +18,17 @@ type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type CameraPosition = { left: number; top: number };
 type Drag = CameraPosition & { pointer: number; x: number; y: number; moved?: boolean };
+type ItemTarget = BookmarkDrop & { trail?: boolean };
+type ItemDrag = {
+  id: string;
+  pointer: number;
+  x: number;
+  y: number;
+  active: boolean;
+  capture: HTMLDivElement;
+  hoverKey?: string;
+  hoverTimer?: ReturnType<typeof setTimeout>;
+};
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
 type WheelPan = CameraPosition & { baseLeft?: number; baseTop?: number };
 const mapZoom = 1.08;
@@ -27,6 +39,10 @@ type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: A
 type GraphState = {
   privacy: (node: Bookmark) => { enabled: boolean; inherited: boolean; draft?: PrivacyDraft };
   setPrivacy: (id: string, enabled: boolean) => void;
+  order: (id: string) => ReturnType<typeof folderOrder>;
+  setOrder: (id: string, mode: OrderMode) => void;
+  orderPending: boolean;
+  target?: ItemTarget;
   focus: (node: Bookmark) => void;
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
   edit: (node: Bookmark) => void;
@@ -287,6 +303,8 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   const folder = node.url === undefined;
   const label = folder ? t("Open all in private tabs") : t("Open in private tab");
   const inheritedLabel = t("Required by a parent folder");
+  const ordering = folder && !node.unmodifiable ? graph.order(node.id) : undefined;
+  const orderHint = useId();
   return (
     <span className={`bm-node-tools ${folder ? "bm-folder-tools" : "bm-link-tools"}`} data-tools-for={node.id}>
       <label title={inherited ? inheritedLabel : undefined}>
@@ -304,6 +322,17 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
       {graph.canRemove(node) && <button type="button" onClick={() => graph.requestRemoval(node)}>
         <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
       </button>}
+      {ordering && <label className="bm-order">
+        <span>{t("Sort order")}</span>
+        <select value={ordering.mode} disabled={graph.orderPending || !!ordering.inherited}
+          aria-describedby={ordering.inherited ? orderHint : undefined}
+          onChange={event => graph.setOrder(node.id, event.currentTarget.value as OrderMode)}>
+          <option value="manual">{t("Manual")}</option>
+          <option value="folder">{t("A–Z in this folder")}</option>
+          <option value="recursive">{t("A–Z with subfolders")}</option>
+        </select>
+        {ordering.inherited && <small id={orderHint}>{t("Sort order inherited from")} «{bookmarkTitle(ordering.inherited)}»</small>}
+      </label>}
       {draft && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
   );
@@ -334,8 +363,11 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
   const { node, width, height, x, y } = point;
   const isFolder = node.url === undefined;
   const buttonClass = "bm-node bm-major";
+  const target = graph.target;
+  const drop = target?.referenceId === node.id ? target.side
+    : target && !target.trail && !target.referenceId && target.parentId === node.id ? "inside" : undefined;
   return (
-    <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined}
+    <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined} data-drop={drop}
       style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? <>
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
@@ -363,8 +395,8 @@ function pathTo(data: BookmarkSnapshot, id: string): string[] {
   return path;
 }
 
-function BookmarkGraph({ data, dialog, active, close }: {
-  data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void;
+function BookmarkGraph({ data, dialog, active, close, reload }: {
+  data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
 }) {
   const [selected, setSelected] = useState(data.root.id);
   const [hoveredId, setHoveredId] = useState<string>();
@@ -378,6 +410,13 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | undefined>();
+  const [organizing, setOrganizing] = useState(false);
+  const [organizeFailure, setOrganizeFailure] = useState<() => void>();
+  const organizationWrite = useRef(false);
+  const [draggedId, setDraggedId] = useState<string>();
+  const [dropTarget, setDropTarget] = useState<ItemTarget>();
+  const itemDrag = useRef<ItemDrag>();
+  const suppressItemClick = useRef(false);
   const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
   const privacyWriters = useRef(new Map<string, AutoSave<boolean>>());
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
@@ -695,8 +734,23 @@ function BookmarkGraph({ data, dialog, active, close }: {
     activate(node);
   };
   const canRemove = (node: Bookmark) => node.id !== top && !data.permanentIds.has(node.id) && !node.unmodifiable;
+  const organize = (write: () => Promise<unknown>) => {
+    if (organizationWrite.current) return;
+    organizationWrite.current = true;
+    setOrganizing(true);
+    setOrganizeFailure(undefined);
+    void write().catch(() => setOrganizeFailure(() => () => organize(write))).finally(() => {
+      organizationWrite.current = false;
+      setOrganizing(false);
+      reload();
+    });
+  };
   const graph: GraphState = {
     privacy, setPrivacy, activate, canRemove,
+    order: id => folderOrder(data, id),
+    setOrder: (id, mode) => organize(() => setFolderOrder(id, mode)),
+    orderPending: organizing,
+    target: dropTarget,
     focus: node => setFocusId(node.id),
     edit: node => {
       if (addFolder) return;
@@ -791,13 +845,15 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (addFolder) closeAddBookmark();
+      if (itemDrag.current?.active) cancelItemDrag();
+      else if (addFolder) closeAddBookmark();
       else if (editorOpen) closeEditor();
       else if (searching) closeSearch();
       else close();
       return;
     }
-    if (editorOpen || addFolder || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (editorOpen || addFolder || itemDrag.current?.active || (event.target as Element).closest?.("select")
+      || event.ctrlKey || event.metaKey || event.altKey) return;
     if (searching) {
       if (event.target !== searchInput.current) return;
       if (key === "Enter" && selectedIndex >= 0) {
@@ -904,6 +960,99 @@ function BookmarkGraph({ data, dialog, active, close }: {
     readWheelPan(frame);
   };
 
+  const itemTargetAt = (event: React.PointerEvent<HTMLDivElement>): ItemTarget | undefined => {
+    const element = document.elementFromPoint(event.clientX, event.clientY);
+    if (!element || !event.currentTarget.contains(element) || element.closest("[data-tools-for]")) return;
+    const crumb = element.closest<HTMLElement>("[data-trail-id]");
+    if (crumb?.dataset.trailId !== undefined) return { parentId: crumb.dataset.trailId, trail: true };
+    const button = element.closest<HTMLElement>("button[data-bookmark-id]");
+    const node = data.nodes.get(button?.dataset.bookmarkId ?? "");
+    if (!node || !button) return;
+    const parent = data.nodes.get(node.parentId ?? "");
+    if (parent && visiblePoints.has(node.id)) {
+      const bounds = button.getBoundingClientRect();
+      const fraction = (event.clientY - bounds.top) / bounds.height;
+      const edge = node.url === undefined ? .25 : .5;
+      if (fraction < edge || fraction >= 1 - edge) {
+        if (!data.permanentIds.has(node.id) && folderOrder(data, parent.id).mode === "manual") {
+          return { parentId: parent.id, referenceId: node.id, side: fraction < edge ? "before" : "after" };
+        }
+        return;
+      }
+    }
+    if (node.url === undefined) return { parentId: node.id };
+  };
+
+  const startItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    suppressItemClick.current = false;
+    if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
+      || editorOpen || addFolder || removeNode || folderOpening) return;
+    const id = (event.target as Element).closest<HTMLButtonElement>(".bm-point button[data-bookmark-id]")?.dataset.bookmarkId;
+    const node = data.nodes.get(id ?? "");
+    if (!node || !canDragBookmark(data, node)) return;
+    resetPointerPan();
+    itemDrag.current = {
+      id: node.id, pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false, capture: event.currentTarget,
+    };
+  };
+
+  const trackItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = itemDrag.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    if (!event.buttons) { cancelItemDrag(); return; }
+    if (!drag.active) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+      drag.capture.setPointerCapture(event.pointerId);
+      drag.active = true;
+      suppressItemClick.current = true;
+      setDraggedId(drag.id);
+      resetPointerPan();
+    }
+    event.preventDefault();
+    const candidate = itemTargetAt(event);
+    const target = candidate && canDropBookmark(data, drag.id, candidate) ? candidate : undefined;
+    setDropTarget(target);
+    const hoverKey = target && !target.referenceId ? (target.trail ? "trail/" : "folder/") + target.parentId : undefined;
+    if (drag.hoverKey === hoverKey) return;
+    drag.hoverKey = hoverKey;
+    clearTimeout(drag.hoverTimer);
+    if (target && hoverKey) {
+      drag.hoverTimer = setTimeout(() => {
+        if (target.trail) {
+          if (target.parentId !== chosen) enter(target.parentId);
+        } else if (target.parentId !== chosen) {
+          setHoveredId(target.parentId);
+        }
+      }, 450);
+    }
+  };
+
+  const cancelItemDrag = () => {
+    const drag = itemDrag.current;
+    if (!drag) return;
+    itemDrag.current = undefined;
+    clearTimeout(drag.hoverTimer);
+    if (drag.active) {
+      if (drag.capture.hasPointerCapture(drag.pointer)) drag.capture.releasePointerCapture(drag.pointer);
+      setDraggedId(undefined);
+      setDropTarget(undefined);
+      setHoveredId(undefined);
+    }
+  };
+
+  const finishItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = itemDrag.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    const target = drag.active ? itemTargetAt(event) : undefined;
+    cancelItemDrag();
+    if (target && canDropBookmark(data, drag.id, target)) organize(() => moveBookmark(drag.id, target));
+  };
+
+  useEffect(() => {
+    if (!active) cancelItemDrag();
+    return () => clearTimeout(itemDrag.current?.hoverTimer);
+  }, [active]);
+
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input, [data-tools-for]")) return;
     resetPointerPan();
@@ -916,6 +1065,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     frame.setAttribute("data-dragging", "");
   };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (itemDrag.current) return;
     const target = event.target as Element;
     const start = drag.current;
     const frame = event.currentTarget;
@@ -1041,7 +1191,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
 
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
     const frame = viewport.current;
-    if (!active || !frame || drag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode || folderOpening) return;
+    if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode || folderOpening) return;
     const target = event.target as Element | null;
     if (!target?.closest || target.closest("[data-tools-for]") || frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
@@ -1087,9 +1237,21 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [active, dialog, onKey, moveCamera, readWheelPan, resetPointerPan]);
 
   return (
-    <div className="bm-layout" onPointerMove={moveCamera}>
+    <div className="bm-layout" data-item-dragging={draggedId || undefined}
+      onPointerDownCapture={startItemDrag}
+      onPointerMove={event => { trackItemDrag(event); moveCamera(event); }}
+      onPointerUp={finishItemDrag}
+      onPointerCancel={event => { if (itemDrag.current?.pointer === event.pointerId) cancelItemDrag(); }}
+      onLostPointerCapture={event => { if (itemDrag.current?.pointer === event.pointerId) cancelItemDrag(); }}
+      onClickCapture={event => {
+        if (!suppressItemClick.current || event.detail === 0) return;
+        suppressItemClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
-        {trail.map(id => <button type="button" key={id} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
+        {trail.map(id => <button type="button" key={id} data-trail-id={id}
+          data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
           {id === top ? t("Bookmark root") : data.nodes.get(id)?.title || t("Unnamed folder")}
         </button>)}
       </nav>
@@ -1098,7 +1260,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
           onScroll={event => readWheelPan(event.currentTarget)} onPointerLeave={() => {
-            if (!editorOpen) setHoveredId(undefined);
+            if (!editorOpen && !itemDrag.current?.active) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
@@ -1111,6 +1273,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
                 {scene.wires.slice(1).map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
               </svg>}
               <div className="bm-origin" data-folder={chosen !== top || undefined}
+                data-drop={dropTarget && !dropTarget.trail && !dropTarget.referenceId && dropTarget.parentId === chosen ? "inside" : undefined}
                 style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
                 <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}
                   onMouseDown={chosen === top ? undefined : preventMiddleAutoScroll}
@@ -1191,7 +1354,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
           setFolderOpening(undefined);
           openFolder(folderOpening);
         }} />}
-      {notice && <div className="bm-notice ui-notice" role="alert">
+      {organizing && <div className="bm-notice ui-notice" role="status">{t("Saving bookmark order…")}</div>}
+      {organizeFailure && <div className="bm-notice ui-notice" role="alert">
+        {t("Could not save the bookmark order.")}{" "}
+        <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={organizeFailure}>{t("Try again")}</button>
+      </div>}
+      {!organizing && !organizeFailure && notice && <div className="bm-notice ui-notice" role="alert">
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}
         {notice === "openFolder" && t("Could not open all bookmarks in this folder.")}
@@ -1309,7 +1477,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
           </header>
-          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} />}
+          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,

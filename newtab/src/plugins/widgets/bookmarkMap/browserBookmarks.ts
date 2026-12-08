@@ -4,13 +4,20 @@ import { useEffect, useState } from "react";
 export type Bookmark = Bookmarks.BookmarkTreeNode;
 const privatePrefix = "superBookmarkMap/private/";
 const keyFor = (id: string) => privatePrefix + id;
+const orderPrefix = "superBookmarkMap/order/";
+const orderKey = (id: string) => orderPrefix + id;
+const treeLock = "superBookmarkMap/tree";
+let pendingWrite: Promise<unknown> = Promise.resolve();
 const autoOpenKey = "superBookmarkMap/openOnNewTab";
 
 function serialWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
   const locks = (navigator as Navigator & {
     locks?: { request<V>(name: string, callback: () => Promise<V>): Promise<V> };
   }).locks;
-  return locks ? locks.request(key, write) : write();
+  if (locks) return locks.request(key, write);
+  const result = pendingWrite.then(write);
+  pendingWrite = result.catch(() => undefined);
+  return result;
 }
 
 export async function readAutoOpen() {
@@ -22,15 +29,38 @@ export function setAutoOpen(enabled: boolean) {
 }
 
 export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) {
-  return serialWrite("superBookmarkMap/bookmark/" + id, () => browser.bookmarks.update(id, change));
+  return serialWrite(treeLock, async () => {
+    if (change.title === undefined) return browser.bookmarks.update(id, change);
+    const data = await readBookmarks();
+    const node = data.nodes.get(id);
+    const updated = await browser.bookmarks.update(id, change);
+    const parentId = node?.parentId;
+    if (parentId !== undefined && folderOrder(data, parentId).mode !== "manual") {
+      const siblings = childrenOf(data, parentId);
+      await applyOrder(nativeParent(data, parentId)!, siblings, siblings.map(
+        sibling => sibling.id === id ? { ...sibling, title: updated.title } : sibling,
+      ).sort(compareBookmarks));
+    }
+    return updated;
+  });
 }
 
 export function createBookmark(parentId: string, title: string, url: string) {
-  return browser.bookmarks.create({ parentId, title, url });
+  return serialWrite(treeLock, async () => {
+    const data = await readBookmarks();
+    const nativeId = nativeParent(data, parentId);
+    if (nativeId === undefined) throw new Error("Missing bookmark folder");
+    if (folderOrder(data, parentId).mode === "manual") return browser.bookmarks.create({ parentId: nativeId, title, url });
+    const children = childrenOf(data, parentId);
+    const sorted = children.slice().sort(compareBookmarks);
+    await applyOrder(nativeId, children, sorted);
+    const index = sorted.findIndex(child => compareBookmarks({ title, url }, child) < 0);
+    return browser.bookmarks.create({ parentId: nativeId, title, url, index: index < 0 ? sorted.length : index });
+  });
 }
 
 export function removeBookmark(node: Bookmark) {
-  return serialWrite("superBookmarkMap/bookmark/" + node.id, () =>
+  return serialWrite(treeLock, () =>
     node.url === undefined ? browser.bookmarks.removeTree(node.id) : browser.bookmarks.remove(node.id));
 }
 
@@ -99,11 +129,20 @@ export function openPrivateSettings() {
   return browser.tabs.create({ url: `${scheme}://extensions/?id=${browser.runtime.id}` });
 }
 
+export type OrderMode = "manual" | "folder" | "recursive";
+export type BookmarkDrop = {
+  parentId: string;
+  referenceId?: string;
+  side?: "before" | "after";
+};
+
 export type BookmarkSnapshot = {
   root: Bookmark;
   nodes: Map<string, Bookmark>;
   privateIds: Set<string>;
   permanentIds: Set<string>;
+  barId?: string;
+  orders: Map<string, OrderMode>;
 };
 
 async function readBookmarks(): Promise<BookmarkSnapshot> {
@@ -125,9 +164,126 @@ async function readBookmarks(): Promise<BookmarkSnapshot> {
     nodes.set(node.id, node);
     for (const child of node.children || []) stack.push(child);
   }
-  const saved = await browser.storage.local.get(Array.from(nodes.keys(), keyFor));
-  const privateIds = new Set(Array.from(nodes.keys()).filter(id => saved[keyFor(id)] === true));
-  return { root, nodes, privateIds, permanentIds: new Set(sections.map(node => node.id)) };
+  const ids = Array.from(nodes.keys());
+  const folderIds = ids.filter(id => id !== root.id && nodes.get(id)?.url === undefined);
+  const saved = await browser.storage.local.get(ids.map(keyFor).concat(folderIds.map(orderKey)));
+  const privateIds = new Set(ids.filter(id => saved[keyFor(id)] === true));
+  const orders = new Map<string, OrderMode>();
+  for (const id of folderIds) {
+    const mode = saved[orderKey(id)];
+    if (mode === "folder" || mode === "recursive") orders.set(id, mode);
+  }
+  return { root, nodes, privateIds, orders, barId: bar?.id, permanentIds: new Set(sections.map(node => node.id)) };
+}
+
+const collator = new Intl.Collator(undefined, { sensitivity: "accent" });
+function compareBookmarks(a: Pick<Bookmark, "title" | "url">, b: Pick<Bookmark, "title" | "url">) {
+  return Number(a.url !== undefined) - Number(b.url !== undefined) || collator.compare(a.title, b.title);
+}
+
+export function folderOrder(data: BookmarkSnapshot, id: string): { mode: OrderMode; inherited?: Bookmark } {
+  let inherited: Bookmark | undefined;
+  let parent = data.nodes.get(id)?.parentId;
+  while (parent !== undefined) {
+    const node = data.nodes.get(parent);
+    if (data.orders.get(parent) === "recursive") inherited = node;
+    parent = node?.parentId;
+  }
+  return { mode: inherited ? "recursive" : data.orders.get(id) ?? "manual", inherited };
+}
+
+function nativeParent(data: BookmarkSnapshot, id: string) {
+  return id === data.root.id ? data.barId : id;
+}
+
+function childrenOf(data: BookmarkSnapshot, id: string) {
+  const children = data.nodes.get(id)?.children ?? [];
+  return id === data.root.id ? children.filter(node => !data.permanentIds.has(node.id)) : children;
+}
+
+export function canDragBookmark(data: BookmarkSnapshot, node: Bookmark) {
+  return node.parentId !== undefined && nativeParent(data, node.parentId) !== undefined
+    && !data.permanentIds.has(node.id) && !node.unmodifiable;
+}
+
+export function canDropBookmark(data: BookmarkSnapshot, id: string, drop: BookmarkDrop) {
+  const node = data.nodes.get(id);
+  const parent = data.nodes.get(drop.parentId);
+  if (!node || !canDragBookmark(data, node) || !parent || parent.url !== undefined
+    || parent.unmodifiable || nativeParent(data, drop.parentId) === undefined) return false;
+  for (let ancestor: Bookmark | undefined = parent; ancestor; ancestor = data.nodes.get(ancestor.parentId ?? "")) {
+    if (ancestor.id === id) return false;
+  }
+  if (drop.referenceId === undefined) return true;
+  const reference = data.nodes.get(drop.referenceId);
+  return !!reference && reference.id !== id && reference.parentId === parent.id
+    && canDragBookmark(data, reference) && folderOrder(data, parent.id).mode === "manual";
+}
+
+async function applyOrder(parentId: string, children: readonly Bookmark[], sorted: readonly Bookmark[]) {
+  if (sorted.every((node, index) => node.id === children[index].id)) return;
+  const current = children.map(node => node.id);
+  for (let index = 0; index < sorted.length; index += 1) {
+    const id = sorted[index].id;
+    if (current[index] === id) continue;
+    // Earlier positions are already final, so each move pulls a later sibling forward.
+    const previous = current.indexOf(id, index + 1);
+    await browser.bookmarks.move(id, { parentId, index });
+    current.splice(previous, 1);
+    current.splice(index, 0, id);
+  }
+}
+
+async function sortFolder(folder: Bookmark, mode: OrderMode) {
+  if (mode === "manual" || folder.unmodifiable) return;
+  const children = folder.children ?? [];
+  await applyOrder(folder.id, children, children.slice().sort(compareBookmarks));
+  if (mode === "recursive") {
+    for (const child of children) {
+      if (child.url === undefined) await sortFolder(child, mode);
+    }
+  }
+}
+
+export function setFolderOrder(id: string, mode: OrderMode) {
+  return serialWrite(treeLock, async () => {
+    const data = await readBookmarks();
+    const folder = data.nodes.get(id);
+    if (!folder || folder.url !== undefined || id === data.root.id || folder.unmodifiable || folderOrder(data, id).inherited) {
+      throw new Error("Bookmark folder cannot change its order");
+    }
+    await sortFolder(folder, mode);
+    await browser.storage.local.set({ [orderKey(id)]: mode });
+  });
+}
+
+export function moveBookmark(id: string, drop: BookmarkDrop) {
+  return serialWrite(treeLock, async () => {
+    const data = await readBookmarks();
+    if (!canDropBookmark(data, id, drop)) return;
+    const node = data.nodes.get(id)!;
+    const { parentId, referenceId, side } = drop;
+    const nativeId = nativeParent(data, parentId)!;
+    const children = childrenOf(data, parentId);
+    const previous = children.findIndex(child => child.id === id);
+    const siblings = children.filter(child => child.id !== id);
+    const mode = folderOrder(data, parentId).mode;
+    let index = siblings.length;
+    if (mode !== "manual") {
+      const sorted = siblings.slice().sort(compareBookmarks);
+      const existing = previous >= 0 ? children.slice().sort(compareBookmarks) : sorted;
+      await applyOrder(nativeId, children, existing);
+      if (previous >= 0) return;
+      const next = sorted.findIndex(child => compareBookmarks(node, child) < 0);
+      if (next >= 0) index = next;
+    } else if (referenceId !== undefined) {
+      index = siblings.findIndex(child => child.id === referenceId) + Number(side === "after");
+    }
+    if (node.url === undefined && mode === "recursive") await sortFolder(node, mode);
+    if (index === previous) return;
+    // Chromium takes the destination index before removing the source sibling.
+    await browser.bookmarks.move(id, { parentId: nativeId, index: index + Number(previous >= 0 && previous < index) });
+  });
 }
 
 export function useBookmarkTree(active: boolean) {
@@ -142,7 +298,7 @@ export function useBookmarkTree(active: boolean) {
     const load = async () => {
       const request = ++generation;
       try {
-        const next = await readBookmarks();
+        const next = await serialWrite(treeLock, readBookmarks);
         if (!disposed && request === generation) {
           setData(next);
           setFailed(false);
@@ -157,7 +313,7 @@ export function useBookmarkTree(active: boolean) {
       timer = setTimeout(load, 55);
     };
     const changed = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && Object.keys(changes).some(key => key.startsWith(privatePrefix))) refresh();
+      if (area === "local" && Object.keys(changes).some(key => key.startsWith(privatePrefix) || key.startsWith(orderPrefix))) refresh();
     };
     type BookmarkEvent = { addListener(listener: () => void): void; removeListener(listener: () => void): void };
     const events = browser.bookmarks as typeof browser.bookmarks & {
