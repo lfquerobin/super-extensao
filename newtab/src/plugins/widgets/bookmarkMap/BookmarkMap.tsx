@@ -576,9 +576,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const anchor = hoverAnchor.current;
     if (!intent && frame.clientHeight && foreground && foreground !== previousPreview && anchor?.id === foreground) {
       const wire = scene.wires.find(wire => wire.parent.node.id === foreground);
-      const last = wire?.children.at(-1);
-      if (wire && last && canvas.current) {
-        const target = previewScrollTarget(wire.parent.y * mapZoom, (last.y + last.height / 2) * mapZoom,
+      const first = wire?.children[0];
+      if (wire && first && canvas.current) {
+        const target = previewScrollTarget(wire.children.length, (first.y - first.height / 2) * mapZoom,
           frame.scrollTop, frame.clientHeight);
         if (target !== undefined) {
           stopFollowing();
@@ -695,7 +695,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (shifted && id !== shifted.id && data.nodes.get(id ?? "")?.parentId !== shifted.id) {
       const folder = buttonFor(shifted.id)?.getBoundingClientRect();
       if (folder && Math.abs(event.clientX - shifted.x) <= 10 &&
-        event.clientY >= folder.top - 6 && event.clientY <= shifted.y + 6) return;
+        event.clientY >= Math.min(folder.top, shifted.y) - 6 && event.clientY <= Math.max(folder.bottom, shifted.y) + 6) return;
     }
     shiftedPreview.current = undefined;
     let nextHover = hoveredId;

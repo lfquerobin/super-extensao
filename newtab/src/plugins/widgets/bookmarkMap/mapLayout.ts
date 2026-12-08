@@ -77,10 +77,13 @@ export function isBetweenPreviewRows({ children }: Wire, current: Point, { x, y 
     x >= current.x && x <= current.x + Math.max(current.width, neighbor.width);
 }
 
-export function previewScrollTarget(folderY: number, previewBottom: number, scrollTop: number, height: number) {
-  const anchor = Math.round(height * .42);
-  if (previewBottom + 16 <= scrollTop + height || folderY <= scrollTop + anchor) return;
-  return Math.round(folderY - anchor);
+export function previewScrollTarget(itemCount: number, previewTop: number, scrollTop: number, viewportHeight: number) {
+  const distance = Math.min(itemCount * 22, Math.round(viewportHeight * .4));
+  const limit = Math.max(0, Math.floor(previewTop - 12));
+  const target = scrollTop > limit
+    ? Math.max(limit, scrollTop - distance)
+    : Math.min(limit, scrollTop + distance);
+  return target !== scrollTop ? target : undefined;
 }
 
 export function pointerCameraSpeed(position: number, extent: number): number {

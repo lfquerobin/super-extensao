@@ -92,11 +92,13 @@ test("returning to a parent follows the diagonal and the connector through the g
   assert.equal(isInParentApproach(parent, child, from, { x: 280, y: 160 }, 6), false);
 });
 
-test("a clipped lower preview brings its folder near the middle of the viewport", () => {
-  assert.equal(previewScrollTarget(510, 680, 90, 500), 300);
-  assert.equal(previewScrollTarget(510, 565, 90, 500), undefined);
-  assert.equal(previewScrollTarget(200, 990, 90, 500), undefined);
-  assert.equal(previewScrollTarget(510, 680, 300, 500), undefined);
+test("preview camera moves further for more rows and keeps the first row visible", () => {
+  assert.equal(previewScrollTarget(1, 450, 90, 500), 112);
+  assert.equal(previewScrollTarget(8, 450, 90, 500), 266);
+  assert.equal(previewScrollTarget(100, 450, 90, 500), 290);
+  assert.equal(previewScrollTarget(8, 200, 90, 500), 188);
+  assert.equal(previewScrollTarget(8, 200, 210, 500), 188);
+  assert.equal(previewScrollTarget(8, 200, 188, 500), undefined);
 });
 
 test("pointer camera accelerates at either edge while leaving the center still", () => {
