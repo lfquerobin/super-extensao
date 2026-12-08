@@ -295,8 +295,34 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(camera()[0] > beforeHeaderMove[0]);
     assert.equal(animationFrames.size, 0);
 
-    reducedMotion = false;
     await act(async () => key("Escape"));
+    const dialog = query("dialog");
+    const leaveMap = () => {
+      const event = new w.MouseEvent("pointerleave");
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      return act(async () => dialog.dispatchEvent(event));
+    };
+    for (const reduce of [false, true]) {
+      reducedMotion = reduce;
+      mapFrame.scrollTo({ left: 384, top: 248 });
+      const passes = [];
+      for (let pass = 0; pass < 3; pass++) {
+        await leaveMap();
+        const beforeEntry = camera();
+        await pointerAt(background, 35, 420);
+        assert.deepEqual(camera(), beforeEntry);
+        await pointerAt(background, 400, 420);
+        await pointerAt(background, 770, 420);
+        assert.equal(animationFrames.size, reduce ? 0 : 1);
+        for (let step = 0; step < 12; step++) stepCameraAnimation();
+        assert.equal(animationFrames.size, 0);
+        passes.push(camera());
+      }
+      assert.deepEqual(passes[2], passes[1], "crossing the page repeatedly must not push the camera out");
+      assert.ok(passes[2][0] < 600, "camera remains within reach of the root");
+    }
+
+    reducedMotion = false;
     delete mapFrame.getBoundingClientRect;
     for (const key of ["clientWidth", "clientHeight", "scrollWidth", "scrollHeight"]) delete mapFrame[key];
     await act(async () => key("r"));
