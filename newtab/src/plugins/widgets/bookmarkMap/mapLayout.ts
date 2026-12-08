@@ -10,11 +10,12 @@ export type Point = {
 
 type Wire = { parent: Point; children: Point[] };
 export const longColumnSize = 48;
+const wireCornerRadius = 8;
 type Segment = [x1: number, y1: number, x2: number, y2: number];
 type Position = { x: number; y: number };
 type CorridorTarget = { nearX: number; farX: number; top: number; bottom: number };
 
-function wireSegments(origin: Point, children: readonly Point[], visible = children): Segment[] {
+function wireTrunkSegments(origin: Point, children: readonly Point[]): Segment[] {
   if (!children.length) return [];
   const start = origin.x + origin.width;
   const trunk = (start + children[0].x) / 2;
@@ -23,13 +24,40 @@ function wireSegments(origin: Point, children: readonly Point[], visible = child
   return [
     [start, origin.y, trunk, origin.y],
     [trunk, minY, trunk, maxY],
-    ...visible.map<Segment>(child => [trunk, child.y, child.x, child.y]),
   ];
 }
 
 export function wirePath(origin: Point, children: readonly Point[], visible = children): string {
-  return wireSegments(origin, children, visible).map(([x1, y1, x2, y2]) =>
-    `M${x1},${y1}${y1 === y2 ? `H${x2}` : `V${y2}`}`).join(" ");
+  const segments = wireTrunkSegments(origin, children);
+  if (!segments.length) return "";
+  const first = children[0], last = children[children.length - 1];
+  const [[start, , trunk], [, top, , bottom]] = segments;
+
+  // Keep shared T junctions straight and round the ends of the vertical trunk.
+  const topPoint = first.y < origin.y ? first : origin;
+  const bottomPoint = last.y > origin.y ? last : origin;
+  const topGap = topPoint === origin ? first.y - top : Math.min(origin.y, children[1]?.y ?? origin.y) - top;
+  const bottomGap = bottomPoint === origin ? bottom - last.y
+    : bottom - Math.max(origin.y, children[children.length - 2]?.y ?? origin.y);
+  const radius = (point: Point, gap: number) =>
+    Math.min(wireCornerRadius, gap, (bottom - top) / 2, Math.abs((point === origin ? start : point.x) - trunk));
+  const topRadius = radius(topPoint, topGap);
+  const bottomRadius = radius(bottomPoint, bottomGap);
+
+  const arm = (point: Point, end: number) => {
+    const atTop = point === topPoint;
+    const corner = atTop ? topRadius : point === bottomPoint ? bottomRadius : 0;
+    const y = point.y;
+    if (!corner) return point === origin ? `M${start},${y}H${trunk}` : `M${trunk},${y}H${end}`;
+    const curveX = trunk + Math.sign(end - trunk) * corner;
+    const curveY = y + (atTop ? corner : -corner);
+    return `M${trunk},${curveY}Q${trunk},${y} ${curveX},${y}H${end}`;
+  };
+  return [
+    arm(origin, start),
+    `M${trunk},${top + topRadius}V${bottom - bottomRadius}`,
+    ...visible.map(child => arm(child, child.x)),
+  ].join(" ");
 }
 
 export function isNearWire({ parent, children }: Wire, x: number, y: number, margin: number) {
@@ -38,7 +66,7 @@ export function isNearWire({ parent, children }: Wire, x: number, y: number, mar
     const dy = Math.max(0, y1 - y, y - y2);
     return Math.hypot(dx, dy) <= margin;
   };
-  const segments = wireSegments(parent, children, []);
+  const segments = wireTrunkSegments(parent, children);
   if (segments.some(closeToSegment)) return true;
   if (!children.length) return false;
   let start = 0, end = children.length;

@@ -21,7 +21,12 @@ test("the map connects only direct children to the centered root", () => {
   const trunk = (scene.origin.x + scene.origin.width + first.x) / 2;
   const route = wirePath(scene.origin, scene.points);
   assert.ok(route.startsWith(`M${scene.origin.x + scene.origin.width},${scene.origin.y}H${trunk}`));
-  assert.ok(route.includes(`M${trunk},${first.y}H${first.x}`));
+  assert.ok(route.includes(`M${trunk},${first.y + 8}Q${trunk},${first.y} ${trunk + 8},${first.y}H${first.x}`));
+  assert.ok(route.includes(`M${trunk},${second.y - 8}Q${trunk},${second.y} ${trunk + 8},${second.y}H${second.x}`));
+  const culled = wirePath(scene.origin, scene.points, [first]);
+  assert.ok(culled.includes(`V${second.y - 8}`));
+  assert.ok(!culled.includes(`Q${trunk},${second.y} `));
+  assert.match(wirePath(scene.origin, [{ ...first, y: scene.origin.y }]), /^[^Q]+$/);
 
   const entered = mapLayout(heavy, viewport, "heavy", 132, titleWidth, new Set());
   assert.equal(entered.origin.node.id, "heavy");
