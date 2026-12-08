@@ -126,17 +126,9 @@
 }
 .bm-world:has(.bm-point[data-hovered], .bm-point :focus-visible) {
   --bm-scrim-opacity: 1;
-  --bm-covered-filter: blur(2.4px);
 }
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
 .bm-point:is([data-hovered], :has(:focus-visible)) { z-index: 5; }
-.bm-point:not([data-hovered], :has(:focus-visible), [data-drop]):has(button[data-behind-node-tools]),
-.bm-origin[data-folder]:has(> button[data-behind-node-tools]) {
-  z-index: 2;
-}
-.bm-world button[data-behind-node-tools] {
-  filter: var(--bm-covered-filter, none);
-}
 .bm-dialog .bm-node {
   position: relative;
   display: flex;
@@ -164,15 +156,15 @@
 .bm-dialog .bm-node.bm-major { padding-inline: 9px; }
 .bm-major > i:first-child { width: 15px; }
 .bm-major > span { flex: 1; min-width: max-content; }
-.bm-origin > button:hover:not([data-behind-node-tools]),
-.bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]):not([data-behind-node-tools]),
-.bm-point[data-hovered] .bm-node, .bm-link-wrap:has(:focus-visible) .bm-link:not([data-behind-node-tools]) {
+.bm-origin > button:hover,
+.bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),
+.bm-point[data-hovered] .bm-node, .bm-link-wrap:has(:focus-visible) .bm-link {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--line), var(--accent) 45%);
   background: var(--accent-bg);
 }
 .bm-dialog .bm-node:focus-visible { outline-offset: -2px; }
-.bm-point:is([data-hovered], [data-path], [data-preview]) .bm-node:not([data-behind-node-tools]) i { color: var(--accent); }
+.bm-point:is([data-hovered], [data-path], [data-preview]) .bm-node i { color: var(--accent); }
 .bm-link-wrap { position: relative; display: block; width: 100%; height: 100%; }
 .bm-node-tools {
   position: absolute;
@@ -190,6 +182,16 @@
   pointer-events: none;
   transition: opacity .16s ease, transform .16s ease;
 }
+.bm-node-tools::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(2.4px);
+}
+.bm-link-tools::before { left: 12px; }
+.bm-folder-tools::before { right: 12px; }
 .bm-link-tools { left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
 .bm-folder-tools {
   right: 100%;
