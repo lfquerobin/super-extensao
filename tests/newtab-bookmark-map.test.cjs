@@ -116,6 +116,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   };
   const browser = {
     storage, bookmarks,
+    runtime: { getURL: path => `chrome-extension://test${path}` },
     extension: { isAllowedIncognitoAccess: async () => privateAllowed },
     windows: { create: async value => windows.push(value) },
     tabs: {
@@ -475,6 +476,14 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => node("4").click());
     assert.equal(query(".bm-origin button"), node("4"));
     assert.equal(current(), "Infraestrutura");
+    const siteIcon = node("3").querySelector("img");
+    const siteIconURL = new URL(siteIcon.src);
+    assert.equal(siteIconURL.pathname, "/_favicon/");
+    assert.equal(siteIconURL.searchParams.get("pageUrl"), item.url);
+    assert.equal(siteIcon.getAttribute("loading"), "lazy");
+    assert.equal(node("4").querySelector("img"), null);
+    await act(async () => Simulate.error(siteIcon));
+    assert.equal(node("3").querySelector("img"), null);
     assert.equal(node("3").textContent, "Cloudflare");
     assert.ok(node("6"));
     assert.equal(node("7"), null);

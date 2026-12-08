@@ -78,6 +78,15 @@ export function bookmarkUrl(value: string): string | undefined {
   }
 }
 
+export function bookmarkFavicon(value: string) {
+  const page = bookmarkUrl(value);
+  if (!page || !/^https?:/.test(page)) return;
+  const icon = new URL(browser.runtime.getURL("/_favicon/"));
+  icon.searchParams.set("pageUrl", page);
+  icon.searchParams.set("size", "32");
+  return icon.href;
+}
+
 export class PrivateAccessRequired extends Error {}
 
 export async function openBookmark(url: string, isPrivate: boolean, backgroundTab = false) {

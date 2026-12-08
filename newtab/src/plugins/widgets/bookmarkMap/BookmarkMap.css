@@ -155,6 +155,7 @@
 .bm-node i { color: var(--muted); }
 .bm-dialog .bm-node.bm-major { padding-inline: 9px; }
 .bm-major > i:first-child { width: 15px; }
+.bm-favicon { flex: none; object-fit: contain; }
 .bm-major > span { flex: 1; min-width: max-content; }
 .bm-origin > button:hover,
 .bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),

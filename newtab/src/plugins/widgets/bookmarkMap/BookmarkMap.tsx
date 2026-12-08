@@ -7,7 +7,7 @@ import { t } from "../../../locales/ui";
 import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
-  Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openBookmarkTabs, openPrivateSettings,
+  Bookmark, BookmarkSnapshot, bookmarkFavicon, bookmarkUrl, createBookmark, openBookmark, openBookmarkTabs, openPrivateSettings,
   BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
   readAutoOpen, removeBookmark, setAutoOpen, setFolderOrder, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
@@ -341,6 +341,14 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   );
 }
 
+function BookmarkFavicon({ url }: { url: string }) {
+  const icon = bookmarkFavicon(url);
+  const [failedUrl, setFailedUrl] = useState<string>();
+  if (!icon || failedUrl === icon) return <Icon name="globe" size={15} />;
+  return <img className="bm-favicon" src={icon} alt="" width={15} height={15} loading="lazy"
+    decoding="async" draggable={false} onError={() => setFailedUrl(icon)} />;
+}
+
 function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
   const { enabled } = graph.privacy(node);
   const title = bookmarkTitle(node);
@@ -353,7 +361,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
         onMouseDown={preventMiddleAutoScroll}
         onClick={() => graph.activate(node)}
         onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}>
-        <span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
+        <BookmarkFavicon url={node.url!} /><span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
       </button>
       <BookmarkTools node={node} graph={graph} />
     </span>
@@ -1402,7 +1410,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
                 ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}
                 onMouseDown={preventMiddleAutoScroll}
                 onAuxClick={event => { if (event.button === 1) activate(node, true); }}>
-                <Icon name={node.url === undefined ? "folder" : "arrow-up-right"} size={15} />
+                {node.url === undefined ? <Icon name="folder" size={15} /> : <BookmarkFavicon url={node.url} />}
                 <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
               </li>;
             })}
