@@ -7,7 +7,7 @@ import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
-  PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
+  PrivateAccessRequired, readAutoOpen, removeBookmark, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isAlongPreviewLinks, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
@@ -25,6 +25,8 @@ type GraphState = {
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
   edit: (node: Bookmark) => void;
   add: (folder: Bookmark) => void;
+  canRemove: (node: Bookmark) => boolean;
+  requestRemoval: (node: Bookmark) => void;
 };
 
 function useWriter<T>(write: (value: T) => Promise<unknown>) {
@@ -173,6 +175,82 @@ function preventMiddleAutoScroll(event: React.MouseEvent) {
   if (event.button === 1) event.preventDefault();
 }
 
+function RemoveBookmark({ node, onCancel, onRemoved }: {
+  node: Bookmark; onCancel(): void; onRemoved(): void;
+}) {
+  const dialog = useRef<NativeDialog>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const titleId = useId();
+  const descriptionId = useId();
+  const folder = node.url === undefined;
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    cancelButton.current?.focus();
+  }, []);
+
+  const cancel = () => {
+    if (inFlight.current) return;
+    dialog.current?.close();
+    onCancel();
+  };
+  useEffect(() => {
+    const element = dialog.current;
+    const onNativeCancel = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    };
+    element?.addEventListener("cancel", onNativeCancel);
+    return () => element?.removeEventListener("cancel", onNativeCancel);
+  }, [onCancel]);
+  const confirm = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await removeBookmark(node);
+    } catch {
+      inFlight.current = false;
+      setSaving(false);
+      setFailed(true);
+      return;
+    }
+    dialog.current?.close();
+    onRemoved();
+  };
+
+  return (
+    <dialog ref={dialog} className="bm-editor bm-remove-bookmark" role="alertdialog"
+      aria-labelledby={titleId} aria-describedby={descriptionId}
+      onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      }}>
+      <strong id={titleId}>{folder ? t("Remove folder?") : t("Remove bookmark?")}</strong>
+      <p id={descriptionId}>
+        <strong>{bookmarkTitle(node)}</strong>
+        {folder ? t("The folder and all its contents will be removed.") : t("This bookmark will be removed.")}
+      </p>
+      {failed && <span role="alert">{folder ? t("Could not remove this folder.") : t("Could not remove this bookmark.")}</span>}
+      {saving && <span role="status">{t("Removing…")}</span>}
+      <div className="bm-remove-actions">
+        <button ref={cancelButton} type="button" disabled={saving} onClick={cancel}>{t("Cancel")}</button>
+        <button type="button" disabled={saving} onClick={() => void confirm()}>
+          {folder ? t("Remove folder") : t("Remove bookmark")}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   const { enabled, inherited, draft } = graph.privacy(node);
   const folder = node.url === undefined;
@@ -191,6 +269,9 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
       </button>}
       {folder && !node.unmodifiable && <button type="button" onClick={() => graph.add(node)}>
         <Icon name="plus" size={12} />{t("Add bookmark")}
+      </button>}
+      {graph.canRemove(node) && <button type="button" onClick={() => graph.requestRemoval(node)}>
+        <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
       </button>}
       {draft && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
@@ -258,6 +339,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const [editId, setEditId] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(false);
   const [addFolder, setAddFolder] = useState<Bookmark>();
+  const [removeNode, setRemoveNode] = useState<Bookmark>();
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | "saving" | "saveError" | undefined>();
@@ -497,8 +579,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
     closeSearch();
     activate(node);
   };
+  const canRemove = (node: Bookmark) => node.id !== top && !data.permanentIds.has(node.id) && !node.unmodifiable;
   const graph: GraphState = {
-    privacy, setPrivacy, activate,
+    privacy, setPrivacy, activate, canRemove,
     focus: node => setFocusId(node.id),
     edit: node => {
       if (addFolder) return;
@@ -512,6 +595,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
       resetPointerPan();
       setNotice(undefined);
       setAddFolder(folder);
+    },
+    requestRemoval: node => {
+      if (!canRemove(node) || addFolder || editorOpen || removeNode) return;
+      resetPointerPan();
+      setNotice(undefined);
+      setRemoveNode(node);
     },
   };
 
@@ -536,6 +625,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       resetPointerPan();
       setHoveredId(undefined);
       setQuery(undefined);
+      setRemoveNode(undefined);
       return;
     }
     const frame = viewport.current;
@@ -568,7 +658,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints]);
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) return;
+    if (event.defaultPrevented || event.isComposing || removeNode) return;
     const key = event.key;
     if (key === "Escape") {
       event.preventDefault();
@@ -659,7 +749,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       frame.scrollTop = start.top + start.y - event.clientY;
       return;
     }
-    if (event.pointerType !== "mouse" || editorOpen || addFolder) {
+    if (event.pointerType !== "mouse" || editorOpen || addFolder || removeNode) {
       resetPointerPan();
       return;
     }
@@ -847,6 +937,20 @@ function BookmarkGraph({ data, dialog, active, close }: {
         setAddFolder(undefined);
         enter(addFolder.id, true);
       }} />}
+      {active && removeNode && <RemoveBookmark node={removeNode}
+        onCancel={() => {
+          setRemoveNode(undefined);
+          focusButton(buttonFor(removeNode.id) ? removeNode.id : chosen);
+        }}
+        onRemoved={() => {
+          setRemoveNode(undefined);
+          if (chosen === removeNode.id) enter(removeNode.parentId ?? top, true);
+          else {
+            setHoveredId(undefined);
+            setFocusId(chosen);
+            focusButton(chosen);
+          }
+        }} />}
       {notice && <div className="bm-notice" role="alert">
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}

@@ -44,7 +44,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const overlapping = { id: "8", parentId: "1", title: "Título em segundo plano ".repeat(14), url: "https://example.test/overlap" };
   const tree = { id: "0", title: "", children: [{ id: "1", folderType: "bookmarks-bar", parentId: "0", title: "Barra", children: [folder, overlapping] }, archive] };
   const createdBookmarks = [];
+  const removedBookmarks = [];
   let rejectCreate = false;
+  let rejectRemove = false;
   const bookmarks = {
     onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
     getTree: async () => structuredClone([tree]),
@@ -63,6 +65,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       Object.assign(target, change);
       bookmarks.onChanged.fire(id, change);
       return structuredClone(target);
+    },
+    remove: async id => {
+      if (rejectRemove) throw Error("Removal failed");
+      assert.equal(id, "500");
+      removedBookmarks.push(["bookmark", id]);
+      folder.children = folder.children.filter(node => node.id !== id);
+      bookmarks.onRemoved.fire(id);
+    },
+    removeTree: async id => {
+      assert.equal(id, folder.id);
+      removedBookmarks.push(["folder", id]);
+      const bar = tree.children[0];
+      bar.children = bar.children.filter(node => node.id !== id);
+      bookmarks.onRemoved.fire(id);
     },
   };
   const windows = [], tabs = [], newTabs = [], values = {};
@@ -330,7 +346,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(folder.title, "Infraestrutura digital");
     assert.equal(current(), folder.title);
     await act(async () => key("Escape"));
-    const addButton = () => tools("4").querySelector('[type=button]:last-of-type');
+    const action = (id, name) => Array.from(tools(id).querySelectorAll("button")).find(button => button.textContent === name);
+    const addButton = () => action("4", "Add bookmark");
     await act(async () => addButton().click());
     assert.equal(query(".bm-add-bookmark").getAttribute("aria-label"), "Add bookmark");
     await act(async () => key("Escape"));
@@ -387,6 +404,43 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("r"));
     assert.equal(frame.scrollLeft, rootOffset);
     assert.equal(query(".bm-canvas"), canvas);
+    assert.equal(action("2", "Remove folder"), undefined);
+    await act(async () => node("4").click());
+    const confirmation = () => query(".bm-remove-bookmark");
+    const confirm = () => confirmation().querySelector(".bm-remove-actions button:last-child");
+    await act(async () => action("500", "Remove bookmark").click());
+    assert.match(confirmation().textContent, /Novo favorito/);
+    assert.equal(doc.activeElement.textContent, "Cancel");
+    await act(async () => key("Escape"));
+    assert.equal(confirmation(), null);
+    assert.ok(node("500"));
+    assert.deepEqual(removedBookmarks, []);
+    await act(async () => action("500", "Remove bookmark").click());
+    rejectRemove = true;
+    await act(async () => confirm().click());
+    assert.match(confirmation().querySelector("[role=alert]").textContent, /Could not remove this bookmark/);
+    assert.ok(node("500"));
+    rejectRemove = false;
+    await act(async () => {
+      confirm().click();
+      confirm().click();
+      await settle();
+    });
+    assert.equal(confirmation(), null);
+    assert.equal(node("500"), null);
+    assert.ok(node("3"));
+    assert.deepEqual(removedBookmarks, [["bookmark", "500"]]);
+    await act(async () => action("4", "Remove folder").click());
+    assert.match(confirmation().textContent, /Infraestrutura digital/);
+    assert.match(confirmation().textContent, /all its contents/);
+    await act(async () => {
+      confirm().click();
+      await settle();
+    });
+    assert.equal(confirmation(), null);
+    assert.equal(node("4"), null);
+    assert.equal(current(), "Bookmark root");
+    assert.deepEqual(removedBookmarks, [["bookmark", "500"], ["folder", "4"]]);
     await act(async () => key("Escape"));
     assert.equal(query("dialog").open, false);
     assert.equal(bookmarks.onChanged.count(), 0);

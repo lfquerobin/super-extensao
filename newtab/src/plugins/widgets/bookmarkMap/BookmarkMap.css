@@ -265,6 +265,26 @@
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
 .bm-editor button, .bm-notice button, .bm-save-error button { border: 0; background: transparent; text-decoration: underline; padding: 2px 4px; }
 .bm-add-bookmark > button { justify-self: end; }
+.bm-editor.bm-remove-bookmark {
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  padding: 16px;
+  gap: 10px;
+  color: var(--text);
+}
+.bm-remove-bookmark::backdrop { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.bm-remove-bookmark p { display: grid; gap: 4px; margin: 0; overflow-wrap: anywhere; }
+.bm-remove-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bm-remove-actions button {
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: 4px 8px;
+  text-decoration: none;
+}
+.bm-remove-actions button:last-child { color: var(--danger); }
+.bm-remove-actions button:disabled { opacity: .6; cursor: default; }
 .bm-editor [role="alert"], .bm-save-error { color: var(--danger); }
 .bm-node-tools .bm-save-error { max-width: 170px; white-space: normal; }
 .bm-search {

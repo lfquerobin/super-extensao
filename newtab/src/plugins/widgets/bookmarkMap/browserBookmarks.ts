@@ -29,6 +29,11 @@ export function createBookmark(parentId: string, title: string, url: string) {
   return browser.bookmarks.create({ parentId, title, url });
 }
 
+export function removeBookmark(node: Bookmark) {
+  return serialWrite("superBookmarkMap/bookmark/" + node.id, () =>
+    node.url === undefined ? browser.bookmarks.removeTree(node.id) : browser.bookmarks.remove(node.id));
+}
+
 export function setPrivate(id: string, enabled: boolean) {
   const key = keyFor(id);
   return serialWrite(key, () => enabled ? browser.storage.local.set({ [key]: true }) : browser.storage.local.remove(key));
@@ -71,6 +76,7 @@ export type BookmarkSnapshot = {
   root: Bookmark;
   nodes: Map<string, Bookmark>;
   privateIds: Set<string>;
+  permanentIds: Set<string>;
 };
 
 async function readBookmarks(): Promise<BookmarkSnapshot> {
@@ -94,7 +100,7 @@ async function readBookmarks(): Promise<BookmarkSnapshot> {
   }
   const saved = await browser.storage.local.get(Array.from(nodes.keys(), keyFor));
   const privateIds = new Set(Array.from(nodes.keys()).filter(id => saved[keyFor(id)] === true));
-  return { root, nodes, privateIds };
+  return { root, nodes, privateIds, permanentIds: new Set(sections.map(node => node.id)) };
 }
 
 export function useBookmarkTree(active: boolean) {
