@@ -77,12 +77,13 @@ export function isBetweenPreviewRows({ children }: Wire, current: Point, { x, y 
     x >= current.x && x <= current.x + Math.max(current.width, neighbor.width);
 }
 
-export function pointerCameraSpeed(position: number, extent: number, origin: number): number {
+export function pointerCameraOffset(position: number, extent: number, origin: number): number {
   if (extent <= 2) return 0;
   const neutral = Math.max(1, Math.min(extent - 1, origin));
   const delta = position - neutral;
   const range = delta < 0 ? neutral : extent - neutral;
-  return Math.sign(delta) * .8 * Math.min(1, Math.abs(delta) / range) ** 2;
+  const distance = Math.min(1, Math.abs(delta) / range);
+  return delta * (.16 + .15 * distance ** 2);
 }
 
 export function mapLayout(

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -92,14 +92,14 @@ test("returning to a parent follows the diagonal and the connector through the g
   assert.equal(isInParentApproach(parent, child, from, { x: 280, y: 160 }, 6), false);
 });
 
-test("pointer camera accelerates throughout the viewport on both sides of the origin", () => {
-  const speed = position => pointerCameraSpeed(position, 800, 240);
-  assert.equal(speed(240), 0);
-  assert.equal(pointerCameraSpeed(0, 0, 0), 0);
-  assert.equal(speed(0), -.8);
-  assert.equal(speed(800), .8);
-  assert.ok(speed(250) > 0 && speed(239) < 0);
-  assert.ok(speed(520) > speed(300));
-  assert.ok(speed(120) < speed(180));
-  assert.equal(speed(520), -speed(120));
+test("pointer camera displacement responds to movement on either side of the origin", () => {
+  const offset = position => pointerCameraOffset(position, 800, 240);
+  const shift = (from, to) => offset(to) - offset(from);
+  assert.equal(offset(240), 0);
+  assert.equal(pointerCameraOffset(0, 0, 0), 0);
+  assert.equal(shift(650, 650), 0);
+  assert.ok(shift(240, 250) > 0 && shift(240, 230) < 0);
+  assert.ok(shift(700, 720) > shift(240, 260));
+  assert.ok(shift(50, 30) < shift(240, 220));
+  assert.equal(shift(250, 320), -shift(320, 250));
 });
