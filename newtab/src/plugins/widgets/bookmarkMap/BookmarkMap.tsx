@@ -17,7 +17,7 @@ import "./BookmarkMap.css";
 type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type CameraPosition = { left: number; top: number };
-type Drag = CameraPosition & { pointer: number; x: number; y: number; moved?: boolean };
+type Drag = CameraPosition & { pointer: number; button: number; x: number; y: number; moved?: boolean };
 type ItemTarget = BookmarkDrop & { trail?: boolean };
 type ItemDrag = {
   id: string;
@@ -426,6 +426,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   const [dropTarget, setDropTarget] = useState<ItemTarget>();
   const itemDrag = useRef<ItemDrag>();
   const suppressItemClick = useRef(false);
+  const suppressMiddleClick = useRef(false);
   const lastDropPointer = useRef<{ x: number; y: number }>();
   const droppedFocus = useRef<{ id: string; snapshot: BookmarkSnapshot }>();
   const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
@@ -1044,6 +1045,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
 
   const startItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     suppressItemClick.current = false;
+    suppressMiddleClick.current = false;
     lastDropPointer.current = undefined;
     if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
       || editorOpen || addFolder || removeNode || folderOpening) return;
@@ -1129,15 +1131,25 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   }, [active]);
 
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input, [data-tools-for]")) return;
+    if (event.pointerType !== "mouse" || (event.button !== 0 && event.button !== 1)) return;
+    const middle = event.button === 1;
+    const target = event.target as Element;
+    if (target.closest("label, input, select, [data-tools-for]")
+      || (target.closest("button") && (!middle || !target.closest("[data-bookmark-id]")))) return;
+    if (middle) event.preventDefault();
     resetPointerPan();
-    setHoveredId(undefined);
     const frame = event.currentTarget;
     readWheelPan(frame);
     wheelPan.current = undefined;
-    drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop };
-    frame.setPointerCapture(event.pointerId);
-    frame.setAttribute("data-dragging", "");
+    drag.current = {
+      pointer: event.pointerId, button: event.button,
+      x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop,
+    };
+    if (!middle) {
+      setHoveredId(undefined);
+      frame.setPointerCapture(event.pointerId);
+      frame.setAttribute("data-dragging", "");
+    }
   };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
@@ -1145,6 +1157,13 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     const start = drag.current;
     const frame = event.currentTarget;
     if (start && start.pointer === event.pointerId) {
+      if (start.button === 1 && !start.moved) {
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
+        frame.setPointerCapture(event.pointerId);
+        frame.setAttribute("data-dragging", "");
+        suppressMiddleClick.current = true;
+        setHoveredId(undefined);
+      }
       frame.scrollLeft = start.left + start.x - event.clientX;
       frame.scrollTop = start.top + start.y - event.clientY;
       start.moved ||= event.clientX !== start.x || event.clientY !== start.y;
@@ -1319,6 +1338,12 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
       onPointerUp={finishItemDrag}
       onPointerCancel={event => { if (itemDrag.current?.pointer === event.pointerId) cancelItemDrag(); }}
       onLostPointerCapture={event => { if (itemDrag.current?.pointer === event.pointerId) cancelItemDrag(); }}
+      onAuxClickCapture={event => {
+        if (event.button !== 1 || !suppressMiddleClick.current) return;
+        suppressMiddleClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onClickCapture={event => {
         if (!suppressItemClick.current || event.detail === 0) return;
         suppressItemClick.current = false;
@@ -1335,10 +1360,12 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
+          onMouseDown={preventMiddleAutoScroll}
           onScroll={event => {
             readWheelPan(event.currentTarget);
             syncRenderWindow(event.currentTarget);
           }} onPointerLeave={event => {
+            if (drag.current?.button === 1 && !drag.current.moved) endDrag(event);
             if (!editorOpen && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>

@@ -364,6 +364,28 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     finishCameraAnimation();
     assert.deepEqual(camera(), dragged);
 
+    const beforeMiddleDrag = camera();
+    const middle = { ...mouse, button: 1, buttons: 4 };
+    const pressedBookmark = node("8");
+    assert.equal(background.dispatchEvent(new w.MouseEvent("mousedown", {
+      button: 1, bubbles: true, cancelable: true,
+    })), false);
+    await act(async () => Simulate.pointerDown(pressedBookmark, { ...middle, clientX: 710 }));
+    await act(async () => Simulate.pointerMove(pressedBookmark, { ...middle, clientX: 668, clientY: 380 }));
+    assert.deepEqual(camera(), [beforeMiddleDrag[0] + 42, beforeMiddleDrag[1] + 40]);
+    await act(async () => Simulate.pointerUp(mapFrame, { ...middle, buttons: 0, clientX: 668, clientY: 380 }));
+    await act(async () => auxClick(pressedBookmark));
+    assert.equal(newTabs.length, 0);
+    await pointerAt(background, 668, 380);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), [beforeMiddleDrag[0] + 42, beforeMiddleDrag[1] + 40]);
+    await act(async () => {
+      Simulate.pointerDown(pressedBookmark, { ...middle, clientX: 668, clientY: 380 });
+      Simulate.pointerUp(pressedBookmark, { ...middle, buttons: 0, clientX: 668, clientY: 380 });
+      auxClick(pressedBookmark);
+    });
+    assert.equal(newTabs.pop().url, overlapping.url);
+
     await act(async () => key("r"));
     reducedMotion = true;
     await pointerAt(background, 500, 200);
