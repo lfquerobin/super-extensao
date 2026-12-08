@@ -16,7 +16,7 @@ type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type CameraPosition = { left: number; top: number };
 type Drag = CameraPosition & { pointer: number; x: number; y: number; moved?: boolean };
-type PointerPan = { x: number; y: number; request?: number; lastFrame?: number };
+type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
 type WheelPan = CameraPosition & { baseLeft?: number; baseTop?: number };
 const mapZoom = 1.08;
 
@@ -918,16 +918,21 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const applyPointerPan = (frame: HTMLDivElement, motion: PointerPan, time?: number) => {
     motion.request = undefined;
     readWheelPan(frame);
-    const immediate = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const base = cameraAtPointer(frame, motion.x, motion.y, immediate);
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const base = cameraAtPointer(frame, motion.x, motion.y, reducedMotion);
     const currentLeft = frame.scrollLeft, currentTop = frame.scrollTop;
     const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, base.left + manualOffset.current.left));
     const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, base.top + manualOffset.current.top));
     const dx = left - currentLeft, dy = top - currentTop;
-    const settleX = immediate || Math.abs(dx) <= 1;
-    const settleY = immediate || Math.abs(dy) <= 1;
+    const settleX = Math.abs(dx) <= 1;
+    const settleY = Math.abs(dy) <= 1;
     const elapsed = time !== undefined && motion.lastFrame !== undefined ? Math.min(50, time - motion.lastFrame) : 16;
-    const progress = 1 - Math.exp(-elapsed / 65);
+    const previousElapsed = motion.elapsed ?? 0;
+    const accelerationTime = reducedMotion ? 48 : 96;
+    const responseTime = reducedMotion ? 40 : 65;
+    // Gradually pick up speed after reentry, then slow down as the camera approaches the latest target.
+    const ramp = Math.min(1, (previousElapsed + elapsed / 2) / accelerationTime);
+    const progress = 1 - Math.exp(-elapsed * ramp / responseTime);
     const step = (delta: number) => Math.sign(delta) * Math.max(1, Math.abs(delta) * progress);
     if (dx || dy) {
       frame.scrollTo({
@@ -945,8 +950,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
         wheel.baseTop = undefined;
       }
     }
-    motion.lastFrame = undefined;
-    if (!settleX || !settleY) {
+    if (settleX && settleY) {
+      motion.elapsed = undefined;
+      motion.lastFrame = undefined;
+    } else {
+      motion.elapsed = previousElapsed + elapsed;
       motion.lastFrame = time;
       motion.request = requestAnimationFrame(next => applyPointerPan(frame, motion, next));
     }
@@ -966,12 +974,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     pointerPan.current = motion;
     motion.x = x;
     motion.y = y;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (motion.request !== undefined) cancelAnimationFrame(motion.request);
-      applyPointerPan(frame, motion);
-    } else if (motion.request === undefined) {
-      motion.request = requestAnimationFrame(time => applyPointerPan(frame, motion, time));
-    }
+    if (motion.request === undefined) motion.request = requestAnimationFrame(time => applyPointerPan(frame, motion, time));
   };
 
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {

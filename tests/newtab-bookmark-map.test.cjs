@@ -275,6 +275,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     stepCameraAnimation();
     const returning = camera();
     assert.ok(returning[0] < right[0]);
+    stepCameraAnimation();
+    assert.ok(returning[0] - camera()[0] > right[0] - returning[0]);
     await pointerAt(background, 200, 420);
     assert.equal(animationFrames.size, 1);
     finishCameraAnimation();
@@ -327,23 +329,31 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("r"));
     reducedMotion = true;
     await pointerAt(background, 500, 200);
+    finishCameraAnimation();
     const reducedLeft = camera();
-    await pointerAt(background, 600, 260);
-    assert.ok(camera()[0] > reducedLeft[0] && camera()[1] > reducedLeft[1]);
+    await pointerAt(background, 650, 260);
+    finishCameraAnimation();
+    const reducedRight = camera();
+    assert.ok(reducedRight[0] > reducedLeft[0] && reducedRight[1] > reducedLeft[1]);
     await acrossPageBoundary("pointerleave", 801, 420);
     await acrossPageBoundary("pointerenter", 500, 200);
+    assert.deepEqual(camera(), reducedRight);
+    stepCameraAnimation();
+    assert.ok(camera()[0] < reducedRight[0] && camera()[0] > reducedLeft[0]);
+    finishCameraAnimation();
     assert.deepEqual(camera(), reducedLeft);
-    assert.equal(animationFrames.size, 0);
 
     await act(async () => query(".bm-search-trigger").click());
     const beforeSearchMove = camera();
     await pointerAt(search(), 660, 260);
+    finishCameraAnimation();
     assert.ok(camera()[0] > beforeSearchMove[0]);
     const header = query(".bm-header");
     const beforeHeaderMove = camera();
     const headerMove = new w.MouseEvent("pointermove", { bubbles: true, clientX: 720, clientY: 25 });
     Object.defineProperty(headerMove, "pointerType", { value: "mouse" });
     await act(async () => header.dispatchEvent(headerMove));
+    finishCameraAnimation();
     assert.ok(camera()[0] > beforeHeaderMove[0]);
     assert.equal(animationFrames.size, 0);
 
