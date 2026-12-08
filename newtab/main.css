@@ -475,11 +475,11 @@ template {
   pointer-events: none;
   transition: opacity .16s ease;
 }
-.bm-world:has(.bm-point[data-hovered], .bm-point :focus-visible) {
+.bm-world:has(.bm-point[data-hovered], .bm-point :focus-visible, .bm-point[data-menu-open], .bm-point[data-drop], .bm-origin[data-drop]) {
   --bm-scrim-opacity: 1;
 }
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
-.bm-point:is([data-hovered], :has(:focus-visible)) { z-index: 5; }
+.bm-point:is([data-hovered], [data-menu-open], :has(:focus-visible)) { z-index: 5; }
 .bm-point[data-path][data-menu-covered], .bm-origin[data-folder][data-menu-covered] { z-index: 2; }
 .bm-dialog .bm-node {
   position: relative;
@@ -506,6 +506,24 @@ template {
 .bm-dialog .bm-node:not(.bm-link) { background: var(--raised); }
 .bm-node i { color: var(--muted); }
 .bm-dialog .bm-node.bm-major { padding-inline: 9px; }
+.bm-dialog .bm-node.bm-folder-node { padding-left: 28px; }
+.bm-folder-menu {
+  position: absolute;
+  z-index: 1;
+  inset: 50% auto auto 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
+}
+.bm-folder-menu:is(:hover, :focus-visible, [aria-pressed="true"]) { background: var(--raised); }
+.bm-folder-menu i { color: var(--muted); }
+.bm-folder-menu:is(:hover, :focus-visible, [aria-pressed="true"]) i { color: var(--accent); }
 .bm-major > i:first-child { width: 15px; }
 .bm-favicon { flex: none; object-fit: contain; }
 .bm-major > span { flex: 1; min-width: max-content; }
@@ -569,6 +587,13 @@ template {
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools,
 .bm-origin .bm-folder-tools {
   pointer-events: auto;
+}
+.bm-point[data-menu-open] > .bm-folder-tools { visibility: visible; opacity: 1; pointer-events: auto; }
+.bm-point[data-menu-closed] > .bm-folder-tools,
+.bm-canvas[data-pinned-menu] .bm-point:not([data-menu-open]) > .bm-folder-tools {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 .bm-node-tools label, .bm-node-tools > button {
   display: grid;
@@ -705,9 +730,6 @@ template {
 .bm-layout[data-item-dragging], .bm-layout[data-item-dragging] button { cursor: grabbing; user-select: none; }
 .bm-layout[data-item-dragging] .bm-node-tools { visibility: hidden; pointer-events: none; }
 .bm-layout[data-item-dragging] .bm-trail { visibility: visible; }
-.bm-layout[data-item-dragging] .bm-world {
-  --bm-scrim-opacity: 0;
-}
 .bm-dialog :is(.bm-point, .bm-origin)[data-drop="inside"] > button,
 .bm-dialog .bm-trail button[data-drop="inside"] {
   outline: 2px solid var(--accent);

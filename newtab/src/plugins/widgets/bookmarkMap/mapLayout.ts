@@ -183,7 +183,7 @@ export function mapLayout(
       columnRight = Math.max(columnRight, x + minWidth);
       const point: Point = {
         node, x, y: start + index * pitch,
-        width: Math.max(minWidth, Math.ceil(titleWidth(node)) + 56),
+        width: Math.max(minWidth, Math.ceil(titleWidth(node)) + (node.url === undefined ? 76 : 56)),
         height: node.id === focus ? 34 : 30,
       };
       right = Math.max(right, point.x + point.width);

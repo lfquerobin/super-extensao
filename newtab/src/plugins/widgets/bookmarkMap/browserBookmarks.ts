@@ -244,7 +244,7 @@ export function canDropBookmark(data: BookmarkSnapshot, id: string, drop: Bookma
   if (drop.referenceId === undefined) return true;
   const reference = data.nodes.get(drop.referenceId);
   return !!reference && reference.id !== id && reference.parentId === parent.id
-    && canDragBookmark(data, reference) && folderOrder(data, parent.id).mode === "manual";
+    && canDragBookmark(data, reference);
 }
 
 async function applyOrder(parentId: string, children: readonly Bookmark[], sorted: readonly Bookmark[]) {

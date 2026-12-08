@@ -47,6 +47,8 @@ type GraphState = {
   focusOrder: (id: string) => void;
   faviconRevision: number;
   target?: ItemTarget;
+  folderMenu?: { id: string; open: boolean };
+  toggleFolderMenu: (node: Bookmark) => void;
   focus: (node: Bookmark) => void;
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
   edit: (node: Bookmark) => void;
@@ -385,13 +387,19 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
   const isFolder = node.url === undefined;
   const buttonClass = "bm-node bm-major";
   const target = graph.target;
+  const menu = graph.folderMenu?.id === node.id ? graph.folderMenu : undefined;
   const drop = target?.referenceId === node.id ? target.side
     : target && !target.trail && !target.referenceId && target.parentId === node.id ? "inside" : undefined;
   return (
-    <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined} data-drop={drop}
+    <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined}
+      data-menu-open={menu?.open || undefined} data-menu-closed={menu?.open === false || undefined} data-drop={drop}
       style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? <>
-        <button type="button" className={buttonClass} data-bookmark-id={node.id}
+        <button type="button" className="bm-folder-menu" aria-label={`${t("Folder actions")} · ${bookmarkTitle(node)}`}
+          aria-pressed={menu?.open === true} onFocus={() => graph.focus(node)} onClick={() => graph.toggleFolderMenu(node)}>
+          <Icon name="chevron-left" size={13} />
+        </button>
+        <button type="button" className={buttonClass + " bm-folder-node"} data-bookmark-id={node.id}
           title={bookmarkTitle(node)} aria-expanded={node.children?.length ? expanded : undefined}
           onClick={() => graph.activate(node)}
           onMouseDown={preventMiddleAutoScroll}
@@ -427,6 +435,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
 }) {
   const [selected, setSelected] = useState(data.root.id);
   const [hoveredId, setHoveredId] = useState<string>();
+  const [folderMenu, setFolderMenu] = useState<{ id: string; open: boolean }>();
   const [focusId, setFocusId] = useState(data.root.id);
   const [editId, setEditId] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -468,7 +477,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<{ left: number; top: number }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
-  const addedItem = useRef<{ id: string; parentId: string }>();
+  const addedItem = useRef<string>();
   const creatingItem = useRef(false);
   const top = data.root.id;
   const chosen = data.nodes.has(selected) ? selected : top;
@@ -651,9 +660,11 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   }, [active, data]);
   useLayoutEffect(() => {
     if (!active || draggedId) return;
-    const menu = canvas.current?.querySelector<HTMLElement>(hoveredId !== undefined
-      ? ".bm-point[data-hovered] .bm-node-tools"
-      : ".bm-point:has(:focus-visible) .bm-node-tools");
+    const menu = canvas.current?.querySelector<HTMLElement>(folderMenu?.open
+      ? ".bm-point[data-menu-open] .bm-folder-tools"
+      : hoveredId !== undefined
+        ? ".bm-point[data-hovered]:not([data-menu-closed]) .bm-node-tools"
+        : ".bm-point:has(:focus-visible):not([data-menu-closed]) .bm-node-tools");
     if (!menu?.dataset.toolsFor) return;
     const bounds = menu.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -669,7 +680,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       }
     }
     return () => covered.forEach(point => point.removeAttribute("data-menu-covered"));
-  }, [active, data, draggedId, focusId, hoveredId, renderedColumns]);
+  }, [active, data, draggedId, focusId, folderMenu, hoveredId, renderedColumns]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
@@ -711,7 +722,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   };
   const enter = (id: string, focusButtonToo = false) => {
     resetPointerPan();
-    if (id !== chosen) setRenderWindow(undefined);
+    if (id !== chosen) {
+      setRenderWindow(undefined);
+      setFolderMenu(undefined);
+    }
     setHoveredId(undefined);
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId) {
@@ -826,6 +840,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       if (id !== chosen) setHoveredId(id);
     },
     target: dropTarget,
+    folderMenu,
+    toggleFolderMenu: node => {
+      setFolderMenu(current => ({ id: node.id, open: !(current?.id === node.id && current.open) }));
+    },
     focus: node => setFocusId(node.id),
     edit: node => {
       if (addTarget) return;
@@ -875,6 +893,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       lastScroll.current = undefined;
       resetPointerPan();
       setHoveredId(undefined);
+      setFolderMenu(undefined);
       setQuery(undefined);
       setRemoveNode(undefined);
       setFolderOpening(undefined);
@@ -907,13 +926,12 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       else focusButton(intent.id);
     }
     const added = addedItem.current;
-    if (added && chosen === added.parentId && visiblePoints.has(added.id)) {
+    if (added && data.nodes.has(added)) {
       addedItem.current = undefined;
-      setFocusId(added.id);
-      focusButton(added.id);
+      if (visiblePoints.has(added)) focusButton(added);
     }
     syncRenderWindow(frame);
-  }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
+  }, [active, chosen, data, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || removeNode || folderOpening) return;
@@ -925,11 +943,19 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       else if (addTarget) closeAddItem();
       else if (editorOpen) closeEditor();
       else if (searching) closeSearch();
+      else if (folderMenu?.open) setFolderMenu(undefined);
       else close();
       return;
     }
-    if (editorOpen || addTarget || itemDrag.current?.active || (event.target as Element).closest?.("select")
-      || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as Element;
+    const shortcut = key.toLowerCase();
+    if (itemDrag.current?.active || target.closest?.("select") || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (editorOpen || addTarget) {
+      if ((shortcut !== "r" && shortcut !== "f") || creatingItem.current
+        || target.closest?.("input, textarea, [contenteditable]")) return;
+      if (addTarget) closeAddItem();
+      else closeEditor();
+    }
     if (searching) {
       if (event.target !== searchInput.current) return;
       if (key === "Enter" && selectedIndex >= 0) {
@@ -943,13 +969,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       }
       return;
     }
-    if (key.toLowerCase() === "r") {
+    if (shortcut === "r") {
       event.preventDefault();
       event.stopPropagation();
       enter(top, true);
       return;
     }
-    if (key.toLowerCase() === "f") {
+    if (shortcut === "f") {
       event.preventDefault();
       event.stopPropagation();
       startSearch();
@@ -1043,14 +1069,35 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     if (crumb?.dataset.trailId !== undefined) return { parentId: crumb.dataset.trailId, trail: true };
     const button = element.closest<HTMLElement>("button[data-bookmark-id]");
     const node = data.nodes.get(button?.dataset.bookmarkId ?? "");
-    if (!node || !button) return;
+    if (!node || !button) {
+      if (!canvas.current?.contains(element)) return;
+      const bounds = canvas.current.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / mapZoom;
+      const y = (event.clientY - bounds.top) / mapZoom;
+      for (let columnIndex = renderedColumns.length - 1; columnIndex >= 0; columnIndex -= 1) {
+        const column = renderedColumns[columnIndex];
+        for (let index = 1; index < column.length; index += 1) {
+          const previous = column[index - 1], next = column[index];
+          const bottom = previous.y + previous.height / 2, top = next.y - next.height / 2;
+          if (x < previous.x || x > Math.max(previous.x + previous.width, next.x + next.width)
+            || y < bottom || y > top || top - bottom > 12) continue;
+          const after = previous.node.id !== itemDrag.current?.id
+            && (next.node.id === itemDrag.current?.id || y < (bottom + top) / 2);
+          const reference = after ? previous.node : next.node;
+          if (reference.parentId !== undefined) {
+            return { parentId: reference.parentId, referenceId: reference.id, side: after ? "after" : "before" };
+          }
+        }
+      }
+      return;
+    }
     const parent = data.nodes.get(node.parentId ?? "");
     if (parent && visiblePoints.has(node.id)) {
       const bounds = button.getBoundingClientRect();
       const fraction = (event.clientY - bounds.top) / bounds.height;
       const edge = node.url === undefined ? .25 : .5;
       if (fraction < edge || fraction >= 1 - edge) {
-        if (!data.permanentIds.has(node.id) && folderOrder(data, parent.id).mode === "manual") {
+        if (!data.permanentIds.has(node.id)) {
           return { parentId: parent.id, referenceId: node.id, side: fraction < edge ? "before" : "after" };
         }
         return;
@@ -1062,6 +1109,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const startItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     suppressItemClick.current = false;
     suppressMiddleClick.current = false;
+    if (folderMenu && !(event.target as Element).closest(".bm-folder-menu, [data-tools-for]")) setFolderMenu(undefined);
     lastDropPointer.current = undefined;
     if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
       || editorOpen || addTarget || removeNode || folderOpening) return;
@@ -1084,12 +1132,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       drag.active = true;
       suppressItemClick.current = true;
       setDraggedId(drag.id);
+      setFolderMenu(undefined);
       resetPointerPan();
     }
     event.preventDefault();
     const candidate = itemTargetAt(event);
     const target = candidate && canDropBookmark(data, drag.id, candidate) ? candidate : undefined;
     setDropTarget(target);
+    if (target?.referenceId && target.parentId !== chosen) setHoveredId(target.parentId);
     const hoverKey = target && !target.referenceId ? (target.trail ? "trail/" : "folder/") + target.parentId : undefined;
     if (drag.hoverKey === hoverKey) return;
     drag.hoverKey = hoverKey;
@@ -1147,7 +1197,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   }, [active]);
 
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse" || (event.button !== 0 && event.button !== 1)) return;
+    if (editorOpen || addTarget || event.pointerType !== "mouse" || (event.button !== 0 && event.button !== 1)) return;
     const middle = event.button === 1;
     const target = event.target as Element;
     if (target.closest("label, input, select, [data-tools-for]")
@@ -1333,13 +1383,22 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     const leaveMap = (event: PointerEvent) => {
       if (event.pointerType === "mouse") resetPointerPan();
     };
+    const dismissEditor = (event: MouseEvent) => {
+      if ((!editorOpen && !addTarget) || (event.target as Element).closest?.(".bm-editor:not([hidden]), .bm-header button")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (addTarget) closeAddItem();
+      else closeEditor();
+    };
     dialog.addEventListener("keydown", onKey);
+    dialog.addEventListener("click", dismissEditor, true);
     dialog.addEventListener("pointerleave", leaveMap);
     dialog.addEventListener("pointerenter", moveCamera);
     header?.addEventListener("pointermove", moveCamera);
     frame?.addEventListener("scrollend", endWheelPan);
     return () => {
       dialog.removeEventListener("keydown", onKey);
+      dialog.removeEventListener("click", dismissEditor, true);
       dialog.removeEventListener("pointerleave", leaveMap);
       dialog.removeEventListener("pointerenter", moveCamera);
       header?.removeEventListener("pointermove", moveCamera);
@@ -1382,12 +1441,12 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
             syncRenderWindow(event.currentTarget);
           }} onPointerLeave={event => {
             if (drag.current?.button === 1 && !drag.current.moved) endDrag(event);
-            if (!editorOpen && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
+            if (!editorOpen && !addTarget && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
             <div className="bm-scrim" aria-hidden="true" />
-            <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
+            <div className="bm-canvas" data-pinned-menu={folderMenu?.open || undefined} ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
               <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
                 {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])} />}
               </svg>
@@ -1452,9 +1511,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       </div>}
       {editable && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
       {addTarget && <AddBookmarkItem target={addTarget} inFlight={creatingItem} onClose={closeAddItem} onCreated={node => {
-        addedItem.current = { id: node.id, parentId: addTarget.parent.id };
+        addedItem.current = node.id;
         setAddTarget(undefined);
-        enter(addTarget.parent.id, true);
       }} />}
       {active && removeNode && <RemoveBookmark node={removeNode}
         onCancel={() => {
