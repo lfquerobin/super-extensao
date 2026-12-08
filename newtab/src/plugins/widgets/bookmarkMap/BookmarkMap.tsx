@@ -356,6 +356,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const resultsId = useId();
   const drag = useRef<Drag>();
   const pointerPan = useRef<PointerPan>();
+  const cameraResume = useRef<"waiting" | { left: number; top: number }>();
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<{ left: number; top: number }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
@@ -463,26 +464,36 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const centerCamera = useCallback((animate = false) => {
     pointerPan.current = undefined;
+    cameraResume.current = undefined;
     const behavior = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
   }, [marginX, rootScrollTop]);
+  const resumeCameraWithPointer = useCallback(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      centerCamera();
+      return;
+    }
+    pointerPan.current = undefined;
+    // Wait for a fresh pointer position, especially after returning from another tab.
+    cameraResume.current = "waiting";
+  }, [centerCamera]);
 
   useEffect(() => {
     if (!active || !viewport.current) return;
     const document = viewport.current.ownerDocument;
     const browserWindow = document.defaultView;
-    const recenterOnReturn = () => {
+    const onReturn = () => {
       if (document.visibilityState === "hidden") return;
       setHoveredId(undefined);
-      centerCamera(true);
+      resumeCameraWithPointer();
     };
-    document.addEventListener("visibilitychange", recenterOnReturn);
-    browserWindow?.addEventListener("focus", recenterOnReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    browserWindow?.addEventListener("focus", onReturn);
     return () => {
-      document.removeEventListener("visibilitychange", recenterOnReturn);
-      browserWindow?.removeEventListener("focus", recenterOnReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+      browserWindow?.removeEventListener("focus", onReturn);
     };
-  }, [active, centerCamera]);
+  }, [active, resumeCameraWithPointer]);
 
   const startSearch = () => {
     resetPointerPan();
@@ -492,7 +503,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
-    centerCamera(true);
+    resumeCameraWithPointer();
     restoreSearchFocus.current = restoreFocus;
     setQuery(undefined);
   };
@@ -646,6 +657,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   useLayoutEffect(() => {
     if (!active) {
       lastOrigin.current = undefined;
+      cameraResume.current = undefined;
       resetPointerPan();
       setHoveredId(undefined);
       setQuery(undefined);
@@ -758,6 +770,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input, [data-tools-for]")) return;
     resetPointerPan();
+    cameraResume.current = undefined;
     setHoveredId(undefined);
     const frame = event.currentTarget;
     drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop };
@@ -849,13 +862,28 @@ function BookmarkGraph({ data, dialog, active, close }: {
       pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
       return;
     }
+    const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
+    const resuming = cameraResume.current;
+    if (resuming && (resuming === "waiting" ||
+      Math.abs(frame.scrollLeft - resuming.left) > 1 || Math.abs(frame.scrollTop - resuming.top) > 1)) {
+      const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth,
+        marginX + pointerCameraOffset(x, bounds.width, rootX)));
+      const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight,
+        rootScrollTop + pointerCameraOffset(y, bounds.height, size.centerY)));
+      if (resuming === "waiting" || Math.abs(resuming.left - left) >= 1 || Math.abs(resuming.top - top) >= 1) {
+        cameraResume.current = { left, top };
+        frame.scrollTo({ left, top, behavior: "smooth" });
+      }
+      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: true };
+      return;
+    }
+    cameraResume.current = undefined;
     const previous = pointerPan.current;
     if (!previous) {
       pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
       return;
     }
     if (previous.x === x && previous.y === y) return;
-    const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
     const atHome = !previous.started &&
       Math.abs(frame.scrollLeft - marginX) <= 1 && Math.abs(frame.scrollTop - rootScrollTop) <= 1;
     const fromX = atHome ? rootX : previous.x, fromY = atHome ? size.centerY : previous.y;
