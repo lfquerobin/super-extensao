@@ -9,6 +9,7 @@ const orderKey = (id: string) => orderPrefix + id;
 const treeLock = "superBookmarkMap/tree";
 let pendingWrite: Promise<unknown> = Promise.resolve();
 const autoOpenKey = "superBookmarkMap/openOnNewTab";
+const faviconDocument = Date.now().toString(36);
 
 function serialWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
   const locks = (navigator as Navigator & {
@@ -78,12 +79,14 @@ export function bookmarkUrl(value: string): string | undefined {
   }
 }
 
-export function bookmarkFavicon(value: string) {
+export function bookmarkFavicon(value: string, revision: number) {
   const page = bookmarkUrl(value);
   if (!page || !/^https?:/.test(page)) return;
   const icon = new URL(browser.runtime.getURL("/_favicon/"));
   icon.searchParams.set("pageUrl", page);
   icon.searchParams.set("size", "32");
+  // A fresh image URL lets Chromium look up icons that became available since the last view.
+  icon.searchParams.set("revision", `${faviconDocument}-${revision}`);
   return icon.href;
 }
 
@@ -201,6 +204,20 @@ export function folderOrder(data: BookmarkSnapshot, id: string): { mode: OrderMo
   return { mode: inherited ? "recursive" : data.orders.get(id) ?? "manual", inherited };
 }
 
+function orderBookmarkView(data: BookmarkSnapshot) {
+  if (!data.orders.size) return data;
+  // Reflect edits made elsewhere without moving bookmarks just because the map was opened.
+  const recursiveFolders = new Set<string>();
+  for (const node of data.nodes.values()) {
+    if (node.url !== undefined) continue;
+    const inherited = recursiveFolders.has(node.parentId ?? "");
+    const mode = data.orders.get(node.id);
+    if (inherited || mode === "recursive") recursiveFolders.add(node.id);
+    if ((inherited || mode) && node.children) node.children.sort(compareBookmarks);
+  }
+  return data;
+}
+
 function nativeParent(data: BookmarkSnapshot, id: string) {
   return id === data.root.id ? data.barId : id;
 }
@@ -261,7 +278,9 @@ export function setFolderOrder(id: string, mode: OrderMode) {
     if (!folder || folder.url !== undefined || id === data.root.id || folder.unmodifiable || folderOrder(data, id).inherited) {
       throw new Error("Bookmark folder cannot change its order");
     }
-    await sortFolder(folder, mode);
+    const previous = folderOrder(data, id).mode;
+    // Leaving automatic order retains the visible sequence as the starting manual order.
+    await sortFolder(folder, previous === "recursive" || mode === "manual" ? previous : mode);
     await browser.storage.local.set({ [orderKey(id)]: mode });
   });
 }
@@ -288,7 +307,9 @@ export function moveBookmark(id: string, drop: BookmarkDrop) {
     } else if (referenceId !== undefined) {
       index = siblings.findIndex(child => child.id === referenceId) + Number(side === "after");
     }
-    if (node.url === undefined && mode === "recursive") await sortFolder(node, mode);
+    if (node.url === undefined && (mode === "recursive" || folderOrder(data, node.id).inherited)) {
+      await sortFolder(node, "recursive");
+    }
     if (index === previous) return;
     // Chromium takes the destination index before removing the source sibling.
     await browser.bookmarks.move(id, { parentId: nativeId, index: index + Number(previous >= 0 && previous < index) });
@@ -309,7 +330,7 @@ export function useBookmarkTree(active: boolean) {
       try {
         const next = await serialWrite(treeLock, readBookmarks);
         if (!disposed && request === generation) {
-          setData(next);
+          setData(orderBookmarkView(next));
           setFailed(false);
         }
       } catch {

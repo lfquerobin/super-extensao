@@ -44,6 +44,7 @@ type GraphState = {
   order: (id: string) => ReturnType<typeof folderOrder>;
   setOrder: (id: string, mode: OrderMode) => void;
   focusOrder: (id: string) => void;
+  faviconRevision: number;
   target?: ItemTarget;
   focus: (node: Bookmark) => void;
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
@@ -341,8 +342,8 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   );
 }
 
-function BookmarkFavicon({ url }: { url: string }) {
-  const icon = bookmarkFavicon(url);
+function BookmarkFavicon({ url, revision }: { url: string; revision: number }) {
+  const icon = bookmarkFavicon(url, revision);
   const [failedUrl, setFailedUrl] = useState<string>();
   if (!icon || failedUrl === icon) return <Icon name="globe" size={15} />;
   return <img className="bm-favicon" src={icon} alt="" width={15} height={15} loading="lazy"
@@ -361,7 +362,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
         onMouseDown={preventMiddleAutoScroll}
         onClick={() => graph.activate(node)}
         onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}>
-        <BookmarkFavicon url={node.url!} /><span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
+        <BookmarkFavicon url={node.url!} revision={graph.faviconRevision} /><span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
       </button>
       <BookmarkTools node={node} graph={graph} />
     </span>
@@ -411,8 +412,9 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload }: {
+function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
+  faviconRevision: number;
 }) {
   const [selected, setSelected] = useState(data.root.id);
   const [hoveredId, setHoveredId] = useState<string>();
@@ -807,7 +809,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     });
   };
   const graph: GraphState = {
-    privacy, setPrivacy, activate, canRemove,
+    privacy, setPrivacy, activate, canRemove, faviconRevision,
     order: id => folderOrder(data, id),
     setOrder: (id, mode) => organize(() => setFolderOrder(id, mode), id),
     focusOrder: id => {
@@ -1431,7 +1433,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
                 ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}
                 onMouseDown={preventMiddleAutoScroll}
                 onAuxClick={event => { if (event.button === 1) activate(node, true); }}>
-                {node.url === undefined ? <Icon name="folder" size={15} /> : <BookmarkFavicon url={node.url} />}
+                {node.url === undefined ? <Icon name="folder" size={15} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
                 <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
               </li>;
             })}
@@ -1510,6 +1512,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const { settings } = useContext(UiContext);
   const [opening, setOpening] = useState<"automatic" | "manual">();
   const active = opening !== undefined;
+  const [faviconRevision, setFaviconRevision] = useState(0);
   const [autoOpen, setAutoOpenDraft] = useState<boolean>();
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1542,7 +1545,10 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   }, [loadAttempt]);
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (active && !settings && element && !element.open) element.showModal();
+    if (active && !settings && element && !element.open) {
+      setFaviconRevision(value => value + 1);
+      element.showModal();
+    }
     if (settings && active) close();
   }, [active, settings]);
   useEffect(() => {
@@ -1588,7 +1594,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
           </header>
-          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload} />}
+          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload} faviconRevision={faviconRevision} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,
