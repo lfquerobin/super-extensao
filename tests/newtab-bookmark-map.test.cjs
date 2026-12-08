@@ -115,6 +115,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const windows = [], tabs = [], newTabs = [], values = {};
   let privateAllowed = false;
   let rejectFolderPrivacy = false;
+  let pendingPrivacyWrite;
   let rejectAutoOpen = false;
   let rejectFolderOrder = false;
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
@@ -123,6 +124,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     local: {
       get: async keys => Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])),
       set: async changes => {
+        if ("superBookmarkMap/private/3" in changes) await pendingPrivacyWrite;
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
         if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
         if (rejectFolderOrder && "superBookmarkMap/order/4" in changes) throw Error("Write failed");
@@ -228,6 +230,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const backgroundTabs = links => links.map(url => ({ url, active: false }));
     const takeNewTabs = () => newTabs.splice(0).map(tab => ({ ...tab }));
 
+    await act(async () => node("4").click());
+    const originalUrl = item.url;
+    item.url = "https://example.test/updated";
+    await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); node("3").click(); });
+    assert.match(query(".bm-notice").textContent, /Loading bookmarks/);
+    assert.equal(tabs.length, 0);
+    await act(async () => settle());
+    assert.equal(tabs.pop()[1].url, item.url);
+    await act(async () => w.dispatchEvent(new w.Event("pagehide")));
+    item.url = originalUrl;
+    await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); await settle(); });
+
     await act(async () => query(".bm-header button").click());
     values["superBookmarkMap/private/3"] = true;
     rejectTree = true;
@@ -298,7 +312,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await searchFor("referencia");
     let completeNavigation;
     pendingNavigation = new Promise(resolve => { completeNavigation = resolve; });
-    await act(async () => key("Enter"));
+    await act(async () => { bookmarks.onChanged.fire("9", {}); key("Enter"); });
+    assert.equal(redirect(), null);
+    assert.ok(search());
+    await act(async () => settle());
     assert.equal(redirect().open, true);
     await act(async () => completeNavigation());
     pendingNavigation = undefined;
@@ -596,9 +613,15 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(current(), "Infraestrutura");
     await act(async () => key("ArrowDown"));
     assert.equal(doc.activeElement, node("3"));
-    await act(async () => { query(".bm-link-tools input").click(); await settle(); });
-    assert.equal(values["superBookmarkMap/private/3"], true);
+    let finishPrivacyWrite;
+    pendingPrivacyWrite = new Promise(resolve => { finishPrivacyWrite = resolve; });
+    await act(async () => query(".bm-link-tools input").click());
     await act(async () => query('[data-bookmark-id="3"]').click());
+    assert.match(query(".bm-notice").textContent, /Saving bookmark/);
+    assert.equal(values["superBookmarkMap/private/3"], undefined);
+    await act(async () => { finishPrivacyWrite(); await settle(); });
+    pendingPrivacyWrite = undefined;
+    assert.equal(values["superBookmarkMap/private/3"], true);
     assert.match(query(".bm-notice").textContent, /private mode/);
     assert.equal(tabs.length, 0);
     assert.equal(windows.length, 0);
@@ -946,6 +969,17 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const releaseItem = (y = 20) => itemPointer("pointerup", layout, 30, y, 0);
     await act(async () => key("r"));
     await hover("4");
+    await act(async () => {
+      const bookmark = node("501");
+      startItem("501");
+      hit = () => bookmark;
+      itemPointer("pointermove", bookmark, 8, 0, 1);
+      itemPointer("pointerup", bookmark, 8, 0, 0);
+      bookmark.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    });
+    assert.equal(captured, false);
+    assert.equal(tabs.pop()[1].url, alphabeticalTwin.url);
+    await act(async () => w.dispatchEvent(new w.Event("pagehide")));
     await act(async () => {
       node("501").focus();
       startItem("501");

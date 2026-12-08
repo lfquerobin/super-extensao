@@ -36,6 +36,7 @@ const renderScrollStep = 160;
 const renderMargin = 320;
 const openWithoutConfirmation = 5;
 type FolderOpening = { folder: Bookmark; ids: string[] };
+type PendingLinkOpening = { id: string; backgroundTab: boolean; fromSearch: boolean };
 type BookmarkCreation = { parent: Bookmark; kind: "bookmark" | "folder" };
 
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
@@ -475,6 +476,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const openingFolder = useRef(false);
   const [redirecting, setRedirecting] = useState<"opening" | "leaving">();
   const redirectInProgress = useRef<symbol>();
+  const pendingLinkOpening = useRef<PendingLinkOpening>();
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | "refresh" | undefined>();
@@ -664,12 +666,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   }, [active, resetPointerPan]);
 
   const startSearch = () => {
+    pendingLinkOpening.current = undefined;
     setHoveredId(undefined);
     searchReturnFocus.current = document.activeElement as HTMLElement | null;
     setQuery("");
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
+    if (pendingLinkOpening.current?.fromSearch) pendingLinkOpening.current = undefined;
     restoreSearchFocus.current = restoreFocus;
     setQuery(undefined);
   };
@@ -778,6 +782,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     moveTo(id, false);
   };
   const enter = (id: string, focusButtonToo = false) => {
+    pendingLinkOpening.current = undefined;
     resetPointerPan();
     if (id !== chosen) {
       setRenderWindow(undefined);
@@ -803,15 +808,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     setAddTarget(undefined);
     focusButton(addTarget.parent.id);
   };
-  const requireCurrentTree = () => {
-    if (isCurrent(data)) return true;
-    setNotice("refresh");
-    return false;
-  };
-  const canOpenWithRules = (path: readonly string[]) => {
-    if (path.some(id => privacyDrafts[id]?.state.saving)) { setNotice("saving"); return false; }
-    if (path.some(id => privacyDrafts[id]?.state.error)) { setNotice("saveError"); return false; }
-    return requireCurrentTree();
+  const openingBlocker = (path: readonly string[]) => {
+    if (path.some(id => privacyDrafts[id]?.state.error)) return "saveError";
+    if (path.some(id => privacyDrafts[id]?.state.saving)) return "saving";
+    if (!isCurrent(data)) return "refresh";
   };
   const openFolder = ({ folder, ids }: FolderOpening) => {
     if (openingFolder.current) return;
@@ -823,7 +823,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       return [{ url, path }];
     });
     if (!links.length) { setNotice("emptyFolder"); return; }
-    if (!canOpenWithRules(links.flatMap(link => link.path))) return;
+    const blocker = openingBlocker(links.flatMap(link => link.path));
+    if (blocker) { setNotice(blocker); return; }
 
     setNotice(undefined);
     openingFolder.current = true;
@@ -833,7 +834,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   };
   const requestOpenFolder = (folder: Bookmark) => {
     if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addTarget || removeNode) return;
-    if (!requireCurrentTree()) return;
+    if (!isCurrent(data)) { setNotice("refresh"); return; }
     const ids: string[] = [];
     const pending = [folder];
     while (pending.length) {
@@ -855,15 +856,25 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       openFolder(opening);
     }
   };
-  const activate = (node: Bookmark, backgroundTab = false) => {
+  const activate = (node: Bookmark, backgroundTab = false, fromSearch = false) => {
     if (redirectInProgress.current) return;
+    pendingLinkOpening.current = undefined;
     if (node.url === undefined) {
+      if (fromSearch) closeSearch();
       if (backgroundTab) requestOpenFolder(node);
       else enter(node.id, true);
       return;
     }
     const path = pathTo(data, node.id);
-    if (!canOpenWithRules(path)) return;
+    const blocker = openingBlocker(path);
+    if (blocker) {
+      setNotice(blocker);
+      if (!loadFailed && blocker !== "saveError") {
+        pendingLinkOpening.current = { id: node.id, backgroundTab, fromSearch };
+      }
+      return;
+    }
+    if (fromSearch) closeSearch();
     setNotice(undefined);
     const redirect = backgroundTab ? undefined : Symbol();
     if (redirect) {
@@ -885,11 +896,22 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
       });
   };
-  const openResult = (node: Bookmark) => {
-    if (node.url !== undefined && !requireCurrentTree()) return;
-    closeSearch();
-    activate(node);
-  };
+  const openResult = (node: Bookmark) => activate(node, false, true);
+  useEffect(() => {
+    if (!active || loadFailed) {
+      pendingLinkOpening.current = undefined;
+      return;
+    }
+    const pending = pendingLinkOpening.current;
+    if (!pending || !isCurrent(data)) return;
+    const node = data.nodes.get(pending.id);
+    if (node?.url === undefined) {
+      pendingLinkOpening.current = undefined;
+      setNotice("open");
+      return;
+    }
+    activate(node, pending.backgroundTab, pending.fromSearch);
+  }, [active, data, loadFailed, privacyDrafts]);
   const canRemove = (node: Bookmark) => node.id !== top && !data.permanentIds.has(node.id) && !node.unmodifiable;
   const organize = (write: () => Promise<unknown>, orderId?: string) => {
     if (organizationWrite.current) {
@@ -1016,6 +1038,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     if (event.defaultPrevented || event.isComposing || removeNode || folderOpening || redirectInProgress.current) return;
     const key = event.key;
     if (key === "Escape") {
+      pendingLinkOpening.current = undefined;
       event.preventDefault();
       event.stopPropagation();
       if (itemDrag.current?.active) cancelItemDrag();
@@ -1186,6 +1209,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   };
 
   const startItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    pendingLinkOpening.current = undefined;
     suppressItemClick.current = false;
     suppressMiddleClick.current = false;
     if (folderMenuId !== undefined && !(event.target as Element).closest(".bm-folder-menu, [data-tools-for]")) setFolderMenuId(undefined);
@@ -1207,6 +1231,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     if (!event.buttons) { cancelItemDrag(); return; }
     if (!drag.active) {
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      if (hit?.closest<HTMLElement>("button[data-bookmark-id]")?.dataset.bookmarkId === drag.id) return;
       drag.capture.setPointerCapture(event.pointerId);
       drag.active = true;
       suppressItemClick.current = true;
@@ -1570,6 +1596,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
               aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
               aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
               placeholder={t("Search bookmarks")} value={query} onChange={event => {
+                pendingLinkOpening.current = undefined;
                 setQuery(event.target.value);
                 setResultIndex(0);
               }} />
