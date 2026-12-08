@@ -126,11 +126,7 @@
 }
 .bm-world:has(.bm-point[data-hovered], .bm-point :focus-visible) {
   --bm-scrim-opacity: 1;
-  --bm-inactive-filter: blur(.8px);
   --bm-covered-filter: blur(2.4px);
-}
-.bm-point:not([data-hovered], :has(:focus-visible), [data-path], [data-preview]) .bm-node:not([data-behind-node-tools]) {
-  filter: var(--bm-inactive-filter, none);
 }
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
 .bm-point:is([data-hovered], :has(:focus-visible)) { z-index: 5; }
@@ -348,7 +344,6 @@
 .bm-layout[data-item-dragging] .bm-trail { visibility: visible; }
 .bm-layout[data-item-dragging] .bm-world {
   --bm-scrim-opacity: 0;
-  --bm-inactive-filter: none;
 }
 .bm-dialog :is(.bm-point, .bm-origin)[data-drop="inside"] > button,
 .bm-dialog .bm-trail button[data-drop="inside"] {

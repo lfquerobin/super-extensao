@@ -633,9 +633,9 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   }, [active, data]);
   useLayoutEffect(() => {
     if (!active || !canvas.current || draggedId) return;
-    const toolbars = canvas.current.querySelectorAll<HTMLElement>(
-      ".bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools",
-    );
+    const toolbars = canvas.current.querySelectorAll<HTMLElement>(hoveredId !== undefined
+      ? ".bm-point[data-hovered] .bm-node-tools"
+      : ".bm-point:has(:focus-visible) .bm-node-tools");
     if (!toolbars.length) return;
     const actions = Array.from(toolbars, toolbar => ({
       bounds: toolbar.getBoundingClientRect(),
@@ -645,25 +645,25 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     }));
     const covered: HTMLButtonElement[] = [];
     const candidates = canvas.current.querySelectorAll<HTMLButtonElement>(
-      ".bm-point button[data-bookmark-id], .bm-origin[data-folder] > button",
+      ".bm-point button[data-bookmark-id], .bm-origin > button[data-bookmark-id]",
     );
     candidates.forEach(button => {
-      if (button.closest(".bm-point[data-hovered]") || button.matches(":focus-visible")) return;
       const id = button.dataset.bookmarkId;
+      if (button.closest(".bm-point[data-hovered]") || (id !== top && button.matches(":focus-visible"))) return;
       const parentId = data.nodes.get(id ?? "")?.parentId;
       const bounds = button.getBoundingClientRect();
       if (actions.some(({ id: ownerId, folder, parentId: toolbarParentId, bounds: toolbar }) =>
-        id !== ownerId && (!folder || parentId !== toolbarParentId)
+        id !== ownerId && (id === top || !folder || parentId !== toolbarParentId)
         && toolbar.left < bounds.right && toolbar.right > bounds.left
         && Math.min(toolbar.bottom + toolsBlurVerticalPadding, bounds.bottom)
-          - Math.max(toolbar.top - toolsBlurVerticalPadding, bounds.top) > bounds.height / 4,
+          - Math.max(toolbar.top, bounds.top) > bounds.height / 4,
       )) {
         button.setAttribute("data-behind-node-tools", "");
         covered.push(button);
       }
     });
     return () => covered.forEach(button => button.removeAttribute("data-behind-node-tools"));
-  }, [active, data, renderedColumns, hoveredId, focusId, draggedId]);
+  }, [active, data, top, renderedColumns, hoveredId, focusId, draggedId]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
