@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createAutoSave, AutoSave, AutoSaveState } from "../../../../../ui/autosave";
 import { UiContext } from "../../../contexts/ui";
@@ -461,6 +461,28 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const resetPointerPan = () => {
     pointerPan.current = undefined;
   };
+  const centerCamera = useCallback((behavior: ScrollBehavior = "auto") => {
+    pointerPan.current = undefined;
+    viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
+  }, [marginX, rootScrollTop]);
+
+  useEffect(() => {
+    if (!active || !viewport.current) return;
+    const document = viewport.current.ownerDocument;
+    const browserWindow = document.defaultView;
+    const recenterOnReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      setHoveredId(undefined);
+      centerCamera();
+    };
+    document.addEventListener("visibilitychange", recenterOnReturn);
+    browserWindow?.addEventListener("focus", recenterOnReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", recenterOnReturn);
+      browserWindow?.removeEventListener("focus", recenterOnReturn);
+    };
+  }, [active, centerCamera]);
+
   const startSearch = () => {
     resetPointerPan();
     setHoveredId(undefined);
@@ -469,6 +491,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
+    centerCamera();
     restoreSearchFocus.current = restoreFocus;
     setQuery(undefined);
   };
@@ -515,7 +538,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!frame || !button) return;
     const behavior = center && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     if (id === chosen && center) {
-      frame.scrollTo({ top: rootScrollTop, left: marginX, behavior });
+      centerCamera(behavior);
       return;
     }
     const visible = frame.getBoundingClientRect();
@@ -821,8 +844,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (frame.clientWidth !== size.width || frame.clientHeight !== size.height) return;
     const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
     if (item && id === chosen) {
-      frame.scrollLeft = marginX;
-      frame.scrollTop = rootScrollTop;
+      centerCamera();
       pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
       return;
     }
@@ -862,7 +884,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
           {id === top ? t("Bookmark root") : data.nodes.get(id)?.title || t("Unnamed folder")}
         </button>)}
       </nav>
-      <div className="bm-stage" onPointerDownCapture={() => { if (searching) closeSearch(false); }}>
+      <div className="bm-stage"
+        onClick={() => { if (searching) closeSearch(false); }}
+        onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={() => {
             resetPointerPan();
             if (!editorOpen) setHoveredId(undefined);
