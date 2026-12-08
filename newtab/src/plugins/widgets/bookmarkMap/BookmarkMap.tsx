@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
+import { isAlongPreviewLinks, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -688,6 +688,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
             if (incomingIndex > 0) {
               const incoming = scene.wires[incomingIndex];
               approaching = isBetweenPreviewRows(incoming, hovered, position) ||
+                isAlongPreviewLinks(incoming, hovered, position, tolerance) ||
                 isInPreviousColumnApproach(scene.wires[incomingIndex - 1], incoming.parent, hovered, toCanvas(anchor), position, tolerance);
             }
           }

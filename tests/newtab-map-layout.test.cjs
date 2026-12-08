@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isAlongPreviewLinks, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -80,6 +80,18 @@ test("preview gaps follow adjacent rows without extending beyond the column", ()
   assert.equal(isBetweenPreviewRows(wire, middle, { x: 536, y: 120 }), false);
   assert.equal(isBetweenPreviewRows(wire, middle, { x: 350, y: 110 }), false);
   assert.equal(isBetweenPreviewRows(wire, last, { x: 350, y: 200 }), false);
+});
+
+test("vertical travel from a wide link can pass beside several narrower rows", () => {
+  const link = { node: { url: "https://example.com/" }, x: 320, y: 100, width: 240, height: 30 };
+  const narrow = { ...link, width: 186, y: 138 };
+  const last = { ...narrow, y: 176 };
+  const column = { children: [link, narrow, last] };
+  assert.equal(isAlongPreviewLinks(column, link, { x: 550, y: 138 }, 6), true);
+  assert.equal(isAlongPreviewLinks(column, link, { x: 550, y: 176 }, 6), true);
+  assert.equal(isAlongPreviewLinks(column, link, { x: 550, y: 192 }, 6), false);
+  assert.equal(isAlongPreviewLinks(column, link, { x: 567, y: 176 }, 6), false);
+  assert.equal(isAlongPreviewLinks(column, link, { x: 319, y: 176 }, 6), false);
 });
 
 test("returning to a parent follows the diagonal and the connector through the gap", () => {
