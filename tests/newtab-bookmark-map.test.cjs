@@ -248,39 +248,91 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     mapFrame.getBoundingClientRect = () => ({ left: 0, top: 50, width: 800, height: 600 });
     mapFrame.scrollTo({ left: 300, top: 250 });
+    const finishCameraAnimation = () => {
+      for (let step = 0; step < 40 && animationFrames.size; step++) stepCameraAnimation();
+      assert.equal(animationFrames.size, 0);
+    };
+    const dialog = query("dialog");
+    const acrossPageBoundary = (name, x, y) => {
+      const event = new w.MouseEvent(name, { clientX: x, clientY: y });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      return act(async () => dialog.dispatchEvent(event));
+    };
     const beforePointer = camera();
-    await pointerAt(background, 500, 220);
+    await pointerAt(background, 770, 420);
     assert.deepEqual(camera(), beforePointer);
-    await pointerAt(background, 530, 220);
-    await pointerAt(background, 560, 290);
     assert.equal(animationFrames.size, 1);
     stepCameraAnimation();
-    assert.ok(camera()[0] > beforePointer[0] && camera()[1] > beforePointer[1]);
-    for (let step = 0; step < 12; step++) stepCameraAnimation();
-    assert.equal(animationFrames.size, 0);
-    const settledCamera = camera();
-    await pointerAt(background, 560, 290);
-    assert.deepEqual(camera(), settledCamera);
+    const intermediate = camera();
+    assert.ok(intermediate[0] > beforePointer[0] && intermediate[1] > beforePointer[1]);
+    finishCameraAnimation();
+    const right = camera();
+    assert.ok(right[0] > intermediate[0]);
+
+    await acrossPageBoundary("pointerleave", 801, 420);
+    await acrossPageBoundary("pointerenter", 35, 420);
+    assert.deepEqual(camera(), right);
+    stepCameraAnimation();
+    const returning = camera();
+    assert.ok(returning[0] < right[0]);
+    await pointerAt(background, 200, 420);
+    assert.equal(animationFrames.size, 1);
+    finishCameraAnimation();
+    const left = camera();
+    assert.ok(left[0] < returning[0]);
+    await pointerAt(background, 770, 420);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), right);
+    await pointerAt(background, 200, 420);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), left);
 
     await pointerAt(background, 620, 310);
     assert.equal(animationFrames.size, 1);
     await act(async () => w.dispatchEvent(new w.Event("blur")));
     assert.equal(animationFrames.size, 0);
     await act(async () => w.dispatchEvent(new w.Event("focus")));
-    await pointerAt(background, 640, 300);
-    assert.deepEqual(camera(), settledCamera);
-    assert.equal(animationFrames.size, 0);
-    await pointerAt(background, 690, 320);
-    stepCameraAnimation();
-    assert.ok(camera()[0] > settledCamera[0]);
+    await pointerAt(background, 770, 420);
+    assert.deepEqual(camera(), left);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), right);
 
+    mapFrame.scrollTop += 60;
+    await act(async () => Simulate.wheel(mapFrame, { clientX: 770, clientY: 420, deltaY: 60 }));
+    await act(async () => mapFrame.dispatchEvent(new w.Event("scroll")));
+    await acrossPageBoundary("pointerleave", 801, 420);
+    await acrossPageBoundary("pointerenter", 200, 420);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), [left[0], left[1] + 60]);
+    await pointerAt(background, 770, 420);
+    finishCameraAnimation();
+    await act(async () => mapFrame.dispatchEvent(new w.Event("scroll")));
+    assert.deepEqual(camera(), [right[0], right[1] + 60]);
+
+    mapFrame.setPointerCapture = () => {};
+    const mouse = { pointerType: "mouse", pointerId: 1, button: 0, clientY: 420 };
+    await act(async () => Simulate.pointerDown(background, { ...mouse, clientX: 770 }));
+    await act(async () => Simulate.pointerMove(background, { ...mouse, clientX: 710 }));
+    await act(async () => Simulate.pointerUp(background, { ...mouse, clientX: 710 }));
+    const dragged = camera();
+    assert.ok(Math.abs(dragged[0] - (right[0] + 60)) < 1e-6);
+    await acrossPageBoundary("pointerleave", 801, 420);
+    await acrossPageBoundary("pointerenter", 200, 420);
+    finishCameraAnimation();
+    assert.ok(camera()[0] < dragged[0]);
+    await pointerAt(background, 710, 420);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), dragged);
+
+    await act(async () => key("r"));
     reducedMotion = true;
-    await act(async () => w.dispatchEvent(new w.Event("focus")));
-    const beforeReducedMotion = camera();
     await pointerAt(background, 500, 200);
-    assert.deepEqual(camera(), beforeReducedMotion);
+    const reducedLeft = camera();
     await pointerAt(background, 600, 260);
-    assert.ok(camera()[0] > beforeReducedMotion[0] && camera()[1] > beforeReducedMotion[1]);
+    assert.ok(camera()[0] > reducedLeft[0] && camera()[1] > reducedLeft[1]);
+    await acrossPageBoundary("pointerleave", 801, 420);
+    await acrossPageBoundary("pointerenter", 500, 200);
+    assert.deepEqual(camera(), reducedLeft);
     assert.equal(animationFrames.size, 0);
 
     await act(async () => query(".bm-search-trigger").click());
@@ -295,34 +347,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(camera()[0] > beforeHeaderMove[0]);
     assert.equal(animationFrames.size, 0);
 
-    await act(async () => key("Escape"));
-    const dialog = query("dialog");
-    const leaveMap = () => {
-      const event = new w.MouseEvent("pointerleave");
-      Object.defineProperty(event, "pointerType", { value: "mouse" });
-      return act(async () => dialog.dispatchEvent(event));
-    };
-    for (const reduce of [false, true]) {
-      reducedMotion = reduce;
-      mapFrame.scrollTo({ left: 384, top: 248 });
-      const passes = [];
-      for (let pass = 0; pass < 3; pass++) {
-        await leaveMap();
-        const beforeEntry = camera();
-        await pointerAt(background, 35, 420);
-        assert.deepEqual(camera(), beforeEntry);
-        await pointerAt(background, 400, 420);
-        await pointerAt(background, 770, 420);
-        assert.equal(animationFrames.size, reduce ? 0 : 1);
-        for (let step = 0; step < 12; step++) stepCameraAnimation();
-        assert.equal(animationFrames.size, 0);
-        passes.push(camera());
-      }
-      assert.deepEqual(passes[2], passes[1], "crossing the page repeatedly must not push the camera out");
-      assert.ok(passes[2][0] < 600, "camera remains within reach of the root");
-    }
-
     reducedMotion = false;
+    await act(async () => key("Escape"));
     delete mapFrame.getBoundingClientRect;
     for (const key of ["clientWidth", "clientHeight", "scrollWidth", "scrollHeight"]) delete mapFrame[key];
     await act(async () => key("r"));
