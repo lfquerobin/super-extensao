@@ -536,13 +536,17 @@ template {
 .bm-node-tools::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -10px -12px;
   z-index: -1;
   pointer-events: none;
   backdrop-filter: blur(2.4px);
+  mask-image:
+    linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent),
+    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+  mask-composite: intersect;
 }
-.bm-link-tools::before { left: 12px; }
-.bm-folder-tools::before { right: 12px; }
+.bm-link-tools::before { left: 0; }
+.bm-folder-tools::before { right: 0; }
 .bm-link-tools { left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
 .bm-folder-tools {
   right: 100%;
