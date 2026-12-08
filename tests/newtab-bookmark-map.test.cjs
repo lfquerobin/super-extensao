@@ -370,6 +370,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("r"));
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");
+    const rootOffset = frame.scrollLeft;
     archive.children = Array.from({ length: 400 }, (_, index) => ({
       id: String(10 + index), parentId: archive.id, title: `Favorito ${index} · ${"Título longo ".repeat(12)}`, url: `https://example.test/${index}`,
     }));
@@ -384,7 +385,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(edgeButtons), null);
     frame.scrollLeft = 100;
     await act(async () => key("r"));
-    assert.equal(frame.scrollLeft, 0);
+    assert.equal(frame.scrollLeft, rootOffset);
     assert.equal(query(".bm-canvas"), canvas);
     await act(async () => key("Escape"));
     assert.equal(query("dialog").open, false);

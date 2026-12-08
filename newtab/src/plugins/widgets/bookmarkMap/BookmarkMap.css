@@ -114,11 +114,8 @@
 }
 .bm-viewport::-webkit-scrollbar { display: none; }
 .bm-viewport[data-dragging] { cursor: grabbing; user-select: none; }
-.bm-canvas {
-  position: relative;
-  transform: translate(var(--bm-look-x, 0px), var(--bm-look-y, 0px));
-  transition: transform .14s ease;
-}
+.bm-world { position: relative; width: max-content; }
+.bm-canvas { position: relative; }
 .bm-origin {
   position: absolute;
   display: flex;
@@ -141,13 +138,11 @@
   inset: 0;
   z-index: 3;
   background: var(--bm-scrim-color);
-  /* Cover the pointer parallax without increasing the scrollable area. */
-  outline: 12px solid var(--bm-scrim-color);
   opacity: var(--bm-scrim-opacity, 0);
   pointer-events: none;
   transition: opacity .16s ease;
 }
-.bm-canvas:has(.bm-point[data-hovered], .bm-point :focus-visible) {
+.bm-world:has(.bm-point[data-hovered], .bm-point :focus-visible) {
   --bm-scrim-opacity: 1;
   --bm-inactive-filter: blur(.8px);
 }

@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, previewScrollTarget, wirePath } from "./mapLayout";
+import { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -275,9 +275,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const drag = useRef<Drag>();
   const motion = useRef<PointerMotion>();
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
-  const shiftedPreview = useRef<typeof hoverAnchor.current>();
-  const lastPreview = useRef<string>();
-  const lastOrigin = useRef<number>();
+  const lastOrigin = useRef<{ left: number; top: number }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
   const addedBookmark = useRef<{ id: string; parentId: string }>();
   const creatingBookmark = useRef(false);
@@ -311,7 +309,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
     centerY: size.centerY / mapZoom,
   }, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
   node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
-  const rootScroll = scene.origin.y * mapZoom - size.centerY;
+  const marginX = Math.round(size.width * .4);
+  const marginY = Math.round(size.height * .4);
+  const rootScrollTop = marginY + scene.origin.y * mapZoom - size.centerY;
   const visiblePoints = useMemo(() => new Map(scene.points.map(point => [point.node.id, point])), [scene]);
   const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
@@ -381,14 +381,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
     window.cancelAnimationFrame(motion.current.request);
     motion.current = undefined;
   };
-  const resetLook = () => {
-    stopFollowing();
-    shiftedPreview.current = undefined;
-    canvas.current?.style.removeProperty("--bm-look-x");
-    canvas.current?.style.removeProperty("--bm-look-y");
-  };
   const startSearch = () => {
-    resetLook();
+    stopFollowing();
     setHoveredId(undefined);
     searchReturnFocus.current = document.activeElement as HTMLElement | null;
     setQuery("");
@@ -440,7 +434,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!frame || !button) return;
     const behavior = center && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     if (id === chosen && center) {
-      frame.scrollTo({ top: rootScroll, left: 0, behavior });
+      frame.scrollTo({ top: rootScrollTop, left: marginX, behavior });
       return;
     }
     const visible = frame.getBoundingClientRect();
@@ -466,8 +460,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     moveTo(id, false);
   };
   const enter = (id: string, focusButtonToo = false) => {
-    resetLook();
-    canvas.current?.style.removeProperty("min-height");
+    stopFollowing();
     setHoveredId(undefined);
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId) {
@@ -510,14 +503,14 @@ function BookmarkGraph({ data, dialog, active, close }: {
     focus: node => setFocusId(node.id),
     edit: node => {
       if (addFolder) return;
-      resetLook();
+      stopFollowing();
       setNotice(undefined);
       setEditId(node.id);
       setEditorOpen(true);
     },
     add: folder => {
       if (addFolder || editorOpen) return;
-      resetLook();
+      stopFollowing();
       setNotice(undefined);
       setAddFolder(folder);
     },
@@ -541,20 +534,21 @@ function BookmarkGraph({ data, dialog, active, close }: {
   useLayoutEffect(() => {
     if (!active) {
       lastOrigin.current = undefined;
-      lastPreview.current = undefined;
-      canvas.current?.style.removeProperty("min-height");
       setHoveredId(undefined);
       setQuery(undefined);
       return;
     }
     const frame = viewport.current;
     if (!frame) return;
-    if (frame.clientHeight) {
-      const delta = lastOrigin.current === undefined ? rootScroll - frame.scrollTop : rootScroll - lastOrigin.current;
-      if (delta) {
-        frame.scrollTop += delta;
+    if (frame.clientWidth === size.width && frame.clientHeight === size.height) {
+      const previous = lastOrigin.current;
+      if (!previous || previous.left !== marginX) {
+        frame.scrollLeft = previous ? frame.scrollLeft + marginX - previous.left : marginX;
       }
-      lastOrigin.current = rootScroll;
+      if (!previous || previous.top !== rootScrollTop) {
+        frame.scrollTop = previous ? frame.scrollTop + rootScrollTop - previous.top : rootScrollTop;
+      }
+      lastOrigin.current = { left: marginX, top: rootScrollTop };
     }
     const intent = cameraTarget.current;
     if (intent) {
@@ -571,26 +565,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       setFocusId(added.id);
       focusButton(added.id);
     }
-    const previousPreview = lastPreview.current;
-    lastPreview.current = foreground;
-    const anchor = hoverAnchor.current;
-    if (!intent && frame.clientHeight && foreground && foreground !== previousPreview && anchor?.id === foreground) {
-      const wire = scene.wires.find(wire => wire.parent.node.id === foreground);
-      const first = wire?.children[0];
-      if (wire && first && canvas.current) {
-        const target = previewScrollTarget(wire.children.length, (first.y - first.height / 2) * mapZoom,
-          frame.scrollTop, frame.clientHeight);
-        if (target !== undefined) {
-          stopFollowing();
-          shiftedPreview.current = anchor;
-          const height = Math.ceil((target + frame.clientHeight + 2) / mapZoom);
-          const reservedHeight = Number.parseFloat(canvas.current.style.minHeight) || 0;
-          canvas.current.style.minHeight = `${Math.max(height, reservedHeight)}px`;
-          frame.scrollTo({ top: target, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        }
-      }
-    }
-  }, [active, chosen, foreground, scene, rootScroll, visiblePoints]);
+  }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
@@ -639,7 +614,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(key) || event.shiftKey) return;
     event.preventDefault();
     event.stopPropagation();
-    resetLook();
+    stopFollowing();
     const id = (event.target as Element).closest<HTMLElement>("[data-bookmark-id]")?.dataset.bookmarkId;
     const child = id ? visiblePoints.get(id)?.node : undefined;
     const parent = (child?.parentId && data.nodes.get(child.parentId)) || currentRoot;
@@ -668,7 +643,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input")) return;
-    resetLook();
+    stopFollowing();
     setHoveredId(undefined);
     const frame = event.currentTarget;
     drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop };
@@ -691,13 +666,6 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const tools = target.closest<HTMLElement>("[data-tools-for]");
     const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
     const id = item?.dataset.bookmarkId ?? tools?.dataset.toolsFor;
-    const shifted = shiftedPreview.current;
-    if (shifted && id !== shifted.id && data.nodes.get(id ?? "")?.parentId !== shifted.id) {
-      const folder = buttonFor(shifted.id)?.getBoundingClientRect();
-      if (folder && Math.abs(event.clientX - shifted.x) <= 10 &&
-        event.clientY >= Math.min(folder.top, shifted.y) - 6 && event.clientY <= Math.max(folder.bottom, shifted.y) + 6) return;
-    }
-    shiftedPreview.current = undefined;
     let nextHover = hoveredId;
     if (id === chosen) nextHover = undefined;
     else if (id !== hoveredId) {
@@ -748,19 +716,15 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (item && id !== undefined && id === nextHover) {
       hoverAnchor.current = { id, x: event.clientX, y: event.clientY };
     } else if (nextHover !== hoveredId) hoverAnchor.current = undefined;
-    if (tools || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (tools || searching || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       stopFollowing();
       return;
     }
     const bounds = frame.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
-    const offsetX = event.clientX - bounds.left, offsetY = event.clientY - bounds.top;
-    if (!item) {
-      canvas.current?.style.setProperty("--bm-look-x", ((.5 - offsetX / bounds.width) * 18).toFixed(1) + "px");
-      canvas.current?.style.setProperty("--bm-look-y", ((.5 - offsetY / bounds.height) * 14).toFixed(1) + "px");
-    }
-    const x = pointerCameraSpeed(offsetX, bounds.width);
-    const y = item ? 0 : pointerCameraSpeed(offsetY, bounds.height);
+    const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
+    const x = pointerCameraSpeed(event.clientX - bounds.left, bounds.width, rootX);
+    const y = pointerCameraSpeed(event.clientY - bounds.top, bounds.height, size.centerY);
     if (!x && !y) {
       stopFollowing();
       return;
@@ -782,7 +746,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     dialog.addEventListener("keydown", onKey);
     return () => dialog.removeEventListener("keydown", onKey);
   }, [active, dialog, onKey]);
-  useEffect(() => () => resetLook(), [active]);
+  useEffect(() => () => stopFollowing(), [active]);
 
   return (
     <div className="bm-layout">
@@ -793,32 +757,34 @@ function BookmarkGraph({ data, dialog, active, close }: {
       </nav>
       <div className="bm-stage" onPointerDownCapture={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={() => {
-            resetLook();
+            stopFollowing();
             if (!editorOpen) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
-          <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
-            <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
-              {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children)} />}
-            </svg>
+          <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
             <div className="bm-scrim" aria-hidden="true" />
-            {scene.wires.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
-              {scene.wires.slice(1).map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
-            </svg>}
-            <div className="bm-origin" data-folder={chosen !== top || undefined}
-              style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
-              <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}>
-                {originLabel}
-              </button>
-              {chosen !== top && <BookmarkTools node={currentRoot} graph={graph} />}
+            <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
+              <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
+                {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children)} />}
+              </svg>
+              {scene.wires.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
+                {scene.wires.slice(1).map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
+              </svg>}
+              <div className="bm-origin" data-folder={chosen !== top || undefined}
+                style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
+                <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}>
+                  {originLabel}
+                </button>
+                {chosen !== top && <BookmarkTools node={currentRoot} graph={graph} />}
+              </div>
+              <ul>
+                {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)}
+                  foreground={foreground !== undefined && point.node.parentId === foreground} hovered={point.node.id === hoveredId} />)}
+                {!scene.points.length && <li className="bm-empty" style={{ position: "absolute", left: scene.origin.x + scene.origin.width + 16, top: scene.origin.y - 14 }}>
+                  {t(chosen === top ? "No bookmarks yet." : "Empty folder")}
+                </li>}
+              </ul>
             </div>
-            <ul>
-              {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)}
-                foreground={foreground !== undefined && point.node.parentId === foreground} hovered={point.node.id === hoveredId} />)}
-              {!scene.points.length && <li className="bm-empty" style={{ position: "absolute", left: scene.origin.x + scene.origin.width + 16, top: scene.origin.y - 14 }}>
-                {t(chosen === top ? "No bookmarks yet." : "Empty folder")}
-              </li>}
-            </ul>
           </div>
         </div>
       </div>

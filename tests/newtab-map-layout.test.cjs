@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, previewScrollTarget, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -92,21 +92,14 @@ test("returning to a parent follows the diagonal and the connector through the g
   assert.equal(isInParentApproach(parent, child, from, { x: 280, y: 160 }, 6), false);
 });
 
-test("preview camera moves further for more rows and keeps the first row visible", () => {
-  assert.equal(previewScrollTarget(1, 450, 90, 500), 112);
-  assert.equal(previewScrollTarget(8, 450, 90, 500), 266);
-  assert.equal(previewScrollTarget(100, 450, 90, 500), 290);
-  assert.equal(previewScrollTarget(8, 200, 90, 500), 188);
-  assert.equal(previewScrollTarget(8, 200, 210, 500), 188);
-  assert.equal(previewScrollTarget(8, 200, 188, 500), undefined);
-});
-
-test("pointer camera accelerates at either edge while leaving the center still", () => {
-  assert.equal(pointerCameraSpeed(400, 800), 0);
-  assert.equal(pointerCameraSpeed(300, 800), 0);
-  assert.equal(pointerCameraSpeed(0, 0), 0);
-  assert.equal(pointerCameraSpeed(0, 800), -1.4);
-  assert.equal(pointerCameraSpeed(800, 800), 1.4);
-  assert.ok(pointerCameraSpeed(780, 800) > pointerCameraSpeed(650, 800));
-  assert.ok(pointerCameraSpeed(20, 800) < pointerCameraSpeed(150, 800));
+test("pointer camera accelerates throughout the viewport on both sides of the origin", () => {
+  const speed = position => pointerCameraSpeed(position, 800, 240);
+  assert.equal(speed(240), 0);
+  assert.equal(pointerCameraSpeed(0, 0, 0), 0);
+  assert.equal(speed(0), -.8);
+  assert.equal(speed(800), .8);
+  assert.ok(speed(250) > 0 && speed(239) < 0);
+  assert.ok(speed(520) > speed(300));
+  assert.ok(speed(120) < speed(180));
+  assert.equal(speed(520), -speed(120));
 });
