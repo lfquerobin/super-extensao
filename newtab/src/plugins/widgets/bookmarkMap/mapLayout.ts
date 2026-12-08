@@ -59,11 +59,14 @@ export function isInPreviewApproach({ children }: Wire, from: Position, pointer:
   }, margin);
 }
 
-export function isInParentApproach(parent: Point, child: Point, from: Position, pointer: Position, margin: number) {
+export function isInPreviousColumnApproach(
+  { children }: Wire, parent: Point, child: Point, from: Position, pointer: Position, margin: number,
+) {
   const edge = parent.x + parent.width;
   if (pointer.x >= from.x || pointer.x < edge) return false;
+  const first = children[0], last = children[children.length - 1];
   return isInPointerCorridor(from, pointer, {
-    nearX: edge, farX: edge, top: parent.y - parent.height / 2, bottom: parent.y + parent.height / 2,
+    nearX: edge, farX: edge, top: first.y - first.height / 2, bottom: last.y + last.height / 2,
   }, margin) || (pointer.x <= child.x && isNearWire({ parent, children: [child] }, pointer.x, pointer.y, margin));
 }
 

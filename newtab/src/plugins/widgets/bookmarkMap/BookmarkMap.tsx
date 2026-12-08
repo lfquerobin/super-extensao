@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
+import { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -684,9 +684,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
                 isNearWire(outgoing, position.x, position.y, tolerance));
           }
           if (!approaching && (!point || point.node.parentId !== hovered.node.parentId)) {
-            const incoming = scene.wires.find(wire => wire.parent !== scene.origin && wire.parent.node.id === hovered.node.parentId);
-            approaching = incoming !== undefined && (isBetweenPreviewRows(incoming, hovered, position) ||
-              isInParentApproach(incoming.parent, hovered, toCanvas(anchor), position, tolerance));
+            const incomingIndex = scene.wires.findIndex(wire => wire.parent.node.id === hovered.node.parentId);
+            if (incomingIndex > 0) {
+              const incoming = scene.wires[incomingIndex];
+              approaching = isBetweenPreviewRows(incoming, hovered, position) ||
+                isInPreviousColumnApproach(scene.wires[incomingIndex - 1], incoming.parent, hovered, toCanvas(anchor), position, tolerance);
+            }
           }
         }
       }

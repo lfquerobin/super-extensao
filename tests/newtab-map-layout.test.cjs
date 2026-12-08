@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -86,10 +86,23 @@ test("returning to a parent follows the diagonal and the connector through the g
   const parent = { x: 100, y: 160, width: 186, height: 30 };
   const child = { x: 320, y: 84, width: 186, height: 30 };
   const from = { x: 360, y: 84 };
-  assert.equal(isInParentApproach(parent, child, from, { x: 310, y: 134 }, 6), true);
-  assert.equal(isInParentApproach(parent, child, from, { x: 303, y: 101 }, 6), true);
-  assert.equal(isInParentApproach(parent, child, from, { x: 310, y: 52 }, 6), false);
-  assert.equal(isInParentApproach(parent, child, from, { x: 280, y: 160 }, 6), false);
+  const column = { children: [parent] };
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 310, y: 134 }, 6), true);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 303, y: 101 }, 6), true);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 310, y: 52 }, 6), false);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 280, y: 160 }, 6), false);
+});
+
+test("the return corridor reaches other rows in the preceding column", () => {
+  const parent = { x: 100, y: 84, width: 186, height: 30 };
+  const next = { ...parent, y: 122 };
+  const destination = { ...parent, y: 160 };
+  const column = { children: [parent, next, destination] };
+  const child = { x: 320, y: 178, width: 186, height: 30 };
+  const from = { x: 365, y: 178 };
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 303, y: 165 }, 6), true);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 303, y: 203 }, 6), false);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 375, y: 165 }, 6), false);
 });
 
 test("pointer camera displacement responds to movement on either side of the origin", () => {
