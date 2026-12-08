@@ -217,11 +217,12 @@ function preventMiddleAutoScroll(event: React.MouseEvent) {
   if (event.button === 1) event.preventDefault();
 }
 
-function BookmarkRedirect() {
+function BookmarkRedirect({ onEscape }: { onEscape?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const label = useId();
   useLayoutEffect(() => openModal(dialog.current!, () => {}), []);
-  return <dialog ref={dialog} className="bm-redirect ui-card" aria-labelledby={label}>
+  return <dialog ref={dialog} className="bm-redirect ui-card" aria-labelledby={label}
+    onKeyDownCapture={event => { if (event.key === "Escape") onEscape?.(); }}>
     <span className="bm-redirect-spinner" aria-hidden="true" />
     <span id={label} role="status">{t("Redirecting…")}</span>
   </dialog>;
@@ -472,8 +473,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const [removeNode, setRemoveNode] = useState<Bookmark>();
   const [folderOpening, setFolderOpening] = useState<FolderOpening>();
   const openingFolder = useRef(false);
-  const [redirecting, setRedirecting] = useState(false);
-  const redirectInProgress = useRef(false);
+  const [redirecting, setRedirecting] = useState<"opening" | "leaving">();
+  const redirectInProgress = useRef<symbol>();
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | "refresh" | undefined>();
@@ -673,6 +674,24 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     setQuery(undefined);
   };
 
+  const finishRedirect = useCallback(() => {
+    redirectInProgress.current = undefined;
+    setRedirecting(undefined);
+  }, []);
+  useEffect(() => {
+    const page = dialog?.ownerDocument.defaultView;
+    if (!active || !page) return;
+    const restorePage = (event: PageTransitionEvent) => {
+      if (event.persisted) finishRedirect();
+    };
+    page.addEventListener("pagehide", finishRedirect);
+    page.addEventListener("pageshow", restorePage);
+    return () => {
+      page.removeEventListener("pagehide", finishRedirect);
+      page.removeEventListener("pageshow", restorePage);
+    };
+  }, [active, dialog, finishRedirect]);
+
   useLayoutEffect(() => {
     if (redirecting) return;
     if (searching) {
@@ -846,19 +865,25 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     const path = pathTo(data, node.id);
     if (!canOpenWithRules(path)) return;
     setNotice(undefined);
-    if (!backgroundTab) {
-      redirectInProgress.current = true;
-      setRedirecting(true);
+    const redirect = backgroundTab ? undefined : Symbol();
+    if (redirect) {
+      redirectInProgress.current = redirect;
+      setRedirecting("opening");
       resetPointerPan();
     }
-    void openBookmark(node.url, path.some(storedPrivateRule), backgroundTab).catch(error => {
-      setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
-    }).finally(() => {
-      if (!backgroundTab) {
-        redirectInProgress.current = false;
-        setRedirecting(false);
-      }
-    });
+    void openBookmark(node.url, path.some(storedPrivateRule), backgroundTab)
+      .then(navigatesCurrentTab => {
+        if (!redirect || redirectInProgress.current !== redirect) return;
+        if (navigatesCurrentTab) setRedirecting("leaving");
+        else finishRedirect();
+      })
+      .catch(error => {
+        if (redirect) {
+          if (redirectInProgress.current !== redirect) return;
+          finishRedirect();
+        }
+        setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
+      });
   };
   const openResult = (node: Bookmark) => {
     if (node.url !== undefined && !requireCurrentTree()) return;
@@ -1609,7 +1634,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         {notice === "saveError" && t("Bookmark change could not be saved.")}
         {notice === "private" && <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
       </div>}
-      {active && redirecting && <BookmarkRedirect />}
+      {active && redirecting && <BookmarkRedirect onEscape={redirecting === "leaving" ? finishRedirect : undefined} />}
     </div>
   );
 }

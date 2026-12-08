@@ -99,15 +99,19 @@ export async function openBookmark(url: string, isPrivate: boolean, backgroundTa
   if (isPrivate) {
     if (!await browser.extension.isAllowedIncognitoAccess()) throw new PrivateAccessRequired();
     await browser.windows.create({ incognito: true, focused: true, url: destination });
-    return;
+    return false;
   }
   if (backgroundTab) {
     await browser.tabs.create({ url: destination, active: false });
-    return;
+    return false;
   }
   const current = await browser.tabs.getCurrent();
-  if (current?.id !== undefined) await browser.tabs.update(current.id, { url: destination });
-  else await browser.tabs.create({ url: destination });
+  if (current?.id !== undefined) {
+    await browser.tabs.update(current.id, { url: destination });
+    return true;
+  }
+  await browser.tabs.create({ url: destination });
+  return false;
 }
 
 export async function openBookmarkTabs(links: readonly { url: string; isPrivate: boolean }[]) {

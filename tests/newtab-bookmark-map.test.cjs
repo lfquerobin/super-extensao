@@ -302,8 +302,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(redirect().open, true);
     await act(async () => completeNavigation());
     pendingNavigation = undefined;
-    assert.equal(redirect(), null);
+    assert.equal(redirect().open, true);
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
+    await act(async () => w.dispatchEvent(new w.Event("pagehide")));
+    assert.equal(redirect(), null);
     assert.equal(search(), null);
     await act(async () => key("r"));
     await act(async () => query(".bm-search-trigger").click());
@@ -557,6 +559,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(tabs.length, 0);
     await act(async () => guide.click());
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
+    assert.equal(redirect().open, true);
+    await act(async () => key("Escape"));
+    assert.equal(redirect(), null);
     assert.equal(current(), "Bookmark root");
     await hover("2");
     assert.equal(node("9"), null);
@@ -683,6 +688,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await searchFor("guia configuracao");
     await act(async () => key("Enter"));
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
+    assert.equal(redirect().open, true);
+    await act(async () => w.dispatchEvent(new w.PageTransitionEvent("pageshow", { persisted: true })));
+    assert.equal(redirect(), null);
     await act(async () => tools("4").querySelector("button").click());
     const folderName = query(".bm-editor input");
     assert.equal(query(".bm-editor").getAttribute("aria-label"), "Edit folder");
