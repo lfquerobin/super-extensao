@@ -56,7 +56,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     create: async change => {
       if (rejectCreate) throw Error("Write failed");
       assert.equal(change.parentId, folder.id);
-      const created = { id: "500", ...change };
+      const created = change.url === undefined ? { id: "504", ...change, children: [] } : { id: "500", ...change };
       folder.children.splice(change.index ?? folder.children.length, 0, created);
       createdBookmarks.push(created);
       bookmarks.onCreated.fire(created.id, created);
@@ -739,6 +739,30 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await chooseOrder("4", "folder");
     assert.deepEqual(childIds(folder), ["502", "6", "501", "3", "500"]);
     assert.equal(ordering("6").disabled, false);
+    await act(async () => action("4", "Add folder").click());
+    assert.equal(addForm().getAttribute("aria-label"), "Add folder");
+    assert.equal(formInputs().length, 1);
+    await act(async () => submit());
+    assert.match(addForm().querySelector("[role=alert]").textContent, /Enter a folder name/);
+    await act(async () => {
+      formInputs()[0].value = " Acesso rápido ";
+      Simulate.change(formInputs()[0]);
+    });
+    rejectCreate = true;
+    await act(async () => submit());
+    assert.match(addForm().querySelector("[role=alert]").textContent, /Could not add this folder/);
+    assert.equal(formInputs()[0].value, " Acesso rápido ");
+    rejectCreate = false;
+    await act(async () => { submit(); await settle(); });
+    assert.deepEqual(childIds(folder), ["504", "502", "6", "501", "3", "500"]);
+    assert.equal(createdBookmarks.at(-1).title, "Acesso rápido");
+    assert.equal(createdBookmarks.at(-1).url, undefined);
+    assert.equal(doc.activeElement, node("504"));
+    await act(async () => node("504").click());
+    assert.match(canvas.querySelector(".bm-empty").textContent, /Empty folder/);
+    await act(async () => key("Backspace"));
+    folder.children.shift();
+    await act(async () => { bookmarks.onRemoved.fire("504"); await settle(); });
     const previousIcon = node("3").querySelector("img").src;
     const browserAdded = { id: "503", parentId: folder.id, title: "Aardvark", url: "https://example.test/added" };
     await act(async () => query(".bm-header button").click());

@@ -46,17 +46,18 @@ export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) 
   });
 }
 
-export function createBookmark(parentId: string, title: string, url: string) {
+export function createBookmarkItem(parentId: string, title: string, url?: string) {
   return serialWrite(treeLock, async () => {
     const data = await readBookmarks();
     const nativeId = nativeParent(data, parentId);
     if (nativeId === undefined) throw new Error("Missing bookmark folder");
-    if (folderOrder(data, parentId).mode === "manual") return browser.bookmarks.create({ parentId: nativeId, title, url });
+    const details = { parentId: nativeId, title, ...(url === undefined ? {} : { url }) };
+    if (folderOrder(data, parentId).mode === "manual") return browser.bookmarks.create(details);
     const children = childrenOf(data, parentId);
     const sorted = children.slice().sort(compareBookmarks);
     await applyOrder(nativeId, children, sorted);
     const index = sorted.findIndex(child => compareBookmarks({ title, url }, child) < 0);
-    return browser.bookmarks.create({ parentId: nativeId, title, url, index: index < 0 ? sorted.length : index });
+    return browser.bookmarks.create({ ...details, index: index < 0 ? sorted.length : index });
   });
 }
 

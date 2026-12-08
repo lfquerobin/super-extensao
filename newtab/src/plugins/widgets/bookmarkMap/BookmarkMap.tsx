@@ -7,7 +7,7 @@ import { t } from "../../../locales/ui";
 import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
-  Bookmark, BookmarkSnapshot, bookmarkFavicon, bookmarkUrl, createBookmark, openBookmark, openBookmarkTabs, openPrivateSettings,
+  Bookmark, BookmarkSnapshot, bookmarkFavicon, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
   BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
   readAutoOpen, removeBookmark, setAutoOpen, setFolderOrder, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
@@ -36,6 +36,7 @@ const renderScrollStep = 160;
 const renderMargin = 320;
 const openWithoutConfirmation = 5;
 type FolderOpening = { folder: Bookmark; ids: string[] };
+type BookmarkCreation = { parent: Bookmark; kind: "bookmark" | "folder" };
 
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
 type GraphState = {
@@ -49,7 +50,7 @@ type GraphState = {
   focus: (node: Bookmark) => void;
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
   edit: (node: Bookmark) => void;
-  add: (folder: Bookmark) => void;
+  add: (target: BookmarkCreation) => void;
   canRemove: (node: Bookmark) => boolean;
   requestRemoval: (node: Bookmark) => void;
 };
@@ -135,8 +136,8 @@ function bookmarkTitle(node: Bookmark) {
   return node.title || node.url || t("Unnamed folder");
 }
 
-function AddBookmark({ folder, inFlight, onClose, onCreated }: {
-  folder: Bookmark; inFlight: React.MutableRefObject<boolean>; onClose(): void; onCreated(node: Bookmark): void;
+function AddBookmarkItem({ target, inFlight, onClose, onCreated }: {
+  target: BookmarkCreation; inFlight: React.MutableRefObject<boolean>; onClose(): void; onCreated(node: Bookmark): void;
 }) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
@@ -146,8 +147,9 @@ function AddBookmark({ folder, inFlight, onClose, onCreated }: {
   const titleInput = useRef<HTMLInputElement>(null);
   const urlInput = useRef<HTMLInputElement>(null);
   const validTitle = title.trim();
-  const validUrl = bookmarkUrl(url);
-  const label = t("Add bookmark");
+  const folder = target.kind === "folder";
+  const validUrl = folder ? undefined : bookmarkUrl(url);
+  const label = folder ? t("Add folder") : t("Add bookmark");
 
   useEffect(() => titleInput.current?.focus(), []);
 
@@ -156,7 +158,7 @@ function AddBookmark({ folder, inFlight, onClose, onCreated }: {
     if (inFlight.current) return;
     setAttempted(true);
     setFailed(false);
-    if (!validTitle || !validUrl) {
+    if (!validTitle || (!folder && !validUrl)) {
       (validTitle ? urlInput : titleInput).current?.focus();
       return;
     }
@@ -164,7 +166,7 @@ function AddBookmark({ folder, inFlight, onClose, onCreated }: {
     setSaving(true);
     let created: Bookmark;
     try {
-      created = await createBookmark(folder.id, validTitle, validUrl);
+      created = await createBookmarkItem(target.parent.id, validTitle, validUrl);
     } catch {
       setSaving(false);
       setFailed(true);
@@ -179,15 +181,17 @@ function AddBookmark({ folder, inFlight, onClose, onCreated }: {
     <header><strong className="ui-title">{label}</strong>
       <button type="button" className="bm-icon-button ui-button ui-button-secondary" disabled={saving} aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button>
     </header>
-    <small>{bookmarkTitle(folder)}</small>
+    <small>{bookmarkTitle(target.parent)}</small>
     <label className="ui-field">{t("Name")}<input className="ui-control" ref={titleInput} value={title} required disabled={saving}
       aria-invalid={attempted && !validTitle} onChange={event => setTitle(event.target.value)} /></label>
-    {attempted && !validTitle && <span role="alert">{t("Enter a bookmark name.")}</span>}
-    <label className="ui-field">{t("Address")}<input className="ui-control" ref={urlInput} type="url" value={url} placeholder="https://" required disabled={saving}
-      aria-invalid={attempted && !validUrl} onChange={event => setUrl(event.target.value)} /></label>
-    {attempted && !validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
-    {failed && <span role="alert">{t("Could not add this bookmark.")}</span>}
-    {saving && <span role="status">{t("Saving bookmark…")}</span>}
+    {attempted && !validTitle && <span role="alert">{folder ? t("Enter a folder name.") : t("Enter a bookmark name.")}</span>}
+    {!folder && <>
+      <label className="ui-field">{t("Address")}<input className="ui-control" ref={urlInput} type="url" value={url} placeholder="https://" required disabled={saving}
+        aria-invalid={attempted && !validUrl} onChange={event => setUrl(event.target.value)} /></label>
+      {attempted && !validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
+    </>}
+    {failed && <span role="alert">{folder ? t("Could not add this folder.") : t("Could not add this bookmark.")}</span>}
+    {saving && <span role="status">{folder ? t("Saving folder…") : t("Saving bookmark…")}</span>}
     <button type="submit" className="ui-button ui-button-primary" disabled={saving}>{label}</button>
   </form>;
 }
@@ -319,9 +323,14 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
       {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
         <Icon name="edit-2" size={12} />{t("Edit")}
       </button>}
-      {folder && !node.unmodifiable && <button type="button" onClick={() => graph.add(node)}>
-        <Icon name="plus" size={12} />{t("Add bookmark")}
-      </button>}
+      {folder && !node.unmodifiable && <>
+        <button type="button" onClick={() => graph.add({ parent: node, kind: "bookmark" })}>
+          <Icon name="plus" size={12} />{t("Add bookmark")}
+        </button>
+        <button type="button" onClick={() => graph.add({ parent: node, kind: "folder" })}>
+          <Icon name="folder-plus" size={12} />{t("Add folder")}
+        </button>
+      </>}
       {graph.canRemove(node) && <button type="button" onClick={() => graph.requestRemoval(node)}>
         <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
       </button>}
@@ -421,7 +430,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const [focusId, setFocusId] = useState(data.root.id);
   const [editId, setEditId] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(false);
-  const [addFolder, setAddFolder] = useState<Bookmark>();
+  const [addTarget, setAddTarget] = useState<BookmarkCreation>();
   const [removeNode, setRemoveNode] = useState<Bookmark>();
   const [folderOpening, setFolderOpening] = useState<FolderOpening>();
   const openingFolder = useRef(false);
@@ -459,8 +468,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<{ left: number; top: number }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
-  const addedBookmark = useRef<{ id: string; parentId: string }>();
-  const creatingBookmark = useRef(false);
+  const addedItem = useRef<{ id: string; parentId: string }>();
+  const creatingItem = useRef(false);
   const top = data.root.id;
   const chosen = data.nodes.has(selected) ? selected : top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
@@ -718,10 +727,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     setEditorOpen(false);
     if (editId !== undefined) focusButton(editId);
   };
-  const closeAddBookmark = () => {
-    if (!addFolder || creatingBookmark.current) return;
-    setAddFolder(undefined);
-    focusButton(addFolder.id);
+  const closeAddItem = () => {
+    if (!addTarget || creatingItem.current) return;
+    setAddTarget(undefined);
+    focusButton(addTarget.parent.id);
   };
   const canOpenWithRules = (path: readonly string[]) => {
     if (path.some(id => privacyDrafts[id]?.state.saving)) { setNotice("saving"); return false; }
@@ -747,7 +756,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       .finally(() => { openingFolder.current = false; });
   };
   const requestOpenFolder = (folder: Bookmark) => {
-    if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addFolder || removeNode) return;
+    if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addTarget || removeNode) return;
     const ids: string[] = [];
     const pending = [folder];
     while (pending.length) {
@@ -819,20 +828,20 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     target: dropTarget,
     focus: node => setFocusId(node.id),
     edit: node => {
-      if (addFolder) return;
+      if (addTarget) return;
       resetPointerPan();
       setNotice(undefined);
       setEditId(node.id);
       setEditorOpen(true);
     },
-    add: folder => {
-      if (addFolder || editorOpen) return;
+    add: target => {
+      if (addTarget || editorOpen) return;
       resetPointerPan();
       setNotice(undefined);
-      setAddFolder(folder);
+      setAddTarget(target);
     },
     requestRemoval: node => {
-      if (!canRemove(node) || addFolder || editorOpen || removeNode) return;
+      if (!canRemove(node) || addTarget || editorOpen || removeNode) return;
       resetPointerPan();
       setNotice(undefined);
       setRemoveNode(node);
@@ -897,9 +906,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       }
       else focusButton(intent.id);
     }
-    const added = addedBookmark.current;
+    const added = addedItem.current;
     if (added && chosen === added.parentId && visiblePoints.has(added.id)) {
-      addedBookmark.current = undefined;
+      addedItem.current = undefined;
       setFocusId(added.id);
       focusButton(added.id);
     }
@@ -913,13 +922,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       event.preventDefault();
       event.stopPropagation();
       if (itemDrag.current?.active) cancelItemDrag();
-      else if (addFolder) closeAddBookmark();
+      else if (addTarget) closeAddItem();
       else if (editorOpen) closeEditor();
       else if (searching) closeSearch();
       else close();
       return;
     }
-    if (editorOpen || addFolder || itemDrag.current?.active || (event.target as Element).closest?.("select")
+    if (editorOpen || addTarget || itemDrag.current?.active || (event.target as Element).closest?.("select")
       || event.ctrlKey || event.metaKey || event.altKey) return;
     if (searching) {
       if (event.target !== searchInput.current) return;
@@ -1055,7 +1064,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     suppressMiddleClick.current = false;
     lastDropPointer.current = undefined;
     if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
-      || editorOpen || addFolder || removeNode || folderOpening) return;
+      || editorOpen || addTarget || removeNode || folderOpening) return;
     const id = (event.target as Element).closest<HTMLButtonElement>(".bm-point button[data-bookmark-id]")?.dataset.bookmarkId;
     const node = data.nodes.get(id ?? "");
     if (!node || !canDragBookmark(data, node)) return;
@@ -1180,7 +1189,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       }
       return;
     }
-    if (event.pointerType !== "mouse" || editorOpen || addFolder || removeNode || folderOpening) {
+    if (event.pointerType !== "mouse" || editorOpen || addTarget || removeNode || folderOpening) {
       resetPointerPan();
       return;
     }
@@ -1293,7 +1302,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
     const frame = viewport.current;
     if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse"
-      || editorOpen || addFolder || removeNode || folderOpening || isAtLastDrop(event)) return;
+      || editorOpen || addTarget || removeNode || folderOpening || isAtLastDrop(event)) return;
     const target = event.target as Element | null;
     if (!target?.closest || target.closest("[data-tools-for]") || frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
@@ -1406,7 +1415,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
           </div>
         </div>
       </div>
-      {!editorOpen && !addFolder && <div className="bm-search">
+      {!editorOpen && !addTarget && <div className="bm-search">
         <button type="button" className="bm-search-trigger bm-icon-button ui-button ui-button-secondary" ref={searchButton} hidden={searching}
           aria-label={t("Search bookmarks")} aria-keyshortcuts="F" title={t("Search bookmarks")} onClick={startSearch}>
           <Icon name="search" size={17} />
@@ -1442,10 +1451,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
         </div>}
       </div>}
       {editable && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
-      {addFolder && <AddBookmark folder={addFolder} inFlight={creatingBookmark} onClose={closeAddBookmark} onCreated={node => {
-        addedBookmark.current = { id: node.id, parentId: addFolder.id };
-        setAddFolder(undefined);
-        enter(addFolder.id, true);
+      {addTarget && <AddBookmarkItem target={addTarget} inFlight={creatingItem} onClose={closeAddItem} onCreated={node => {
+        addedItem.current = { id: node.id, parentId: addTarget.parent.id };
+        setAddTarget(undefined);
+        enter(addTarget.parent.id, true);
       }} />}
       {active && removeNode && <RemoveBookmark node={removeNode}
         onCancel={() => {
