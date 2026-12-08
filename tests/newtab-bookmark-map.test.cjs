@@ -444,10 +444,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     folderActions.getBoundingClientRect = overlapBounds;
     node("4").getBoundingClientRect = overlapBounds;
     node("8").getBoundingClientRect = overlapBounds;
+    node("3").getBoundingClientRect = overlapBounds;
     await hover("6");
     assert.ok(node("7"));
     assert.equal(node("4").hasAttribute("data-behind-folder-tools"), true);
-    assert.equal(node("8").hasAttribute("data-behind-folder-tools"), false);
+    assert.equal(node("8").hasAttribute("data-behind-folder-tools"), true);
+    assert.equal(node("3").hasAttribute("data-behind-folder-tools"), false);
+    delete node("3").getBoundingClientRect;
     delete folderActions.getBoundingClientRect;
     delete node("4").getBoundingClientRect;
     delete node("8").getBoundingClientRect;

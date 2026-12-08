@@ -636,24 +636,28 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
       ".bm-point[data-hovered] > .bm-folder-tools, .bm-point:has(:focus-visible) > .bm-folder-tools",
     );
     if (!toolbars.length) return;
-    const actionBounds = Array.from(toolbars, toolbar => toolbar.getBoundingClientRect());
+    const actions = Array.from(toolbars, toolbar => ({
+      bounds: toolbar.getBoundingClientRect(),
+      parentId: data.nodes.get(toolbar.dataset.toolsFor ?? "")?.parentId,
+    }));
     const covered: HTMLButtonElement[] = [];
-    const foregroundButtons = canvas.current.querySelectorAll<HTMLButtonElement>(
-      ".bm-point[data-path] button[data-bookmark-id], .bm-point[data-preview] button[data-bookmark-id], .bm-origin[data-folder] > button",
+    const candidates = canvas.current.querySelectorAll<HTMLButtonElement>(
+      ".bm-point button[data-bookmark-id], .bm-origin[data-folder] > button",
     );
-    foregroundButtons.forEach(button => {
+    candidates.forEach(button => {
       if (button.closest(".bm-point[data-hovered]") || button.matches(":focus-visible")) return;
+      const parentId = data.nodes.get(button.dataset.bookmarkId ?? "")?.parentId;
       const bounds = button.getBoundingClientRect();
-      if (actionBounds.some(actions =>
-        actions.left < bounds.right && actions.right > bounds.left &&
-        Math.min(actions.bottom, bounds.bottom) - Math.max(actions.top, bounds.top) > bounds.height / 4,
+      if (actions.some(({ parentId: toolbarParentId, bounds: toolbar }) =>
+        parentId !== toolbarParentId && toolbar.left < bounds.right && toolbar.right > bounds.left &&
+        Math.min(toolbar.bottom, bounds.bottom) - Math.max(toolbar.top, bounds.top) > bounds.height / 4,
       )) {
         button.setAttribute("data-behind-folder-tools", "");
         covered.push(button);
       }
     });
     return () => covered.forEach(button => button.removeAttribute("data-behind-folder-tools"));
-  }, [active, scene, hoveredId, focusId, draggedId]);
+  }, [active, data, renderedColumns, hoveredId, focusId, draggedId]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
