@@ -565,11 +565,11 @@ template {
   min-height: 20px;
   border: 0;
   border-radius: var(--control-radius);
-  background: var(--surface);
+  background: transparent;
   text-align: left;
   padding: 0;
 }
-.bm-node-tools :is(label, button):hover { background: var(--raised); }
+.bm-node-tools > :is(label, button):hover { color: var(--accent); }
 .bm-node-tools label { position: relative; cursor: pointer; }
 .bm-folder-tools > :is(label, button) {
   position: relative;
