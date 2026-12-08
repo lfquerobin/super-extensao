@@ -188,8 +188,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await hover("4");
     assert.ok(node("3"));
     assert.equal(node("7"), null);
-    query('[data-tools-for="4"]').getBoundingClientRect = () => ({ left: 347, right: 650, top: 115, bottom: 177 });
-    await pointerAt(background, 426, 179);
+    query('[data-tools-for="4"]').getBoundingClientRect = () => ({ left: 100, right: 320, top: 168, bottom: 232 });
+    await pointerAt(background, 314, 198);
     assert.ok(node("3"));
     assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
     await pointerAt(background, 413, 221);

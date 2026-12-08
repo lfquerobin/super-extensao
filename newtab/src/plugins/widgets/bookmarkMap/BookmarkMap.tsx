@@ -407,6 +407,26 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [selectedIndex, results]);
 
   const buttonFor = (id: string) => canvas.current?.querySelector<HTMLButtonElement>(`[data-bookmark-id="${CSS.escape(id)}"]`);
+  useLayoutEffect(() => {
+    if (!active || !canvas.current) return;
+    const toolbars = canvas.current.querySelectorAll<HTMLElement>(
+      ".bm-point[data-hovered] > .bm-folder-tools, .bm-point:has(:focus-visible) > .bm-folder-tools",
+    );
+    if (!toolbars.length) return;
+    const actionBounds = Array.from(toolbars, toolbar => toolbar.getBoundingClientRect());
+    const covered: HTMLButtonElement[] = [];
+    canvas.current.querySelectorAll<HTMLButtonElement>("button[data-bookmark-id]").forEach(button => {
+      const bounds = button.getBoundingClientRect();
+      if (actionBounds.some(actions =>
+        actions.left < bounds.right && actions.right > bounds.left &&
+        Math.min(actions.bottom, bounds.bottom) - Math.max(actions.top, bounds.top) > bounds.height / 4,
+      )) {
+        button.setAttribute("data-behind-folder-tools", "");
+        covered.push(button);
+      }
+    });
+    return () => covered.forEach(button => button.removeAttribute("data-behind-folder-tools"));
+  }, [active, scene, hoveredId, focusId]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
@@ -662,16 +682,13 @@ function BookmarkGraph({ data, dialog, active, close }: {
         const actions = hoverButton.parentElement?.querySelector<HTMLElement>(".bm-node-tools");
         const actionBounds = actions?.getBoundingClientRect();
         if (actionBounds) {
-          // Use the vertical axis for actions above a folder and the horizontal axis for link actions.
-          approaching = hovered.node.url === undefined
-            ? !item && isInPointerCorridor({ x: anchor.y, y: anchor.x }, { x: pointer.y, y: pointer.x }, {
-              nearX: actionBounds.bottom, farX: actionBounds.top,
-              top: actionBounds.left, bottom: actionBounds.right,
-            }, margin)
-            : isInPointerCorridor(anchor, pointer, {
-              nearX: actionBounds.left + 12 * mapZoom, farX: actionBounds.right,
-              top: actionBounds.top, bottom: actionBounds.bottom,
-            }, margin);
+          const onLeft = hovered.node.url === undefined;
+          const padding = 12 * mapZoom;
+          approaching = isInPointerCorridor(anchor, pointer, {
+            nearX: onLeft ? actionBounds.right - padding : actionBounds.left + padding,
+            farX: onLeft ? actionBounds.left : actionBounds.right,
+            top: actionBounds.top, bottom: actionBounds.bottom,
+          }, margin);
         }
         const canvasBounds = canvas.current?.getBoundingClientRect();
         if (!approaching && canvasBounds) {

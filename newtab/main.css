@@ -500,6 +500,9 @@ template {
 .bm-point:not([data-hovered], :has(:focus-visible), [data-path], [data-preview]) .bm-node {
   filter: var(--bm-inactive-filter, none);
 }
+.bm-dialog .bm-canvas button[data-behind-folder-tools] {
+  filter: brightness(.48) blur(.8px);
+}
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
 .bm-point:is([data-hovered], :has(:focus-visible)) { z-index: 5; }
 .bm-dialog .bm-node {
@@ -554,29 +557,19 @@ template {
 }
 .bm-link-tools { left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
 .bm-folder-tools {
-  --bm-folder-tools-gap: 4px;
-  top: auto;
-  bottom: calc(100% + var(--bm-folder-tools-gap));
-  left: 10px;
+  right: 100%;
+  padding-right: 12px;
   justify-items: start;
+  transform: translateY(-50%);
 }
-.bm-origin .bm-folder-tools { left: auto; right: 0; }
-.bm-point .bm-folder-tools::before {
-  /* Keep the path above the folder label interactive through the gaps between actions. */
-  content: "";
-  position: absolute;
-  inset: 0 auto calc(-1 * var(--bm-folder-tools-gap)) 0;
-  width: 72px;
-}
-.bm-folder-tools-status { position: absolute; bottom: 100%; left: 0; }
+.bm-folder-tools-status { position: absolute; top: 100%; left: 0; }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools, .bm-origin .bm-folder-tools {
   visibility: visible; opacity: 1;
 }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools,
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools::before,
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools :is(label, button),
-.bm-origin .bm-folder-tools :is(label, button) {
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools,
+.bm-origin .bm-folder-tools {
   pointer-events: auto;
 }
 .bm-node-tools label, .bm-node-tools > button {
