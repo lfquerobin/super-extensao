@@ -23,7 +23,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   w.HTMLElement.prototype.scrollBy = function ({ left = 0, top = 0 }) {
     this.scrollTo({ left: this.scrollLeft + left, top: this.scrollTop + top });
   };
-  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; this.querySelector("button").focus(); };
+  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; (this.querySelector("button") ?? this).focus(); };
   w.HTMLDialogElement.prototype.close = function () { this.open = false; };
   const signal = () => {
     const handlers = new Set();
@@ -51,6 +51,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectTree = false;
   let rejectUpdate = false;
   let pendingUpdate;
+  let pendingNavigation;
   let movesBeforeFailure;
   const findBookmark = (id, node = tree) => node.id === id ? node :
     node.children?.map(child => findBookmark(id, child)).find(Boolean);
@@ -138,7 +139,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     windows: { create: async value => windows.push(value) },
     tabs: {
       getCurrent: async () => ({ id: 7 }),
-      update: async (id, value) => tabs.push([id, value]),
+      update: async (id, value) => {
+        await pendingNavigation;
+        return tabs.push([id, value]);
+      },
       create: async value => newTabs.push(value),
     },
   };
@@ -275,7 +279,30 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.deepEqual({ ...newTabs.pop() }, { url: "https://example.test/guide", active: false });
     assert.equal(tabs.length, 0);
     assert.equal(doc.activeElement, search());
+    const redirect = () => query(".bm-redirect");
+    assert.equal(redirect(), null);
+    let rejectNavigation;
+    pendingNavigation = new Promise((resolve, reject) => { rejectNavigation = reject; });
+    await act(async () => result.click());
+    assert.equal(redirect().open, true);
+    assert.equal(redirect().querySelector("[role=status]").textContent, "Redirecting…");
+    await act(async () => { key("f"); key("Escape"); });
+    assert.equal(query(".bm-dialog").open, true);
+    assert.equal(redirect().open, true);
+    assert.equal(search(), null);
+    assert.equal(tabs.length, 0);
+    await act(async () => rejectNavigation(Error("Navigation failed")));
+    assert.equal(redirect(), null);
+    assert.match(query(".bm-notice").textContent, /Could not open this bookmark/);
+    await act(async () => key("f"));
+    await searchFor("referencia");
+    let completeNavigation;
+    pendingNavigation = new Promise(resolve => { completeNavigation = resolve; });
     await act(async () => key("Enter"));
+    assert.equal(redirect().open, true);
+    await act(async () => completeNavigation());
+    pendingNavigation = undefined;
+    assert.equal(redirect(), null);
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
     assert.equal(search(), null);
     await act(async () => key("r"));

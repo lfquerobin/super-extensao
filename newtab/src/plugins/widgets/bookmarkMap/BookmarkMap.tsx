@@ -217,6 +217,16 @@ function preventMiddleAutoScroll(event: React.MouseEvent) {
   if (event.button === 1) event.preventDefault();
 }
 
+function BookmarkRedirect() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const label = useId();
+  useLayoutEffect(() => openModal(dialog.current!, () => {}), []);
+  return <dialog ref={dialog} className="bm-redirect ui-card" aria-labelledby={label}>
+    <span className="bm-redirect-spinner" aria-hidden="true" />
+    <span id={label} role="status">{t("Redirecting…")}</span>
+  </dialog>;
+}
+
 function ConfirmOpenFolder({ opening, onCancel, onConfirm }: {
   opening: FolderOpening; onCancel(): void; onConfirm(): void;
 }) {
@@ -462,6 +472,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const [removeNode, setRemoveNode] = useState<Bookmark>();
   const [folderOpening, setFolderOpening] = useState<FolderOpening>();
   const openingFolder = useRef(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const redirectInProgress = useRef(false);
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | "refresh" | undefined>();
@@ -662,6 +674,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   };
 
   useLayoutEffect(() => {
+    if (redirecting) return;
     if (searching) {
       searchInput.current?.focus();
       const end = searchInput.current?.value.length ?? 0;
@@ -671,7 +684,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       const previous = searchReturnFocus.current;
       (previous?.isConnected ? previous : searchButton.current)?.focus({ preventScroll: true });
     }
-  }, [searching]);
+  }, [searching, redirecting]);
   useLayoutEffect(() => {
     selectedResult.current?.scrollIntoView?.({ block: "nearest" });
   }, [selectedIndex, results]);
@@ -824,6 +837,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
   };
   const activate = (node: Bookmark, backgroundTab = false) => {
+    if (redirectInProgress.current) return;
     if (node.url === undefined) {
       if (backgroundTab) requestOpenFolder(node);
       else enter(node.id, true);
@@ -832,8 +846,18 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     const path = pathTo(data, node.id);
     if (!canOpenWithRules(path)) return;
     setNotice(undefined);
+    if (!backgroundTab) {
+      redirectInProgress.current = true;
+      setRedirecting(true);
+      resetPointerPan();
+    }
     void openBookmark(node.url, path.some(storedPrivateRule), backgroundTab).catch(error => {
       setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
+    }).finally(() => {
+      if (!backgroundTab) {
+        redirectInProgress.current = false;
+        setRedirecting(false);
+      }
     });
   };
   const openResult = (node: Bookmark) => {
@@ -964,7 +988,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   }, [active, chosen, data, focusId, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || removeNode || folderOpening) return;
+    if (event.defaultPrevented || event.isComposing || removeNode || folderOpening || redirectInProgress.current) return;
     const key = event.key;
     if (key === "Escape") {
       event.preventDefault();
@@ -1383,7 +1407,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
     const frame = viewport.current;
     if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse"
-      || editorOpen || addTarget || removeNode || folderOpening || isAtLastDrop(event)) return;
+      || editorOpen || addTarget || removeNode || folderOpening || redirectInProgress.current || isAtLastDrop(event)) return;
     const target = event.target as Element | null;
     if (!target?.closest || target.closest("[data-tools-for], [data-folder-menu-for]") || frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
@@ -1585,6 +1609,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         {notice === "saveError" && t("Bookmark change could not be saved.")}
         {notice === "private" && <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
       </div>}
+      {active && redirecting && <BookmarkRedirect />}
     </div>
   );
 }

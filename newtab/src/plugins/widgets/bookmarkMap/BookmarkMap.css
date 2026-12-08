@@ -44,6 +44,34 @@
   animation: bm-appear .19s ease both;
 }
 @keyframes bm-appear { from { opacity: 0; } to { opacity: 1; } }
+.bm-redirect {
+  padding: var(--space-5);
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  cursor: progress;
+}
+.bm-redirect[open] {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+.bm-redirect::backdrop {
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  cursor: progress;
+}
+.bm-redirect-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: bm-redirect-spin .75s linear infinite;
+}
+@keyframes bm-redirect-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .bm-redirect-spinner { animation: none; }
+}
 .bm-dialog :is(button, input):where(:not(.ui-button, .ui-control)) { font: inherit; color: inherit; }
 .bm-dialog button:not(:disabled) { cursor: pointer; }
 .bm-dialog button:focus-visible, .bm-trigger:focus-visible, .bm-editor input:focus-visible {
