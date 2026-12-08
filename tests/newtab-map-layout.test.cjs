@@ -10,7 +10,7 @@ test("the map connects only direct children to the centered root", () => {
   const root = { id: "root", children: [heavy, light] };
   const viewport = { width: 1200, height: 700, centerY: 315 };
   const titleWidth = node => node.title?.length * 8 || 0;
-  const scene = mapLayout(root, viewport, "heavy", 66, titleWidth, new Set());
+  const scene = mapLayout(root, viewport, 66, titleWidth, new Set());
   const [first, second] = scene.points;
   assert.equal(scene.points.length, 2);
   assert.equal(scene.height, viewport.height);
@@ -28,7 +28,7 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(!culled.includes(`Q${trunk},${second.y} `));
   assert.match(wirePath(scene.origin, [{ ...first, y: scene.origin.y }]), /^[^Q]+$/);
 
-  const entered = mapLayout(heavy, viewport, "heavy", 132, titleWidth, new Set());
+  const entered = mapLayout(heavy, viewport, 132, titleWidth, new Set());
   assert.equal(entered.origin.node.id, "heavy");
   assert.equal(entered.origin.x + entered.origin.width / 2, 348);
   assert.equal(entered.points.length, 60);
@@ -39,7 +39,7 @@ test("the map connects only direct children to the centered root", () => {
   const finalLink = { id: "final", title: "A very long title ".repeat(16), url: "https://example.test/final" };
   const nested = { id: "nested", title: "Long active folder ".repeat(3), children: [finalLink] };
   light.children.push(nested);
-  const preview = mapLayout(root, viewport, "heavy", 66, titleWidth, new Set(["light", "nested"]));
+  const preview = mapLayout(root, viewport, 66, titleWidth, new Set(["light", "nested"]));
   assert.equal(preview.wires.length, 3);
   assert.deepEqual(preview.points.slice(0, 2), scene.points);
   assert.equal(preview.wires[1].parent.node.id, "light");
@@ -62,7 +62,7 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(isInPointerCorridor(from, { x: from.x - 170, y: from.y + 24 }, actions, 6), true);
   assert.equal(isInPointerCorridor(from, { x: from.x - 4, y: from.y + 16 }, actions, 6), false);
   assert.equal(isInPointerCorridor(from, { x: from.x + 50, y: from.y }, actions, 6), false);
-  assert.equal(preview.wires[1].children[0].x, second.x + 196 + 34);
+  assert.equal(preview.wires[1].children[0].x, second.x + second.width + 34);
   assert.ok(first.x + first.width > preview.wires[1].children[0].x);
   assert.equal(preview.wires[2].children[0].x, preview.wires[2].parent.x + preview.wires[2].parent.width + 34);
   assert.equal(preview.points.at(-1).node.id, "final");

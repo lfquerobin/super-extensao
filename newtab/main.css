@@ -509,25 +509,31 @@ template {
 .bm-folder-menu {
   position: absolute;
   z-index: 1;
-  inset: 50% 100% auto auto;
+  inset: 0 100% 0 auto;
   display: grid;
   place-items: center;
   width: 20px;
-  height: 22px;
   padding: 0;
-  transform: translateY(-50%);
-  border: 0;
-  border-radius: var(--control-radius);
-  background: transparent;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: var(--control-radius) 0 0 var(--control-radius);
+  background: var(--raised);
   opacity: 0;
   pointer-events: none;
 }
+.bm-origin > .bm-folder-menu { border-color: color-mix(in srgb, var(--line), var(--accent) 28%); }
 .bm-point:is([data-hovered], [data-menu-open], :has(:focus-visible)) > .bm-folder-menu,
 .bm-origin:is(:hover, [data-menu-open], :has(:focus-visible)) > .bm-folder-menu {
   opacity: 1;
   pointer-events: auto;
 }
-.bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--raised); }
+.bm-layout:not([data-item-dragging]) .bm-point:is([data-hovered], [data-menu-open], :has(:focus-visible)):has(> .bm-folder-menu) > .bm-node,
+.bm-layout:not([data-item-dragging]) .bm-origin:is(:hover, [data-menu-open], :has(:focus-visible)):has(> .bm-folder-menu) > button[data-bookmark-id] {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--accent-bg); }
+.bm-dialog .bm-folder-menu:focus-visible { outline-offset: -2px; }
 .bm-folder-menu i { color: var(--muted); }
 .bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) i { color: var(--accent); }
 .bm-major > i:first-child { width: 15px; }
@@ -540,9 +546,15 @@ template {
   border-color: color-mix(in srgb, var(--line), var(--accent) 45%);
   background: var(--accent-bg);
 }
+.bm-origin > button[data-bookmark-id]:hover ~ .bm-folder-menu,
+.bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]) ~ .bm-folder-menu,
+.bm-point[data-hovered] > .bm-folder-menu {
+  border-color: color-mix(in srgb, var(--line), var(--accent) 45%);
+}
 .bm-dialog .bm-node:focus-visible { outline-offset: -2px; }
 .bm-point:is([data-hovered], [data-path], [data-preview]) .bm-node i { color: var(--accent); }
 .bm-dialog .bm-point[data-menu-covered] > .bm-node[aria-expanded="true"],
+.bm-dialog .bm-point[data-menu-covered] > .bm-folder-menu,
 .bm-dialog .bm-origin[data-menu-covered] > button {
   color: var(--text);
   border-color: var(--line);

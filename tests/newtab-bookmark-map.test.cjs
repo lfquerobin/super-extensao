@@ -430,7 +430,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("7"), null);
     const hoveredToggle = node("4").closest(".bm-point").querySelector(".bm-folder-menu");
     assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
-    await act(async () => hoveredToggle.click());
+    const hoveredRow = node("4").closest(".bm-point");
+    const rowSize = [hoveredRow.style.width, hoveredRow.style.height];
+    await act(async () => { hoveredToggle.focus(); hoveredToggle.click(); });
+    assert.deepEqual([hoveredRow.style.width, hoveredRow.style.height], rowSize);
+    assert.match(hoveredToggle.getAttribute("aria-label"), /^Close folder actions/);
     query('[data-tools-for="4"]').getBoundingClientRect = () => ({ left: 100, right: 320, top: 168, bottom: 232 });
     await pointerAt(background, 314, 198);
     assert.ok(node("3"));

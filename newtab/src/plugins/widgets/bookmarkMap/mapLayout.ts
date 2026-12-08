@@ -147,7 +147,6 @@ export function pointerCameraOffset(position: number, extent: number, origin: nu
 export function mapLayout(
   root: Bookmark,
   viewport: { width: number; height: number; centerY: number },
-  focus: string,
   rootWidth: number,
   titleWidth: (node: Bookmark) => number,
   preview: ReadonlySet<string>,
@@ -177,14 +176,11 @@ export function mapLayout(
     const start = parent === origin && !longRoot
       ? origin.y - middle * pitch
       : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
-    let columnRight = x;
     const column = nodes.map((node, index) => {
-      const minWidth = node.id === focus ? 196 : 186;
-      columnRight = Math.max(columnRight, x + minWidth);
       const point: Point = {
         node, x, y: start + index * pitch,
-        width: Math.max(minWidth, Math.ceil(titleWidth(node)) + 56),
-        height: node.id === focus ? 34 : 30,
+        width: Math.max(186, Math.ceil(titleWidth(node)) + 56),
+        height: 30,
       };
       right = Math.max(right, point.x + point.width);
       bottom = Math.max(bottom, point.y + point.height / 2);
@@ -196,7 +192,7 @@ export function mapLayout(
     if (!folder) break;
     parent = folder;
     // A long title can cross into the next column without moving the preview of a different folder.
-    x = Math.max(columnRight, folder.x + folder.width) + 34;
+    x = folder.x + folder.width + 34;
   }
 
   return {

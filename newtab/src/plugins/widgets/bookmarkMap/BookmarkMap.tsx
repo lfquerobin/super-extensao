@@ -381,11 +381,12 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
 }
 
 function FolderMenuToggle({ node, graph }: { node: Bookmark; graph: GraphState }) {
+  const open = graph.folderMenuId === node.id;
   return <button type="button" className="bm-folder-menu" data-folder-menu-for={node.id}
-    aria-label={`${t("Folder actions")} · ${bookmarkTitle(node)}`}
-    aria-expanded={graph.folderMenuId === node.id} onFocus={() => graph.focus(node)}
+    aria-label={`${open ? t("Close folder actions") : t("Folder actions")} · ${bookmarkTitle(node)}`}
+    aria-expanded={open} onFocus={() => graph.focus(node)}
     onClick={() => graph.toggleFolderMenu(node)}>
-    <Icon name="chevron-left" size={13} />
+    <Icon name={open ? "x" : "chevron-left"} size={13} />
   </button>;
 }
 
@@ -512,8 +513,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
     width: size.width / mapZoom,
     height: size.height / mapZoom,
     centerY: size.centerY / mapZoom,
-  }, focusId, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
-  node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, focusId, originLabel, measureTitle, preview]);
+  }, Math.max(66, Math.ceil(measureTitle(originLabel)) + 24),
+  node => measureTitle(bookmarkTitle(node)), preview), [currentRoot, size, originLabel, measureTitle, preview]);
   const marginX = Math.round(size.width * .4);
   const marginY = Math.round(size.height * .4);
   const rootScrollTop = marginY + scene.origin.y * mapZoom - size.centerY;
@@ -934,7 +935,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
       if (visiblePoints.has(added)) focusButton(added);
     }
     syncRenderWindow(frame);
-  }, [active, chosen, data, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
+  }, [active, chosen, data, focusId, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || removeNode || folderOpening) return;
