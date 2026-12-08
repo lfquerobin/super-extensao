@@ -113,7 +113,10 @@ test("the return corridor reaches other rows in the preceding column", () => {
   const child = { x: 320, y: 178, width: 186, height: 30 };
   const from = { x: 365, y: 178 };
   assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 303, y: 165 }, 6), true);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 283, y: 160 }, 6), true);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 283, y: 185 }, 6), true);
   assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 303, y: 203 }, 6), false);
+  assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 275, y: 160 }, 6), false);
   assert.equal(isInPreviousColumnApproach(column, parent, child, from, { x: 375, y: 165 }, 6), false);
 });
 

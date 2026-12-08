@@ -687,9 +687,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
             const incomingIndex = scene.wires.findIndex(wire => wire.parent.node.id === hovered.node.parentId);
             if (incomingIndex > 0) {
               const incoming = scene.wires[incomingIndex];
+              const preceding = scene.wires[incomingIndex - 1];
               approaching = isBetweenPreviewRows(incoming, hovered, position) ||
                 isAlongPreviewLinks(incoming, hovered, position, tolerance) ||
-                isInPreviousColumnApproach(scene.wires[incomingIndex - 1], incoming.parent, hovered, toCanvas(anchor), position, tolerance);
+                ((!point || !preceding.children.includes(point)) &&
+                  isInPreviousColumnApproach(preceding, incoming.parent, hovered, toCanvas(anchor), position, tolerance));
             }
           }
         }
