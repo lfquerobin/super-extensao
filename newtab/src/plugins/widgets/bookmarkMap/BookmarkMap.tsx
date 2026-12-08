@@ -540,6 +540,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, faviconRevision }:
   const searching = query !== undefined;
   const searchIndex = useMemo(() => Array.from(data.nodes.values())
     .filter(node => node.id !== top)
+    .sort((a, b) => Number(a.url === undefined) - Number(b.url === undefined))
     .map(node => ({
       node,
       text: normalizeSearch(`${bookmarkTitle(node)} ${node.url ?? ""}`),

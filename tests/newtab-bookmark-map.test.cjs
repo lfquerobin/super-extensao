@@ -229,7 +229,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("f"));
     assert.equal(doc.activeElement, search());
     assert.equal(search().value, "");
-    await searchFor("guia configuracao");
+    await searchFor("referencia");
+    const matches = [...doc.querySelectorAll(".bm-search [role=option] strong")];
+    assert.deepEqual(matches.map(match => match.textContent), [reference.children[0].children[0].title, "Referência"]);
     await act(async () => { key("r"); key("f"); });
     assert.equal(doc.activeElement, search());
     const result = query('.bm-search [aria-selected="true"]');
