@@ -548,7 +548,7 @@ template {
   inset: -10px -12px;
   z-index: -1;
   pointer-events: none;
-  backdrop-filter: blur(2.4px);
+  backdrop-filter: blur(2.4px) brightness(.72);
   border-radius: var(--control-radius, 6px);
 }
 .bm-link-tools::before { left: 0; }
