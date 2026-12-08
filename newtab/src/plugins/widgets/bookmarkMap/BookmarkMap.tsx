@@ -53,7 +53,7 @@ function SaveStatus<T>({ slot }: { slot: { state: AutoSaveState<T>; writer: Auto
   if (state.error) return (
     <span role="alert" className="bm-save-error">
       {t("Bookmark change could not be saved.")}{" "}
-      <button type="button" onClick={() => void writer.retry()}>{t("Try again")}</button>
+      <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void writer.retry()}>{t("Try again")}</button>
     </span>
   );
   return <span role="status">{state.saving ? t("Saving bookmark…") : ""}</span>;
@@ -95,13 +95,13 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
     });
   };
   return (
-    <section className="bm-editor" hidden={hidden} aria-label={editLabel}>
-      <header><strong>{editLabel}</strong><button type="button" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button></header>
-      <label>{t("Name")}<input ref={titleInput} value={title} aria-invalid={!validTitle} onChange={event => saveTitle(event.target.value)} /></label>
+    <section className="bm-editor ui-card" hidden={hidden} aria-label={editLabel}>
+      <header><strong className="ui-title">{editLabel}</strong><button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button></header>
+      <label className="ui-field">{t("Name")}<input className="ui-control" ref={titleInput} value={title} aria-invalid={!validTitle} onChange={event => saveTitle(event.target.value)} /></label>
       {!validTitle && <span role="alert">{t("Enter a bookmark name.")}</span>}
       <SaveStatus slot={titleWriter} />
       {node.url !== undefined && <>
-        <label>{t("Address")}<input type="url" value={url} aria-invalid={!validUrl} onChange={event => saveUrl(event.target.value)} /></label>
+        <label className="ui-field">{t("Address")}<input className="ui-control" type="url" value={url} aria-invalid={!validUrl} onChange={event => saveUrl(event.target.value)} /></label>
         {!validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
         <SaveStatus slot={urlWriter} />
       </>}
@@ -153,20 +153,20 @@ function AddBookmark({ folder, inFlight, onClose, onCreated }: {
     onCreated(created);
   };
 
-  return <form className="bm-editor bm-add-bookmark" aria-label={label} noValidate onSubmit={submit}>
-    <header><strong>{label}</strong>
-      <button type="button" disabled={saving} aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button>
+  return <form className="bm-editor bm-add-bookmark ui-card" aria-label={label} noValidate onSubmit={submit}>
+    <header><strong className="ui-title">{label}</strong>
+      <button type="button" className="bm-icon-button ui-button ui-button-secondary" disabled={saving} aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button>
     </header>
     <small>{bookmarkTitle(folder)}</small>
-    <label>{t("Name")}<input ref={titleInput} value={title} required disabled={saving}
+    <label className="ui-field">{t("Name")}<input className="ui-control" ref={titleInput} value={title} required disabled={saving}
       aria-invalid={attempted && !validTitle} onChange={event => setTitle(event.target.value)} /></label>
     {attempted && !validTitle && <span role="alert">{t("Enter a bookmark name.")}</span>}
-    <label>{t("Address")}<input ref={urlInput} type="url" value={url} placeholder="https://" required disabled={saving}
+    <label className="ui-field">{t("Address")}<input className="ui-control" ref={urlInput} type="url" value={url} placeholder="https://" required disabled={saving}
       aria-invalid={attempted && !validUrl} onChange={event => setUrl(event.target.value)} /></label>
     {attempted && !validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
     {failed && <span role="alert">{t("Could not add this bookmark.")}</span>}
     {saving && <span role="status">{t("Saving bookmark…")}</span>}
-    <button type="submit" disabled={saving}>{label}</button>
+    <button type="submit" className="ui-button ui-button-primary" disabled={saving}>{label}</button>
   </form>;
 }
 
@@ -229,7 +229,7 @@ function RemoveBookmark({ node, onCancel, onRemoved }: {
   };
 
   return (
-    <dialog ref={dialog} className="bm-editor bm-remove-bookmark" role="alertdialog"
+    <dialog ref={dialog} className="bm-editor bm-remove-bookmark ui-confirmation" role="alertdialog"
       aria-labelledby={titleId} aria-describedby={descriptionId}
       onKeyDown={event => {
         if (event.key !== "Escape") return;
@@ -237,16 +237,16 @@ function RemoveBookmark({ node, onCancel, onRemoved }: {
         event.stopPropagation();
         cancel();
       }}>
-      <strong id={titleId}>{folder ? t("Remove folder?") : t("Remove bookmark?")}</strong>
+      <strong className="ui-title" id={titleId}>{folder ? t("Remove folder?") : t("Remove bookmark?")}</strong>
       <p id={descriptionId}>
         <strong>{bookmarkTitle(node)}</strong>
         {folder ? t("The folder and all its contents will be removed.") : t("This bookmark will be removed.")}
       </p>
       {failed && <span role="alert">{folder ? t("Could not remove this folder.") : t("Could not remove this bookmark.")}</span>}
       {saving && <span role="status">{t("Removing…")}</span>}
-      <div className="bm-remove-actions">
-        <button ref={cancelButton} type="button" disabled={saving} onClick={cancel}>{t("Cancel")}</button>
-        <button type="button" disabled={saving} onClick={() => void confirm()}>
+      <div className="bm-remove-actions ui-actions ui-actions-end">
+        <button ref={cancelButton} type="button" className="ui-button ui-button-secondary" disabled={saving} onClick={cancel}>{t("Cancel")}</button>
+        <button type="button" className="ui-button ui-button-danger" disabled={saving} onClick={() => void confirm()}>
           {folder ? t("Remove folder") : t("Remove bookmark")}
         </button>
       </div>
@@ -1050,11 +1050,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
         </div>
       </div>
       {!editorOpen && !addFolder && <div className="bm-search">
-        <button type="button" className="bm-search-trigger" ref={searchButton} hidden={searching}
+        <button type="button" className="bm-search-trigger bm-icon-button ui-button ui-button-secondary" ref={searchButton} hidden={searching}
           aria-label={t("Search bookmarks")} aria-keyshortcuts="F" title={t("Search bookmarks")} onClick={startSearch}>
           <Icon name="search" size={17} />
         </button>
-        {searching && <div className="bm-search-panel">
+        {searching && <div className="bm-search-panel ui-card">
           <div className="bm-search-field">
             <Icon name="search" size={17} />
             <input ref={searchInput} type="text" role="combobox" aria-label={t("Search bookmarks")}
@@ -1064,7 +1064,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
                 setQuery(event.target.value);
                 setResultIndex(0);
               }} />
-            <button type="button" aria-label={t("Close search")} onClick={() => closeSearch()}>
+            <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close search")} onClick={() => closeSearch()}>
               <Icon name="x" size={17} />
             </button>
           </div>
@@ -1106,12 +1106,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
             focusButton(chosen);
           }
         }} />}
-      {notice && <div className="bm-notice" role="alert">
+      {notice && <div className="bm-notice ui-notice" role="alert">
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}
         {notice === "saving" && t("Saving bookmark…")}
         {notice === "saveError" && t("Bookmark change could not be saved.")}
-        {notice === "private" && <button type="button" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
+        {notice === "private" && <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
       </div>}
     </div>
   );
@@ -1219,11 +1219,11 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       {createPortal(
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
           <header className="bm-header">
-            <h2><Icon name="star" size={17} />{t("Bookmark map")}</h2>
-            <button type="button" aria-label={t("Close")} onClick={close}><Icon name="x" size={22} /></button>
+            <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
+            <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
           </header>
           {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} />}
-          {failed && <div className="bm-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" onClick={reload}>{t("Try again")}</button></div>}
+          {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,
         document.body,
