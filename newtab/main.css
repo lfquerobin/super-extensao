@@ -482,12 +482,15 @@ template {
 .bm-point:not([data-hovered], :has(:focus-visible), [data-path], [data-preview]) .bm-node {
   filter: var(--bm-inactive-filter, none);
 }
-.bm-dialog .bm-canvas button[data-behind-folder-tools] {
-  opacity: .55;
-  filter: blur(.8px);
-}
 .bm-preview-wires, .bm-point:is([data-path], [data-preview]) { z-index: 4; }
 .bm-point:is([data-hovered], :has(:focus-visible)) { z-index: 5; }
+.bm-point:not([data-hovered], :has(:focus-visible), [data-drop]):has(button[data-behind-folder-tools]),
+.bm-origin[data-folder]:has(> button[data-behind-folder-tools]) {
+  z-index: 2;
+}
+.bm-world button[data-behind-folder-tools] {
+  filter: var(--bm-inactive-filter, none);
+}
 .bm-dialog .bm-node {
   position: relative;
   display: flex;

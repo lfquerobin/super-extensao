@@ -417,8 +417,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(Boolean(node("3")), false);
     assert.equal(node("8").closest(".bm-point").dataset.hovered, "true");
     await hover("4");
+    const overlapBounds = () => ({ left: 100, right: 320, top: 168, bottom: 202, height: 34 });
+    const folderActions = query('[data-tools-for="6"]');
+    folderActions.getBoundingClientRect = overlapBounds;
+    node("4").getBoundingClientRect = overlapBounds;
+    node("8").getBoundingClientRect = overlapBounds;
     await hover("6");
     assert.ok(node("7"));
+    assert.equal(node("4").hasAttribute("data-behind-folder-tools"), true);
+    assert.equal(node("8").hasAttribute("data-behind-folder-tools"), false);
+    delete folderActions.getBoundingClientRect;
+    delete node("4").getBoundingClientRect;
+    delete node("8").getBoundingClientRect;
     await hover("7");
     const guide = node("9");
     const guideTitle = reference.children[0].children[0].title;
@@ -711,10 +721,22 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       itemPointer("pointermove", layout, 30, y, 1);
     };
     const releaseItem = (y = 20) => itemPointer("pointerup", layout, 30, y, 0);
-    await act(async () => { startItem("501"); targetItem("500", 38); });
+    await act(async () => key("r"));
+    await hover("4");
+    await act(async () => {
+      node("501").focus();
+      startItem("501");
+      targetItem("500", 38);
+    });
     assert.equal(node("500").closest(".bm-point").dataset.drop, "after");
     await act(async () => { releaseItem(38); await settle(); });
     assert.deepEqual(childIds(folder), ["502", "6", "3", "500", "501"]);
+    assert.equal(current(), "Bookmark root");
+    assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
+    assert.equal(doc.activeElement, node("501"));
+    await act(async () => itemPointer("pointermove", node("500"), 30, 38, 0));
+    assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
+    await act(async () => node("4").click());
     await act(async () => { startItem("501"); targetItem("502"); });
     assert.equal(node("502").closest(".bm-point").dataset.drop, "inside");
     await act(async () => { releaseItem(); await settle(); });
@@ -737,6 +759,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => { targetItem("7"); releaseItem(); await settle(); });
     assert.equal(alphabeticalTwin.parentId, "7");
     assert.deepEqual(childIds(reference.children[0]), ["501", "9"]);
+    assert.equal(current(), folder.title);
+    assert.equal(node("7").closest(".bm-point").dataset.hovered, "true");
+    assert.ok(node("501"));
 
     await hover("6");
     assert.ok(node("7"));

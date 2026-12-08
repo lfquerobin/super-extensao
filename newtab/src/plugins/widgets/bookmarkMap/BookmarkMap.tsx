@@ -424,6 +424,8 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   const [dropTarget, setDropTarget] = useState<ItemTarget>();
   const itemDrag = useRef<ItemDrag>();
   const suppressItemClick = useRef(false);
+  const lastDropPointer = useRef<{ x: number; y: number }>();
+  const droppedFocus = useRef<{ id: string; snapshot: BookmarkSnapshot }>();
   const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
   const privacyWriters = useRef(new Map<string, AutoSave<boolean>>());
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
@@ -603,14 +605,24 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
 
   const buttonFor = (id: string) => canvas.current?.querySelector<HTMLButtonElement>(`[data-bookmark-id="${CSS.escape(id)}"]`);
   useLayoutEffect(() => {
-    if (!active || !canvas.current) return;
+    const focus = droppedFocus.current;
+    if (!focus || (active && focus.snapshot === data)) return;
+    droppedFocus.current = undefined;
+    if (active && document.activeElement === document.body) buttonFor(focus.id)?.focus({ preventScroll: true });
+  }, [active, data]);
+  useLayoutEffect(() => {
+    if (!active || !canvas.current || draggedId) return;
     const toolbars = canvas.current.querySelectorAll<HTMLElement>(
       ".bm-point[data-hovered] > .bm-folder-tools, .bm-point:has(:focus-visible) > .bm-folder-tools",
     );
     if (!toolbars.length) return;
     const actionBounds = Array.from(toolbars, toolbar => toolbar.getBoundingClientRect());
     const covered: HTMLButtonElement[] = [];
-    canvas.current.querySelectorAll<HTMLButtonElement>("button[data-bookmark-id]").forEach(button => {
+    const foregroundButtons = canvas.current.querySelectorAll<HTMLButtonElement>(
+      ".bm-point[data-path] button[data-bookmark-id], .bm-point[data-preview] button[data-bookmark-id], .bm-origin[data-folder] > button",
+    );
+    foregroundButtons.forEach(button => {
+      if (button.closest(".bm-point[data-hovered]") || button.matches(":focus-visible")) return;
       const bounds = button.getBoundingClientRect();
       if (actionBounds.some(actions =>
         actions.left < bounds.right && actions.right > bounds.left &&
@@ -621,7 +633,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
       }
     });
     return () => covered.forEach(button => button.removeAttribute("data-behind-folder-tools"));
-  }, [active, scene, hoveredId, focusId]);
+  }, [active, scene, hoveredId, focusId, draggedId]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
@@ -1005,6 +1017,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
 
   const startItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     suppressItemClick.current = false;
+    lastDropPointer.current = undefined;
     if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
       || editorOpen || addFolder || removeNode || folderOpening) return;
     const id = (event.target as Element).closest<HTMLButtonElement>(".bm-point button[data-bookmark-id]")?.dataset.bookmarkId;
@@ -1047,7 +1060,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     }
   };
 
-  const cancelItemDrag = () => {
+  const cancelItemDrag = (keepHover = false) => {
     const drag = itemDrag.current;
     if (!drag) return;
     itemDrag.current = undefined;
@@ -1056,7 +1069,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
       if (drag.capture.hasPointerCapture(drag.pointer)) drag.capture.releasePointerCapture(drag.pointer);
       setDraggedId(undefined);
       setDropTarget(undefined);
-      setHoveredId(undefined);
+      if (!keepHover) setHoveredId(undefined);
     }
   };
 
@@ -1064,8 +1077,23 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     const drag = itemDrag.current;
     if (!drag || drag.pointer !== event.pointerId) return;
     const target = drag.active ? itemTargetAt(event) : undefined;
-    cancelItemDrag();
-    if (target && canDropBookmark(data, drag.id, target)) organize(() => moveBookmark(drag.id, target));
+    const valid = target && canDropBookmark(data, drag.id, target);
+    if (valid) lastDropPointer.current = { x: event.clientX, y: event.clientY };
+    cancelItemDrag(valid);
+    if (target && valid) {
+      if (buttonFor(drag.id) === document.activeElement) droppedFocus.current = { id: drag.id, snapshot: data };
+      if (!target.trail && target.parentId !== chosen) setHoveredId(target.parentId);
+      organize(() => moveBookmark(drag.id, target));
+    }
+  };
+
+  const isAtLastDrop = (event: Pick<PointerEvent, "clientX" | "clientY">) => {
+    const point = lastDropPointer.current;
+    if (!point) return false;
+    // Releasing pointer capture or rearranging rows can retarget the stationary pointer.
+    if (point.x === event.clientX && point.y === event.clientY) return true;
+    lastDropPointer.current = undefined;
+    return false;
   };
 
   useEffect(() => {
@@ -1085,7 +1113,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     frame.setAttribute("data-dragging", "");
   };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (itemDrag.current || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
+    if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
     const start = drag.current;
     const frame = event.currentTarget;
@@ -1211,7 +1239,8 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
 
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
     const frame = viewport.current;
-    if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode || folderOpening) return;
+    if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse"
+      || editorOpen || addFolder || removeNode || folderOpening || isAtLastDrop(event)) return;
     const target = event.target as Element | null;
     if (!target?.closest || target.closest("[data-tools-for]") || frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
@@ -1279,8 +1308,8 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
-          onScroll={event => readWheelPan(event.currentTarget)} onPointerLeave={() => {
-            if (!editorOpen && !itemDrag.current?.active && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
+          onScroll={event => readWheelPan(event.currentTarget)} onPointerLeave={event => {
+            if (!editorOpen && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
