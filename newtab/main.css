@@ -655,8 +655,13 @@ template {
   height: 38px;
 }
 .bm-search-panel { border-radius: var(--card-radius); }
+.bm-search-panel:has(.bm-search-field input:focus) {
+  border-color: color-mix(in srgb, var(--line), var(--bm-accent) 45%);
+}
 .bm-search-field { display: flex; align-items: center; gap: 9px; padding: 8px 12px; }
 .bm-search-field input { flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--control-radius); background: transparent; }
+/* The panel owns the focus indicator for this field. */
+.bm-search-field input:focus { outline: none !important; }
 .bm-search-field input::placeholder { color: var(--muted); opacity: 1; }
 .bm-search-field button { display: grid; place-items: center; border: 0; background: transparent; padding: 4px; }
 .bm-search-panel ul { max-height: min(55vh, 400px); overflow: auto; overscroll-behavior: contain; padding: 5px; border-top: 1px solid var(--line); }
@@ -678,6 +683,9 @@ template {
 }
 .bm-search-panel small, .bm-search-panel p { color: var(--muted); }
 .bm-search-panel p { margin: 8px 12px 12px; }
+@media (forced-colors: active) {
+  .bm-search-panel:has(.bm-search-field input:focus) { outline: 1px solid Highlight; }
+}
 @media (max-width: 660px) {
   .bm-trail { display: flex; flex-wrap: wrap; max-width: calc(100% - 50px); }
 }
