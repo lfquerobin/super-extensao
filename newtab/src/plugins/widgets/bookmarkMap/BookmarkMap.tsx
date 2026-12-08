@@ -180,17 +180,17 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   const inheritedLabel = t("Required by a parent folder");
   return (
     <span className={`bm-node-tools ${folder ? "bm-folder-tools" : "bm-link-tools"}`} data-tools-for={node.id}>
-      <label title={inherited ? inheritedLabel : folder ? label : undefined}>
+      <label title={inherited ? inheritedLabel : undefined}>
         <input type="checkbox" checked={enabled} disabled={inherited}
           aria-label={inherited ? `${label} · ${inheritedLabel}` : label}
           onChange={event => graph.setPrivacy(node.id, event.target.checked)} />
-        <span className="bm-switch" aria-hidden="true" />{folder ? t("Private tabs") : label}
+        <span className="bm-switch" aria-hidden="true" />{label}
       </label>
       {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
         <Icon name="edit-2" size={12} />{t("Edit")}
       </button>}
-      {folder && !node.unmodifiable && <button type="button" aria-label={t("Add bookmark")} title={t("Add bookmark")} onClick={() => graph.add(node)}>
-        <Icon name="plus" size={12} />
+      {folder && !node.unmodifiable && <button type="button" onClick={() => graph.add(node)}>
+        <Icon name="plus" size={12} />{t("Add bookmark")}
       </button>}
       {draft && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
@@ -664,7 +664,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
         if (actionBounds) {
           // Use the vertical axis for actions above a folder and the horizontal axis for link actions.
           approaching = hovered.node.url === undefined
-            ? isInPointerCorridor({ x: anchor.y, y: anchor.x }, { x: pointer.y, y: pointer.x }, {
+            ? !item && isInPointerCorridor({ x: anchor.y, y: anchor.x }, { x: pointer.y, y: pointer.x }, {
               nearX: actionBounds.bottom, farX: actionBounds.top,
               top: actionBounds.left, bottom: actionBounds.right,
             }, margin)
