@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, previewScrollTarget, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -90,6 +90,13 @@ test("returning to a parent follows the diagonal and the connector through the g
   assert.equal(isInParentApproach(parent, child, from, { x: 303, y: 101 }, 6), true);
   assert.equal(isInParentApproach(parent, child, from, { x: 310, y: 52 }, 6), false);
   assert.equal(isInParentApproach(parent, child, from, { x: 280, y: 160 }, 6), false);
+});
+
+test("a clipped lower preview brings its folder near the middle of the viewport", () => {
+  assert.equal(previewScrollTarget(510, 680, 90, 500), 300);
+  assert.equal(previewScrollTarget(510, 565, 90, 500), undefined);
+  assert.equal(previewScrollTarget(200, 990, 90, 500), undefined);
+  assert.equal(previewScrollTarget(510, 680, 300, 500), undefined);
 });
 
 test("pointer camera accelerates at either edge while leaving the center still", () => {

@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, wirePath } from "./mapLayout";
+import { isBetweenPreviewRows, isInParentApproach, isInPointerCorridor, isInPreviewApproach, isNearWire, mapLayout, pointerCameraSpeed, Point, previewScrollTarget, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -275,6 +275,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const drag = useRef<Drag>();
   const motion = useRef<PointerMotion>();
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
+  const shiftedPreview = useRef<typeof hoverAnchor.current>();
+  const lastPreview = useRef<string>();
   const lastOrigin = useRef<number>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
   const addedBookmark = useRef<{ id: string; parentId: string }>();
@@ -381,6 +383,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const resetLook = () => {
     stopFollowing();
+    shiftedPreview.current = undefined;
     canvas.current?.style.removeProperty("--bm-look-x");
     canvas.current?.style.removeProperty("--bm-look-y");
   };
@@ -464,6 +467,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   const enter = (id: string, focusButtonToo = false) => {
     resetLook();
+    canvas.current?.style.removeProperty("min-height");
     setHoveredId(undefined);
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId) {
@@ -537,6 +541,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
   useLayoutEffect(() => {
     if (!active) {
       lastOrigin.current = undefined;
+      lastPreview.current = undefined;
+      canvas.current?.style.removeProperty("min-height");
       setHoveredId(undefined);
       setQuery(undefined);
       return;
@@ -565,7 +571,26 @@ function BookmarkGraph({ data, dialog, active, close }: {
       setFocusId(added.id);
       focusButton(added.id);
     }
-  }, [active, chosen, scene, rootScroll, visiblePoints]);
+    const previousPreview = lastPreview.current;
+    lastPreview.current = foreground;
+    const anchor = hoverAnchor.current;
+    if (!intent && frame.clientHeight && foreground && foreground !== previousPreview && anchor?.id === foreground) {
+      const wire = scene.wires.find(wire => wire.parent.node.id === foreground);
+      const last = wire?.children.at(-1);
+      if (wire && last && canvas.current) {
+        const target = previewScrollTarget(wire.parent.y * mapZoom, (last.y + last.height / 2) * mapZoom,
+          frame.scrollTop, frame.clientHeight);
+        if (target !== undefined) {
+          stopFollowing();
+          shiftedPreview.current = anchor;
+          const height = Math.ceil((target + frame.clientHeight + 2) / mapZoom);
+          const reservedHeight = Number.parseFloat(canvas.current.style.minHeight) || 0;
+          canvas.current.style.minHeight = `${Math.max(height, reservedHeight)}px`;
+          frame.scrollTo({ top: target, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        }
+      }
+    }
+  }, [active, chosen, foreground, scene, rootScroll, visiblePoints]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
@@ -666,6 +691,13 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const tools = target.closest<HTMLElement>("[data-tools-for]");
     const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
     const id = item?.dataset.bookmarkId ?? tools?.dataset.toolsFor;
+    const shifted = shiftedPreview.current;
+    if (shifted && id !== shifted.id && data.nodes.get(id ?? "")?.parentId !== shifted.id) {
+      const folder = buttonFor(shifted.id)?.getBoundingClientRect();
+      if (folder && Math.abs(event.clientX - shifted.x) <= 10 &&
+        event.clientY >= folder.top - 6 && event.clientY <= shifted.y + 6) return;
+    }
+    shiftedPreview.current = undefined;
     let nextHover = hoveredId;
     if (id === chosen) nextHover = undefined;
     else if (id !== hoveredId) {
