@@ -67,6 +67,33 @@ export async function openBookmark(url: string, isPrivate: boolean, backgroundTa
   else await browser.tabs.create({ url: destination });
 }
 
+export async function openBookmarkTabs(links: readonly { url: string; isPrivate: boolean }[]) {
+  const regular: string[] = [], privateUrls: string[] = [];
+  for (const { url, isPrivate } of links) {
+    const destination = bookmarkUrl(url);
+    if (!destination) throw new Error("Unsupported bookmark URL");
+    (isPrivate ? privateUrls : regular).push(destination);
+  }
+  if (privateUrls.length && !await browser.extension.isAllowedIncognitoAccess()) throw new PrivateAccessRequired();
+
+  let failed = false;
+  for (const url of regular) {
+    try {
+      await browser.tabs.create({ url, active: false });
+    } catch {
+      failed = true;
+    }
+  }
+  if (privateUrls.length) {
+    try {
+      await browser.windows.create({ incognito: true, focused: false, url: privateUrls });
+    } catch {
+      failed = true;
+    }
+  }
+  if (failed) throw new Error("Could not open all bookmark tabs");
+}
+
 export function openPrivateSettings() {
   const scheme = /\bEdg\//.test(navigator.userAgent) ? "edge" : "chrome";
   return browser.tabs.create({ url: `${scheme}://extensions/?id=${browser.runtime.id}` });

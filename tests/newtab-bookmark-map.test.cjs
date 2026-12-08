@@ -122,6 +122,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     },
     "../../../views/shared": { Icon: () => null },
     "../../../../../ui/autosave": require("../ui/autosave"),
+    "../../../../../ui/modal": require("../ui/modal"),
   };
   let reducedMotion = false;
   let nextFrame = 0;
@@ -185,6 +186,28 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("3"), null);
     assert.equal(query(edgeButtons), null);
     assert.equal(bookmarks.onChanged.count(), 1);
+    const folderConfirmation = () => query("dialog.ui-confirmation");
+    const guideUrl = reference.children[0].children[0].url;
+    const backgroundTabs = links => links.map(url => ({ url, active: false }));
+    const takeNewTabs = () => newTabs.splice(0).map(tab => ({ ...tab }));
+
+    await act(async () => auxClick(node("2")));
+    assert.match(query(".bm-notice").textContent, /No links to open/);
+    assert.equal(newTabs.length, 0);
+    assert.equal(node("4").dispatchEvent(new w.MouseEvent("mousedown", {
+      button: 1, bubbles: true, cancelable: true,
+    })), false);
+    await act(async () => auxClick(node("4")));
+    assert.deepEqual(takeNewTabs(), backgroundTabs([item.url, guideUrl]));
+    assert.equal(folderConfirmation(), null);
+    assert.equal(current(), "Bookmark root");
+
+    await act(async () => key("f"));
+    await searchFor("infraestrutura");
+    await act(async () => auxClick(query('.bm-search [aria-selected="true"]')));
+    assert.deepEqual(takeNewTabs(), backgroundTabs([item.url, guideUrl]));
+    assert.equal(doc.activeElement, search());
+    await act(async () => key("Escape"));
     await act(async () => key("c"));
     assert.equal(search(), null);
     await act(async () => key("f"));
@@ -396,7 +419,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(current(), "Bookmark root");
     await act(async () => {
       auxClick(guide, 2);
-      auxClick(node("7"));
+      auxClick(node("7"), 2);
     });
     assert.equal(newTabs.length, 0);
     assert.equal(current(), "Bookmark root");
@@ -440,11 +463,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.match(query(".bm-notice").textContent, /private mode/);
     assert.equal(tabs.length, 0);
     assert.equal(windows.length, 0);
+    await act(async () => auxClick(node("4")));
+    assert.match(query(".bm-notice").textContent, /private mode/);
+    assert.equal(windows.length, 0);
+    assert.equal(newTabs.length, 0);
     privateAllowed = true;
     await act(async () => auxClick(node("3")));
     assert.equal(windows[0].incognito, true);
     assert.equal(windows[0].url, item.url);
     assert.equal(newTabs.length, 0);
+    await act(async () => auxClick(node("4")));
+    const mixedWindow = windows.pop();
+    assert.deepEqual({ ...mixedWindow, url: Array.from(mixedWindow.url) }, {
+      incognito: true, focused: false, url: [item.url],
+    });
+    assert.deepEqual(takeNewTabs(), backgroundTabs([guideUrl]));
     await act(async () => query(".bm-link-tools button").click());
     const name = query(".bm-editor input");
     await act(async () => { name.value = "Cloudflare DNS"; Simulate.change(name); await settle(); });
@@ -485,6 +518,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(values["superBookmarkMap/private/4"], true);
     assert.equal(tools("6").querySelector("input").disabled, true);
     assert.equal(tools("6").querySelector("input").checked, true);
+    await act(async () => auxClick(node("4")));
+    const privateWindow = windows.pop();
+    assert.deepEqual({ ...privateWindow, url: Array.from(privateWindow.url) }, {
+      incognito: true, focused: false, url: [item.url, guideUrl],
+    });
+    assert.equal(newTabs.length, 0);
     await act(async () => key("f"));
     await searchFor("guia configuracao");
     await act(async () => auxClick(query('.bm-search [aria-selected="true"]')));
@@ -551,14 +590,40 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");
     const rootOffset = frame.scrollLeft;
-    archive.children = Array.from({ length: 400 }, (_, index) => ({
+    const archiveLinks = Array.from({ length: 400 }, (_, index) => ({
       id: String(10 + index), parentId: archive.id, title: `Favorito ${index} · ${"Título longo ".repeat(12)}`, url: `https://example.test/${index}`,
     }));
-    await act(async () => {
+    const updateArchive = children => act(async () => {
+      archive.children = children;
       bookmarks.onImportEnded.fire();
-      frame.dispatchEvent(new w.Event("scroll"));
       await settle();
     });
+    await updateArchive(archiveLinks.slice(0, 10));
+    await act(async () => auxClick(node("2")));
+    assert.equal(folderConfirmation(), null);
+    assert.deepEqual(takeNewTabs(), backgroundTabs(archive.children.map(link => link.url)));
+
+    await updateArchive(archiveLinks.slice(0, 11));
+    await act(async () => auxClick(node("2")));
+    assert.match(folderConfirmation().textContent, /Arquivo/);
+    assert.match(folderConfirmation().textContent, /11 bookmarks/);
+    assert.equal(doc.activeElement.textContent, "Cancel");
+    assert.equal(newTabs.length, 0);
+    await act(async () => key("Escape"));
+    assert.equal(folderConfirmation(), null);
+    assert.equal(query(".bm-dialog").open, true);
+    assert.equal(newTabs.length, 0);
+    await act(async () => auxClick(node("2")));
+    await act(async () => {
+      const open = folderConfirmation().querySelector(".ui-button-primary");
+      open.click();
+      open.click();
+    });
+    assert.equal(folderConfirmation(), null);
+    assert.deepEqual(takeNewTabs(), backgroundTabs(archive.children.map(link => link.url)));
+    assert.equal(current(), "Bookmark root");
+    await updateArchive(archiveLinks);
+    frame.dispatchEvent(new w.Event("scroll"));
     assert.deepEqual(Array.from(canvas.querySelectorAll(".bm-link"), link => link.dataset.bookmarkId), [overlapping.id]);
     await act(async () => node("2").click());
     assert.equal(canvas.querySelectorAll(".bm-link").length, 400);

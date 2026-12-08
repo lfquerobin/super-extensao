@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createAutoSave, AutoSave, AutoSaveState } from "../../../../../ui/autosave";
+import { openModal } from "../../../../../ui/modal";
 import { UiContext } from "../../../contexts/ui";
 import { t } from "../../../locales/ui";
 import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
-  Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
+  Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openBookmarkTabs, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, removeBookmark, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
@@ -19,6 +20,8 @@ type Drag = CameraPosition & { pointer: number; x: number; y: number; moved?: bo
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
 type WheelPan = CameraPosition & { baseLeft?: number; baseTop?: number };
 const mapZoom = 1.08;
+const openWithoutConfirmation = 10;
+type FolderOpening = { folder: Bookmark; ids: string[] };
 
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
 type GraphState = {
@@ -178,6 +181,31 @@ function preventMiddleAutoScroll(event: React.MouseEvent) {
   if (event.button === 1) event.preventDefault();
 }
 
+function ConfirmOpenFolder({ opening, onCancel, onConfirm }: {
+  opening: FolderOpening; onCancel(): void; onConfirm(): void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const dismiss = useRef(onCancel);
+  dismiss.current = onCancel;
+  const titleId = useId();
+  const detailId = useId();
+  useLayoutEffect(() => openModal(dialog.current!, () => dismiss.current()), []);
+
+  return (
+    <dialog ref={dialog} className="ui-confirmation" aria-labelledby={titleId} aria-describedby={detailId}>
+      <h2 id={titleId} className="ui-title">{t("Open all bookmarks?")}</h2>
+      <p id={detailId}>
+        <strong>{bookmarkTitle(opening.folder)}</strong>{"\n"}
+        {t("Open {count} bookmarks from this folder?").replace("{count}", String(opening.ids.length))}
+      </p>
+      <div className="ui-actions ui-actions-end">
+        <button type="button" className="ui-button ui-button-secondary" onClick={onCancel}>{t("Cancel")}</button>
+        <button type="button" className="ui-button ui-button-primary" onClick={onConfirm}>{t("Open tabs")}</button>
+      </div>
+    </dialog>
+  );
+}
+
 function RemoveBookmark({ node, onCancel, onRemoved }: {
   node: Bookmark; onCancel(): void; onRemoved(): void;
 }) {
@@ -313,6 +341,8 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
           title={bookmarkTitle(node)} aria-expanded={node.children?.length ? expanded : undefined}
           onClick={() => graph.activate(node)}
+          onMouseDown={preventMiddleAutoScroll}
+          onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}
           onFocus={() => graph.focus(node)}>
           <Icon name="folder" size={15} /><span>{bookmarkTitle(node)}</span>
           <Icon name="chevron-right" size={13} />
@@ -343,9 +373,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const [editorOpen, setEditorOpen] = useState(false);
   const [addFolder, setAddFolder] = useState<Bookmark>();
   const [removeNode, setRemoveNode] = useState<Bookmark>();
+  const [folderOpening, setFolderOpening] = useState<FolderOpening>();
+  const openingFolder = useRef(false);
   const [query, setQuery] = useState<string>();
   const [resultIndex, setResultIndex] = useState(0);
-  const [notice, setNotice] = useState<"private" | "open" | "saving" | "saveError" | undefined>();
+  const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | undefined>();
   const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
   const privacyWriters = useRef(new Map<string, AutoSave<boolean>>());
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
@@ -599,14 +631,60 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setAddFolder(undefined);
     focusButton(addFolder.id);
   };
+  const canOpenWithRules = (path: readonly string[]) => {
+    if (path.some(id => privacyDrafts[id]?.state.saving)) { setNotice("saving"); return false; }
+    if (path.some(id => privacyDrafts[id]?.state.error)) { setNotice("saveError"); return false; }
+    return true;
+  };
+  const openFolder = ({ folder, ids }: FolderOpening) => {
+    if (openingFolder.current) return;
+    const links = ids.flatMap(id => {
+      const url = data.nodes.get(id)?.url;
+      if (!url || !bookmarkUrl(url)) return [];
+      const path = pathTo(data, id);
+      if (!path.includes(folder.id)) return [];
+      return [{ url, path }];
+    });
+    if (!links.length) { setNotice("emptyFolder"); return; }
+    if (!canOpenWithRules(links.flatMap(link => link.path))) return;
+
+    setNotice(undefined);
+    openingFolder.current = true;
+    void openBookmarkTabs(links.map(({ url, path }) => ({ url, isPrivate: path.some(privateRule) })))
+      .catch(error => setNotice(error instanceof PrivateAccessRequired ? "private" : "openFolder"))
+      .finally(() => { openingFolder.current = false; });
+  };
+  const requestOpenFolder = (folder: Bookmark) => {
+    if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addFolder || removeNode) return;
+    const ids: string[] = [];
+    const pending = [folder];
+    while (pending.length) {
+      const node = pending.pop()!;
+      if (node.url === undefined) {
+        const children = node.children ?? [];
+        for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
+      } else if (bookmarkUrl(node.url)) {
+        ids.push(node.id);
+      }
+    }
+
+    const opening = { folder, ids };
+    if (ids.length > openWithoutConfirmation) {
+      resetPointerPan();
+      setNotice(undefined);
+      setFolderOpening(opening);
+    } else {
+      openFolder(opening);
+    }
+  };
   const activate = (node: Bookmark, backgroundTab = false) => {
     if (node.url === undefined) {
-      enter(node.id, true);
+      if (backgroundTab) requestOpenFolder(node);
+      else enter(node.id, true);
       return;
     }
     const path = pathTo(data, node.id);
-    if (path.some(id => privacyDrafts[id]?.state.saving)) { setNotice("saving"); return; }
-    if (path.some(id => privacyDrafts[id]?.state.error)) { setNotice("saveError"); return; }
+    if (!canOpenWithRules(path)) return;
     setNotice(undefined);
     void openBookmark(node.url, path.some(privateRule), backgroundTab).catch(error => {
       setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
@@ -670,6 +748,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       setHoveredId(undefined);
       setQuery(undefined);
       setRemoveNode(undefined);
+      setFolderOpening(undefined);
       return;
     }
     const frame = viewport.current;
@@ -707,7 +786,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || removeNode) return;
+    if (event.defaultPrevented || event.isComposing || removeNode || folderOpening) return;
     const key = event.key;
     if (key === "Escape") {
       event.preventDefault();
@@ -850,7 +929,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       }
       return;
     }
-    if (event.pointerType !== "mouse" || editorOpen || addFolder || removeNode) {
+    if (event.pointerType !== "mouse" || editorOpen || addFolder || removeNode || folderOpening) {
       resetPointerPan();
       return;
     }
@@ -962,7 +1041,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
 
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
     const frame = viewport.current;
-    if (!active || !frame || drag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode) return;
+    if (!active || !frame || drag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode || folderOpening) return;
     const target = event.target as Element | null;
     if (!target?.closest || target.closest("[data-tools-for]") || frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
@@ -1033,7 +1112,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
               </svg>}
               <div className="bm-origin" data-folder={chosen !== top || undefined}
                 style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
-                <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}>
+                <button type="button" data-bookmark-id={chosen} onClick={() => enter(chosen, true)}
+                  onMouseDown={chosen === top ? undefined : preventMiddleAutoScroll}
+                  onAuxClick={event => { if (event.button === 1) requestOpenFolder(currentRoot); }}>
                   {originLabel}
                 </button>
                 {chosen !== top && <BookmarkTools node={currentRoot} graph={graph} />}
@@ -1074,10 +1155,8 @@ function BookmarkGraph({ data, dialog, active, close }: {
               const selected = index === selectedIndex;
               return <li key={node.id} id={resultId(index)} role="option" aria-selected={selected}
                 ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}
-                onMouseDown={node.url === undefined ? undefined : preventMiddleAutoScroll}
-                onAuxClick={event => {
-                  if (event.button === 1 && node.url !== undefined) activate(node, true);
-                }}>
+                onMouseDown={preventMiddleAutoScroll}
+                onAuxClick={event => { if (event.button === 1) activate(node, true); }}>
                 <Icon name={node.url === undefined ? "folder" : "arrow-up-right"} size={15} />
                 <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
               </li>;
@@ -1106,9 +1185,17 @@ function BookmarkGraph({ data, dialog, active, close }: {
             focusButton(chosen);
           }
         }} />}
+      {active && folderOpening && <ConfirmOpenFolder opening={folderOpening}
+        onCancel={() => setFolderOpening(undefined)}
+        onConfirm={() => {
+          setFolderOpening(undefined);
+          openFolder(folderOpening);
+        }} />}
       {notice && <div className="bm-notice ui-notice" role="alert">
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}
+        {notice === "openFolder" && t("Could not open all bookmarks in this folder.")}
+        {notice === "emptyFolder" && t("No links to open in this folder.")}
         {notice === "saving" && t("Saving bookmark…")}
         {notice === "saveError" && t("Bookmark change could not be saved.")}
         {notice === "private" && <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
