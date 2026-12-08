@@ -541,10 +541,6 @@ template {
   z-index: -1;
   pointer-events: none;
   backdrop-filter: blur(2.4px);
-  mask-image:
-    linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 8px), transparent);
-  mask-composite: intersect;
 }
 .bm-link-tools::before { left: 0; }
 .bm-folder-tools::before { right: 0; }
