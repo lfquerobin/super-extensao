@@ -661,7 +661,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     folder.children.unshift(alphabeticalTwin);
     folder.children.push(empty);
     await act(async () => { bookmarks.onImportEnded.fire(); await settle(); });
-    await chooseOrder("6", "recursive");
+    await hover("6");
+    const focusedOrder = ordering("6");
+    await act(async () => {
+      focusedOrder.focus();
+      focusedOrder.value = "recursive";
+      Simulate.change(focusedOrder);
+      w.dispatchEvent(new w.Event("blur"));
+      await settle();
+    });
+    assert.equal(doc.activeElement, focusedOrder);
+    assert.equal(current(), folder.title);
+    assert.equal(node("6").closest(".bm-point").dataset.hovered, "true");
+    assert.ok(node("7"));
     await chooseOrder("4", "folder");
     assert.deepEqual(childIds(folder), ["502", "6", "501", "3", "500"]);
     assert.equal(ordering("6").disabled, false);

@@ -674,11 +674,11 @@ template {
 }
 
 .bm-folder-tools > .bm-order {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  grid-template-columns: 15px auto 1fr;
   max-width: 250px;
 }
+.bm-order-icon { display: grid; place-items: center; }
+.bm-order-icon i { display: grid; }
 .bm-order select {
   color: inherit;
   background: transparent;
@@ -688,7 +688,7 @@ template {
 }
 .bm-order select option { color: var(--text); background: var(--surface); }
 .bm-order select:disabled { color: var(--muted); opacity: 1; }
-.bm-order small { flex-basis: 100%; color: var(--muted); white-space: normal; }
+.bm-order small { grid-column: 2 / -1; color: var(--muted); white-space: normal; }
 .bm-layout[data-item-dragging], .bm-layout[data-item-dragging] button { cursor: grabbing; user-select: none; }
 .bm-layout[data-item-dragging] .bm-node-tools { visibility: hidden; pointer-events: none; }
 .bm-layout[data-item-dragging] .bm-trail { visibility: visible; }

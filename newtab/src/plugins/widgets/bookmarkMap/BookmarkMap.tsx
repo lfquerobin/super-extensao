@@ -41,7 +41,7 @@ type GraphState = {
   setPrivacy: (id: string, enabled: boolean) => void;
   order: (id: string) => ReturnType<typeof folderOrder>;
   setOrder: (id: string, mode: OrderMode) => void;
-  orderPending: boolean;
+  focusOrder: (id: string) => void;
   target?: ItemTarget;
   focus: (node: Bookmark) => void;
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
@@ -323,8 +323,9 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
         <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
       </button>}
       {ordering && <label className="bm-order">
+        <span className="bm-order-icon" aria-hidden="true"><Icon name="list" size={12} /></span>
         <span>{t("Sort order")}</span>
-        <select value={ordering.mode} disabled={graph.orderPending || !!ordering.inherited}
+        <select value={ordering.mode} disabled={!!ordering.inherited} onFocus={() => graph.focusOrder(node.id)}
           aria-describedby={ordering.inherited ? orderHint : undefined}
           onChange={event => graph.setOrder(node.id, event.currentTarget.value as OrderMode)}>
           <option value="manual">{t("Manual")}</option>
@@ -395,6 +396,11 @@ function pathTo(data: BookmarkSnapshot, id: string): string[] {
   return path;
 }
 
+function hasFocusedOrder(ancestor: HTMLElement | null) {
+  const focused = ancestor?.ownerDocument.activeElement;
+  return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
+}
+
 function BookmarkGraph({ data, dialog, active, close, reload }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
 }) {
@@ -413,6 +419,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   const [organizing, setOrganizing] = useState(false);
   const [organizeFailure, setOrganizeFailure] = useState<() => void>();
   const organizationWrite = useRef(false);
+  const pendingOrders = useRef(new Map<string, () => Promise<unknown>>());
   const [draggedId, setDraggedId] = useState<string>();
   const [dropTarget, setDropTarget] = useState<ItemTarget>();
   const itemDrag = useRef<ItemDrag>();
@@ -555,7 +562,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     const browserWindow = document.defaultView;
     const onVisibilityOrFocus = () => {
       resetPointerPan();
-      setHoveredId(undefined);
+      if (!hasFocusedOrder(frame)) setHoveredId(undefined);
     };
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
     browserWindow?.addEventListener("blur", onVisibilityOrFocus);
@@ -734,13 +741,23 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     activate(node);
   };
   const canRemove = (node: Bookmark) => node.id !== top && !data.permanentIds.has(node.id) && !node.unmodifiable;
-  const organize = (write: () => Promise<unknown>) => {
-    if (organizationWrite.current) return;
+  const organize = (write: () => Promise<unknown>, orderId?: string) => {
+    if (organizationWrite.current) {
+      if (orderId !== undefined) pendingOrders.current.set(orderId, write);
+      return;
+    }
     organizationWrite.current = true;
     setOrganizing(true);
     setOrganizeFailure(undefined);
     void write().catch(() => setOrganizeFailure(() => () => organize(write))).finally(() => {
       organizationWrite.current = false;
+      const next = pendingOrders.current.entries().next();
+      if (!next.done) {
+        const [id, write] = next.value;
+        pendingOrders.current.delete(id);
+        organize(write, id);
+        return;
+      }
       setOrganizing(false);
       reload();
     });
@@ -748,8 +765,11 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   const graph: GraphState = {
     privacy, setPrivacy, activate, canRemove,
     order: id => folderOrder(data, id),
-    setOrder: (id, mode) => organize(() => setFolderOrder(id, mode)),
-    orderPending: organizing,
+    setOrder: (id, mode) => organize(() => setFolderOrder(id, mode), id),
+    focusOrder: id => {
+      resetPointerPan();
+      if (id !== chosen) setHoveredId(id);
+    },
     target: dropTarget,
     focus: node => setFocusId(node.id),
     edit: node => {
@@ -1065,7 +1085,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     frame.setAttribute("data-dragging", "");
   };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (itemDrag.current) return;
+    if (itemDrag.current || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
     const start = drag.current;
     const frame = event.currentTarget;
@@ -1260,7 +1280,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
           onScroll={event => readWheelPan(event.currentTarget)} onPointerLeave={() => {
-            if (!editorOpen && !itemDrag.current?.active) setHoveredId(undefined);
+            if (!editorOpen && !itemDrag.current?.active && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
