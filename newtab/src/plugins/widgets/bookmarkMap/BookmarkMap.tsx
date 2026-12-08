@@ -638,6 +638,27 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     droppedFocus.current = undefined;
     if (active && document.activeElement === document.body) buttonFor(focus.id)?.focus({ preventScroll: true });
   }, [active, data]);
+  useLayoutEffect(() => {
+    if (!active || draggedId) return;
+    const menu = canvas.current?.querySelector<HTMLElement>(hoveredId !== undefined
+      ? ".bm-point[data-hovered] .bm-node-tools"
+      : ".bm-point:has(:focus-visible) .bm-node-tools");
+    if (!menu?.dataset.toolsFor) return;
+    const bounds = menu.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const covered: HTMLElement[] = [];
+    for (const id of pathTo(data, menu.dataset.toolsFor).slice(0, -1)) {
+      const button = buttonFor(id);
+      const point = button?.closest<HTMLElement>(".bm-point[data-path], .bm-origin[data-folder]");
+      if (!button || !point) continue;
+      const row = button.getBoundingClientRect();
+      if (row.left < bounds.right && row.right > bounds.left && row.top < bounds.bottom && row.bottom > bounds.top) {
+        point.setAttribute("data-menu-covered", "");
+        covered.push(point);
+      }
+    }
+    return () => covered.forEach(point => point.removeAttribute("data-menu-covered"));
+  }, [active, data, draggedId, focusId, hoveredId, renderedColumns]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
