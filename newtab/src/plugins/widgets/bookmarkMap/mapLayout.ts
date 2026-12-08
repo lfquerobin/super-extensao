@@ -85,10 +85,9 @@ export function isBetweenPreviewRows({ children }: Wire, current: Point, { x, y 
     x >= current.x && x <= current.x + Math.max(current.width, neighbor.width);
 }
 
-export function isAlongPreviewLinks({ children }: Wire, current: Point, { x, y }: Position, margin: number) {
-  if (current.node.url === undefined) return false;
+export function isAlongPreviewRows({ children }: Wire, current: Point, { x, y }: Position, margin: number) {
   const first = children[0], last = children[children.length - 1];
-  return x >= current.x && x <= current.x + current.width + margin &&
+  return x >= current.x - margin && x <= current.x + current.width + margin &&
     y >= first.y - first.height / 2 && y <= last.y + last.height / 2;
 }
 

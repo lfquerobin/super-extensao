@@ -9,7 +9,7 @@ import {
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmark, openBookmark, openPrivateSettings,
   PrivateAccessRequired, readAutoOpen, removeBookmark, setAutoOpen, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isAlongPreviewLinks, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
+import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -765,8 +765,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
       const hoverButton = hovered && buttonFor(hovered.node.id);
       const isChild = point && point.node.parentId === hoveredId;
       const isParent = id !== undefined && id === hovered?.node.parentId;
+      const isSibling = point && point.node.parentId === hovered?.node.parentId;
       let approaching = false;
-      if (hovered && hoverButton && anchor && anchor.id === hoveredId && !isChild && !isParent) {
+      if (hovered && hoverButton && anchor && anchor.id === hoveredId && !isChild && !isParent && !isSibling) {
         const pointer = { x: event.clientX, y: event.clientY };
         const margin = 6;
         const actions = hoverButton.parentElement?.querySelector<HTMLElement>(".bm-node-tools");
@@ -793,13 +794,13 @@ function BookmarkGraph({ data, dialog, active, close }: {
               (position.x >= hovered.x + hovered.width && position.x <= outgoing.children[0].x &&
                 isNearWire(outgoing, position.x, position.y, tolerance));
           }
-          if (!approaching && (!point || point.node.parentId !== hovered.node.parentId)) {
+          if (!approaching) {
             const incomingIndex = scene.wires.findIndex(wire => wire.parent.node.id === hovered.node.parentId);
             if (incomingIndex > 0) {
               const incoming = scene.wires[incomingIndex];
               const preceding = scene.wires[incomingIndex - 1];
               approaching = isBetweenPreviewRows(incoming, hovered, position) ||
-                isAlongPreviewLinks(incoming, hovered, position, tolerance) ||
+                isAlongPreviewRows(incoming, hovered, position, tolerance) ||
                 ((!point || !preceding.children.includes(point)) &&
                   isInPreviousColumnApproach(preceding, incoming.parent, hovered, toCanvas(anchor), position, tolerance));
             }
