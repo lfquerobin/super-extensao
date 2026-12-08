@@ -34,6 +34,7 @@ type WheelPan = CameraPosition & { baseLeft?: number; baseTop?: number };
 const mapZoom = 1.08;
 const renderScrollStep = 160;
 const renderMargin = 320;
+const toolsBlurVerticalPadding = 32;
 const openWithoutConfirmation = 5;
 type FolderOpening = { folder: Bookmark; ids: string[] };
 
@@ -633,11 +634,13 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   useLayoutEffect(() => {
     if (!active || !canvas.current || draggedId) return;
     const toolbars = canvas.current.querySelectorAll<HTMLElement>(
-      ".bm-point[data-hovered] > .bm-folder-tools, .bm-point:has(:focus-visible) > .bm-folder-tools",
+      ".bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools",
     );
     if (!toolbars.length) return;
     const actions = Array.from(toolbars, toolbar => ({
       bounds: toolbar.getBoundingClientRect(),
+      id: toolbar.dataset.toolsFor,
+      folder: toolbar.classList.contains("bm-folder-tools"),
       parentId: data.nodes.get(toolbar.dataset.toolsFor ?? "")?.parentId,
     }));
     const covered: HTMLButtonElement[] = [];
@@ -646,17 +649,20 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     );
     candidates.forEach(button => {
       if (button.closest(".bm-point[data-hovered]") || button.matches(":focus-visible")) return;
-      const parentId = data.nodes.get(button.dataset.bookmarkId ?? "")?.parentId;
+      const id = button.dataset.bookmarkId;
+      const parentId = data.nodes.get(id ?? "")?.parentId;
       const bounds = button.getBoundingClientRect();
-      if (actions.some(({ parentId: toolbarParentId, bounds: toolbar }) =>
-        parentId !== toolbarParentId && toolbar.left < bounds.right && toolbar.right > bounds.left &&
-        Math.min(toolbar.bottom, bounds.bottom) - Math.max(toolbar.top, bounds.top) > bounds.height / 4,
+      if (actions.some(({ id: ownerId, folder, parentId: toolbarParentId, bounds: toolbar }) =>
+        id !== ownerId && (!folder || parentId !== toolbarParentId)
+        && toolbar.left < bounds.right && toolbar.right > bounds.left
+        && Math.min(toolbar.bottom + toolsBlurVerticalPadding, bounds.bottom)
+          - Math.max(toolbar.top - toolsBlurVerticalPadding, bounds.top) > bounds.height / 4,
       )) {
-        button.setAttribute("data-behind-folder-tools", "");
+        button.setAttribute("data-behind-node-tools", "");
         covered.push(button);
       }
     });
-    return () => covered.forEach(button => button.removeAttribute("data-behind-folder-tools"));
+    return () => covered.forEach(button => button.removeAttribute("data-behind-node-tools"));
   }, [active, data, renderedColumns, hoveredId, focusId, draggedId]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
