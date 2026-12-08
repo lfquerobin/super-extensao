@@ -461,8 +461,9 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const resetPointerPan = () => {
     pointerPan.current = undefined;
   };
-  const centerCamera = useCallback((behavior: ScrollBehavior = "auto") => {
+  const centerCamera = useCallback((animate = false) => {
     pointerPan.current = undefined;
+    const behavior = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
   }, [marginX, rootScrollTop]);
 
@@ -473,7 +474,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const recenterOnReturn = () => {
       if (document.visibilityState === "hidden") return;
       setHoveredId(undefined);
-      centerCamera();
+      centerCamera(true);
     };
     document.addEventListener("visibilitychange", recenterOnReturn);
     browserWindow?.addEventListener("focus", recenterOnReturn);
@@ -491,7 +492,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
-    centerCamera();
+    centerCamera(true);
     restoreSearchFocus.current = restoreFocus;
     setQuery(undefined);
   };
@@ -536,11 +537,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const frame = viewport.current;
     const button = buttonFor(id);
     if (!frame || !button) return;
-    const behavior = center && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     if (id === chosen && center) {
-      centerCamera(behavior);
+      centerCamera(true);
       return;
     }
+    const behavior = center && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     const visible = frame.getBoundingClientRect();
     const bounds = button.getBoundingClientRect();
     const margin = 16;
