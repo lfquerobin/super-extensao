@@ -422,7 +422,7 @@ template {
 }
 .bm-trail { position: absolute; z-index: 4; inset: var(--space-3) auto auto var(--bm-inset); display: grid; gap: 3px; max-width: min(180px, 25%); }
 .bm-trail[data-at-root] { visibility: hidden; }
-.bm-trail button, .bm-origin > button {
+.bm-trail button, .bm-origin > button[data-bookmark-id] {
   width: max-content;
   max-width: 100%;
   border: 0;
@@ -434,7 +434,7 @@ template {
 }
 .bm-trail button { overflow: hidden; text-overflow: ellipsis; border-radius: var(--control-radius); }
 .bm-trail button:not([aria-current])::before { content: "‹ "; color: var(--accent); }
-.bm-trail button[aria-current], .bm-origin > button { color: var(--accent); }
+.bm-trail button[aria-current], .bm-origin > button[data-bookmark-id] { color: var(--accent); }
 .bm-trail button:is(:hover, [aria-current]) { background: var(--raised); }
 .bm-stage { position: absolute; inset: 0; }
 .bm-viewport {
@@ -458,7 +458,7 @@ template {
   z-index: 1;
 }
 .bm-origin[data-folder] { z-index: 4; }
-.bm-origin > button {
+.bm-origin > button[data-bookmark-id] {
   width: 100%;
   font: var(--font-body)/1.4 var(--ui-font);
   text-align: center;
@@ -493,12 +493,12 @@ template {
   text-align: left;
   font: var(--font-body)/1.4 var(--ui-font);
 }
-.bm-origin > button, .bm-dialog .bm-node {
+.bm-origin > button[data-bookmark-id], .bm-dialog .bm-node {
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
   background: var(--surface);
 }
-.bm-origin > button {
+.bm-origin > button[data-bookmark-id] {
   border-color: color-mix(in srgb, var(--line), var(--accent) 28%);
   background: var(--raised);
   font-weight: var(--weight-title);
@@ -506,11 +506,10 @@ template {
 .bm-dialog .bm-node:not(.bm-link) { background: var(--raised); }
 .bm-node i { color: var(--muted); }
 .bm-dialog .bm-node.bm-major { padding-inline: 9px; }
-.bm-dialog .bm-node.bm-folder-node { padding-left: 28px; }
 .bm-folder-menu {
   position: absolute;
   z-index: 1;
-  inset: 50% auto auto 4px;
+  inset: 50% 100% auto auto;
   display: grid;
   place-items: center;
   width: 20px;
@@ -520,14 +519,21 @@ template {
   border: 0;
   border-radius: var(--control-radius);
   background: transparent;
+  opacity: 0;
+  pointer-events: none;
 }
-.bm-folder-menu:is(:hover, :focus-visible, [aria-pressed="true"]) { background: var(--raised); }
+.bm-point:is([data-hovered], [data-menu-open], :has(:focus-visible)) > .bm-folder-menu,
+.bm-origin:is(:hover, [data-menu-open], :has(:focus-visible)) > .bm-folder-menu {
+  opacity: 1;
+  pointer-events: auto;
+}
+.bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--raised); }
 .bm-folder-menu i { color: var(--muted); }
-.bm-folder-menu:is(:hover, :focus-visible, [aria-pressed="true"]) i { color: var(--accent); }
+.bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) i { color: var(--accent); }
 .bm-major > i:first-child { width: 15px; }
 .bm-favicon { flex: none; object-fit: contain; }
 .bm-major > span { flex: 1; min-width: max-content; }
-.bm-origin > button:hover,
+.bm-origin > button[data-bookmark-id]:hover,
 .bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),
 .bm-point[data-hovered] .bm-node, .bm-link-wrap:has(:focus-visible) .bm-link {
   color: var(--accent);
@@ -573,28 +579,19 @@ template {
 .bm-folder-tools::before { right: 6px; }
 .bm-link-tools { left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
 .bm-folder-tools {
-  right: 100%;
+  right: calc(100% + 20px);
   padding-right: 12px;
   justify-items: start;
   transform: translateY(-50%);
 }
 .bm-folder-tools-status { position: absolute; top: 100%; left: 0; }
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools, .bm-origin .bm-folder-tools {
-  visibility: visible; opacity: 1;
-}
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools,
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools,
-.bm-origin .bm-folder-tools {
+:is(.bm-point, .bm-origin)[data-menu-open] > .bm-folder-tools {
+  visibility: visible;
+  opacity: 1;
   pointer-events: auto;
 }
-.bm-point[data-menu-open] > .bm-folder-tools { visibility: visible; opacity: 1; pointer-events: auto; }
-.bm-point[data-menu-closed] > .bm-folder-tools,
-.bm-canvas[data-pinned-menu] .bm-point:not([data-menu-open]) > .bm-folder-tools {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
 .bm-node-tools label, .bm-node-tools > button {
   display: grid;
   grid-template-columns: 17px auto;
@@ -728,7 +725,7 @@ template {
 .bm-order select:disabled { color: var(--muted); opacity: 1; }
 .bm-order small { grid-column: 2 / -1; color: var(--muted); white-space: normal; }
 .bm-layout[data-item-dragging], .bm-layout[data-item-dragging] button { cursor: grabbing; user-select: none; }
-.bm-layout[data-item-dragging] .bm-node-tools { visibility: hidden; pointer-events: none; }
+.bm-layout[data-item-dragging] :is(.bm-node-tools, .bm-folder-menu) { visibility: hidden; pointer-events: none; }
 .bm-layout[data-item-dragging] .bm-trail { visibility: visible; }
 .bm-dialog :is(.bm-point, .bm-origin)[data-drop="inside"] > button,
 .bm-dialog .bm-trail button[data-drop="inside"] {
