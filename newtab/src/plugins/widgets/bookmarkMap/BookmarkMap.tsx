@@ -496,14 +496,15 @@ function BookmarkGraph({ data, dialog, active, close }: {
   }, [active, resumeCameraWithPointer]);
 
   const startSearch = () => {
-    resetPointerPan();
+    if (pointerPan.current) pointerPan.current.started = true;
     setHoveredId(undefined);
     searchReturnFocus.current = document.activeElement as HTMLElement | null;
     setQuery("");
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
-    resumeCameraWithPointer();
+    if (pointerPan.current) pointerPan.current.started = true;
+    else resumeCameraWithPointer();
     restoreSearchFocus.current = restoreFocus;
     setQuery(undefined);
   };
@@ -850,14 +851,19 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (item && id !== undefined && id === nextHover) {
       hoverAnchor.current = { id, x: event.clientX, y: event.clientY };
     } else if (nextHover !== hoveredId) hoverAnchor.current = undefined;
-    if (tools || searching || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  };
+  const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
+    const frame = viewport.current;
+    const target = event.target as Element;
+    if (!frame || drag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode) return;
+    if (target.closest("[data-tools-for]") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       resetPointerPan();
       return;
     }
     const bounds = frame.getBoundingClientRect();
     if (frame.clientWidth !== size.width || frame.clientHeight !== size.height) return;
     const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
-    if (item && id === chosen) {
+    if (!searching && target.closest<HTMLButtonElement>("button[data-bookmark-id]")?.dataset.bookmarkId === chosen) {
       centerCamera();
       pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
       return;
@@ -880,7 +886,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     cameraResume.current = undefined;
     const previous = pointerPan.current;
     if (!previous) {
-      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
+      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: searching || !frame.contains(target) };
       return;
     }
     if (previous.x === x && previous.y === y) return;
@@ -902,12 +908,23 @@ function BookmarkGraph({ data, dialog, active, close }: {
   };
   useEffect(() => {
     if (!active || !dialog) return;
+    const header = dialog.querySelector<HTMLElement>(".bm-header");
+    const leavePage = () => {
+      resetPointerPan();
+      cameraResume.current = "waiting";
+    };
     dialog.addEventListener("keydown", onKey);
-    return () => dialog.removeEventListener("keydown", onKey);
-  }, [active, dialog, onKey]);
+    dialog.addEventListener("pointerleave", leavePage);
+    header?.addEventListener("pointermove", moveCamera);
+    return () => {
+      dialog.removeEventListener("keydown", onKey);
+      dialog.removeEventListener("pointerleave", leavePage);
+      header?.removeEventListener("pointermove", moveCamera);
+    };
+  }, [active, dialog, onKey, moveCamera]);
 
   return (
-    <div className="bm-layout">
+    <div className="bm-layout" onPointerMove={moveCamera}>
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
           {id === top ? t("Bookmark root") : data.nodes.get(id)?.title || t("Unnamed folder")}
@@ -917,7 +934,6 @@ function BookmarkGraph({ data, dialog, active, close }: {
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={() => {
-            resetPointerPan();
             if (!editorOpen) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
