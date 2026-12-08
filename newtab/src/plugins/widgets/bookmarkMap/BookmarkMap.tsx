@@ -221,7 +221,7 @@ function BookmarkRedirect({ onEscape }: { onEscape?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const label = useId();
   useLayoutEffect(() => openModal(dialog.current!, () => {}), []);
-  return <dialog ref={dialog} className="bm-redirect ui-card" aria-labelledby={label}
+  return <dialog ref={dialog} className="bm-redirect" aria-labelledby={label}
     onKeyDownCapture={event => { if (event.key === "Escape") onEscape?.(); }}>
     <span className="bm-redirect-spinner" aria-hidden="true" />
     <span id={label} role="status">{t("Redirecting…")}</span>
