@@ -180,19 +180,19 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   const inheritedLabel = t("Required by a parent folder");
   return (
     <span className={`bm-node-tools ${folder ? "bm-folder-tools" : "bm-link-tools"}`} data-tools-for={node.id}>
-      <label title={inherited ? inheritedLabel : undefined}>
+      <label title={inherited ? inheritedLabel : folder ? label : undefined}>
         <input type="checkbox" checked={enabled} disabled={inherited}
           aria-label={inherited ? `${label} · ${inheritedLabel}` : label}
           onChange={event => graph.setPrivacy(node.id, event.target.checked)} />
-        <span className="bm-switch" aria-hidden="true" />{label}
+        <span className="bm-switch" aria-hidden="true" />{folder ? t("Private tabs") : label}
       </label>
       {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
         <Icon name="edit-2" size={12} />{t("Edit")}
       </button>}
-      {folder && !node.unmodifiable && <button type="button" onClick={() => graph.add(node)}>
-        <Icon name="plus" size={12} />{t("Add bookmark")}
+      {folder && !node.unmodifiable && <button type="button" aria-label={t("Add bookmark")} title={t("Add bookmark")} onClick={() => graph.add(node)}>
+        <Icon name="plus" size={12} />
       </button>}
-      {draft && <SaveStatus slot={draft} />}
+      {draft && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
   );
 }
@@ -622,7 +622,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     }
   };
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input")) return;
+    if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input, [data-tools-for]")) return;
     resetPointerPan();
     setHoveredId(undefined);
     const frame = event.currentTarget;
@@ -662,13 +662,16 @@ function BookmarkGraph({ data, dialog, active, close }: {
         const actions = hoverButton.parentElement?.querySelector<HTMLElement>(".bm-node-tools");
         const actionBounds = actions?.getBoundingClientRect();
         if (actionBounds) {
-          const onLeft = hovered.node.url === undefined;
-          const padding = 12 * mapZoom;
-          approaching = isInPointerCorridor(anchor, pointer, {
-            nearX: onLeft ? actionBounds.right - padding : actionBounds.left + padding,
-            farX: onLeft ? actionBounds.left : actionBounds.right,
-            top: actionBounds.top, bottom: actionBounds.bottom,
-          }, margin);
+          // Use the vertical axis for actions above a folder and the horizontal axis for link actions.
+          approaching = hovered.node.url === undefined
+            ? isInPointerCorridor({ x: anchor.y, y: anchor.x }, { x: pointer.y, y: pointer.x }, {
+              nearX: actionBounds.bottom, farX: actionBounds.top,
+              top: actionBounds.left, bottom: actionBounds.right,
+            }, margin)
+            : isInPointerCorridor(anchor, pointer, {
+              nearX: actionBounds.left + 12 * mapZoom, farX: actionBounds.right,
+              top: actionBounds.top, bottom: actionBounds.bottom,
+            }, margin);
         }
         const canvasBounds = canvas.current?.getBoundingClientRect();
         if (!approaching && canvasBounds) {

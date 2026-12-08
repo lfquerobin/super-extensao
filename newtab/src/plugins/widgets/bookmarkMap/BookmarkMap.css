@@ -202,17 +202,28 @@
 }
 .bm-link-tools { left: 100%; padding-left: 12px; transform: translate(4px, -50%); }
 .bm-folder-tools {
-  right: 100%;
-  padding-right: 12px;
-  justify-items: start;
-  transform: translate(-4px, -50%);
+  top: auto;
+  bottom: calc(100% + 1px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: var(--control-radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: color-mix(in srgb, var(--bg) 88%, var(--bm-glass-active));
+  backdrop-filter: var(--bm-glass-blur);
 }
+.bm-origin .bm-folder-tools { left: auto; right: 0; }
+.bm-folder-tools > button:last-of-type { display: flex; justify-content: center; min-width: 20px; }
+.bm-folder-tools-status { position: absolute; bottom: 100%; left: 0; }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-node-tools, .bm-origin .bm-folder-tools {
-  visibility: visible; opacity: 1; transform: translate(0, -50%);
+  visibility: visible; opacity: 1;
 }
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
 .bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools,
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools :is(label, button),
-.bm-origin .bm-folder-tools :is(label, button) {
+.bm-point:is([data-hovered], :has(:focus-visible)) .bm-folder-tools,
+.bm-origin .bm-folder-tools {
   pointer-events: auto;
 }
 .bm-node-tools label, .bm-node-tools > button {
