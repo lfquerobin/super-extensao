@@ -123,6 +123,14 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     "../../../views/shared": { Icon: () => null },
     "../../../../../ui/autosave": require("../ui/autosave"),
   };
+  let reducedMotion = false;
+  let nextFrame = 0;
+  const animationFrames = new Map();
+  const stepCameraAnimation = () => {
+    const pending = [...animationFrames.values()];
+    animationFrames.clear();
+    pending.forEach(callback => callback());
+  };
   const source = path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap");
   function load(name) {
     const file = path.join(source, name);
@@ -131,7 +139,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
     }).outputText, {
       exports, document: doc, URL, navigator: w.navigator, CSS: { escape: value => value }, setTimeout, clearTimeout,
-      matchMedia: () => ({ matches: false }), ResizeObserver: class { observe() {} disconnect() {} },
+      matchMedia: () => ({ matches: reducedMotion }), ResizeObserver: class { observe() {} disconnect() {} },
+      requestAnimationFrame(callback) {
+        animationFrames.set(++nextFrame, callback);
+        return nextFrame;
+      },
+      cancelAnimationFrame: id => animationFrames.delete(id),
       require(id) {
         if (id in mocks) return mocks[id];
         if (id.endsWith(".css")) return {};
@@ -226,8 +239,69 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const pointerAt = (target, clientX, clientY) => act(async () => {
       Simulate.pointerMove(target, { pointerType: "mouse", clientX, clientY });
     });
-    const hover = id => pointerAt(node(id), id === "4" ? 413 : 320, 200);
     const background = query(".bm-canvas");
+    Object.defineProperties(mapFrame, {
+      clientWidth: { configurable: true, value: 800 },
+      clientHeight: { configurable: true, value: 600 },
+      scrollWidth: { configurable: true, value: 1600 },
+      scrollHeight: { configurable: true, value: 1200 },
+    });
+    mapFrame.getBoundingClientRect = () => ({ left: 0, top: 50, width: 800, height: 600 });
+    mapFrame.scrollTo({ left: 300, top: 250 });
+    const beforePointer = camera();
+    await pointerAt(background, 500, 220);
+    assert.deepEqual(camera(), beforePointer);
+    await pointerAt(background, 530, 220);
+    await pointerAt(background, 560, 290);
+    assert.equal(animationFrames.size, 1);
+    stepCameraAnimation();
+    assert.ok(camera()[0] > beforePointer[0] && camera()[1] > beforePointer[1]);
+    for (let step = 0; step < 12; step++) stepCameraAnimation();
+    assert.equal(animationFrames.size, 0);
+    const settledCamera = camera();
+    await pointerAt(background, 560, 290);
+    assert.deepEqual(camera(), settledCamera);
+
+    await pointerAt(background, 620, 310);
+    assert.equal(animationFrames.size, 1);
+    await act(async () => w.dispatchEvent(new w.Event("blur")));
+    assert.equal(animationFrames.size, 0);
+    await act(async () => w.dispatchEvent(new w.Event("focus")));
+    await pointerAt(background, 640, 300);
+    assert.deepEqual(camera(), settledCamera);
+    assert.equal(animationFrames.size, 0);
+    await pointerAt(background, 690, 320);
+    stepCameraAnimation();
+    assert.ok(camera()[0] > settledCamera[0]);
+
+    reducedMotion = true;
+    await act(async () => w.dispatchEvent(new w.Event("focus")));
+    const beforeReducedMotion = camera();
+    await pointerAt(background, 500, 200);
+    assert.deepEqual(camera(), beforeReducedMotion);
+    await pointerAt(background, 600, 260);
+    assert.ok(camera()[0] > beforeReducedMotion[0] && camera()[1] > beforeReducedMotion[1]);
+    assert.equal(animationFrames.size, 0);
+
+    await act(async () => query(".bm-search-trigger").click());
+    const beforeSearchMove = camera();
+    await pointerAt(search(), 660, 260);
+    assert.ok(camera()[0] > beforeSearchMove[0]);
+    const header = query(".bm-header");
+    const beforeHeaderMove = camera();
+    const headerMove = new w.MouseEvent("pointermove", { bubbles: true, clientX: 720, clientY: 25 });
+    Object.defineProperty(headerMove, "pointerType", { value: "mouse" });
+    await act(async () => header.dispatchEvent(headerMove));
+    assert.ok(camera()[0] > beforeHeaderMove[0]);
+    assert.equal(animationFrames.size, 0);
+
+    reducedMotion = false;
+    await act(async () => key("Escape"));
+    delete mapFrame.getBoundingClientRect;
+    for (const key of ["clientWidth", "clientHeight", "scrollWidth", "scrollHeight"]) delete mapFrame[key];
+    await act(async () => key("r"));
+    assert.deepEqual(camera(), home);
+    const hover = id => pointerAt(node(id), id === "4" ? 413 : 320, 200);
     await hover("4");
     assert.ok(node("3"));
     assert.equal(node("7"), null);

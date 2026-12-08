@@ -15,7 +15,12 @@ import "./BookmarkMap.css";
 type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
 type Drag = { pointer: number; x: number; y: number; left: number; top: number };
-type PointerPan = { x: number; y: number; fractionX: number; fractionY: number; started: boolean };
+type PointerPan = {
+  x: number; y: number;
+  left: number; top: number;
+  appliedLeft: number; appliedTop: number;
+  request?: number;
+};
 const mapZoom = 1.08;
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
 type GraphState = {
@@ -356,7 +361,6 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const resultsId = useId();
   const drag = useRef<Drag>();
   const pointerPan = useRef<PointerPan>();
-  const cameraResume = useRef<"waiting" | { left: number; top: number }>();
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<{ left: number; top: number }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
@@ -459,52 +463,44 @@ function BookmarkGraph({ data, dialog, active, close }: {
     return { enabled: inherited || privateRule(node.id), inherited, draft: privacyDrafts[node.id] };
   };
 
-  const resetPointerPan = () => {
+  const resetPointerPan = useCallback(() => {
+    const request = pointerPan.current?.request;
+    if (request !== undefined) cancelAnimationFrame(request);
     pointerPan.current = undefined;
-  };
+  }, []);
   const centerCamera = useCallback((animate = false) => {
-    pointerPan.current = undefined;
-    cameraResume.current = undefined;
+    resetPointerPan();
     const behavior = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
-  }, [marginX, rootScrollTop]);
-  const resumeCameraWithPointer = useCallback(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      centerCamera();
-      return;
-    }
-    pointerPan.current = undefined;
-    // Wait for a fresh pointer position, especially after returning from another tab.
-    cameraResume.current = "waiting";
-  }, [centerCamera]);
+  }, [marginX, rootScrollTop, resetPointerPan]);
 
   useEffect(() => {
-    if (!active || !viewport.current) return;
-    const document = viewport.current.ownerDocument;
+    const frame = viewport.current;
+    if (!active || !frame) return;
+    const document = frame.ownerDocument;
     const browserWindow = document.defaultView;
-    const onReturn = () => {
-      if (document.visibilityState === "hidden") return;
+    const onVisibilityOrFocus = () => {
+      resetPointerPan();
       setHoveredId(undefined);
-      resumeCameraWithPointer();
     };
-    document.addEventListener("visibilitychange", onReturn);
-    browserWindow?.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    browserWindow?.addEventListener("blur", onVisibilityOrFocus);
+    browserWindow?.addEventListener("focus", onVisibilityOrFocus);
     return () => {
-      document.removeEventListener("visibilitychange", onReturn);
-      browserWindow?.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      browserWindow?.removeEventListener("blur", onVisibilityOrFocus);
+      browserWindow?.removeEventListener("focus", onVisibilityOrFocus);
+      resetPointerPan();
     };
-  }, [active, resumeCameraWithPointer]);
+  }, [active, resetPointerPan]);
 
   const startSearch = () => {
-    if (pointerPan.current) pointerPan.current.started = true;
     setHoveredId(undefined);
     searchReturnFocus.current = document.activeElement as HTMLElement | null;
     setQuery("");
     setResultIndex(0);
   };
   const closeSearch = (restoreFocus = true) => {
-    if (pointerPan.current) pointerPan.current.started = true;
-    else resumeCameraWithPointer();
     restoreSearchFocus.current = restoreFocus;
     setQuery(undefined);
   };
@@ -569,6 +565,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const boundedLeft = Math.max(0, Math.min(left, frame.scrollWidth - frame.clientWidth));
     const boundedTop = Math.max(0, Math.min(y, frame.scrollHeight - frame.clientHeight));
     if (boundedLeft !== frame.scrollLeft || boundedTop !== frame.scrollTop) {
+      resetPointerPan();
       frame.scrollTo({ left: boundedLeft, top: boundedTop, behavior });
     }
   };
@@ -643,8 +640,12 @@ function BookmarkGraph({ data, dialog, active, close }: {
   useLayoutEffect(() => {
     const frame = viewport.current;
     if (!active || !frame) return;
+    let previousWidth = frame.clientWidth, previousHeight = frame.clientHeight;
     const resize = () => {
       const width = frame.clientWidth, height = frame.clientHeight;
+      if (width !== previousWidth || height !== previousHeight) resetPointerPan();
+      previousWidth = width;
+      previousHeight = height;
       const centerY = Math.round((frame.ownerDocument.defaultView?.innerHeight || height) / 2 - frame.getBoundingClientRect().top);
       if (width && height) setSize(current => current.width === width && current.height === height && current.centerY === centerY
         ? current : { width, height, centerY });
@@ -653,12 +654,11 @@ function BookmarkGraph({ data, dialog, active, close }: {
     const observer = new ResizeObserver(resize);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [active]);
+  }, [active, resetPointerPan]);
 
   useLayoutEffect(() => {
     if (!active) {
       lastOrigin.current = undefined;
-      cameraResume.current = undefined;
       resetPointerPan();
       setHoveredId(undefined);
       setQuery(undefined);
@@ -669,6 +669,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
     if (!frame) return;
     if (frame.clientWidth === size.width && frame.clientHeight === size.height) {
       const previous = lastOrigin.current;
+      if (!previous || previous.left !== marginX || previous.top !== rootScrollTop) resetPointerPan();
       if (!previous || previous.left !== marginX) {
         frame.scrollLeft = previous ? frame.scrollLeft + marginX - previous.left : marginX;
       }
@@ -692,7 +693,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       setFocusId(added.id);
       focusButton(added.id);
     }
-  }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints]);
+  }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || removeNode) return;
@@ -771,7 +772,6 @@ function BookmarkGraph({ data, dialog, active, close }: {
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0 || (event.target as Element).closest("button, label, input, [data-tools-for]")) return;
     resetPointerPan();
-    cameraResume.current = undefined;
     setHoveredId(undefined);
     const frame = event.currentTarget;
     drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop };
@@ -852,54 +852,76 @@ function BookmarkGraph({ data, dialog, active, close }: {
       hoverAnchor.current = { id, x: event.clientX, y: event.clientY };
     } else if (nextHover !== hoveredId) hoverAnchor.current = undefined;
   };
+  const applyPointerPan = (frame: HTMLDivElement, motion: PointerPan) => {
+    motion.request = undefined;
+    if (frame.scrollLeft !== motion.appliedLeft || frame.scrollTop !== motion.appliedTop) {
+      // An independent scroll took over while the pointer update was queued.
+      resetPointerPan();
+      return;
+    }
+    const left = Math.min(motion.left, Math.max(0, frame.scrollWidth - frame.clientWidth));
+    const top = Math.min(motion.top, Math.max(0, frame.scrollHeight - frame.clientHeight));
+    motion.left = left;
+    motion.top = top;
+    const dx = left - motion.appliedLeft, dy = top - motion.appliedTop;
+    const immediate = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const settleX = immediate || Math.abs(dx) <= 2;
+    const settleY = immediate || Math.abs(dy) <= 2;
+    frame.scrollTo({
+      left: settleX ? left : motion.appliedLeft + dx * .5,
+      top: settleY ? top : motion.appliedTop + dy * .5,
+      behavior: "auto",
+    });
+    motion.appliedLeft = frame.scrollLeft;
+    motion.appliedTop = frame.scrollTop;
+    if (!settleX || !settleY) motion.request = requestAnimationFrame(() => applyPointerPan(frame, motion));
+  };
+
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
     const frame = viewport.current;
-    const target = event.target as Element;
-    if (!frame || drag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode) return;
-    if (target.closest("[data-tools-for]") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!active || !frame || drag.current || event.pointerType !== "mouse" || editorOpen || addFolder || removeNode) return;
+    const target = event.target as Element | null;
+    if (!target?.closest || target.closest("[data-tools-for]")) {
       resetPointerPan();
       return;
     }
     const bounds = frame.getBoundingClientRect();
-    if (frame.clientWidth !== size.width || frame.clientHeight !== size.height) return;
-    const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
-    if (!searching && target.closest<HTMLButtonElement>("button[data-bookmark-id]")?.dataset.bookmarkId === chosen) {
-      centerCamera();
-      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: false };
+    if (bounds.width <= 2 || bounds.height <= 2) {
+      resetPointerPan();
       return;
     }
+    const { clientX: x, clientY: y } = event;
+    const motion = pointerPan.current;
+    const left = frame.scrollLeft, top = frame.scrollTop;
+    if (!motion) {
+      pointerPan.current = { x, y, left, top, appliedLeft: left, appliedTop: top };
+      return;
+    }
+    if (motion.x === x && motion.y === y) return;
+    if (motion.appliedLeft !== left || motion.appliedTop !== top) {
+      frame.scrollTo({ left, top, behavior: "auto" });
+      motion.left = motion.appliedLeft = left;
+      motion.top = motion.appliedTop = top;
+    }
+
     const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
-    const resuming = cameraResume.current;
-    if (resuming && (resuming === "waiting" ||
-      Math.abs(frame.scrollLeft - resuming.left) > 1 || Math.abs(frame.scrollTop - resuming.top) > 1)) {
-      const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth,
-        marginX + pointerCameraOffset(x, bounds.width, rootX)));
-      const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight,
-        rootScrollTop + pointerCameraOffset(y, bounds.height, size.centerY)));
-      if (resuming === "waiting" || Math.abs(resuming.left - left) >= 1 || Math.abs(resuming.top - top) >= 1) {
-        cameraResume.current = { left, top };
-        frame.scrollTo({ left, top, behavior: "smooth" });
-      }
-      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: true };
-      return;
+    const rootY = (frame.ownerDocument.defaultView?.innerHeight ?? bounds.height) / 2 - bounds.top;
+    const dx = pointerCameraOffset(x - bounds.left, bounds.width, rootX)
+      - pointerCameraOffset(motion.x - bounds.left, bounds.width, rootX);
+    const dy = pointerCameraOffset(y - bounds.top, bounds.height, rootY)
+      - pointerCameraOffset(motion.y - bounds.top, bounds.height, rootY);
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const gain = reducedMotion ? .5 : 1;
+    motion.x = x;
+    motion.y = y;
+    motion.left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, motion.left + dx * gain));
+    motion.top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, motion.top + dy * gain));
+    if (reducedMotion) {
+      if (motion.request !== undefined) cancelAnimationFrame(motion.request);
+      applyPointerPan(frame, motion);
+    } else if (motion.request === undefined) {
+      motion.request = requestAnimationFrame(() => applyPointerPan(frame, motion));
     }
-    cameraResume.current = undefined;
-    const previous = pointerPan.current;
-    if (!previous) {
-      pointerPan.current = { x, y, fractionX: 0, fractionY: 0, started: searching || !frame.contains(target) };
-      return;
-    }
-    if (previous.x === x && previous.y === y) return;
-    const atHome = !previous.started &&
-      Math.abs(frame.scrollLeft - marginX) <= 1 && Math.abs(frame.scrollTop - rootScrollTop) <= 1;
-    const fromX = atHome ? rootX : previous.x, fromY = atHome ? size.centerY : previous.y;
-    const dx = pointerCameraOffset(x, bounds.width, rootX) - pointerCameraOffset(fromX, bounds.width, rootX);
-    const dy = pointerCameraOffset(y, bounds.height, size.centerY) - pointerCameraOffset(fromY, bounds.height, size.centerY);
-    const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, frame.scrollLeft + previous.fractionX + dx));
-    const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, frame.scrollTop + previous.fractionY + dy));
-    frame.scrollLeft = left;
-    frame.scrollTop = top;
-    pointerPan.current = { x, y, fractionX: left - frame.scrollLeft, fractionY: top - frame.scrollTop, started: true };
   };
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer !== event.pointerId) return;
@@ -909,19 +931,15 @@ function BookmarkGraph({ data, dialog, active, close }: {
   useEffect(() => {
     if (!active || !dialog) return;
     const header = dialog.querySelector<HTMLElement>(".bm-header");
-    const leavePage = () => {
-      resetPointerPan();
-      cameraResume.current = "waiting";
-    };
     dialog.addEventListener("keydown", onKey);
-    dialog.addEventListener("pointerleave", leavePage);
+    dialog.addEventListener("pointerleave", resetPointerPan);
     header?.addEventListener("pointermove", moveCamera);
     return () => {
       dialog.removeEventListener("keydown", onKey);
-      dialog.removeEventListener("pointerleave", leavePage);
+      dialog.removeEventListener("pointerleave", resetPointerPan);
       header?.removeEventListener("pointermove", moveCamera);
     };
-  }, [active, dialog, onKey, moveCamera]);
+  }, [active, dialog, onKey, moveCamera, resetPointerPan]);
 
   return (
     <div className="bm-layout" onPointerMove={moveCamera}>
@@ -933,7 +951,7 @@ function BookmarkGraph({ data, dialog, active, close }: {
       <div className="bm-stage"
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
-        <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onPointerLeave={() => {
+        <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={resetPointerPan} onPointerLeave={() => {
             if (!editorOpen) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
