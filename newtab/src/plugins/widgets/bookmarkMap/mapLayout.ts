@@ -9,11 +9,12 @@ export type Point = {
 };
 
 type Wire = { parent: Point; children: Point[] };
+export const longColumnSize = 48;
 type Segment = [x1: number, y1: number, x2: number, y2: number];
 type Position = { x: number; y: number };
 type CorridorTarget = { nearX: number; farX: number; top: number; bottom: number };
 
-function wireSegments(origin: Point, children: readonly Point[]): Segment[] {
+function wireSegments(origin: Point, children: readonly Point[], visible = children): Segment[] {
   if (!children.length) return [];
   const start = origin.x + origin.width;
   const trunk = (start + children[0].x) / 2;
@@ -22,21 +23,36 @@ function wireSegments(origin: Point, children: readonly Point[]): Segment[] {
   return [
     [start, origin.y, trunk, origin.y],
     [trunk, minY, trunk, maxY],
-    ...children.map<Segment>(child => [trunk, child.y, child.x, child.y]),
+    ...visible.map<Segment>(child => [trunk, child.y, child.x, child.y]),
   ];
 }
 
-export function wirePath(origin: Point, children: readonly Point[]): string {
-  return wireSegments(origin, children).map(([x1, y1, x2, y2]) =>
+export function wirePath(origin: Point, children: readonly Point[], visible = children): string {
+  return wireSegments(origin, children, visible).map(([x1, y1, x2, y2]) =>
     `M${x1},${y1}${y1 === y2 ? `H${x2}` : `V${y2}`}`).join(" ");
 }
 
 export function isNearWire({ parent, children }: Wire, x: number, y: number, margin: number) {
-  return wireSegments(parent, children).some(([x1, y1, x2, y2]) => {
+  const closeToSegment = ([x1, y1, x2, y2]: Segment) => {
     const dx = Math.max(0, x1 - x, x - x2);
     const dy = Math.max(0, y1 - y, y - y2);
     return Math.hypot(dx, dy) <= margin;
-  });
+  };
+  const segments = wireSegments(parent, children, []);
+  if (segments.some(closeToSegment)) return true;
+  if (!children.length) return false;
+  let start = 0, end = children.length;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (children[middle].y < y - margin) start = middle + 1;
+    else end = middle;
+  }
+  const trunk = segments[1][0];
+  while (start < children.length && children[start].y <= y + margin) {
+    const child = children[start++];
+    if (closeToSegment([trunk, child.y, child.x, child.y])) return true;
+  }
+  return false;
 }
 
 export function isInPointerCorridor(from: Position, pointer: Position, target: CorridorTarget, margin: number) {
@@ -110,7 +126,8 @@ export function mapLayout(
 ) {
   const children = root.children ?? [];
   const pitch = 38;
-  const halfHeight = Math.max(0, (children.length - 1) * pitch / 2) + 17;
+  const longRoot = children.length > longColumnSize;
+  const halfHeight = longRoot ? 17 : Math.max(0, (children.length - 1) * pitch / 2) + 17;
   const rootCenter = Math.max(57, Math.min(500, Math.round(viewport.width * .29)));
   const origin: Point = {
     node: root,
@@ -129,7 +146,9 @@ export function mapLayout(
   while (parent.node.children?.length) {
     const nodes = parent.node.children;
     const middle = (nodes.length - 1) / 2;
-    const start = parent === origin ? origin.y - middle * pitch : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
+    const start = parent === origin && !longRoot
+      ? origin.y - middle * pitch
+      : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
     let columnRight = x;
     const column = nodes.map((node, index) => {
       const minWidth = node.id === focus ? 196 : 186;

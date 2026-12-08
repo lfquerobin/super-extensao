@@ -11,7 +11,7 @@ import {
   BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
   readAutoOpen, removeBookmark, setAutoOpen, setFolderOrder, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
+import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -32,6 +32,8 @@ type ItemDrag = {
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
 type WheelPan = CameraPosition & { baseLeft?: number; baseTop?: number };
 const mapZoom = 1.08;
+const renderScrollStep = 160;
+const renderMargin = 320;
 const openWithoutConfirmation = 5;
 type FolderOpening = { folder: Bookmark; ids: string[] };
 
@@ -429,6 +431,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
   const privacyWriters = useRef(new Map<string, AutoSave<boolean>>());
   const [size, setSize] = useState({ width: 960, height: 620, centerY: 310 });
+  const [renderWindow, setRenderWindow] = useState<{ folderId: string; top: number }>();
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -481,6 +484,22 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
   const marginY = Math.round(size.height * .4);
   const rootScrollTop = marginY + scene.origin.y * mapZoom - size.centerY;
   const visiblePoints = useMemo(() => new Map(scene.points.map(point => [point.node.id, point])), [scene]);
+  const hasLongColumn = scene.wires.some(wire => wire.children.length > longColumnSize);
+  const windowTop = renderWindow?.folderId === chosen ? renderWindow.top : rootScrollTop;
+  const renderedColumns = useMemo(() => {
+    const min = (windowTop - marginY - renderMargin) / mapZoom;
+    const max = (windowTop - marginY + size.height + renderScrollStep + renderMargin) / mapZoom;
+    // Keep interactive rows mounted as the camera moves away from them.
+    return scene.wires.map(({ children }) => children.length <= longColumnSize ? children : children.filter(
+      ({ node, y }) => (y >= min && y <= max) || node.id === focusId || node.id === hoveredId
+        || node.id === draggedId || node.id === dropTarget?.parentId || preview.has(node.id),
+    ));
+  }, [scene.wires, windowTop, marginY, size.height, focusId, hoveredId, draggedId, dropTarget?.parentId, preview]);
+  const syncRenderWindow = (frame: HTMLDivElement) => {
+    if (!hasLongColumn) return;
+    const top = Math.floor(frame.scrollTop / renderScrollStep) * renderScrollStep;
+    setRenderWindow(current => current?.folderId === chosen && current.top === top ? current : { folderId: chosen, top });
+  };
   const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
   const searching = query !== undefined;
@@ -639,7 +658,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     const button = buttonFor(id);
     if (!frame || !button) return;
     if (id === chosen && center) {
-      centerCamera(true);
+      centerCamera((currentRoot.children?.length ?? 0) <= longColumnSize);
       return;
     }
     const behavior = center && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
@@ -664,11 +683,18 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
     }
   };
   const focusButton = (id: string) => {
-    buttonFor(id)?.focus({ preventScroll: true });
+    const button = buttonFor(id);
+    if (!button && visiblePoints.has(id) && id !== focusId) {
+      cameraTarget.current = { id, center: false };
+      setFocusId(id);
+      return;
+    }
+    button?.focus({ preventScroll: true });
     moveTo(id, false);
   };
   const enter = (id: string, focusButtonToo = false) => {
     resetPointerPan();
+    if (id !== chosen) setRenderWindow(undefined);
     setHoveredId(undefined);
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId) {
@@ -869,6 +895,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
       setFocusId(added.id);
       focusButton(added.id);
     }
+    syncRenderWindow(frame);
   }, [active, chosen, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetPointerPan]);
 
   const onKey = (event: KeyboardEvent) => {
@@ -1308,7 +1335,10 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
-          onScroll={event => readWheelPan(event.currentTarget)} onPointerLeave={event => {
+          onScroll={event => {
+            readWheelPan(event.currentTarget);
+            syncRenderWindow(event.currentTarget);
+          }} onPointerLeave={event => {
             if (!editorOpen && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
@@ -1316,10 +1346,10 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
             <div className="bm-scrim" aria-hidden="true" />
             <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
               <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
-                {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children)} />}
+                {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])} />}
               </svg>
               {scene.wires.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
-                {scene.wires.slice(1).map(({ parent, children }) => <path key={parent.node.id} d={wirePath(parent, children)} />)}
+                {scene.wires.slice(1).map(({ parent, children }, index) => <path key={parent.node.id} d={wirePath(parent, children, renderedColumns[index + 1])} />)}
               </svg>}
               <div className="bm-origin" data-folder={chosen !== top || undefined}
                 data-drop={dropTarget && !dropTarget.trail && !dropTarget.referenceId && dropTarget.parentId === chosen ? "inside" : undefined}
@@ -1332,7 +1362,7 @@ function BookmarkGraph({ data, dialog, active, close, reload }: {
                 {chosen !== top && <BookmarkTools node={currentRoot} graph={graph} />}
               </div>
               <ul>
-                {scene.points.map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)}
+                {renderedColumns.flat().map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={preview.has(point.node.id)}
                   foreground={foreground !== undefined && point.node.parentId === foreground} hovered={point.node.id === hoveredId} />)}
                 {!scene.points.length && <li className="bm-empty" style={{ position: "absolute", left: scene.origin.x + scene.origin.width + 16, top: scene.origin.y - 14 }}>
                   {t(chosen === top ? "No bookmarks yet." : "Empty folder")}

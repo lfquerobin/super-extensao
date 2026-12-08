@@ -650,8 +650,26 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await updateArchive(archiveLinks);
     frame.dispatchEvent(new w.Event("scroll"));
     assert.deepEqual(Array.from(canvas.querySelectorAll(".bm-link"), link => link.dataset.bookmarkId), [overlapping.id]);
+    await hover("2");
+    const initialPreview = Array.from(canvas.querySelectorAll(".bm-link"), link => link.dataset.bookmarkId);
+    assert.ok(initialPreview.includes(archiveLinks[0].id));
+    assert.ok(initialPreview.length < 48);
+    assert.equal(node(archiveLinks.at(-1).id), null);
     await act(async () => node("2").click());
-    assert.equal(canvas.querySelectorAll(".bm-link").length, 400);
+    const firstArchive = archiveLinks[0];
+    assert.equal(canvas.querySelector(".bm-link").dataset.bookmarkId, firstArchive.id);
+    assert.ok(canvas.querySelectorAll(".bm-link").length < 48);
+    await act(async () => node(firstArchive.id).focus());
+    const lastArchive = archiveLinks.at(-1);
+    await act(async () => {
+      frame.scrollTop = parseFloat(canvas.style.height) * 1.08 - 350;
+      frame.dispatchEvent(new w.Event("scroll"));
+    });
+    assert.ok(node(lastArchive.id));
+    assert.equal(doc.activeElement, node(firstArchive.id));
+    assert.ok(canvas.querySelectorAll(".bm-link").length < 48);
+    await act(async () => key("ArrowDown"));
+    assert.equal(doc.activeElement, node(archiveLinks[1].id));
     assert.equal(query(edgeButtons), null);
     frame.scrollLeft = 100;
     await act(async () => key("r"));
