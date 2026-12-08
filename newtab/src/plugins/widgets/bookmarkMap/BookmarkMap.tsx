@@ -20,7 +20,7 @@ type Drag = CameraPosition & { pointer: number; x: number; y: number; moved?: bo
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
 type WheelPan = CameraPosition & { baseLeft?: number; baseTop?: number };
 const mapZoom = 1.08;
-const openWithoutConfirmation = 10;
+const openWithoutConfirmation = 5;
 type FolderOpening = { folder: Bookmark; ids: string[] };
 
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };

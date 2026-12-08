@@ -598,15 +598,15 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       bookmarks.onImportEnded.fire();
       await settle();
     });
-    await updateArchive(archiveLinks.slice(0, 10));
+    await updateArchive(archiveLinks.slice(0, 5));
     await act(async () => auxClick(node("2")));
     assert.equal(folderConfirmation(), null);
     assert.deepEqual(takeNewTabs(), backgroundTabs(archive.children.map(link => link.url)));
 
-    await updateArchive(archiveLinks.slice(0, 11));
+    await updateArchive(archiveLinks.slice(0, 6));
     await act(async () => auxClick(node("2")));
     assert.match(folderConfirmation().textContent, /Arquivo/);
-    assert.match(folderConfirmation().textContent, /11 bookmarks/);
+    assert.match(folderConfirmation().textContent, /6 bookmarks/);
     assert.equal(doc.activeElement.textContent, "Cancel");
     assert.equal(newTabs.length, 0);
     await act(async () => key("Escape"));
