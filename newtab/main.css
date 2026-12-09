@@ -758,6 +758,8 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
 .bm-order-icon { display: grid; place-items: center; }
 .bm-order-icon i { display: grid; }
 .bm-order select {
+  block-size: max(16px, 1lh);
+  padding-block: 0;
   color: inherit;
   background: transparent;
   border: 1px solid var(--line);
