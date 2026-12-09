@@ -1731,6 +1731,34 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   }, [active, settings]);
   useEffect(() => {
     const element = dialog.current;
+    const page = element?.ownerDocument.defaultView;
+    const background = element?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background");
+    if (!active || !element || !page || !background) return;
+    const centerBackground = () => {
+      background.style.removeProperty("--bm-background-x");
+      background.style.removeProperty("--bm-background-y");
+    };
+    const offset = (position: number, size: number) => {
+      const fraction = Math.max(0, Math.min(1, position / Math.max(1, size)));
+      return `${(fraction * 2 - 1) * 2}%`;
+    };
+    const moveBackground = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      background.style.setProperty("--bm-background-x", offset(event.clientX, page.innerWidth));
+      background.style.setProperty("--bm-background-y", offset(event.clientY, page.innerHeight));
+    };
+    element.addEventListener("pointermove", moveBackground);
+    element.addEventListener("pointerleave", centerBackground);
+    page.addEventListener("blur", centerBackground);
+    return () => {
+      element.removeEventListener("pointermove", moveBackground);
+      element.removeEventListener("pointerleave", centerBackground);
+      page.removeEventListener("blur", centerBackground);
+      centerBackground();
+    };
+  }, [active]);
+  useEffect(() => {
+    const element = dialog.current;
     if (!element || !active) return;
     const cancel = (event: Event) => { event.preventDefault(); close(); };
     element.addEventListener("cancel", cancel);

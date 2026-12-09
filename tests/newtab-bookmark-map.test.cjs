@@ -207,6 +207,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   }));
   const renderPage = (page, withWidget) => renderer.render(React.createElement(
     React.StrictMode, null, React.createElement(BookmarkMapProvider, { key: page },
+      React.createElement("div", { className: "Dashboard" }, React.createElement("div", { className: "Background fullscreen" })),
       withWidget && React.createElement(widget), React.createElement(BookmarkMapSetting)),
   ));
   try {
@@ -215,6 +216,22 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
     assert.equal(query(".bm-search input"), null);
+    const wallpaper = query(".Dashboard > .Background");
+    const wallpaperOffset = () => [
+      wallpaper.style.getPropertyValue("--bm-background-x"),
+      wallpaper.style.getPropertyValue("--bm-background-y"),
+    ];
+    const pointAtCorner = pointerType => {
+      const event = new w.MouseEvent("pointermove", { clientX: w.innerWidth, clientY: 0 });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      query("dialog").dispatchEvent(event);
+    };
+    await act(async () => pointAtCorner("touch"));
+    assert.deepEqual(wallpaperOffset(), ["", ""]);
+    await act(async () => pointAtCorner("mouse"));
+    assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    await act(async () => query("dialog").dispatchEvent(new w.Event("pointerleave")));
+    assert.deepEqual(wallpaperOffset(), ["", ""]);
     const node = id => query(`[data-bookmark-id="${id}"]`);
     const current = () => query(".bm-trail [aria-current]").textContent;
     const search = () => query(".bm-search input");
@@ -243,7 +260,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     item.url = originalUrl;
     await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); await settle(); });
 
+    await act(async () => pointAtCorner("mouse"));
+    assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
     await act(async () => query(".bm-header button").click());
+    assert.deepEqual(wallpaperOffset(), ["", ""]);
     values["superBookmarkMap/private/3"] = true;
     rejectTree = true;
     await act(async () => query(".bm-trigger").click());

@@ -120,7 +120,7 @@ export default function Dashboard(ports: DashboardPorts) {
   const Overlay = ports.Overlay;
   return (
     <div className={`Dashboard fullscreen ${theme}`}>
-      <div className="Background">
+      <div className="Background fullscreen">
         <PluginProvider item={background} background ports={ports} />
       </div>
       <div className="Widgets fullscreen">
