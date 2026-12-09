@@ -574,6 +574,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => auxClick(guide));
     assert.deepEqual({ ...newTabs.pop() }, { url: "https://example.test/guide", active: false });
     assert.equal(tabs.length, 0);
+    await act(async () => w.dispatchEvent(new w.Event("blur")));
+    assert.ok(node("9") === guide);
+    await act(async () => w.dispatchEvent(new w.Event("focus")));
+    assert.ok(node("9") === guide);
     await act(async () => guide.click());
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
     assert.equal(redirect().open, true);

@@ -650,17 +650,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     if (!active || !frame) return;
     const document = frame.ownerDocument;
     const browserWindow = document.defaultView;
-    const onVisibilityOrFocus = () => {
-      resetPointerPan();
-      if (!hasFocusedOrder(frame)) setHoveredId(undefined);
-    };
-    document.addEventListener("visibilitychange", onVisibilityOrFocus);
-    browserWindow?.addEventListener("blur", onVisibilityOrFocus);
-    browserWindow?.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", resetPointerPan);
+    browserWindow?.addEventListener("blur", resetPointerPan);
+    browserWindow?.addEventListener("focus", resetPointerPan);
     return () => {
-      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
-      browserWindow?.removeEventListener("blur", onVisibilityOrFocus);
-      browserWindow?.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", resetPointerPan);
+      browserWindow?.removeEventListener("blur", resetPointerPan);
+      browserWindow?.removeEventListener("focus", resetPointerPan);
       resetPointerPan();
     };
   }, [active, resetPointerPan]);
