@@ -30,7 +30,7 @@ type ItemDrag = {
   hoverTimer?: ReturnType<typeof setTimeout>;
 };
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
-type WheelPan = { target: CameraPosition; base: CameraPosition; request?: number; lastFrame?: number };
+type WheelPan = { target: CameraPosition; base: CameraPosition; responseTime: number; request?: number; lastFrame?: number };
 const mapZoom = 1.08;
 const renderScrollStep = 160;
 const renderMargin = 320;
@@ -1136,23 +1136,23 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     };
   }, [marginX, rootScrollTop, scene.origin, size.centerY]);
 
-  const applyWheelPan = useCallback(function advance(frame: HTMLDivElement, motion: WheelPan, time: number, instant = false) {
+  const applyWheelPan = useCallback(function advance(frame: HTMLDivElement, motion: WheelPan, time: number) {
     const left = frame.scrollLeft, top = frame.scrollTop;
     const targetLeft = Math.min(motion.target.left, frame.scrollWidth - frame.clientWidth);
     const targetTop = Math.min(motion.target.top, frame.scrollHeight - frame.clientHeight);
     const dx = targetLeft - left;
     const dy = targetTop - top;
     const elapsed = motion.lastFrame === undefined ? 16 : Math.min(50, time - motion.lastFrame);
-    const progress = 1 - Math.exp(-elapsed / 55);
+    const progress = 1 - Math.exp(-elapsed / motion.responseTime);
     const step = (delta: number) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(1, Math.abs(delta) * progress));
     frame.scrollTo({
-      left: instant ? targetLeft : left + step(dx),
-      top: instant ? targetTop : top + step(dy),
+      left: left + step(dx),
+      top: top + step(dy),
       behavior: "auto",
     });
     if (frame.scrollLeft !== left) manualOffset.current.left = frame.scrollLeft - motion.base.left;
     if (frame.scrollTop !== top) manualOffset.current.top = frame.scrollTop - motion.base.top;
-    if (instant || (Math.abs(dx) <= 1 && Math.abs(dy) <= 1)) {
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
       wheelPan.current = undefined;
     } else {
       motion.lastFrame = time;
@@ -1173,7 +1173,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     resetPointerPan();
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const base = cameraAtPointer(frame, event.clientX, event.clientY, reducedMotion);
-    const motion = wheelPan.current ?? { target: { left: frame.scrollLeft, top: frame.scrollTop }, base };
+    const responseTime = reducedMotion ? 28 : 55;
+    const motion = wheelPan.current ?? { target: { left: frame.scrollLeft, top: frame.scrollTop }, base, responseTime };
     // Reverse from the visible position when the user changes direction mid-scroll.
     const target = (current: number, pending: number, delta: number, limit: number) => {
       const from = (pending - current) * delta < 0 ? current : pending;
@@ -1184,11 +1185,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       top: target(frame.scrollTop, motion.target.top, deltaY, frame.scrollHeight - frame.clientHeight),
     };
     motion.base = base;
+    motion.responseTime = responseTime;
     wheelPan.current = motion;
-    if (reducedMotion) {
-      if (motion.request !== undefined) cancelAnimationFrame(motion.request);
-      applyWheelPan(frame, motion, 0, true);
-    } else if (motion.request === undefined) {
+    if (motion.request === undefined) {
       motion.request = requestAnimationFrame(time => applyWheelPan(frame, motion, time));
     }
   }, [applyWheelPan, cameraAtPointer, resetPointerPan]);

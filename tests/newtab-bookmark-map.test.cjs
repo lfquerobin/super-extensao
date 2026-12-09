@@ -589,8 +589,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     reducedMotion = true;
     const beforeReducedWheel = camera();
     assert.equal(wheel(1, { shiftKey: true, deltaMode: w.WheelEvent.DOM_DELTA_LINE }), true);
+    assert.deepEqual(camera(), beforeReducedWheel);
+    assert.equal(animationFrames.size, 1);
+    stepCameraAnimation();
+    assert.ok(camera()[0] > beforeReducedWheel[0] && camera()[0] < beforeReducedWheel[0] + 40);
+    finishCameraAnimation();
     assert.deepEqual(camera(), [beforeReducedWheel[0] + 40, beforeReducedWheel[1]]);
-    assert.equal(animationFrames.size, 0);
     await act(async () => key("r"));
     await pointerAt(background, 500, 200);
     finishCameraAnimation();
