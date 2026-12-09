@@ -214,6 +214,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, false);
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
+    assert.equal(query(".bm-search input"), null);
     const node = id => query(`[data-bookmark-id="${id}"]`);
     const current = () => query(".bm-trail [aria-current]").textContent;
     const search = () => query(".bm-search input");
@@ -1130,6 +1131,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, false);
     await act(async () => renderPage(2, false));
     assert.equal(query(".bm-trigger"), null);
+    assert.equal(query("dialog").open, true);
+    assert.ok(search());
+    assert.ok(doc.activeElement === search());
+    await searchFor("arquivo");
+    assert.match(query('.bm-search [aria-selected="true"]').textContent, /Arquivo/);
+    await act(async () => key("Escape"));
+    assert.equal(search(), null);
     assert.equal(query("dialog").open, true);
     await act(async () => query(".bm-header button").click());
     assert.equal(query("dialog").open, false);

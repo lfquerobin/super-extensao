@@ -458,10 +458,11 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision }: {
+function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
   loadFailed: boolean;
   isCurrent(snapshot: BookmarkSnapshot): boolean;
+  initialSearchOpen: boolean;
   faviconRevision: number;
 }) {
   const [selected, setSelected] = useState(data.root.id);
@@ -477,7 +478,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const [redirecting, setRedirecting] = useState<"opening" | "leaving">();
   const redirectInProgress = useRef<symbol>();
   const pendingLinkOpening = useRef<PendingLinkOpening>();
-  const [query, setQuery] = useState<string>();
+  const [query, setQuery] = useState<string | undefined>(initialSearchOpen ? "" : undefined);
   const [resultIndex, setResultIndex] = useState(0);
   const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | "refresh" | undefined>();
   const [organizing, setOrganizing] = useState(false);
@@ -1772,7 +1773,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
             <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
           </header>
           {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
-            loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} />}
+            loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,
