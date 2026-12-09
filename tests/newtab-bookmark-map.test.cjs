@@ -570,10 +570,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await pointerAt(background, 314, 198);
     assert.ok(node("3"));
     assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
-    await act(async () => hoveredToggle.click());
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "true");
     await pointerAt(background, 413, 221);
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
     assert.equal(node("3"), null);
     assert.equal(query(".bm-point[data-hovered]"), null);
+    await hover("4");
+    await act(async () => {
+      hoveredToggle.focus();
+      hoveredToggle.click();
+      hoveredRow.querySelector(".bm-folder-tools select").focus();
+    });
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "true");
+    await act(async () => query(".bm-search-trigger").focus());
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
     await hover("4");
     await pointerAt(node("8"), 413, 226);
     assert.equal(Boolean(node("3")), false);
