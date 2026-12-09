@@ -76,9 +76,6 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
   animation: bm-redirect-spin .75s linear infinite;
 }
 @keyframes bm-redirect-spin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) {
-  .bm-redirect-spinner { animation: none; }
-}
 .bm-dialog :is(button, input):where(:not(.ui-button, .ui-control)) { font: inherit; color: inherit; }
 .bm-dialog button:not(:disabled) { cursor: pointer; }
 .bm-dialog button:focus-visible, .bm-trigger:focus-visible, .bm-editor input:focus-visible {
