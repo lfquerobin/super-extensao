@@ -1319,6 +1319,16 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       frame.setAttribute("data-dragging", "");
     }
   };
+  const openFolderMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (editorOpen || addTarget || removeNode || folderOpening || itemDrag.current?.active) return;
+    const trigger = (event.target as Element).closest<HTMLElement>("button[data-bookmark-id], .bm-folder-menu");
+    const id = trigger?.dataset.bookmarkId ?? trigger?.dataset.folderMenuFor;
+    const node = id === undefined ? undefined : data.nodes.get(id);
+    if (!node || node.id === top || node.url !== undefined) return;
+    event.preventDefault();
+    resetPointerPan();
+    setFolderMenuId(node.id);
+  };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
@@ -1538,6 +1548,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
+          onContextMenu={openFolderMenu}
           onMouseDown={preventMiddleAutoScroll}
           onScroll={event => {
             readWheelPan(event.currentTarget);

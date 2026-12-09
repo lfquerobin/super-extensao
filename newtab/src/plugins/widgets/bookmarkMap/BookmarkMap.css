@@ -193,11 +193,11 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
 .bm-folder-menu {
   position: absolute;
   z-index: 1;
-  inset: 0 100% 0 auto;
+  inset: 0 calc(100% - var(--control-radius)) 0 auto;
   display: grid;
   place-items: center;
-  width: 20px;
-  padding: 0;
+  width: calc(20px + var(--control-radius));
+  padding: 0 var(--control-radius) 0 0;
   border: 1px solid var(--line);
   border-right: 0;
   border-radius: var(--control-radius) 0 0 var(--control-radius);
@@ -211,10 +211,9 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
   opacity: 1;
   pointer-events: auto;
 }
-.bm-layout:not([data-item-dragging]) .bm-point:is([data-hovered], [data-menu-open], :has(:focus-visible)):has(> .bm-folder-menu) > .bm-node,
-.bm-layout:not([data-item-dragging]) .bm-origin:is(:hover, [data-menu-open], :has(:focus-visible)):has(> .bm-folder-menu) > button[data-bookmark-id] {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+:is(.bm-point, .bm-origin):has(> .bm-folder-menu) > button[data-bookmark-id] {
+  position: relative;
+  z-index: 2;
 }
 .bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--accent-bg); }
 .bm-dialog .bm-folder-menu:focus-visible { outline-offset: -2px; }

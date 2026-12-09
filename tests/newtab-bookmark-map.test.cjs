@@ -535,6 +535,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
     const hoveredRow = node("4").closest(".bm-point");
     const rowSize = [hoveredRow.style.width, hoveredRow.style.height];
+    const rightClick = target => target.dispatchEvent(new w.MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2,
+    }));
+    await act(async () => {
+      assert.equal(rightClick(node("4")), false);
+    });
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(current(), "Bookmark root");
+    await act(async () => key("Escape"));
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
+    await act(async () => {
+      assert.equal(rightClick(background), true);
+      assert.equal(rightClick(node("3")), true);
+    });
     await act(async () => { hoveredToggle.focus(); hoveredToggle.click(); });
     assert.deepEqual([hoveredRow.style.width, hoveredRow.style.height], rowSize);
     assert.match(hoveredToggle.getAttribute("aria-label"), /^Close folder actions/);
@@ -709,6 +723,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(tabs.length, 0);
     await act(async () => node("4").click());
     assert.ok(query(".bm-origin").contains(tools("4")));
+    await act(async () => { assert.equal(rightClick(node("4")), false); });
+    assert.equal(query(".bm-origin > .bm-folder-menu").getAttribute("aria-expanded"), "true");
     rejectFolderPrivacy = false;
     await act(async () => { tools("4").querySelector("[role=alert] button").click(); await settle(); });
     assert.equal(values["superBookmarkMap/private/4"], true);
