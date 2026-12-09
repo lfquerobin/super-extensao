@@ -397,7 +397,7 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
   .bm-trail { display: flex; flex-wrap: wrap; max-width: calc(100% - 50px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bm-dialog, .bm-dialog * { animation: none !important; transition: none !important; }
+  .bm-dialog, .bm-dialog :not(.bm-redirect-spinner) { animation: none !important; transition: none !important; }
 }
 
 .bm-folder-tools > .bm-order {
