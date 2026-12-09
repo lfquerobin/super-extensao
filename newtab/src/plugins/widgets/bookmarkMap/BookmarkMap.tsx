@@ -1740,18 +1740,18 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     };
     const offset = (position: number, size: number) => {
       const fraction = Math.max(0, Math.min(1, position / Math.max(1, size)));
-      return `${(fraction * 2 - 1) * 2}%`;
+      return `${(fraction * 2 - 1) * 3}%`;
     };
     const moveBackground = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       background.style.setProperty("--bm-background-x", offset(event.clientX, page.innerWidth));
       background.style.setProperty("--bm-background-y", offset(event.clientY, page.innerHeight));
     };
-    element.addEventListener("pointermove", moveBackground);
+    element.addEventListener("pointermove", moveBackground, true);
     element.addEventListener("pointerleave", centerBackground);
     page.addEventListener("blur", centerBackground);
     return () => {
-      element.removeEventListener("pointermove", moveBackground);
+      element.removeEventListener("pointermove", moveBackground, true);
       element.removeEventListener("pointerleave", centerBackground);
       page.removeEventListener("blur", centerBackground);
       centerBackground();

@@ -95,7 +95,6 @@ import { SettingChange } from "./messaging/MessageType";
 import { getSplitTunnelingConfig } from "./vpn/getSplitTunnelingConfig";
 import { bind, info as info_, warn as warn_ } from "./log/log";
 import { getBasicAuth } from "./vpn/getBasicAuth";
-import { getAccessToken } from "./account/getAccessToken";
 import { pickServerInLogical } from "./vpn/pickServerInLogical";
 import { getSecureCorePredicate } from "./vpn/getSecureCorePredicate";
 import {
@@ -353,7 +352,10 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 		return undefined;
 	},
 	saveServer: (server) => connectedServer.setValue(server),
-	signedIn: async () => !!(await getAccessToken()),
+	async signedIn() {
+		const session = await readSession();
+		return Boolean(session.uid && session.refreshToken);
+	},
 	autoConnect: () => checkAutoConnect(),
 	invalidate: () => invalidateProxyOperations(),
 	cancelCredentials: () => cancelNextCredentialFetch(),
@@ -549,7 +551,7 @@ export function disconnect(
 	return clearProxy()
 		.then(() => networkGuard.disarm(current))
 		.then(() => {
-			if (current()) notifyStateChange("disconnected");
+			if (current()) notifyStateChange(machine.peek()?.name === "loggedout" ? "logged-out" : "disconnected");
 		});
 }
 export function privacyFault(): void {

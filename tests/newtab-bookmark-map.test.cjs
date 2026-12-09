@@ -224,12 +224,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const pointAtCorner = pointerType => {
       const event = new w.MouseEvent("pointermove", { clientX: w.innerWidth, clientY: 0 });
       Object.defineProperty(event, "pointerType", { value: pointerType });
-      query("dialog").dispatchEvent(event);
+      query(".bm-header button").dispatchEvent(event);
     };
     await act(async () => pointAtCorner("touch"));
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     await act(async () => pointAtCorner("mouse"));
-    assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    assert.deepEqual(wallpaperOffset(), ["3%", "-3%"]);
     await act(async () => query("dialog").dispatchEvent(new w.Event("pointerleave")));
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     const node = id => query(`[data-bookmark-id="${id}"]`);
@@ -261,7 +261,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); await settle(); });
 
     await act(async () => pointAtCorner("mouse"));
-    assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    assert.deepEqual(wallpaperOffset(), ["3%", "-3%"]);
     await act(async () => query(".bm-header button").click());
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     values["superBookmarkMap/private/3"] = true;

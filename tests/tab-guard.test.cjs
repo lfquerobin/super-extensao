@@ -4,12 +4,12 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const base=path.resolve(__dirname,'..');
-function harness() {
+function harness({deferHost = false, singleNewTab = false} = {}) {
   const events={};
   const event=name=>({addListener(fn){(events[name]||=[]).push(fn);}});
   let nextId=10;
   let windows=[{id:1,type:'normal',tabs:[{id:1,windowId:1,index:0,pinned:false,url:'https://example.com'}]}];
-  const local={tabGuard:{enabled:true,scope:'every',singleNewTab:false}};
+  const local={tabGuard:{enabled:true,scope:'every',singleNewTab}};
   const session={};
   let creates=0;
   const clone=x=>structuredClone(x);
@@ -30,11 +30,53 @@ function harness() {
     }
   };
   const ctx=vm.createContext({chrome,URL,console});
+  let startHost;
+  if (deferHost) {
+    let start;
+    let enabled = false;
+    const ready = new Promise(resolve => {
+      startHost = () => {
+        enabled = true;
+        start();
+        resolve();
+      };
+    });
+    ctx.SuperModuleHost = {
+      isEnabled: () => enabled,
+      onStop() {},
+      register(_id, factory) { start = factory; },
+      listen(_id, event, handler) { event.addListener((...args) => ready.then(() => handler(...args))); },
+    };
+  }
   vm.runInContext(fs.readFileSync(path.join(base,'navigation-rules.js'),'utf8'),ctx);
   vm.runInContext(fs.readFileSync(path.join(base,'tab-guard.js'),'utf8'),ctx);
   const settle=()=>new Promise(resolve=>setImmediate(()=>setImmediate(resolve)));
-  return {emit,settle,chrome,local,session,get windows(){return windows;},set windows(value){windows=value;},get creates(){return creates;}};
+  return {emit,settle,chrome,local,session,startHost,get windows(){return windows;},set windows(value){windows=value;},get creates(){return creates;}};
 }
+test('escuta eventos de abas antes de o módulo carregar as preferências', async () => {
+  const h = harness({deferHost:true});
+  h.windows[0].tabs.push({id:2,windowId:1,index:1,pinned:false,url:'https://example.org'});
+  h.emit('removed', 1, {windowId:1,isWindowClosing:true});
+  h.windows[0].tabs.shift();
+  h.startHost();
+  await h.settle();
+  assert.equal(h.creates, 0);
+});
+test('mantém a janela protegida quando duas novas guias são reduzidas a uma', async () => {
+  const h = harness({singleNewTab:true});
+  h.windows[0].tabs = [
+    {id:1,windowId:1,index:0,pinned:false,url:'chrome://newtab/'},
+    {id:2,windowId:1,index:1,pinned:false,url:'chrome://newtab/',active:true},
+  ];
+  await h.settle();
+  assert.deepEqual(h.windows[0].tabs.map(tab => tab.id), [10, 2]);
+  await h.chrome.tabs.remove(2);
+  await h.settle();
+  assert.deepEqual(h.windows[0].tabs.map(tab => [tab.id, tab.url]), [
+    [10, 'chrome-extension://test/spare-tab.html'],
+    [11, 'chrome://newtab/'],
+  ]);
+});
 test('fechamento explícito de janela não cria novas abas mesmo com snapshot em transição',async()=>{
   const h=harness();await h.settle();
   assert.equal(h.creates,1);assert.equal(h.windows[0].tabs.length,2);

@@ -203,6 +203,23 @@ test('signed-out startup skips auto-connect and a network warning clears only af
   f.ports.getCredentials=async()=>pair;await f.machine.refresh();assert.equal(f.machine.peek().data.error,undefined);
 });
 
+test('a previous server cannot restore a VPN session after signing out', async () => {
+  const f = fixture(server('saved'));
+  f.ports.signedIn = async () => false;
+  f.ports.hold = async () => f.events.push(['hold']);
+  f.ports.restoreProxy = async (target) => {
+    assert.equal(target, undefined);
+    return undefined;
+  };
+  await f.machine.ready();
+  assert.equal(f.machine.peek().name, 'loggedout');
+  assert.equal(f.saved, undefined);
+  assert.ok(f.events.some(([kind]) => kind === 'hold'));
+  assert.ok(!f.events.some(([kind]) => kind === 'apply' || kind === 'auto-connect'));
+  f.machine.disconnect();
+  assert.equal(phases(f).at(-1), 'logged-out');
+});
+
 test('readiness does not wait for remote credentials or health metadata during startup', async () => {
   const f=fixture(server('saved')), credentials=deferred();
   f.ports.loadCredentials=()=>credentials.promise;

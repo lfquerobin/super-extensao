@@ -11,7 +11,7 @@ function load(file,mocks={}) {
  }},{filename});return exports;
 }
 const selection=load('vpn/engine/selection.ts');
-function fixture({enabled=true,catalog=[],locationError,healthError,tier=0,connected=false,stay=true}={}) {
+function fixture({enabled=true,catalog=[],locationError,healthError,tier=0,connected=false,stay=true,session={}}={}) {
  let ports;
  const errors = [], connections = [];
  let current = true;
@@ -32,6 +32,7 @@ function fixture({enabled=true,catalog=[],locationError,healthError,tier=0,conne
   './tools/proxy':{getFixedServerConfig:routing.createFixedConfig},
   './log/log':{bind:()=>()=>{}},
   './tools/storage':{storage:{getItem:async()=>({value:enabled})}},
+  './account/readSession':{readSession:async()=>session},
   './account/user/getUser':{getUser:async()=>({VPN:{}})},
   './account/user/getUserMaxTier':{getUserMaxTier:()=>tier},
   './account/getLocation':{getCountryAndCoordinates:async()=>{if(locationError)throw locationError;return {country:'BR',coordinates:{}};}},
@@ -46,6 +47,12 @@ function fixture({enabled=true,catalog=[],locationError,healthError,tier=0,conne
 }
 const candidate=(ID,Score,Features=0,Tier=0)=>({ID,Score,Name:ID,Features,Tier,Status:1,EntryCountry:'BR',ExitCountry:'BR',Servers:[{Domain:ID+'.test',Status:1}]});
 const server={id:'old',name:'old',proxyHost:'old.test',proxyPort:443,secureCore:false,splitTunneling:{mode:'include',filteredDomains:['example.org']}};
+test('startup recognizes stored Proton sessions without requesting a token', async () => {
+  for (const session of [{}, {uid:'account', accessToken:'old'}, {refreshToken:'incomplete'}]) {
+    assert.equal(await fixture({session}).ports.signedIn(), false);
+  }
+  assert.equal(await fixture({session:{uid:'account', refreshToken:'refresh'}}).ports.signedIn(), true);
+});
 test('failure recovery uses best eligible alternative, skipping failed, paid and special servers',async()=>{
  const f=fixture({catalog:[candidate('old',0),candidate('paid',0,0,2),candidate('core',0,1),candidate('tor',0,2),{...candidate('down',0),Status:0},candidate('slow',4),candidate('fast',1)]});
  const next=await f.ports.recoverServer(server,()=>true);

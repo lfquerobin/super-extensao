@@ -165,9 +165,15 @@ export class ConnectionMachine<
   ): Promise<void> {
     if (this.restoring) return;
     this.restoring = true;
+    let signedIn: boolean | undefined;
     try {
-      const server = await this.ports.readServer();
+      const savedServer = await this.ports.readServer();
       if (!this.valid(initial, generation)) return;
+      signedIn = await this.ports.signedIn();
+      if (!this.valid(initial, generation)) return;
+      if (savedServer && !signedIn) await this.ports.hold?.();
+      if (!this.valid(initial, generation)) return;
+      const server = signedIn ? savedServer : undefined;
       const credentials = await this.ports.restoreProxy?.(server, () => this.valid(initial, generation));
       if (!this.valid(initial, generation)) return;
       if (server) {
@@ -182,8 +188,6 @@ export class ConnectionMachine<
         this.activate({ server }, server.name);
         void this.refresh().catch((error) => this.ports.failed(error));
       } else {
-        const signedIn = await this.ports.signedIn();
-        if (!this.valid(initial, generation)) return;
         this.transition(signedIn ? "off" : "loggedout", {});
         const current = this.lifecycle.guard();
         await this.persistence;
@@ -192,7 +196,11 @@ export class ConnectionMachine<
     } catch (error) {
       if (this.valid(initial, generation)) {
         initial.data.error = error;
-        this.ports.present("disconnected", initial);
+        if (signedIn === false && initial.name !== "loggedout") {
+          initial.name = "loggedout";
+          this.ports.changed(initial);
+        }
+        this.ports.present(initial.name === "loggedout" ? "logged-out" : "disconnected", initial);
         // A failed storage read does not mean the saved connection is empty.
         // Keep the restart protection and retry the read on the next wake.
         try { await this.ports.restoreProxy?.(undefined, () => this.valid(initial, generation)); }
@@ -273,7 +281,8 @@ export class ConnectionMachine<
       this.networkFailed(error, error);
       return;
     }
-    this.transition("off", error ? { error } : {});
+    const name = this.state?.name === "loggedout" ? "loggedout" : "off";
+    this.transition(name, error ? { error } : {});
     this.ports.disconnected(error);
   }
   async connect(data: ConnectionData<S>, previousName?: string): Promise<void> {

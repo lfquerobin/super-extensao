@@ -179,6 +179,7 @@ function stateFixture(options = {}) {
   const state=vendorLoad('state',{
     '../engine/state':load('state'),
     '../engine/diagnostics':load('diagnostics'),
+    '../engine/presentation':load('presentation'),
     './vpn/ConnectionState':{asConnectionStateSwitch:x=>x},
     './log/log':{bind:()=>noop},
     './intervals':{getActivityCheckInterval:()=>10000,getLogicalCheckUpRefreshInterval:()=>60000},
@@ -198,6 +199,7 @@ function stateFixture(options = {}) {
       setProxyToWaiterHost:async()=>{events.push(['waiter']);},
       hasProxy:async()=>events.some(([kind])=>kind==='apply'||kind==='adopt'),clearProxy:async()=>true,proxyToServer:async(server,split,guard)=>{if(guard())events.push(['apply',server.name]);return guard();}},
     './account/credentials/getConnectionCredentials':{cancelNextCredentialFetch:noop,loadCredentials:async()=>c,getCredentials:()=>credentials.promise,loadCachedCredentials:async()=>({credentials:options.saved ? c : undefined,time:Date.now()+60000})},
+    './account/readSession':{readSession:async()=>options.session ?? {uid:'account',refreshToken:'refresh'}},
     './vpn/connectedServer':{connectedServer:{get:async()=>({value:saved}),setValue:async value=>{saved=value;}}},
     './tools/notifyStateChange':{notifyStateChange:(name)=>events.push(['status',name])},
     './tools/browserAction':{setButton:noop},
@@ -213,10 +215,18 @@ function stateFixture(options = {}) {
     './messaging/MessageType':{SettingChange:{BYPASS_LIST:'rules'}},
     './tools/getErrorMessage':{getErrorAsString:e=>e.message},
   }, {chrome:{}});
-  if (!options.saved) state.logIn();
+  if (!options.saved && options.session === undefined) state.logIn();
   return {state,credentials,events,errors,c};
 }
 const server=name=>({id:name,name,proxyHost:name+'.test',proxyPort:443});
+test('a fresh VPN worker presents sign-in without a token error', async () => {
+  const guest = stateFixture({session:{}, allow:true});
+  const view = await guest.state.getConnectionSnapshot();
+  assert.equal(view.signedIn, false);
+  assert.equal(view.state.state, 'logged-out');
+  assert.equal(view.state.error, undefined);
+  assert.deepEqual(guest.errors, []);
+});
 test('VPN runtime keeps a verified session on worker wake and blocks on missing protection', async () => {
   const live = stateFixture({saved:server('a'), allow:true, privacy:true});
   await live.state.waitForReadyState();

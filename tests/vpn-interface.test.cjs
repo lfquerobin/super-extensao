@@ -278,9 +278,17 @@ test("shared automation precedes the cleanup-only actions; VPN shares header gut
   dom.window.close();
 });
 test("guest login uses the adapter and never exposes the legacy panel", async () => {
-  const ui = await boot({ signedIn: false });
+  const signedOut = { signedIn: false, state: { state: "logged-out" } };
+  const ui = await boot(signedOut, {
+    savedView: { page: "account" },
+    readConnection: async () => signedOut,
+  });
   try {
     assert.match(ui.w.document.body.textContent, /Entre com sua conta Proton/);
+    assert.equal(ui.w.document.querySelector('[data-action="confirm-signout"]'), null);
+    await ui.app.navigate("connection");
+    assert.equal(ui.w.document.querySelector('[data-action="fastest"]'), null);
+    assert.equal(ui.w.document.querySelector(".vpn-error").hidden, true);
     await ui.click("login");
     assert.ok(ui.calls.some((call) => call[0] === "login"));
     assert.equal(ui.w.document.querySelector(".main-modal"), null);

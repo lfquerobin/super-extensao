@@ -1,6 +1,6 @@
 /* A pinned spare tab keeps Ctrl+W from closing the last normal browser window.
    Only tabs created and tracked by this module may be removed by the guard. */
-(function register(start) {if (globalThis.SuperModuleHost) SuperModuleHost.register('tabs',start);else start();})(function () {
+(() => {
   "use strict";
   let running = false;
   let dirty = false;
@@ -8,10 +8,11 @@
   const STATE_KEY = "tabGuardSession";
   const spareUrl = chrome.runtime.getURL("spare-tab.html");
   const dashboardUrl = chrome.runtime.getURL("newtab/index.html");
-  globalThis.SuperModuleHost?.onStop('tabs', async () => {
-    while (running) await new Promise(resolve => setTimeout(resolve, 10));
-    return () => schedule();
-  });
+  const host = globalThis.SuperModuleHost;
+  function listen(event, handler) {
+    if (host) host.listen('tabs', event, handler);
+    else event.addListener(handler);
+  }
   async function reconcile() {
     const data = await chrome.storage.local.get({tabGuard:SuperTools.TAB_DEFAULTS});
     const settings = SuperTools.tabSettings(data.tabGuard);
@@ -33,9 +34,19 @@
       const isOwned = tab => owned[String(tab.id)] === window.id;
       // Navigating or unpinning the spare turns it into the user's own tab.
       for (const tab of tabs) {
-        if (isOwned(tab) && (!tab.pinned || (tab.pendingUrl || tab.url) !== spareUrl)) {
+        const url = tab.pendingUrl || tab.url;
+        if (isOwned(tab) && (!tab.pinned || (url && url !== spareUrl))) {
           delete owned[String(tab.id)]; await save();
         }
+      }
+      // Count tabs after deduplication so removing a duplicate cannot leave the window unprotected.
+      if (settings.enabled && settings.singleNewTab) {
+        const blanks = tabs.filter(tab => !tab.pinned && !isOwned(tab) && SuperTools.isNewTab(tab, dashboardUrl));
+        const keep = blanks.find(tab => tab.active) || blanks[blanks.length - 1];
+        for (const blank of blanks) if (blank.id !== keep.id) {
+          await chrome.tabs.remove(blank.id); tabs = tabs.filter(tab => tab.id !== blank.id);
+        }
+        if (settings.newTabLast && keep && keep.id !== tabs.at(-1)?.id) await chrome.tabs.move(keep.id,{index:-1});
       }
       const protectedWindow = SuperTools.protectsWindow(settings, window.id, session.firstWindowId, windows.length);
       const spares = tabs.filter(isOwned);
@@ -50,24 +61,16 @@
         const tab = tabs[0];
         if (isOwned(tab) || tab.pinned) {
           // Keep any existing user-pinned tab intact and open a regular new tab.
-          const created = await chrome.tabs.create({windowId:window.id,url:"chrome://newtab/",active:true});
-          tabs.push(created);
+          await chrome.tabs.create({windowId:window.id,url:"chrome://newtab/",active:true});
         } else {
           const spare = await chrome.tabs.create({windowId:window.id,url:spareUrl,pinned:true,active:false,index:0});
-          owned[String(spare.id)] = window.id; await save(); tabs.unshift(spare);
+          owned[String(spare.id)] = window.id; await save();
         }
       }
-      if (!settings.enabled || !settings.singleNewTab) continue;
-      const blanks = tabs.filter(tab => !tab.pinned && !isOwned(tab) && SuperTools.isNewTab(tab, dashboardUrl));
-      const keep = blanks.find(tab => tab.active) || blanks[blanks.length - 1];
-      for (const blank of blanks) if (blank.id !== keep.id) {
-        await chrome.tabs.remove(blank.id); tabs = tabs.filter(tab => tab.id !== blank.id);
-      }
-      if (settings.newTabLast && keep && keep.index !== tabs.length - 1) await chrome.tabs.move(keep.id,{index:-1});
     }
   }
   async function schedule() {
-    if (globalThis.SuperModuleHost && !SuperModuleHost.isEnabled('tabs')) return;
+    if (host && !host.isEnabled('tabs')) return;
     dirty = true;
     if (running) return;
     running = true;
@@ -83,21 +86,21 @@
       }
     } finally { running = false; }
   }
-  chrome.tabs.onCreated.addListener(schedule);
-  chrome.tabs.onUpdated.addListener((_id, change) => { if (change.url || change.pinned !== undefined || change.status === "complete") void schedule(); });
+  listen(chrome.tabs.onCreated, schedule);
+  listen(chrome.tabs.onUpdated, (_id, change) => { if (change.url || change.pinned !== undefined || change.status === "complete") void schedule(); });
   chrome.tabs.onRemoved.addListener((_id, info) => {
     if (info.isWindowClosing) { closingWindows.add(info.windowId); return; }
     void schedule();
   });
-  chrome.tabs.onAttached.addListener(schedule);
-  chrome.tabs.onDetached.addListener(schedule);
-  chrome.tabs.onMoved.addListener(schedule);
-  chrome.tabs.onActivated.addListener(schedule);
-  chrome.windows.onCreated.addListener(schedule);
+  listen(chrome.tabs.onAttached, schedule);
+  listen(chrome.tabs.onDetached, schedule);
+  listen(chrome.tabs.onMoved, schedule);
+  listen(chrome.tabs.onActivated, schedule);
+  listen(chrome.windows.onCreated, schedule);
   chrome.windows.onRemoved.addListener(id => { closingWindows.delete(id); void schedule(); });
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.tabGuard) void schedule(); });
-  chrome.runtime.onStartup.addListener(schedule);
-  chrome.runtime.onInstalled.addListener(async () => {
+  listen(chrome.storage.onChanged, (changes, area) => { if (area === "local" && changes.tabGuard) void schedule(); });
+  listen(chrome.runtime.onStartup, schedule);
+  listen(chrome.runtime.onInstalled, async () => {
     const current = await chrome.storage.local.get(["autoplay","tabGuard"]);
     const initial = {};
     if (!current.autoplay) initial.autoplay = SuperTools.AUTOPLAY_DEFAULTS;
@@ -105,5 +108,11 @@
     if (Object.keys(initial).length) await chrome.storage.local.set(initial);
     void schedule();
   });
-  void schedule();
-});
+  if (host) {
+    host.onStop('tabs', async () => {
+      while (running) await new Promise(resolve => setTimeout(resolve, 10));
+      return () => schedule();
+    });
+    host.register('tabs', schedule);
+  } else void schedule();
+})();
