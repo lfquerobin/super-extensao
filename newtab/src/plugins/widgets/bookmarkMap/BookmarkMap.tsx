@@ -1926,8 +1926,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
                     <UiAsyncState kind="error" text={t("Could not load the bookmark map setting.")} retry={t("Try again")}
                       onRetry={() => { setSensitivityLoadError(false); setSensitivityLoadAttempt(attempt => attempt + 1); }} />
                   ) : (
-                    <UiAsyncState kind={sensitivityWriter.state.error ? "error" : sensitivityWriter.state.saving || pointerSensitivity === undefined ? "loading" : ""}
-                      text={t(sensitivityWriter.state.error ? "The bookmark map setting could not be saved." : sensitivityWriter.state.saving ? "Saving settings…" : "Loading...")}
+                    <UiAsyncState kind={sensitivityWriter.state.error ? "error" : pointerSensitivity === undefined ? "loading" : ""}
+                      text={t(sensitivityWriter.state.error ? "The bookmark map setting could not be saved." : "Loading...")}
                       retry={sensitivityWriter.state.error ? t("Try again") : undefined} onRetry={() => void sensitivityWriter.writer.retry()} />
                   )}
                 </section>

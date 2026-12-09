@@ -119,6 +119,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectAutoOpen = false;
   let rejectFolderOrder = false;
   let rejectPointerSensitivity = false;
+  let pendingSensitivityWrite;
   const pointerSensitivityKey = "superBookmarkMap/pointerSpeed";
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
   const storage = {
@@ -128,7 +129,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       set: async changes => {
         if ("superBookmarkMap/private/3" in changes) await pendingPrivacyWrite;
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
-        if (rejectPointerSensitivity && pointerSensitivityKey in changes) throw Error("Write failed");
+        if (pointerSensitivityKey in changes) {
+          if (rejectPointerSensitivity) throw Error("Write failed");
+          await pendingSensitivityWrite;
+        }
         if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
         if (rejectFolderOrder && "superBookmarkMap/order/4" in changes) throw Error("Write failed");
         Object.assign(values, changes);
@@ -428,7 +432,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         assert.ok(Math.abs(position[axis] - home[axis] - defaultOffset[axis] * scale) < 1);
       }
     };
+    let finishSensitivityWrite;
+    pendingSensitivityWrite = new Promise(resolve => { finishSensitivityWrite = resolve; });
     await adjustSensitivity(200);
+    assert.equal(values[pointerSensitivityKey], undefined);
+    assert.equal(settingsPanel().querySelector('[role="status"]'), null);
+    await act(async () => finishSensitivityWrite());
     assert.equal(values[pointerSensitivityKey], 200);
     assert.equal(animationFrames.size, 1);
     assert.deepEqual(camera(), defaultPosition);
