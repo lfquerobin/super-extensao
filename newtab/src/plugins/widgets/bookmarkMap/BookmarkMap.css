@@ -97,6 +97,30 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
 .bm-header h2 i { color: var(--accent); }
 .bm-dialog .bm-icon-button { width: 30px; min-height: 30px; padding: 0; }
 .bm-header .bm-icon-button, .bm-search-trigger.bm-icon-button { width: 40px; min-height: 40px; }
+.bm-header-actions { display: flex; gap: var(--space-2); }
+.bm-map-settings { position: relative; z-index: 10; }
+.bm-settings-panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: min(280px, calc(100vw - 2 * var(--bm-inset) - 48px));
+  padding: var(--space-3);
+  background: var(--surface);
+}
+.bm-settings-panel[hidden] { display: none; }
+.bm-speed-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.bm-speed-field span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bm-speed-field input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
 .bm-layout {
   position: relative;
   min-height: 0;

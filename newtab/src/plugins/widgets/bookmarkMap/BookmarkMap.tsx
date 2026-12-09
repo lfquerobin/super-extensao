@@ -9,7 +9,7 @@ import { Icon } from "../../../views/shared";
 import {
   Bookmark, BookmarkSnapshot, bookmarkFavicon, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
   BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
-  readAutoOpen, removeBookmark, setAutoOpen, setFolderOrder, setPrivate, updateBookmark, useBookmarkTree,
+  defaultPointerSpeed, readAutoOpen, readPointerSpeed, removeBookmark, setAutoOpen, setFolderOrder, setPointerSpeed, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
 import "./BookmarkMap.css";
@@ -460,12 +460,13 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen }: {
+function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSpeed }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
   loadFailed: boolean;
   isCurrent(snapshot: BookmarkSnapshot): boolean;
   initialSearchOpen: boolean;
   faviconRevision: number;
+  pointerSpeed: number;
 }) {
   const [selected, setSelected] = useState(data.root.id);
   const [hoveredId, setHoveredId] = useState<string>();
@@ -509,6 +510,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const resultsId = useId();
   const drag = useRef<Drag>();
   const pointerPan = useRef<PointerPan>();
+  const pointerSpeedRef = useRef(pointerSpeed);
   const manualOffset = useRef<CameraPosition>({ left: 0, top: 0 });
   const wheelPan = useRef<WheelPan>();
   const lastScroll = useRef<CameraPosition>();
@@ -1054,7 +1056,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
     const target = event.target as Element;
     const shortcut = key.toLowerCase();
-    if (itemDrag.current?.active || target.closest?.("select") || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (itemDrag.current?.active || target.closest?.("select, .bm-speed-field input") || event.ctrlKey || event.metaKey || event.altKey) return;
     if (editorOpen || addTarget) {
       if ((shortcut !== "r" && shortcut !== "f") || creatingItem.current
         || target.closest?.("input, textarea, [contenteditable]")) return;
@@ -1122,7 +1124,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setFocusId(next.id);
     }
   };
+  useLayoutEffect(() => {
+    pointerSpeedRef.current = pointerSpeed;
+    if (pointerSpeed === 0) resetPointerPan();
+  }, [pointerSpeed, resetPointerPan]);
+
   const cameraAtPointer = (frame: HTMLDivElement, x: number, y: number, reducedMotion: boolean): CameraPosition => {
+    if (pointerSpeedRef.current === 0) return { left: marginX, top: rootScrollTop };
     const bounds = frame.getBoundingClientRect();
     const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
     const pageHeight = frame.ownerDocument.defaultView?.innerHeight ?? bounds.bottom;
@@ -1460,12 +1468,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     const settleX = Math.abs(dx) <= 1;
     const settleY = Math.abs(dy) <= 1;
     const elapsed = time !== undefined && motion.lastFrame !== undefined ? Math.min(50, time - motion.lastFrame) : 16;
+    const scaledElapsed = elapsed * pointerSpeedRef.current / defaultPointerSpeed;
     const previousElapsed = motion.elapsed ?? 0;
     const accelerationTime = reducedMotion ? 48 : 96;
     const responseTime = reducedMotion ? 40 : 65;
     // Gradually pick up speed after reentry, then slow down as the camera approaches the latest target.
-    const ramp = Math.min(1, (previousElapsed + elapsed / 2) / accelerationTime);
-    const progress = 1 - Math.exp(-elapsed * ramp / responseTime);
+    const ramp = Math.min(1, (previousElapsed + scaledElapsed / 2) / accelerationTime);
+    const progress = 1 - Math.exp(-scaledElapsed * ramp / responseTime);
     const step = (delta: number) => Math.sign(delta) * Math.max(1, Math.abs(delta) * progress);
     if (dx || dy) {
       frame.scrollTo({
@@ -1487,7 +1496,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       motion.elapsed = undefined;
       motion.lastFrame = undefined;
     } else {
-      motion.elapsed = previousElapsed + elapsed;
+      motion.elapsed = previousElapsed + scaledElapsed;
       motion.lastFrame = time;
       motion.request = requestAnimationFrame(next => applyPointerPan(frame, motion, next));
     }
@@ -1495,7 +1504,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
 
   const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY">) => {
     const frame = viewport.current;
-    if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse"
+    if (!active || !frame || pointerSpeedRef.current === 0 || drag.current || itemDrag.current || event.pointerType !== "mouse"
       || editorOpen || addTarget || removeNode || folderOpening || redirectInProgress.current || isAtLastDrop(event)) return;
     if (frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
@@ -1527,7 +1536,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (event.pointerType === "mouse") resetPointerPan();
     };
     const dismissEditor = (event: MouseEvent) => {
-      if ((!editorOpen && !addTarget) || (event.target as Element).closest?.(".bm-editor:not([hidden]), .bm-header button")) return;
+      if ((!editorOpen && !addTarget) || (event.target as Element).closest?.(".bm-editor:not([hidden]), .bm-header button, .bm-map-settings")) return;
       event.preventDefault();
       event.stopPropagation();
       if (addTarget) closeAddItem();
@@ -1746,6 +1755,14 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const preferenceWriter = useWriter(setAutoOpen);
+  const speedWriter = useWriter(setPointerSpeed);
+  const [pointerSpeed, setPointerSpeedDraft] = useState<number>();
+  const [speedLoadError, setSpeedLoadError] = useState(false);
+  const [speedLoadAttempt, setSpeedLoadAttempt] = useState(0);
+  const [mapSettingsOpen, setMapSettingsOpen] = useState(false);
+  const mapSettings = useRef<HTMLDivElement>(null);
+  const mapSettingsButton = useRef<HTMLButtonElement>(null);
+  const mapSettingsId = useId();
   const startupHandled = useRef(false);
   const dialog = useRef<NativeDialog>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -1754,6 +1771,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const close = () => {
     startupHandled.current = true;
     setOpening(undefined);
+    setMapSettingsOpen(false);
     dialog.current?.close();
     trigger.current?.focus({ preventScroll: true });
     trigger.current = null;
@@ -1772,6 +1790,35 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     });
     return () => { disposed = true; };
   }, [loadAttempt]);
+  useEffect(() => {
+    let disposed = false;
+    void readPointerSpeed().then(speed => {
+      if (!disposed) setPointerSpeedDraft(speed);
+    }).catch(() => {
+      if (!disposed) setSpeedLoadError(true);
+    });
+    return () => { disposed = true; };
+  }, [speedLoadAttempt]);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!active || !mapSettingsOpen || !element) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (!mapSettings.current?.contains(event.target as Node)) setMapSettingsOpen(false);
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMapSettingsOpen(false);
+      mapSettingsButton.current?.focus({ preventScroll: true });
+    };
+    element.addEventListener("pointerdown", dismissOutside, true);
+    element.addEventListener("keydown", dismissOnEscape, true);
+    return () => {
+      element.removeEventListener("pointerdown", dismissOutside, true);
+      element.removeEventListener("keydown", dismissOnEscape, true);
+    };
+  }, [active, mapSettingsOpen]);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (active && !settings && element && !element.open) {
@@ -1849,10 +1896,42 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
           <header className="bm-header">
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
-            <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
+            <div className="bm-header-actions">
+              <div className="bm-map-settings" ref={mapSettings}>
+                <button type="button" className="bm-icon-button ui-button ui-button-secondary" ref={mapSettingsButton}
+                  aria-label={t("Bookmark map settings")} title={t("Bookmark map settings")}
+                  aria-controls={mapSettingsId} aria-expanded={mapSettingsOpen} onClick={() => setMapSettingsOpen(open => !open)}>
+                  <Icon name="settings" size={17} />
+                </button>
+                <section className="bm-settings-panel ui-card" id={mapSettingsId} hidden={!mapSettingsOpen}
+                  aria-label={t("Bookmark map settings")}>
+                  <label className="bm-speed-field">
+                    <span>{t("Map movement speed")}</span>
+                    <span aria-hidden="true">{pointerSpeed ?? defaultPointerSpeed}%</span>
+                    <input type="range" min={0} max={200} step={1} value={pointerSpeed ?? defaultPointerSpeed}
+                      aria-valuetext={`${pointerSpeed ?? defaultPointerSpeed}%`} disabled={pointerSpeed === undefined}
+                      onChange={event => {
+                        const speed = event.currentTarget.valueAsNumber;
+                        setPointerSpeedDraft(speed);
+                        void speedWriter.writer.set(speed);
+                      }} />
+                  </label>
+                  {speedLoadError ? (
+                    <UiAsyncState kind="error" text={t("Could not load the bookmark map setting.")} retry={t("Try again")}
+                      onRetry={() => { setSpeedLoadError(false); setSpeedLoadAttempt(attempt => attempt + 1); }} />
+                  ) : (
+                    <UiAsyncState kind={speedWriter.state.error ? "error" : speedWriter.state.saving || pointerSpeed === undefined ? "loading" : ""}
+                      text={t(speedWriter.state.error ? "The bookmark map setting could not be saved." : speedWriter.state.saving ? "Saving settings…" : "Loading...")}
+                      retry={speedWriter.state.error ? t("Try again") : undefined} onRetry={() => void speedWriter.writer.retry()} />
+                  )}
+                </section>
+              </div>
+              <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
+            </div>
           </header>
           {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
-            loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"} />}
+            loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"}
+            pointerSpeed={pointerSpeed ?? defaultPointerSpeed} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,

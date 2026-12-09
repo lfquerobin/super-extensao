@@ -118,6 +118,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let pendingPrivacyWrite;
   let rejectAutoOpen = false;
   let rejectFolderOrder = false;
+  let rejectPointerSpeed = false;
+  const pointerSpeedKey = "superBookmarkMap/pointerSpeed";
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
   const storage = {
     onChanged: signal(),
@@ -126,6 +128,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       set: async changes => {
         if ("superBookmarkMap/private/3" in changes) await pendingPrivacyWrite;
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
+        if (rejectPointerSpeed && pointerSpeedKey in changes) throw Error("Write failed");
         if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
         if (rejectFolderOrder && "superBookmarkMap/order/4" in changes) throw Error("Write failed");
         Object.assign(values, changes);
@@ -262,7 +265,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     await act(async () => pointAtCorner("mouse"));
     assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
-    await act(async () => query(".bm-header button").click());
+    await act(async () => query('.bm-header button[aria-label="Close"]').click());
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     values["superBookmarkMap/private/3"] = true;
     rejectTree = true;
@@ -400,6 +403,51 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       Object.defineProperty(event, "pointerType", { value: "mouse" });
       return act(async () => dialog.dispatchEvent(event));
     };
+    const settingsToggle = () => query('.bm-header button[aria-label="Bookmark map settings"]');
+    const settingsPanel = () => query(".bm-settings-panel");
+    const speedSlider = () => settingsPanel().querySelector("input");
+    const adjustSpeed = speed => act(async () => {
+      speedSlider().value = speed;
+      Simulate.change(speedSlider());
+    });
+    assert.equal(settingsPanel().hidden, true);
+    await act(async () => settingsToggle().click());
+    assert.equal(settingsToggle().getAttribute("aria-expanded"), "true");
+    assert.equal(speedSlider().value, "100");
+    assert.equal(speedSlider().getAttribute("aria-valuetext"), "100%");
+
+    const firstCameraStep = async () => {
+      await acrossPageBoundary("pointerleave", 801, 420);
+      mapFrame.scrollTo({ left: 300, top: 250 });
+      await pointerAt(background, 770, 420);
+      stepCameraAnimation();
+      return camera()[0] - 300;
+    };
+    const defaultStep = await firstCameraStep();
+    await adjustSpeed(200);
+    assert.equal(values[pointerSpeedKey], 200);
+    assert.ok(await firstCameraStep() > defaultStep);
+    rejectPointerSpeed = true;
+    await adjustSpeed(0);
+    assert.equal(values[pointerSpeedKey], 200);
+    assert.match(settingsPanel().querySelector('[role="alert"]').textContent, /could not be saved/);
+    const stoppedCamera = camera();
+    await pointerAt(background, 35, 420);
+    assert.equal(animationFrames.size, 0);
+    assert.deepEqual(camera(), stoppedCamera);
+    rejectPointerSpeed = false;
+    await act(async () => settingsPanel().querySelector('[role="alert"] button').click());
+    assert.equal(values[pointerSpeedKey], 0);
+    await act(async () => { speedSlider().focus(); key("Escape"); });
+    assert.equal(settingsPanel().hidden, true);
+    assert.equal(doc.activeElement, settingsToggle());
+    assert.equal(dialog.open, true);
+    await act(async () => settingsToggle().click());
+    await adjustSpeed(100);
+    await act(async () => query(".bm-header h2").dispatchEvent(new w.Event("pointerdown", { bubbles: true })));
+    assert.equal(settingsPanel().hidden, true);
+    mapFrame.scrollTo({ left: 300, top: 250 });
+
     const beforePointer = camera();
     await pointerAt(background, 770, 420);
     assert.deepEqual(camera(), beforePointer);
@@ -1002,7 +1050,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => { bookmarks.onRemoved.fire("504"); await settle(); });
     const previousIcon = node("3").querySelector("img").src;
     const browserAdded = { id: "503", parentId: folder.id, title: "Aardvark", url: "https://example.test/added" };
-    await act(async () => query(".bm-header button").click());
+    await act(async () => query('.bm-header button[aria-label="Close"]').click());
     folder.children.push(browserAdded);
     await act(async () => { query(".bm-trigger").click(); await settle(); });
     assert.equal(current(), folder.title);
@@ -1196,6 +1244,16 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, false);
     assert.equal(bookmarks.onChanged.count(), 0);
 
+    await act(async () => query(".bm-trigger").click());
+    await act(async () => settingsToggle().click());
+    await adjustSpeed(135);
+    await act(async () => query('.bm-header button[aria-label="Close"]').click());
+    await act(async () => query(".bm-trigger").click());
+    assert.equal(settingsPanel().hidden, true);
+    await act(async () => settingsToggle().click());
+    assert.equal(speedSlider().value, "135");
+    await act(async () => query('.bm-header button[aria-label="Close"]').click());
+
     const setting = () => query("#root input[type=checkbox]");
     rejectAutoOpen = true;
     await act(async () => setting().click());
@@ -1211,12 +1269,15 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, true);
     assert.ok(search());
     assert.ok(doc.activeElement === search());
+    await act(async () => settingsToggle().click());
+    assert.equal(speedSlider().value, "135");
+    await act(async () => settingsToggle().click());
     await searchFor("arquivo");
     assert.match(query('.bm-search [aria-selected="true"]').textContent, /Arquivo/);
     await act(async () => key("Escape"));
     assert.equal(search(), null);
     assert.equal(query("dialog").open, true);
-    await act(async () => query(".bm-header button").click());
+    await act(async () => query('.bm-header button[aria-label="Close"]').click());
     assert.equal(query("dialog").open, false);
     await act(async () => setting().click());
     assert.equal(values[autoOpenKey], false);
