@@ -404,6 +404,7 @@ template {
   text-align: center;
   cursor: progress;
 }
+.bm-redirect:focus-visible { outline: none !important; }
 .bm-redirect[open] {
   display: grid;
   justify-items: center;
