@@ -27,18 +27,18 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  background: transparent;
+  background: var(--newtab-controls-background);
   color: var(--text);
   font: var(--font-body)/1.5 var(--ui-font);
   color-scheme: inherit;
 }
 .bm-dialog::backdrop {
-  background: color-mix(in srgb, var(--bg) 42%, transparent);
+  background: color-mix(in srgb, var(--bg) 26%, transparent);
   backdrop-filter: blur(6px);
 }
 .Dashboard > .Background { transition: transform .3s ease-out; }
 body:has(> .bm-dialog[open]) .Dashboard > .Background {
-  transform: translate3d(var(--bm-background-x, 0%), var(--bm-background-y, 0%), 0) scale(1.1);
+  transform: translate3d(var(--bm-background-x, 0%), var(--bm-background-y, 0%), 0) scale(1.08);
 }
 .bm-dialog[open] {
   display: grid;

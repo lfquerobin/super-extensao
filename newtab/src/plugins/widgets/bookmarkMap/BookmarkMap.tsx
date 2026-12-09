@@ -1740,7 +1740,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     };
     const offset = (position: number, size: number) => {
       const fraction = Math.max(0, Math.min(1, position / Math.max(1, size)));
-      return `${(fraction * 2 - 1) * 3}%`;
+      return `${(fraction * 2 - 1) * 2}%`;
     };
     const moveBackground = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
