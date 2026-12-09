@@ -549,19 +549,25 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
     const hoveredRow = node("4").closest(".bm-point");
     const rowSize = [hoveredRow.style.width, hoveredRow.style.height];
-    const rightClick = target => target.dispatchEvent(new w.MouseEvent("contextmenu", {
-      bubbles: true, cancelable: true, button: 2,
-    }));
+    const rightClick = target => {
+      Simulate.pointerDown(target, { pointerType: "mouse", button: 2, buttons: 2 });
+      return target.dispatchEvent(new w.MouseEvent("contextmenu", {
+        bubbles: true, cancelable: true, button: 2,
+      }));
+    };
     await act(async () => {
       assert.equal(rightClick(node("4")), false);
     });
     assert.equal(hoveredToggle.getAttribute("aria-expanded"), "true");
     assert.equal(current(), "Bookmark root");
+    await act(async () => { assert.equal(rightClick(node("4")), false); });
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
+    await act(async () => { assert.equal(rightClick(node("4")), false); });
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "true");
     await act(async () => key("Escape"));
     assert.equal(hoveredToggle.getAttribute("aria-expanded"), "false");
     await act(async () => {
       assert.equal(rightClick(background), true);
-      assert.equal(rightClick(node("3")), true);
     });
     await act(async () => { hoveredToggle.focus(); hoveredToggle.click(); });
     assert.deepEqual([hoveredRow.style.width, hoveredRow.style.height], rowSize);
@@ -620,6 +626,17 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(guideRow.dataset.hovered, "true");
     await pointerAt(guideRow.querySelector(".bm-link-tools input"), 0, 0);
     assert.equal(guideRow.dataset.hovered, "true");
+    assert.equal(guideRow.querySelector(".bm-folder-menu"), null);
+    const guideAction = guideRow.querySelector(".bm-link-tools button");
+    await act(async () => {
+      guideAction.focus();
+      assert.equal(rightClick(guideAction), false);
+    });
+    assert.equal(guideRow.dataset.linkMenuClosed, "true");
+    assert.equal(doc.activeElement, guide);
+    assert.equal(guideRow.dataset.hovered, "true");
+    await act(async () => { assert.equal(rightClick(guide), false); });
+    assert.equal(guideRow.dataset.linkMenuClosed, undefined);
     assert.equal(current(), "Bookmark root");
     await act(async () => {
       auxClick(guide, 2);

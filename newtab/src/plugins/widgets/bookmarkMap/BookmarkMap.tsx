@@ -49,6 +49,7 @@ type GraphState = {
   faviconRevision: number;
   target?: ItemTarget;
   folderMenuId?: string;
+  closedLinkMenuId?: string;
   toggleFolderMenu: (node: Bookmark) => void;
   focus: (node: Bookmark) => void;
   activate: (node: Bookmark, backgroundTab?: boolean) => void;
@@ -425,6 +426,7 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
   return (
     <li className="bm-point" data-path={expanded || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined}
       data-menu-open={graph.folderMenuId === node.id || undefined} data-drop={drop}
+      data-link-menu-closed={graph.closedLinkMenuId === node.id || undefined}
       style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? <>
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
@@ -468,6 +470,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const [selected, setSelected] = useState(data.root.id);
   const [hoveredId, setHoveredId] = useState<string>();
   const [folderMenuId, setFolderMenuId] = useState<string>();
+  const [closedLinkMenuId, setClosedLinkMenuId] = useState<string>();
   const [focusId, setFocusId] = useState(data.root.id);
   const [editId, setEditId] = useState<string>();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -722,8 +725,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     const menu = canvas.current?.querySelector<HTMLElement>(folderMenuId !== undefined
       ? "[data-menu-open] > .bm-folder-tools"
       : hoveredId !== undefined
-        ? ".bm-point[data-hovered] .bm-link-tools"
-        : ".bm-point:has(:focus-visible) .bm-link-tools");
+        ? ".bm-point[data-hovered]:not([data-link-menu-closed]) .bm-link-tools"
+        : ".bm-point:has(:focus-visible):not([data-link-menu-closed]) .bm-link-tools");
     if (!menu?.dataset.toolsFor) return;
     const bounds = menu.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -739,7 +742,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       }
     }
     return () => covered.forEach(point => point.removeAttribute("data-menu-covered"));
-  }, [active, data, draggedId, focusId, folderMenuId, hoveredId, renderedColumns]);
+  }, [active, data, draggedId, focusId, folderMenuId, closedLinkMenuId, hoveredId, renderedColumns]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
     const button = buttonFor(id);
@@ -787,6 +790,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setFolderMenuId(undefined);
     }
     setHoveredId(undefined);
+    setClosedLinkMenuId(undefined);
     cameraTarget.current = { id, center: true, focus: focusButtonToo };
     if (id === chosen && id === focusId) {
       if (focusButtonToo) buttonFor(id)?.focus({ preventScroll: true });
@@ -941,7 +945,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (id !== chosen) setHoveredId(id);
     },
     target: dropTarget,
-    folderMenuId,
+    folderMenuId, closedLinkMenuId,
     toggleFolderMenu: node => setFolderMenuId(current => current === node.id ? undefined : node.id),
     focus: node => setFocusId(node.id),
     edit: node => {
@@ -993,6 +997,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       resetPointerPan();
       setHoveredId(undefined);
       setFolderMenuId(undefined);
+      setClosedLinkMenuId(undefined);
       setQuery(undefined);
       setRemoveNode(undefined);
       setFolderOpening(undefined);
@@ -1210,7 +1215,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     pendingLinkOpening.current = undefined;
     suppressItemClick.current = false;
     suppressMiddleClick.current = false;
-    if (folderMenuId !== undefined && !(event.target as Element).closest(".bm-folder-menu, [data-tools-for]")) setFolderMenuId(undefined);
+    if (event.button !== 2 && folderMenuId !== undefined
+      && !(event.target as Element).closest(".bm-folder-menu, [data-tools-for]")) setFolderMenuId(undefined);
     lastDropPointer.current = undefined;
     if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
       || editorOpen || addTarget || removeNode || folderOpening) return;
@@ -1320,15 +1326,31 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       frame.setAttribute("data-dragging", "");
     }
   };
-  const openFolderMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+  const toggleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
     if (editorOpen || addTarget || removeNode || folderOpening || itemDrag.current?.active) return;
-    const trigger = (event.target as Element).closest<HTMLElement>("button[data-bookmark-id], .bm-folder-menu");
-    const id = trigger?.dataset.bookmarkId ?? trigger?.dataset.folderMenuFor;
+    const trigger = (event.target as Element).closest<HTMLElement>("button[data-bookmark-id], .bm-folder-menu, [data-tools-for]");
+    const id = trigger?.dataset.bookmarkId ?? trigger?.dataset.folderMenuFor ?? trigger?.dataset.toolsFor;
     const node = id === undefined ? undefined : data.nodes.get(id);
-    if (!node || node.id === top || node.url !== undefined) return;
+    if (!node || node.id === top) {
+      setFolderMenuId(undefined);
+      setClosedLinkMenuId(undefined);
+      return;
+    }
     event.preventDefault();
     resetPointerPan();
-    setFolderMenuId(node.id);
+    if (node.url === undefined) {
+      setClosedLinkMenuId(undefined);
+      graph.toggleFolderMenu(node);
+      return;
+    }
+    setFolderMenuId(undefined);
+    const point = trigger?.closest(".bm-point");
+    const open = closedLinkMenuId !== node.id && point?.matches("[data-hovered], :has(:focus-visible)");
+    if (open && point?.querySelector(".bm-link-tools")?.contains(point.ownerDocument.activeElement)) {
+      buttonFor(node.id)?.focus({ preventScroll: true });
+    }
+    setClosedLinkMenuId(open ? node.id : undefined);
+    if (!open) setHoveredId(node.id);
   };
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
@@ -1374,7 +1396,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (hovered && hoverButton && anchor && anchor.id === hoveredId && !isChild && !isParent && !isSibling) {
         const pointer = { x: event.clientX, y: event.clientY };
         const margin = 6;
-        const actions = (hovered.node.url !== undefined || folderMenuId === hoveredId)
+        const actions = ((hovered.node.url !== undefined && hoveredId !== closedLinkMenuId) || folderMenuId === hoveredId)
           ? hoverButton.parentElement?.querySelector<HTMLElement>(".bm-node-tools") : undefined;
         const actionBounds = actions?.getBoundingClientRect();
         if (actionBounds) {
@@ -1416,6 +1438,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (!approaching) nextHover = point?.node.id;
     }
     if (nextHover !== hoveredId) setHoveredId(nextHover);
+    if (closedLinkMenuId !== undefined && id !== closedLinkMenuId && nextHover !== closedLinkMenuId) {
+      setClosedLinkMenuId(undefined);
+    }
     if (folderMenuId !== undefined && id !== folderMenuId && !approachingMenu && !menuHasFocusedOrder()) {
       setFolderMenuId(undefined);
     }
@@ -1553,10 +1578,12 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         onClick={() => { if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan} onWheel={startWheelPan}
-          onContextMenu={openFolderMenu}
+          onContextMenu={toggleContextMenu}
           onBlur={event => {
             const menu = event.target.closest("[data-menu-open]");
             if (menu && event.relatedTarget?.closest?.("[data-menu-open]") !== menu) setFolderMenuId(undefined);
+            const link = event.target.closest("[data-link-menu-closed]");
+            if (link && event.relatedTarget?.closest?.("[data-link-menu-closed]") !== link) setClosedLinkMenuId(undefined);
           }}
           onMouseDown={preventMiddleAutoScroll}
           onScroll={event => {
@@ -1564,7 +1591,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
             syncRenderWindow(event.currentTarget);
           }} onPointerLeave={event => {
             if (drag.current?.button === 1 && !drag.current.moved) endDrag(event);
-            if (event.pointerType === "mouse" && folderMenuId !== undefined && !menuHasFocusedOrder()) setFolderMenuId(undefined);
+            if (event.pointerType === "mouse") {
+              if (folderMenuId !== undefined && !menuHasFocusedOrder()) setFolderMenuId(undefined);
+              setClosedLinkMenuId(undefined);
+            }
             if (!editorOpen && !addTarget && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>

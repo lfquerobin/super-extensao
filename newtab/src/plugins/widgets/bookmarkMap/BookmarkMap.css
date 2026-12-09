@@ -277,13 +277,13 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
   transform: translateY(-50%);
 }
 .bm-folder-tools-status { position: absolute; top: 100%; left: 0; }
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools,
+.bm-point:is([data-hovered], :has(:focus-visible)):not([data-link-menu-closed]) .bm-link-tools,
 :is(.bm-point, .bm-origin)[data-menu-open] > .bm-folder-tools {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
 }
-.bm-point:is([data-hovered], :has(:focus-visible)) .bm-link-tools { transform: translate(0, -50%); }
+.bm-point:is([data-hovered], :has(:focus-visible)):not([data-link-menu-closed]) .bm-link-tools { transform: translate(0, -50%); }
 .bm-node-tools label, .bm-node-tools > button {
   display: grid;
   grid-template-columns: 17px auto;
@@ -408,7 +408,9 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
 .bm-order-icon i { display: grid; }
 .bm-order select {
   block-size: max(16px, 1lh);
+  min-block-size: 0;
   padding-block: 0;
+  align-items: center;
   color: inherit;
   background: transparent;
   border: 1px solid var(--line);
