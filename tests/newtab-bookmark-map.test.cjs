@@ -510,9 +510,35 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     finishCameraAnimation();
     assert.deepEqual(camera(), right);
 
-    mapFrame.scrollTop += 60;
-    await act(async () => Simulate.wheel(mapFrame, { clientX: 770, clientY: 420, deltaY: 60 }));
-    await act(async () => mapFrame.dispatchEvent(new w.Event("scroll")));
+    const wheel = (deltaY, options) => {
+      const event = new w.WheelEvent("wheel", {
+        bubbles: true, cancelable: true, clientX: 770, clientY: 420, deltaY, ...options,
+      });
+      background.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    assert.equal(wheel(60, { ctrlKey: true }), false);
+    assert.equal(animationFrames.size, 0);
+    assert.equal(wheel(40), true);
+    assert.deepEqual(camera(), right);
+    assert.equal(animationFrames.size, 1);
+    stepCameraAnimation();
+    assert.ok(camera()[1] > right[1] && camera()[1] < right[1] + 40);
+    assert.equal(wheel(20), true);
+    assert.equal(animationFrames.size, 1);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), [right[0], right[1] + 60]);
+
+    assert.equal(wheel(50), true);
+    stepCameraAnimation();
+    const beforeReverse = camera()[1];
+    assert.equal(wheel(-20), true);
+    stepCameraAnimation();
+    assert.ok(camera()[1] < beforeReverse);
+    finishCameraAnimation();
+    assert.equal(camera()[1], beforeReverse - 20);
+    wheel(right[1] + 60 - camera()[1]);
+    finishCameraAnimation();
     await acrossPageBoundary("pointerleave", 801, 420);
     await acrossPageBoundary("pointerenter", 200, 420);
     finishCameraAnimation();
@@ -561,6 +587,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     await act(async () => key("r"));
     reducedMotion = true;
+    const beforeReducedWheel = camera();
+    assert.equal(wheel(1, { shiftKey: true, deltaMode: w.WheelEvent.DOM_DELTA_LINE }), true);
+    assert.deepEqual(camera(), [beforeReducedWheel[0] + 40, beforeReducedWheel[1]]);
+    assert.equal(animationFrames.size, 0);
+    await act(async () => key("r"));
     await pointerAt(background, 500, 200);
     finishCameraAnimation();
     const reducedLeft = camera();
