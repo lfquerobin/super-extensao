@@ -823,11 +823,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const openFolder = ({ folder, ids }: FolderOpening) => {
     if (openingFolder.current) return;
     const links = ids.flatMap(id => {
-      const url = data.nodes.get(id)?.url;
-      if (!url || !bookmarkUrl(url)) return [];
-      const path = pathTo(data, id);
-      if (!path.includes(folder.id)) return [];
-      return [{ url, path }];
+      const node = data.nodes.get(id);
+      if (!node?.url || node.parentId !== folder.id || !bookmarkUrl(node.url)) return [];
+      return [{ url: node.url, path: pathTo(data, id) }];
     });
     if (!links.length) { setNotice("emptyFolder"); return; }
     const blocker = openingBlocker(links.flatMap(link => link.path));
@@ -842,18 +840,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const requestOpenFolder = (folder: Bookmark) => {
     if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addTarget || removeNode) return;
     if (!isCurrent(data)) { setNotice("refresh"); return; }
-    const ids: string[] = [];
-    const pending = [folder];
-    while (pending.length) {
-      const node = pending.pop()!;
-      if (node.url === undefined) {
-        const children = node.children ?? [];
-        for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
-      } else if (bookmarkUrl(node.url)) {
-        ids.push(node.id);
-      }
-    }
-
+    const ids = (folder.children ?? [])
+      .filter(child => child.url !== undefined && bookmarkUrl(child.url))
+      .map(child => child.id);
     const opening = { folder, ids };
     if (ids.length > openWithoutConfirmation) {
       resetCameraPan();

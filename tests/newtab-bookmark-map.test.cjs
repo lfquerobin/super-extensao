@@ -251,7 +251,6 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(edgeButtons), null);
     assert.equal(bookmarks.onChanged.count(), 1);
     const folderConfirmation = () => query("dialog.ui-confirmation");
-    const guideUrl = reference.children[0].children[0].url;
     const backgroundTabs = links => links.map(url => ({ url, active: false }));
     const takeNewTabs = () => newTabs.splice(0).map(tab => ({ ...tab }));
 
@@ -294,14 +293,14 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       button: 1, bubbles: true, cancelable: true,
     })), false);
     await act(async () => auxClick(node("4")));
-    assert.deepEqual(takeNewTabs(), backgroundTabs([item.url, guideUrl]));
+    assert.deepEqual(takeNewTabs(), backgroundTabs([item.url]));
     assert.equal(folderConfirmation(), null);
     assert.equal(current(), "Bookmark root");
 
     await act(async () => key("f"));
     await searchFor("infraestrutura");
     await act(async () => auxClick(query('.bm-search [aria-selected="true"]')));
-    assert.deepEqual(takeNewTabs(), backgroundTabs([item.url, guideUrl]));
+    assert.deepEqual(takeNewTabs(), backgroundTabs([item.url]));
     assert.equal(doc.activeElement, search());
     await act(async () => key("Escape"));
     await act(async () => key("c"));
@@ -819,11 +818,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(windows[0].url, item.url);
     assert.equal(newTabs.length, 0);
     await act(async () => auxClick(node("4")));
-    const mixedWindow = windows.pop();
-    assert.deepEqual({ ...mixedWindow, url: Array.from(mixedWindow.url) }, {
+    const singleLinkWindow = windows.pop();
+    assert.deepEqual({ ...singleLinkWindow, url: Array.from(singleLinkWindow.url) }, {
       incognito: true, focused: false, url: [item.url],
     });
-    assert.deepEqual(takeNewTabs(), backgroundTabs([guideUrl]));
+    assert.equal(newTabs.length, 0);
     await act(async () => query(".bm-link-tools button").click());
     const name = query(".bm-editor input");
     rejectUpdate = true;
@@ -878,7 +877,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => auxClick(node("4")));
     const privateWindow = windows.pop();
     assert.deepEqual({ ...privateWindow, url: Array.from(privateWindow.url) }, {
-      incognito: true, focused: false, url: [item.url, guideUrl],
+      incognito: true, focused: false, url: [item.url],
     });
     assert.equal(newTabs.length, 0);
     await act(async () => key("f"));
@@ -987,10 +986,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       bookmarks.onImportEnded.fire();
       await settle();
     });
-    await updateArchive(archiveLinks.slice(0, 5));
+    const nestedArchive = {
+      id: "410", parentId: archive.id, title: "Subpasta", children: [
+        { id: "411", parentId: "410", title: "Link da subpasta", url: "https://example.test/nested" },
+      ],
+    };
+    await updateArchive([nestedArchive]);
+    await act(async () => auxClick(node("2")));
+    assert.match(query(".bm-notice").textContent, /No links to open/);
+    assert.equal(newTabs.length, 0);
+
+    const firstFiveArchiveLinks = archiveLinks.slice(0, 5);
+    await updateArchive([...firstFiveArchiveLinks, nestedArchive]);
     await act(async () => auxClick(node("2")));
     assert.equal(folderConfirmation(), null);
-    assert.deepEqual(takeNewTabs(), backgroundTabs(archive.children.map(link => link.url)));
+    assert.deepEqual(takeNewTabs(), backgroundTabs(firstFiveArchiveLinks.map(link => link.url)));
 
     await updateArchive(archiveLinks.slice(0, 6));
     await act(async () => auxClick(node("2")));
