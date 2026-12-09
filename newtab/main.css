@@ -436,6 +436,7 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
 .bm-dialog i { display: inline-grid; place-items: center; flex: none; }
 .bm-dialog ul { list-style: none; padding: 0; margin: 0; }
 .bm-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -449,12 +450,12 @@ body:has(> .bm-dialog[open]) .Dashboard > .Background {
 .bm-dialog .bm-icon-button { width: 30px; min-height: 30px; padding: 0; }
 .bm-header .bm-icon-button, .bm-search-trigger.bm-icon-button { width: 40px; min-height: 40px; }
 .bm-header-actions { display: flex; gap: var(--space-2); }
-.bm-map-settings { position: relative; z-index: 10; }
-.bm-settings-panel {
+.bm-settings-panel.ui-card {
   position: absolute;
+  z-index: 10;
   top: calc(100% + var(--space-2));
-  right: 0;
-  width: min(280px, calc(100vw - 2 * var(--bm-inset) - 48px));
+  right: var(--bm-inset);
+  width: min(280px, calc(100% - 2 * var(--bm-inset)));
   padding: var(--space-3);
   background: var(--surface);
 }
