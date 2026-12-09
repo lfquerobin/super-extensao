@@ -1462,12 +1462,11 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
   };
 
-  const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY" | "target">) => {
+  const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY">) => {
     const frame = viewport.current;
     if (!active || !frame || drag.current || itemDrag.current || event.pointerType !== "mouse"
       || editorOpen || addTarget || removeNode || folderOpening || redirectInProgress.current || isAtLastDrop(event)) return;
-    const target = event.target as Element | null;
-    if (!target?.closest || target.closest("[data-tools-for], [data-folder-menu-for]") || frame.clientWidth <= 2 || frame.clientHeight <= 2) {
+    if (frame.clientWidth <= 2 || frame.clientHeight <= 2) {
       resetPointerPan();
       return;
     }

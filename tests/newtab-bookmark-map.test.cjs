@@ -523,6 +523,20 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     reducedMotion = false;
     await act(async () => key("Escape"));
+    const cameraMenuToggle = node("4").closest(".bm-point").querySelector(".bm-folder-menu");
+    await act(async () => cameraMenuToggle.click());
+    const beforeMenuMove = camera();
+    await pointerAt(query('[data-tools-for="4"] button'), 200, 200);
+    assert.equal(animationFrames.size, 1);
+    stepCameraAnimation();
+    assert.ok(camera()[0] < beforeMenuMove[0]);
+    finishCameraAnimation();
+    const afterMenuMove = camera();
+    await pointerAt(cameraMenuToggle, 650, 260);
+    finishCameraAnimation();
+    assert.ok(camera()[0] > afterMenuMove[0]);
+    assert.equal(cameraMenuToggle.getAttribute("aria-expanded"), "true");
+    await act(async () => cameraMenuToggle.click());
     delete mapFrame.getBoundingClientRect;
     for (const key of ["clientWidth", "clientHeight", "scrollWidth", "scrollHeight"]) delete mapFrame[key];
     await act(async () => key("r"));
