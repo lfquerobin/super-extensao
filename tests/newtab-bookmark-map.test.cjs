@@ -118,8 +118,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let pendingPrivacyWrite;
   let rejectAutoOpen = false;
   let rejectFolderOrder = false;
-  let rejectPointerSpeed = false;
-  const pointerSpeedKey = "superBookmarkMap/pointerSpeed";
+  let rejectPointerSensitivity = false;
+  const pointerSensitivityKey = "superBookmarkMap/pointerSpeed";
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
   const storage = {
     onChanged: signal(),
@@ -128,7 +128,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       set: async changes => {
         if ("superBookmarkMap/private/3" in changes) await pendingPrivacyWrite;
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
-        if (rejectPointerSpeed && pointerSpeedKey in changes) throw Error("Write failed");
+        if (rejectPointerSensitivity && pointerSensitivityKey in changes) throw Error("Write failed");
         if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
         if (rejectFolderOrder && "superBookmarkMap/order/4" in changes) throw Error("Write failed");
         Object.assign(values, changes);
@@ -405,47 +405,59 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     };
     const settingsToggle = () => query('.bm-header button[aria-label="Bookmark map settings"]');
     const settingsPanel = () => query(".bm-settings-panel");
-    const speedSlider = () => settingsPanel().querySelector("input");
-    const adjustSpeed = speed => act(async () => {
-      speedSlider().value = speed;
-      Simulate.change(speedSlider());
+    const sensitivitySlider = () => settingsPanel().querySelector("input");
+    const adjustSensitivity = speed => act(async () => {
+      sensitivitySlider().value = speed;
+      Simulate.change(sensitivitySlider());
     });
     assert.equal(settingsPanel().hidden, true);
     await act(async () => settingsToggle().click());
     assert.equal(settingsToggle().getAttribute("aria-expanded"), "true");
-    assert.equal(speedSlider().value, "100");
-    assert.equal(speedSlider().getAttribute("aria-valuetext"), "100%");
+    assert.equal(sensitivitySlider().value, "100");
+    assert.equal(sensitivitySlider().getAttribute("aria-valuetext"), "100%");
 
-    const firstCameraStep = async () => {
-      await acrossPageBoundary("pointerleave", 801, 420);
-      mapFrame.scrollTo({ left: 300, top: 250 });
-      await pointerAt(background, 770, 420);
-      stepCameraAnimation();
-      return camera()[0] - 300;
+    await pointerAt(background, 620, 420);
+    finishCameraAnimation();
+    const defaultPosition = camera();
+    const defaultOffset = defaultPosition.map((position, axis) => position - home[axis]);
+    assert.ok(defaultOffset.every(offset => offset > 0));
+
+    const expectOffset = scale => {
+      const position = camera();
+      for (let axis = 0; axis < position.length; axis++) {
+        assert.ok(Math.abs(position[axis] - home[axis] - defaultOffset[axis] * scale) < 1);
+      }
     };
-    const defaultStep = await firstCameraStep();
-    await adjustSpeed(200);
-    assert.equal(values[pointerSpeedKey], 200);
-    assert.ok(await firstCameraStep() > defaultStep);
-    rejectPointerSpeed = true;
-    await adjustSpeed(0);
-    assert.equal(values[pointerSpeedKey], 200);
+    await adjustSensitivity(200);
+    assert.equal(values[pointerSensitivityKey], 200);
+    assert.equal(animationFrames.size, 1);
+    assert.deepEqual(camera(), defaultPosition);
+    finishCameraAnimation();
+    expectOffset(2);
+    await adjustSensitivity(50);
+    finishCameraAnimation();
+    expectOffset(.5);
+    await adjustSensitivity(200);
+    rejectPointerSensitivity = true;
+    await adjustSensitivity(0);
+    assert.equal(values[pointerSensitivityKey], 200);
     assert.match(settingsPanel().querySelector('[role="alert"]').textContent, /could not be saved/);
     const stoppedCamera = camera();
     await pointerAt(background, 35, 420);
     assert.equal(animationFrames.size, 0);
     assert.deepEqual(camera(), stoppedCamera);
-    rejectPointerSpeed = false;
+    rejectPointerSensitivity = false;
     await act(async () => settingsPanel().querySelector('[role="alert"] button').click());
-    assert.equal(values[pointerSpeedKey], 0);
-    await act(async () => { speedSlider().focus(); key("Escape"); });
+    assert.equal(values[pointerSensitivityKey], 0);
+    await act(async () => { sensitivitySlider().focus(); key("Escape"); });
     assert.equal(settingsPanel().hidden, true);
     assert.equal(doc.activeElement, settingsToggle());
     assert.equal(dialog.open, true);
     await act(async () => settingsToggle().click());
-    await adjustSpeed(100);
+    await adjustSensitivity(100);
     await act(async () => query(".bm-header h2").dispatchEvent(new w.Event("pointerdown", { bubbles: true })));
     assert.equal(settingsPanel().hidden, true);
+    await acrossPageBoundary("pointerleave", 801, 420);
     mapFrame.scrollTo({ left: 300, top: 250 });
 
     const beforePointer = camera();
@@ -1246,12 +1258,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     await act(async () => query(".bm-trigger").click());
     await act(async () => settingsToggle().click());
-    await adjustSpeed(135);
+    await adjustSensitivity(135);
     await act(async () => query('.bm-header button[aria-label="Close"]').click());
     await act(async () => query(".bm-trigger").click());
     assert.equal(settingsPanel().hidden, true);
     await act(async () => settingsToggle().click());
-    assert.equal(speedSlider().value, "135");
+    assert.equal(sensitivitySlider().value, "135");
     await act(async () => query('.bm-header button[aria-label="Close"]').click());
 
     const setting = () => query("#root input[type=checkbox]");
@@ -1270,7 +1282,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(search());
     assert.ok(doc.activeElement === search());
     await act(async () => settingsToggle().click());
-    assert.equal(speedSlider().value, "135");
+    assert.equal(sensitivitySlider().value, "135");
     await act(async () => settingsToggle().click());
     await searchFor("arquivo");
     assert.match(query('.bm-search [aria-selected="true"]').textContent, /Arquivo/);

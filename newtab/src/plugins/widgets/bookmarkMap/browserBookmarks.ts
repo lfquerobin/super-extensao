@@ -9,8 +9,8 @@ const orderKey = (id: string) => orderPrefix + id;
 const treeLock = "superBookmarkMap/tree";
 let pendingWrite: Promise<unknown> = Promise.resolve();
 const autoOpenKey = "superBookmarkMap/openOnNewTab";
-const pointerSpeedKey = "superBookmarkMap/pointerSpeed";
-export const defaultPointerSpeed = 100;
+const pointerSensitivityKey = "superBookmarkMap/pointerSpeed";
+export const defaultPointerSensitivity = 100;
 const faviconDocument = Date.now().toString(36);
 
 function serialWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
@@ -31,13 +31,13 @@ export function setAutoOpen(enabled: boolean) {
   return serialWrite(autoOpenKey, () => browser.storage.local.set({ [autoOpenKey]: enabled }));
 }
 
-export async function readPointerSpeed() {
-  const value = (await browser.storage.local.get([pointerSpeedKey]))[pointerSpeedKey];
-  return Number.isInteger(value) && value >= 0 && value <= 200 ? value as number : defaultPointerSpeed;
+export async function readPointerSensitivity() {
+  const value = (await browser.storage.local.get([pointerSensitivityKey]))[pointerSensitivityKey];
+  return Number.isInteger(value) && value >= 0 && value <= 200 ? value as number : defaultPointerSensitivity;
 }
 
-export function setPointerSpeed(speed: number) {
-  return serialWrite(pointerSpeedKey, () => browser.storage.local.set({ [pointerSpeedKey]: speed }));
+export function setPointerSensitivity(sensitivity: number) {
+  return serialWrite(pointerSensitivityKey, () => browser.storage.local.set({ [pointerSensitivityKey]: sensitivity }));
 }
 
 export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) {
