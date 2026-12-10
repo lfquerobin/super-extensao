@@ -16,7 +16,7 @@
 }
 .bm-dialog {
   --bm-inset: clamp(var(--space-4), 4vw, 60px);
-  --bm-wire: color-mix(in srgb, var(--line) 62%, var(--muted));
+  --bm-wire: color-mix(in srgb, var(--muted) 70%, var(--text));
   position: fixed;
   inset: 0;
   width: 100%;
