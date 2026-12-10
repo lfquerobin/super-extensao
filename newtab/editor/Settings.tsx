@@ -128,13 +128,13 @@ const Settings: React.FC = () => {
           <UiButton disabled={importing} onClick={handleImport}>
             {t("Import")}
           </UiButton>
-          <UiButton onClick={handleExport}>{t("export")}</UiButton>
+          <UiButton onClick={handleExport}>{t("Export")}</UiButton>
           <UiButton
             className="ui-button-danger"
             disabled={importing}
             onClick={handleReset}
           >
-            {t("reset")}
+            {t("Reset")}
           </UiButton>
         </UiActions>
         <UiAsyncState

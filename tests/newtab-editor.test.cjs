@@ -97,7 +97,10 @@ test('own editor adds, reorders, configures and removes widgets with immediate c
     assert.match(card.textContent, /provider settings/);
     await act(async () => Simulate.click(button('Move widget up', card)));
     assert.equal(widgetCards()[1].getAttribute('aria-label'), 'Notes');
-    await act(async () => { const section = card.querySelectorAll("details")[1]; section.open = true; Simulate.toggle(section); });
+    const disclosures = Array.from(card.querySelectorAll("details"));
+    assert.deepEqual(disclosures.map(section => section.querySelector("summary").textContent), ["Display Settings", "Font Settings"]);
+    await act(async () => { disclosures[1].open = true; Simulate.toggle(disclosures[1]); });
+    assert.equal(disclosures[1].querySelector("summary").textContent, "Font Settings");
     const font = card.querySelector('input[type="text"]');
     await act(async () => Simulate.change(font, { target: { value: 'monospace' } }));
     assert.equal(f.DB.get(f.db, 'widget/' + notes.id).display.fontFamily, 'monospace');
@@ -126,7 +129,7 @@ test('closing the editor invalidates pending import and reset confirmation witho
   try {
     await f.mount();
     await act(async () => f.DB.put(f.db, 'data/default-time', { keep: true }));
-    await act(async () => Simulate.click(button('reset')));
+    await act(async () => Simulate.click(button('Reset')));
     await f.unmount(); await act(async () => resolveConfirm(true));
     assert.equal(f.DB.get(f.db, "data/default-time").keep, true);
     // Use a fresh mount for the asynchronous file read.
@@ -158,7 +161,7 @@ test('editor exports compatible JSON and rejects invalid imports before replacin
   }
   try {
     await f.mount(); await act(async () => f.DB.put(f.db, 'data/default-time', { keep: true }));
-    await act(async () => Simulate.click(button('export')));
+    await act(async () => Simulate.click(button('Export')));
     const backup = JSON.parse(await exported.text());
     assert.equal(backup.version, 3); assert.equal(backup['data/default-time'].keep, true);
     assert.equal(download, 'tabliss.json'); assert.equal(revoked, 'blob:test');
@@ -168,7 +171,7 @@ test('editor exports compatible JSON and rejects invalid imports before replacin
     const restored = { ...backup, 'data/default-time': { restored: true } };
     await importFile(restored); assert.equal(f.DB.get(f.db, 'data/default-time').restored, true);
     // A declined reset leaves the now-imported configuration intact.
-    await act(async () => Simulate.click(button('reset')));
+    await act(async () => Simulate.click(button('Reset')));
     assert.equal(f.DB.get(f.db, 'data/default-time').restored, true);
   } finally { await f.dispose(); }
 });

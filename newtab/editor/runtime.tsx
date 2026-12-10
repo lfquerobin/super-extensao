@@ -28,8 +28,6 @@ export interface EditorUi {
   UiAsyncState: React.ComponentType<AsyncState & { onRetry?: () => void }>;
   UiDisclosure: React.ComponentType<{
     title: string;
-    openText: string;
-    closeText: string;
     children: React.ReactNode;
   }>;
 }
@@ -114,13 +112,6 @@ export function ToggleSection({
   name: string;
   children: React.ReactNode;
 }) {
-  const {
-    t,
-    ui: { UiDisclosure },
-  } = useEditor();
-  return (
-    <UiDisclosure title={name} openText={t("Open")} closeText={t("Close")}>
-      {children}
-    </UiDisclosure>
-  );
+  const { ui: { UiDisclosure } } = useEditor();
+  return <UiDisclosure title={name}>{children}</UiDisclosure>;
 }

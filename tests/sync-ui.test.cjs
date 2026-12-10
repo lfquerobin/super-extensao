@@ -542,7 +542,17 @@ test("the Vue 3 backup view exports compatible profiles and imports Git without 
   ui.w.URL.createObjectURL=value=>{blob=value;return "blob:test-backup";};ui.w.URL.revokeObjectURL=()=>{};
   ui.w.HTMLAnchorElement.prototype.click=function(){download=this.download;};
   await ui.route("/importexport");const backup=ui.component("ImportExport");
-  await backup.onTriggerExport();
+  const backupCards = ui.w.document.querySelectorAll(".sync-backup .ui-card-body");
+  assert.equal(backupCards.length, 2);
+  assert.ok(backupCards[0].querySelector("h3.ui-title"));
+  assert.ok(backupCards[1].querySelector("h3.ui-title"));
+  assert.equal(backup.$refs.filePicker.hidden, true);
+  let opened = false;
+  backup.$refs.filePicker.click = () => { opened = true; };
+  backupCards[1].querySelector("button").click();
+  assert.equal(opened, true);
+  backupCards[0].querySelector("button").click();
+  await tick();
   const text=await new Promise((resolve,reject)=>{const reader=new ui.w.FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsText(blob);});
   const exported=JSON.parse(text);
   assert.equal(download,"super-extensao-sync.json");assert.equal(exported.length,2);

@@ -45,10 +45,10 @@ export const UiAsyncState: React.FC<AsyncState & {onRetry?: () => void}> = ({kin
   </div>;
 };
 
-export const UiDisclosure: React.FC<{title: string; openText: string; closeText: string; children: React.ReactNode}> = ({title, openText, closeText, children}) => {
+export const UiDisclosure: React.FC<{title: string; children: React.ReactNode}> = ({title, children}) => {
   const [expanded, setExpanded] = React.useState(false);
   return <details className="ui-disclosure" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>{expanded ? closeText : openText} {title}</summary>
+    <summary>{title}</summary>
     {expanded && <UiStack className="ui-disclosure-body">{children}</UiStack>}
   </details>;
 };

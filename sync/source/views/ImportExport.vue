@@ -8,70 +8,53 @@
     </div>
   </UiHeading>
   <UiNotice class="ui-notice sync-notice">{{ t("UiBackupPrivacy") }}</UiNotice>
-  <SyncCard class="options">
-    <SyncContainer class="pa-5">
-      <SyncCardTitle role="heading" aria-level="1">
-        {{ t("LabelExport") }}
-      </SyncCardTitle>
-      <SyncCardBody>
-        <p>{{ t("DescriptionExport") }}</p>
-        <div v-for="(account, i) in accounts" :key="i">
-          <SyncRow>
-            <SyncCol class="flex-grow-0">
-              <SyncCheckbox
-                :value="selected[i]" @input="selected[i] = $event"
-                :aria-label="getFolderName(account.fullPath)"
-              />
-            </SyncCol>
-            <SyncCol>
-              <div class="text-h6">
-                <SyncIcon color="primary" aria-hidden="true">
-                  {{
-                    account.data.localRoot === "tabs"
-                      ? "mdi-tab"
-                      : "mdi-folder"
-                  }}
-                </SyncIcon>
-                {{ getFolderName(account.fullPath) }}
-              </div>
-              <div class="caption">
-                <span class="text-uppercase">{{ account.data.type }}</span
-                >: {{ account.label }}
-              </div>
-            </SyncCol>
-          </SyncRow>
-        </div>
+  <SyncCard>
+    <SyncCardBody class="ui-stack">
+      <h3 class="ui-title">{{ t("LabelExport") }}</h3>
+      <p class="ui-note">{{ t("DescriptionExport") }}</p>
+      <div v-if="Object.keys(accounts).length" class="sync-backup-profiles">
+        <label v-for="(account, id) in accounts" :key="id" class="ui-check sync-backup-profile">
+          <input v-model="selected[id]" type="checkbox" class="ui-checkbox" />
+          <span>
+            <span class="sync-backup-folder">
+              <SyncIcon aria-hidden="true">
+                {{ account.data.localRoot === "tabs" ? "mdi-tab" : "mdi-folder" }}
+              </SyncIcon>
+              {{ getFolderName(account.fullPath) }}
+            </span>
+            <span class="caption">{{ getProviderName(account.data.type) }} · {{ account.label }}</span>
+          </span>
+        </label>
+      </div>
+      <SyncCardActions>
         <SyncButton
-          block
           :disabled="!Object.values(selected).some(Boolean)"
           @click="onTriggerExport"
         >
-          <SyncIcon aria-hidden="true"> mdi-export </SyncIcon
-          >{{ t("LabelExport") }}
+          <SyncIcon aria-hidden="true">mdi-export</SyncIcon>
+          {{ t("LabelExport") }}
         </SyncButton>
-      </SyncCardBody>
-    </SyncContainer>
+      </SyncCardActions>
+    </SyncCardBody>
   </SyncCard>
-  <SyncCard class="options mt-3 mb-9">
-    <SyncContainer class="pa-5">
-      <SyncCardTitle role="heading" aria-level="2">
-        {{ t("LabelImport") }}
-      </SyncCardTitle>
-      <SyncCardBody>
-        <p>{{ t("DescriptionImport") }}</p>
-        <input
-          ref="filePicker"
-          type="file"
-          class="d-none"
-          accept="application/json"
-          @change="onFileSelect"
-        />
-        <SyncButton block @click="onTriggerFilePicker">
-          <SyncIcon aria-hidden="true"> mdi-import </SyncIcon
-          >{{ t("LabelImport") }}
+  <SyncCard>
+    <SyncCardBody class="ui-stack">
+      <h3 class="ui-title">{{ t("LabelImport") }}</h3>
+      <p class="ui-note">{{ t("DescriptionImport") }}</p>
+      <input
+        ref="filePicker"
+        type="file"
+        hidden
+        accept=".json,application/json"
+        @change="onFileSelect"
+      />
+      <SyncCardActions>
+        <SyncButton @click="onTriggerFilePicker">
+          <SyncIcon aria-hidden="true">mdi-import</SyncIcon>
+          {{ t("LabelImport") }}
         </SyncButton>
-      </SyncCardBody>
-    </SyncContainer>
+      </SyncCardActions>
+    </SyncCardBody>
   </SyncCard>
 </SyncContainer>
 </template>
@@ -108,6 +91,11 @@ export default {
     },
   },
   methods: {
+    getProviderName(type) {
+      if (type === "google-drive") return this.t("LabelAdaptergoogledrive");
+      if (type === "git") return this.t("LabelAdaptergit");
+      return type;
+    },
     getFolderName(rootPath) {
       const pathArray = PathHelper.pathToArray(
         rootPath || this.t("LabelRootfolder")
