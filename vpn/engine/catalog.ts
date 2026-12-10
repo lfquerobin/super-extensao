@@ -6,6 +6,8 @@ export interface CatalogCache<T> {
   lastLoadUpdate?: number;
   owner?: string;
 }
+type CatalogUpdate<T> = { cache: CatalogCache<T>; fallback?: { error: unknown } };
+
 export interface CatalogContext {
   owner: string;
   revision: string;
@@ -39,7 +41,7 @@ export class ServerCatalog<T> {
     this.mutation = task.catch(() => {});
     return task;
   }
-  private pending = new Map<string, Promise<CatalogCache<T>>>();
+  private pending = new Map<string, Promise<CatalogUpdate<T>>>();
   constructor(private readonly ports: CatalogPorts<T>) {}
   private now(): number {
     return this.ports.now?.() ?? Date.now();
@@ -65,7 +67,7 @@ export class ServerCatalog<T> {
     generation: number,
     cache: CatalogCache<T> | undefined,
     loads: boolean,
-  ): Promise<CatalogCache<T>> {
+  ): Promise<CatalogUpdate<T>> {
     const key = JSON.stringify([context.owner, context.revision, generation]);
     const active = this.pending.get(key);
     if (active) return active;
@@ -85,8 +87,7 @@ export class ServerCatalog<T> {
           cache &&
           this.ports.transient(error) &&
           this.now() - cache.time <= this.ports.blockingTTL() + 86400000
-        )
-          return cache;
+        ) return { cache, fallback: { error } };
         else throw error;
       }
       this.check(context, generation);
@@ -103,7 +104,7 @@ export class ServerCatalog<T> {
         await this.ports.write(value);
       });
       this.check(context, generation);
-      return value;
+      return { cache: value };
     })();
     this.pending.set(key, promise);
     // Both handlers return normally so a background failure never becomes unhandled.
@@ -117,20 +118,21 @@ export class ServerCatalog<T> {
     );
     return promise;
   }
-  async get(loads = false): Promise<T[]> {
-    const generation = this.generation,
-      context = await this.ports.context();
+  private async readCompatible() {
+    const generation = this.generation;
+    const context = await this.ports.context();
     this.check(context, generation);
     const saved = await this.ports.read();
     this.check(context, generation);
-    const cache = this.valid(saved, context) ? saved : undefined;
-    const compatible = cache && (await this.ports.compatible(cache));
+    const cache = this.valid(saved, context) && await this.ports.compatible(saved) ? saved : undefined;
     this.check(context, generation);
-    if (!cache || !compatible)
-      return (await this.update(context, generation, undefined, false)).value;
+    return { context, generation, cache };
+  }
+  async get(loads = false): Promise<T[]> {
+    const { context, generation, cache } = await this.readCompatible();
+    if (!cache || this.now() - cache.time >= this.ports.blockingTTL())
+      return (await this.update(context, generation, cache, false)).cache.value;
     const age = this.now() - cache.time;
-    if (age >= this.ports.blockingTTL())
-      return (await this.update(context, generation, cache, false)).value;
     const threshold = loads
       ? await this.ports.loadTTL()
       : await this.ports.freshness();
@@ -142,11 +144,25 @@ export class ServerCatalog<T> {
         : cache.time;
     const updateAge = loads ? this.now() - loadTime : age;
     if (updateAge >= threshold) {
-      if (loads)
-        return (await this.update(context, generation, cache, true)).value;
+      if (loads) return (await this.update(context, generation, cache, true)).cache.value;
       void this.update(context, generation, cache, false).catch(() => {});
     }
     return cache.value;
+  }
+  async forDisplay(force = false, onUnavailable?: () => void): Promise<{ value: T[]; refresh?: () => Promise<T[]> }> {
+    const { context, generation, cache } = await this.readCompatible();
+    const refresh = async () => {
+      const result = await this.update(context, generation, cache, false);
+      if (result.fallback) throw result.fallback.error;
+      return result.cache.value;
+    };
+    if (!cache || this.now() - cache.time >= this.ports.blockingTTL()) {
+      onUnavailable?.();
+      return { value: await refresh() };
+    }
+    const shouldRefresh = force || this.now() - cache.time >= await this.ports.freshness();
+    this.check(context, generation);
+    return { value: cache.value, refresh: shouldRefresh ? refresh : undefined };
   }
   async capture(): Promise<CatalogLease> {
     const generation = this.generation,

@@ -10,52 +10,81 @@ export function restorePage(value) {
         help: "account",
       }[value] || "connection";
 }
+const countryLabels = new Map();
+const preparedCatalogs = new WeakMap();
+
 export function countryName(code, locale) {
-  try {
-    return new Intl.DisplayNames([locale], { type: "region" }).of(code) || code;
-  } catch {
-    return code || "";
+  if (!countryLabels.has(locale)) {
+    let display;
+    try {
+      display = new Intl.DisplayNames([locale], { type: "region" });
+    } catch {
+      // Leave the country code visible if the locale is unavailable.
+    }
+    countryLabels.set(locale, { display, names: new Map() });
   }
+  const { display, names } = countryLabels.get(locale);
+  if (!names.has(code)) {
+    let name = code || "";
+    try {
+      name = display?.of(code) || name;
+    } catch {
+      // Invalid region codes have no localized name.
+    }
+    names.set(code, name);
+  }
+  return names.get(code);
 }
 export function flag(code) {
   return /^[a-z]{2}$/i.test(code || "")
     ? `/vpn/img/flags/${code.toUpperCase() === "UK" ? "gb" : code.toLowerCase()}.svg`
     : "";
 }
-export function filterServers(
-  servers,
-  query = "",
-  filter = "available",
-  locale = "pt-BR",
-) {
+const isFree = server => server.tier === 0 && !server.secureCore;
+
+function prepareCatalog(servers, locale, freeOnly) {
+  if (!preparedCatalogs.has(servers)) preparedCatalogs.set(servers, new Map());
+  const catalogs = preparedCatalogs.get(servers);
+  const allKey = locale + ":all";
+  const key = freeOnly && !catalogs.has(allKey) ? locale + ":free" : allKey;
+  if (!catalogs.has(key)) {
+    const countries = new Intl.Collator(locale);
+    const names = new Intl.Collator(locale, { numeric: true });
+    const source = key === allKey ? servers : servers.filter(isFree);
+    const entries = source.map(server => {
+      const country = countryName(server.country, locale);
+      return {
+        server,
+        country,
+        search: [server.name, server.city, server.country, country]
+          .join(" ").toLocaleLowerCase(locale),
+      };
+    });
+    entries.sort((a, b) =>
+      countries.compare(a.country, b.country) ||
+      Number(b.server.available) - Number(a.server.available) ||
+      (a.server.load ?? 100) - (b.server.load ?? 100) ||
+      names.compare(a.server.name, b.server.name),
+    );
+    catalogs.set(key, { entries, results: new Map() });
+  }
+  return catalogs.get(key);
+}
+
+export function filterServers(servers, query = "", filter = "available", locale = "pt-BR") {
   const search = query.trim().toLocaleLowerCase(locale);
-  return servers
-    .filter((server) => {
-      if (filter === "free" && (server.tier !== 0 || server.secureCore))
-        return false;
+  const { entries, results } = prepareCatalog(servers, locale, filter === "free");
+  const previous = results.get(filter);
+  if (previous?.search === search) return previous.servers;
+  const matches = entries.filter(({ server, search: text }) => {
+      if (filter === "free" && !isFree(server)) return false;
       if (filter === "available" && !server.allowed) return false;
       if (filter === "secureCore" && !server.secureCore) return false;
-      return [
-        server.name,
-        server.city,
-        server.country,
-        countryName(server.country, locale),
-      ]
-        .join(" ")
-        .toLocaleLowerCase(locale)
-        .includes(search);
+      return !search || text.includes(search);
     })
-    .slice()
-    .sort(
-      (a, b) =>
-        countryName(a.country, locale).localeCompare(
-          countryName(b.country, locale),
-          locale,
-        ) ||
-        Number(b.available) - Number(a.available) ||
-        (a.load ?? 100) - (b.load ?? 100) ||
-        a.name.localeCompare(b.name, locale, { numeric: true }),
-    );
+    .map(({ server }) => server);
+  results.set(filter, { search, servers: matches });
+  return matches;
 }
 export function normalizeDomain(value) {
   const text = value.trim();

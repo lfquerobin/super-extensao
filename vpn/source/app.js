@@ -63,7 +63,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   let bookmarkImporter;
   const t = (key) => messages[key]?.[model.locale] || messages[key]?.en || key;
   const button = (label, action, extra = "", kind = "") =>
-    `<ui-button type="button" class="vpn-button ui-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${model.busy || ((model.serversLoading || model.serversError) && ["fastest", "random", "connect", "recent"].includes(action)) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
+    `<ui-button type="button" class="vpn-button ui-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${model.busy || (model.serversLoading && action === "refresh") || ((model.serversLoading || model.serversError) && ["fastest", "random", "connect", "recent"].includes(action)) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
   const errorText = (error) =>
     messages[error?.message]
       ? t(error.message)
@@ -245,7 +245,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     connectionTimer = setInterval(check, 3000);
     void check();
   }
-  async function refresh() {
+  async function refresh(refreshServers = false) {
     if (loadingPromise) return loadingPromise;
     const revision = stateRevision;
     model.loading = !model.snapshot.signedIn;
@@ -272,7 +272,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
           }
           if (!model.dirty) restoreRules();
           render();
-        });
+        }, refreshServers);
         if (disposed) return;
         if (stateRevision !== revision && model.state.state === "logged-out") {
           model.snapshot = { signedIn: false };
@@ -409,7 +409,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       return;
     }
     if (action === "refresh") {
-      void refresh();
+      void refresh(true);
       return;
     }
     if (action === "disconnect" && model.networkBlocked) {

@@ -4,7 +4,7 @@ import { VpnIOError } from "../engine/io";
 // exposed to the view; sign-in remains on the official Proton account page.
 import { openForkTab } from "@vpn-engine/account/openForkTab";
 import { sendMessageToBackground as request } from "@vpn-engine/tools/sendMessageToBackground";
-import { getSortedLogicals, isLogicalUp } from "@vpn-engine/vpn/getLogicals";
+import { getDisplayLogicals, isLogicalUp } from "@vpn-engine/vpn/getLogicals";
 import { getUserContext } from "@vpn-engine/account/user/getUserContext";
 import { getUserMaxTier } from "@vpn-engine/account/user/getUserMaxTier";
 import {
@@ -48,6 +48,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
   let reconnectFastest = false;
   let connected = false;
   let connectionRevision = 0;
+  let sessionRevision = 0;
   let latestConnection: any;
   const runtime = getRuntime();
   const checkAccess = () => {
@@ -118,27 +119,30 @@ export function createEngine(initialConnection?: () => Promise<any>) {
       latestConnection = snapshot;
       return snapshot;
     },
-    async load(onProgress?: (snapshot: any) => void) {
-      const revision = connectionRevision;
+    async load(onProgress?: (snapshot: any) => void, refreshServers = false) {
+      const revision = sessionRevision;
       const current = () => {
-        if (revision !== connectionRevision)
+        if (revision !== sessionRevision)
           throw new VpnIOError("VpnOperationCancelled");
       };
       const connection = await this.readConnection();
       current();
       if (!connection.signedIn) {
         user = undefined;
+        context = undefined;
         logicals = [];
         connected = false;
         return { signedIn: false, state: connection.state };
       }
       onProgress?.({...connection, featuresReady: false});
-      const [loadedFeatures, recents] = await Promise.all([
+      const accountRequest = request<User>("user");
+      void accountRequest.catch(() => {}); // The local controls can render first even if the account request fails.
+      const [loadedFeatures, recents, reconnectPreference] = await Promise.all([
         loadAllFeatures(),
         getLastChoices(),
+        storage.getItem<{value: boolean}>("reconnect-fastest"),
       ]);
-      current();
-      reconnectFastest = (await storage.getItem<{value: boolean}>("reconnect-fastest"))?.value === true;
+      reconnectFastest = reconnectPreference?.value === true;
       current();
       features = loadedFeatures;
       const local = {
@@ -151,8 +155,9 @@ export function createEngine(initialConnection?: () => Promise<any>) {
         recents,
       };
       onProgress?.(local);
-      const loadedUser = await request<User>("user");
+      const loadedUser = await accountRequest;
       current();
+      const previous = user?.VPN;
       user = loadedUser;
       if (!user?.VPN) throw new Error("Unable to load Proton account");
       const tier = getUserMaxTier(user);
@@ -169,20 +174,38 @@ export function createEngine(initialConnection?: () => Promise<any>) {
           features.splitTunneling.feature.isControllable() &&
           features.splitTunneling.feature.isAvailable(),
       };
-      onProgress?.(ready);
-      const [loadedContext, loadedLogicals] = await Promise.all([
+      const accessChanged = previous && (
+        previous.Name !== user.VPN.Name || previous.MaxTier !== user.VPN.MaxTier ||
+        JSON.stringify(previous.Groups ?? []) !== JSON.stringify(user.VPN.Groups ?? [])
+      );
+      if (accessChanged) {
+        context = undefined;
+        logicals = [];
+      }
+      onProgress?.(accessChanged ? { ...ready, servers: undefined } : ready);
+      const [loadedContext, catalog] = await Promise.all([
         getUserContext(tier),
-        getSortedLogicals(),
+        getDisplayLogicals(refreshServers, () => {
+          current();
+          if (refreshServers) onProgress?.({ ...ready, servers: undefined });
+        }),
       ]);
       current();
       context = loadedContext;
-      logicals = loadedLogicals;
-      return {
-        ...ready,
-        servers: logicals.map(summary),
-        features: featureSummary(),
-        split: features.splitTunneling.config,
-      };
+      logicals = catalog.value;
+      let servers = logicals.map(summary);
+      if (catalog.refresh) {
+        onProgress?.({ ...ready, servers });
+        const updated = await catalog.refresh();
+        current();
+        if (updated !== catalog.value) {
+          logicals = updated;
+          servers = updated.map(summary);
+        } else if (logicals !== catalog.value) {
+          servers = logicals.map(summary);
+        }
+      }
+      return { ...ready, servers, features: featureSummary(), split: features.splitTunneling.config };
     },
     async signIn() {
       if (!(await browser.permissions.request({ permissions: ["proxy"] })))
@@ -196,6 +219,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
       choice?: Choice,
     ) {
       checkAccess();
+      if (!context) throw new Error("VpnCatalogChanged");
       const candidates = (
         choice ? getLogicalsFilteredByChoice(logicals, choice) : logicals
       ).filter(
@@ -253,7 +277,10 @@ export function createEngine(initialConnection?: () => Promise<any>) {
     },
     async signOut() {
       connectionRevision++;
+      sessionRevision++;
       user = undefined;
+      context = undefined;
+      logicals = [];
       await request("signOut");
       user = undefined;
       connected = false;
@@ -326,6 +353,12 @@ export function createEngine(initialConnection?: () => Promise<any>) {
         ) {
           connectionRevision++;
           connected = message.data.state === "connected";
+          if (message.data.state === "logged-out") {
+            sessionRevision++;
+            user = undefined;
+            context = undefined;
+            logicals = [];
+          }
           latestConnection = {
             signedIn: message.data.state !== "logged-out",
             state: message.data,
@@ -334,7 +367,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
         if (
           message.type === "logicalUpdate" &&
           Array.isArray(message.data) &&
-          context
+          user && context
         ) {
           logicals = message.data;
           listener("servers", logicals.map(summary));

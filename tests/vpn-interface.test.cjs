@@ -650,6 +650,7 @@ test("adapter retains Proton sign-in, tier checks, namespaced messages and activ
       },
     },
   );
+  let finishCatalog;
   const mocks = {
     "@vpn-engine/account/readSession": {
       readSession: async () => ({ uid: "private", refreshToken: "private" }),
@@ -672,7 +673,10 @@ test("adapter retains Proton sign-in, tier checks, namespaced messages and activ
       },
     },
     "@vpn-engine/vpn/getLogicals": {
-      getSortedLogicals: async () => rawServers,
+      getDisplayLogicals: async (force) => ({
+        value: rawServers,
+        refresh: force ? async () => new Promise(resolve => { finishCatalog = resolve; }) : undefined,
+      }),
       isLogicalUp: () => true,
     },
     "@vpn-engine/account/user/getUserContext": {
@@ -831,6 +835,13 @@ test("adapter retains Proton sign-in, tier checks, namespaced messages and activ
       (call) => call[0] === "connect" && call[1].logical.ID === "paid",
     ),
   );
+  const refreshProgress = [];
+  const refresh = engine.load(partial => refreshProgress.push(partial), true);
+  await tick();
+  assert.equal(refreshProgress.at(-1).servers.length, rawServers.length);
+  emit({channel: "super-vpn", respondTo: "none", type: "changeState", data: {state: "disconnected"}});
+  finishCatalog(rawServers.slice(0, 1));
+  assert.equal((await refresh).servers.length, 1);
   unsubscribe();
   assert.equal(listeners.size, 0);
 });
@@ -1012,7 +1023,7 @@ test("server loading keeps navigation, settings and disconnect available and sco
     await tick();
     assert.equal(ui.w.document.querySelector(".vpn-heading"), null);
     assert.ok(ui.w.document.querySelector(".vpn-status-card"));
-    assert.match(ui.w.document.body.textContent, /Carregando servidores/);
+    assert.match(ui.w.document.body.textContent, /Atualizando servidores/);
     assert.equal(ui.w.document.querySelector('[data-action="fastest"]').disabled, true);
     ui.broadcast("changeState", { state: "connected", server: { name: "JP#1" } });
     assert.equal(ui.w.document.querySelector('[data-action="disconnect"]').disabled, false);
@@ -1030,6 +1041,64 @@ test("server loading keeps navigation, settings and disconnect available and sco
   } finally { await ui.close(); }
 });
 
+
+test("server list stays visible during refresh and errors, and the refresh button requests a single update", async () => {
+  const ui = await boot(snapshot());
+  let finish, reject;
+  try {
+    await ui.app.navigate("servers");
+    await openCountry(ui, "servers:JP");
+    const requests = [];
+    ui.engine.load = (progress, force) => {
+      requests.push(force);
+      return new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+    };
+    const refreshButton = () => ui.w.document.querySelector('[data-action="refresh"]');
+    const visibleServer = () => ui.w.document.querySelector('[data-country-group="servers:JP"] [data-server]');
+    refreshButton().click();
+    refreshButton().click();
+    assert.deepEqual(requests, [true]);
+    assert.match(ui.w.document.body.textContent, /Atualizando servidores/);
+    assert.ok(visibleServer());
+    assert.equal(visibleServer().disabled, true);
+    reject(new Error("Catalog unavailable"));
+    await tick();
+    assert.match(ui.w.document.body.textContent, /Catalog unavailable/);
+    assert.ok(visibleServer());
+    refreshButton().click();
+    finish(snapshot());
+    await tick();
+    assert.doesNotMatch(ui.w.document.body.textContent, /Catalog unavailable/);
+    assert.equal(visibleServer().disabled, false);
+  } finally { await ui.close(); }
+});
+
+test("server ordering is reused across queries and rebuilt only for a new catalogue or language", () => {
+  let comparators = 0;
+  const intl = {
+    DisplayNames: Intl.DisplayNames,
+    Collator: class extends Intl.Collator {
+      constructor(...args) { super(...args); comparators++; }
+    },
+  };
+  const { filterServers } = load("model.js", {}, { Intl: intl });
+  const list = [
+    { ...servers[0], name: "JP#10", city: "Tokyo", load: 10 },
+    { ...servers[0], name: "JP#2", city: "Tokyo", load: 10 },
+    { ...servers[0], name: "BR#2", country: "BR", city: "São Paulo", load: 20 },
+  ];
+  const ordered = filterServers(list, "", "all", "pt-BR");
+  assert.equal(filterServers(list, "", "all", "pt-BR"), ordered);
+  assert.deepEqual(Array.from(ordered, server => server.name), ["BR#2", "JP#2", "JP#10"]);
+  assert.deepEqual(Array.from(filterServers(list, "Japão", "all", "pt-BR"), server => server.name), ["JP#2", "JP#10"]);
+  filterServers(list, "Tokyo", "available", "pt-BR");
+  assert.equal(comparators, 2);
+  assert.equal(filterServers(list, "Japan", "all", "en").length, 2);
+  assert.equal(comparators, 4);
+  const updated = [{ ...list[0], load: 1 }, ...list.slice(1)];
+  assert.deepEqual(Array.from(filterServers(updated, "Japão", "all", "pt-BR"), server => server.name), ["JP#10", "JP#2"]);
+  assert.equal(comparators, 6);
+});
 
 test("opening an already connected VPN paints connected before account/server requests finish", async () => {
   const initial = snapshot();

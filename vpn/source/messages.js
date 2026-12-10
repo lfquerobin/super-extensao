@@ -181,6 +181,7 @@ export const messages = {
     "pt-BR": "Conta",
     en: "Account",
   },
+  updatingServers: { "pt-BR": "Atualizando servidores…", en: "Updating servers…" },
   loadingServers: { "pt-BR": "Carregando servidores…", en: "Loading servers…" },
   loadingAccount: { "pt-BR": "Consultando conta…", en: "Loading account…" },
   accountUnavailable: {"pt-BR": "Plano indisponível", en: "Plan unavailable"},

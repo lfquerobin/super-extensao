@@ -43,15 +43,24 @@ export interface BroadcastLogicals extends BroadcastMessage<"logicalUpdate"> {
 export const loadLoads = (): Promise<Logical[]> => serverCatalog.get(true);
 
 export const getSortedLogicals = async (): Promise<Logical[]> => {
-	const logicals = sortCatalog(
-		(await serverCatalog.get()).filter(isLogicalConnectable),
-	);
+	const logicals = sortCatalog((await serverCatalog.get()).filter(isLogicalConnectable));
 	map.clear();
-
 	logicals.forEach(recordLogicalInMap);
-
 	return logicals;
 };
+
+export async function getDisplayLogicals(force: boolean, onUnavailable?: () => void) {
+	const catalog = await serverCatalog.forDisplay(force, onUnavailable);
+	const value = catalog.value.filter(isLogicalConnectable);
+	const refresh = catalog.refresh;
+	return {
+		value,
+		refresh: refresh && (async () => {
+			const updated = await refresh();
+			return updated === catalog.value ? value : updated.filter(isLogicalConnectable);
+		}),
+	};
+}
 
 export const getLogicalById = (id: Logical["ID"]): Logical | undefined =>
 	map.get(String(id));

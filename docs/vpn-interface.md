@@ -52,6 +52,8 @@ Na rodada 1.6.8, o painel sem login foi aberto no Helium com perfil temporário,
 
 O carregamento é progressivo: sessão, estado do worker, preferências e histórico aparecem primeiro; a conta/plano são consultados em seguida, e a lista de servidores e o contexto de rede chegam por último. A busca de servidores não bloqueia os menus, os recursos já autorizados nem a desconexão. Ações de conexão aguardam os servidores; falhas da busca ficam na seção de servidores, com opção de tentar novamente.
 
+Desde a **1.9.9**, o popup prepara os textos de pesquisa e a ordem dos servidores uma vez por catálogo e idioma. Os filtros aproveitam a ordem já calculada e cada país continua exibindo lotes de 50 servidores. O catálogo em cache aparece durante a atualização se ainda for compatível com a sessão e estiver dentro do prazo de uso. A interface distingue a primeira busca da atualização, mantém a lista válida visível em caso de falha e desabilita as ações de conexão enquanto o resultado estiver pendente ou com erro. **Atualizar** solicita uma atualização do catálogo, compartilhando a requisição que já estiver em andamento.
+
 ## Indicador no ícone
 
 O host carrega `vpn-indicator.js` antes do motor e recebe um leitor sem credenciais, limitado ao estado confirmado e às regras efetivas de `getFixedServerConfig`. Um símbolo verde com visto indica que o endereço da aba usa a VPN; um símbolo azul com traço indica VPN conectada e endereço fora do túnel. Sem conexão confirmada, o ícone original volta. O símbolo fica no canto superior direito e preserva o badge de limpeza pausada.

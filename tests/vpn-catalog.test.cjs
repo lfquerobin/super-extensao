@@ -29,6 +29,37 @@ test('stale displayable catalog returns promptly and refreshes once in backgroun
  const f=fixture(),pending=defer();f.setCache(f.cache());f.advance(101);f.ports.fetch=async()=>{f.calls.push(['fetch']);return pending.promise;};
  assert.equal((await f.client.get())[0].ID,'a');await f.client.get();assert.equal(f.calls.length,1);pending.resolve(f.cache([logical('new')]));await tick();assert.equal((await f.client.get())[0].ID,'new');
 });
+test('display refresh retains a compatible cache and shares the network request, with errors visible',async()=>{
+ const f=fixture(),pending=defer();
+ f.setCache(f.cache());
+ f.ports.fetch=async()=>{f.calls.push(['metadata']);return pending.promise;};
+ const display=await f.client.forDisplay(true);
+ assert.equal(display.value[0].ID,'a');
+ const refresh=display.refresh();
+ const sameRefresh=display.refresh();
+ await tick();
+ assert.equal(f.calls.length,1);
+ pending.reject({transient:true});
+ await assert.rejects(refresh,error=>error.transient);
+ await assert.rejects(sameRefresh,error=>error.transient);
+ assert.equal(f.saved().value[0].ID,'a');
+});
+
+test('display catalog waits for a valid response when the cache is too old or belongs to another account',async()=>{
+ for (const extra of [{time:8999},{owner:'B'}]){
+  const f=fixture(),pending=defer();
+  f.setCache({...f.cache(),...extra});
+  f.ports.fetch=async()=>pending.promise;
+  const result=f.client.forDisplay();
+  let resolved=false;
+  result.then(()=>{resolved=true;});
+  await tick();
+  assert.equal(resolved,false);
+  pending.resolve(f.cache([logical('fresh')]));
+  assert.equal((await result).value[0].ID,'fresh');
+ }
+});
+
 test('obsolete catalog blocks on update and 304 preserves raw validators and load metadata',async()=>{
  const f=fixture();f.setCache(f.cache());f.advance(1001);f.ports.fetch=async old=>{f.calls.push(old);throw {httpStatus:304};};assert.equal((await f.client.get())[0].ID,'a');assert.equal(f.writes[0].time,11001);assert.equal(f.writes[0].lastModified,'Wed, 11 Nov 2026 00:00:00 GMT');assert.equal(f.writes[0].statusId,'s');assert.equal(f.writes[0].lastLoadUpdate,10000);
 });
