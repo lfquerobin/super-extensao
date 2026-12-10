@@ -9,6 +9,7 @@ export type Point = {
 };
 
 type Wire = { parent: Point; children: Point[] };
+export const mapZoom = 1.08;
 export const longColumnSize = 48;
 const wireCornerRadius = 8;
 type Segment = [x1: number, y1: number, x2: number, y2: number];

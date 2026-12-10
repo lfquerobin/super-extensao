@@ -447,3 +447,13 @@ export function useBookmarkTree(active: boolean) {
     reload: () => { current.current = undefined; setFailed(false); setRetry(value => value + 1); },
   };
 }
+
+export function pathTo(data: BookmarkSnapshot, id: string): string[] {
+  const path: string[] = [];
+  let node = data.nodes.get(id);
+  while (node) {
+    path.unshift(node.id);
+    node = node.parentId ? data.nodes.get(node.parentId) : undefined;
+  }
+  return path;
+}

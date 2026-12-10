@@ -7,33 +7,22 @@ import { t } from "../../../locales/ui";
 import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
-  Bookmark, BookmarkSnapshot, bookmarkFavicon, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
-  BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
+  Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
+  OrderMode, PrivateAccessRequired, folderOrder, moveBookmark, pathTo,
   defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
-import { AlbumBackdrop, SpotifyMapSettings, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
+import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, mapZoom, Point, wirePath } from "./mapLayout";
+import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
+import { BookmarkFavicon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
+import { BookmarkSearchPanel, useBookmarkSearchResults } from "./BookmarkSearchPanel";
+import { BookmarkMapHeader } from "./BookmarkMapHeader";
+import { useBookmarkCamera } from "./useBookmarkCamera";
+import { ItemDrag, ItemTarget, useBookmarkDrag } from "./useBookmarkDrag";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
 type NativeDialog = HTMLDialogElement & { open: boolean; close(): void; showModal(): void };
-type CameraPosition = { left: number; top: number };
-type Drag = CameraPosition & { pointer: number; button: number; x: number; y: number; moved?: boolean };
-type ItemTarget = BookmarkDrop & { trail?: boolean };
-type ItemDrag = {
-  id: string;
-  pointer: number;
-  x: number;
-  y: number;
-  active: boolean;
-  capture: HTMLDivElement;
-  hoverKey?: string;
-  hoverTimer?: ReturnType<typeof setTimeout>;
-};
-type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
-type WheelPan = { target: CameraPosition; base: CameraPosition; responseTime: number; request?: number; lastFrame?: number };
-const mapZoom = 1.08;
 const renderScrollStep = 160;
 const renderMargin = 320;
 const openWithoutConfirmation = 5;
@@ -149,10 +138,6 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
   );
 }
 
-function bookmarkTitle(node: Bookmark) {
-  return node.title || node.url || t("Unnamed folder");
-}
-
 function AddBookmarkItem({ target, inFlight, onClose, onCreated }: {
   target: BookmarkCreation; inFlight: React.MutableRefObject<boolean>; onClose(): void; onCreated(node: Bookmark): void;
 }) {
@@ -211,14 +196,6 @@ function AddBookmarkItem({ target, inFlight, onClose, onCreated }: {
     {saving && <span role="status">{folder ? t("Saving folder…") : t("Saving bookmark…")}</span>}
     <button type="submit" className="ui-button ui-button-primary" disabled={saving}>{label}</button>
   </form>;
-}
-
-function normalizeSearch(text: string) {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
-function preventMiddleAutoScroll(event: React.MouseEvent) {
-  if (event.button === 1) event.preventDefault();
 }
 
 function BookmarkRedirect({ onEscape }: { onEscape?: () => void }) {
@@ -379,14 +356,6 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   );
 }
 
-function BookmarkFavicon({ url, revision }: { url: string; revision: number }) {
-  const icon = bookmarkFavicon(url, revision);
-  const [failedUrl, setFailedUrl] = useState<string>();
-  if (!icon || failedUrl === icon) return <Icon name="globe" size={15} />;
-  return <img className="bm-favicon" src={icon} alt="" width={15} height={15} loading="lazy"
-    decoding="async" draggable={false} onError={() => setFailedUrl(icon)} />;
-}
-
 function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
   const { enabled } = graph.privacy(node);
   const title = bookmarkTitle(node);
@@ -447,16 +416,6 @@ function Branch({ point, graph, expanded, foreground, hovered }: {
   );
 }
 
-function pathTo(data: BookmarkSnapshot, id: string): string[] {
-  const path: string[] = [];
-  let node = data.nodes.get(id);
-  while (node) {
-    path.unshift(node.id);
-    node = node.parentId ? data.nodes.get(node.parentId) : undefined;
-  }
-  return path;
-}
-
 function hasFocusedOrder(ancestor: HTMLElement | null) {
   const focused = ancestor?.ownerDocument.activeElement;
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
@@ -497,9 +456,6 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const [draggedId, setDraggedId] = useState<string>();
   const [dropTarget, setDropTarget] = useState<ItemTarget>();
   const itemDrag = useRef<ItemDrag>();
-  const suppressItemClick = useRef(false);
-  const suppressMiddleClick = useRef(false);
-  const lastDropPointer = useRef<{ x: number; y: number }>();
   const droppedFocus = useRef<{ id: string; snapshot: BookmarkSnapshot }>();
   const [privacyDrafts, setPrivacyDrafts] = useState<Record<string, PrivacyDraft>>({});
   const privacyWriters = useRef(new Map<string, AutoSave<boolean>>());
@@ -512,12 +468,6 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const searchReturnFocus = useRef<HTMLElement | null>(null);
   const restoreSearchFocus = useRef(false);
   const selectedResult = useRef<HTMLLIElement>(null);
-  const resultsId = useId();
-  const drag = useRef<Drag>();
-  const pointerPan = useRef<PointerPan>();
-  const pointerSensitivityRef = useRef(pointerSensitivity);
-  const manualOffset = useRef<CameraPosition>({ left: 0, top: 0 });
-  const wheelPan = useRef<WheelPan>();
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<{ left: number; top: number }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean }>();
@@ -576,21 +526,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const foreground = previewId && preview.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
   const searching = query !== undefined;
-  const searchIndex = useMemo(() => Array.from(data.nodes.values())
-    .filter(node => node.id !== top)
-    .sort((a, b) => Number(a.url === undefined) - Number(b.url === undefined))
-    .map(node => ({
-      node,
-      text: normalizeSearch(`${bookmarkTitle(node)} ${node.url ?? ""}`),
-    })), [data, top]);
-  const results = useMemo(() => {
-    const text = normalizeSearch(query?.trim() ?? "");
-    if (!text) return [];
-    const terms = text.split(/\s+/);
-    return searchIndex.filter(entry => terms.every(term => entry.text.includes(term)));
-  }, [query, searchIndex]);
+  const results = useBookmarkSearchResults(data, query);
   const selectedIndex = Math.min(resultIndex, results.length - 1);
-  const resultId = (index: number) => `${resultsId}-${index}`;
 
   useEffect(() => {
     setNotice(current => current === "refresh" ? undefined : current);
@@ -642,39 +579,16 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     return { enabled: inherited || privateRule(node.id), inherited, draft: privacyDrafts[node.id] };
   };
 
-  const resetPointerPan = useCallback(() => {
-    const request = pointerPan.current?.request;
-    if (request !== undefined) cancelAnimationFrame(request);
-    pointerPan.current = undefined;
-  }, []);
-  const resetCameraPan = useCallback(() => {
-    resetPointerPan();
-    const request = wheelPan.current?.request;
-    if (request !== undefined) cancelAnimationFrame(request);
-    wheelPan.current = undefined;
-  }, [resetPointerPan]);
-  const centerCamera = useCallback((animate = false) => {
-    resetCameraPan();
-    manualOffset.current = { left: 0, top: 0 };
-    const behavior = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
-    viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
-  }, [marginX, rootScrollTop, resetCameraPan]);
-
-  useEffect(() => {
-    const frame = viewport.current;
-    if (!active || !frame) return;
-    const document = frame.ownerDocument;
-    const browserWindow = document.defaultView;
-    document.addEventListener("visibilitychange", resetCameraPan);
-    browserWindow?.addEventListener("blur", resetCameraPan);
-    browserWindow?.addEventListener("focus", resetCameraPan);
-    return () => {
-      document.removeEventListener("visibilitychange", resetCameraPan);
-      browserWindow?.removeEventListener("blur", resetCameraPan);
-      browserWindow?.removeEventListener("focus", resetCameraPan);
-      resetCameraPan();
-    };
-  }, [active, resetCameraPan]);
+  const {
+    resetPointerPan, resetCameraPan, centerCamera, manualOffset, suppressMiddleClick,
+    startDrag, dragCamera, endDrag, endUnmovedMiddleDrag, moveCamera,
+  } = useBookmarkCamera({
+    active, viewport, itemDrag, origin: scene.origin, centerY: size.centerY, marginX, rootScrollTop,
+    pointerSensitivity, panningDisabled: Boolean(editorOpen || addTarget),
+    onDragStart: () => setHoveredId(undefined),
+    canFollowPointer: event => !editorOpen && !addTarget && !removeNode && !folderOpening
+      && !redirectInProgress.current && !isAtLastDrop(event),
+  });
 
   const startSearch = () => {
     pendingLinkOpening.current = undefined;
@@ -1117,239 +1031,28 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setFocusId(next.id);
     }
   };
-  const cameraAtPointer = useCallback((frame: HTMLDivElement, x: number, y: number, reducedMotion: boolean): CameraPosition => {
-    const bounds = frame.getBoundingClientRect();
-    const rootX = (scene.origin.x + scene.origin.width / 2) * mapZoom;
-    const pageHeight = frame.ownerDocument.defaultView?.innerHeight ?? bounds.bottom;
-    const localX = Math.max(0, Math.min(bounds.width, x - bounds.left));
-    const localY = Math.max(0, Math.min(pageHeight, y)) - bounds.top;
-    const gain = pointerSensitivityRef.current / defaultPointerSensitivity * (reducedMotion ? .5 : 1);
-    return {
-      left: marginX + pointerCameraOffset(localX, bounds.width, rootX) * gain,
-      top: rootScrollTop + pointerCameraOffset(localY, bounds.height, size.centerY) * gain,
-    };
-  }, [marginX, rootScrollTop, scene.origin, size.centerY]);
-
-  const applyWheelPan = useCallback(function advance(frame: HTMLDivElement, motion: WheelPan, time: number) {
-    const left = frame.scrollLeft, top = frame.scrollTop;
-    const targetLeft = Math.min(motion.target.left, frame.scrollWidth - frame.clientWidth);
-    const targetTop = Math.min(motion.target.top, frame.scrollHeight - frame.clientHeight);
-    const dx = targetLeft - left;
-    const dy = targetTop - top;
-    const elapsed = motion.lastFrame === undefined ? 16 : Math.min(50, time - motion.lastFrame);
-    const progress = 1 - Math.exp(-elapsed / motion.responseTime);
-    const step = (delta: number) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(1, Math.abs(delta) * progress));
-    frame.scrollTo({
-      left: left + step(dx),
-      top: top + step(dy),
-      behavior: "auto",
-    });
-    if (frame.scrollLeft !== left) manualOffset.current.left = frame.scrollLeft - motion.base.left;
-    if (frame.scrollTop !== top) manualOffset.current.top = frame.scrollTop - motion.base.top;
-    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
-      wheelPan.current = undefined;
-    } else {
-      motion.lastFrame = time;
-      motion.request = requestAnimationFrame(next => advance(frame, motion, next));
-    }
-  }, []);
-
-  const startWheelPan = useCallback((event: WheelEvent) => {
-    if (event.ctrlKey || event.defaultPrevented || !event.cancelable || drag.current || itemDrag.current) return;
-    const frame = event.currentTarget as HTMLDivElement;
-    const mode = event.deltaMode;
-    const horizontal = event.shiftKey && event.deltaX === 0;
-    const deltaX = (horizontal ? event.deltaY : event.deltaX) * (mode === 1 ? 40 : mode === 2 ? frame.clientWidth : 1);
-    const deltaY = (horizontal ? 0 : event.deltaY) * (mode === 1 ? 40 : mode === 2 ? frame.clientHeight : 1);
-    if (!deltaX && !deltaY) return;
-
-    event.preventDefault();
-    resetPointerPan();
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const base = cameraAtPointer(frame, event.clientX, event.clientY, reducedMotion);
-    const responseTime = reducedMotion ? 28 : 55;
-    const motion = wheelPan.current ?? { target: { left: frame.scrollLeft, top: frame.scrollTop }, base, responseTime };
-    // Reverse from the visible position when the user changes direction mid-scroll.
-    const target = (current: number, pending: number, delta: number, limit: number) => {
-      const from = (pending - current) * delta < 0 ? current : pending;
-      return Math.max(0, Math.min(limit, from + delta));
-    };
-    motion.target = {
-      left: target(frame.scrollLeft, motion.target.left, deltaX, frame.scrollWidth - frame.clientWidth),
-      top: target(frame.scrollTop, motion.target.top, deltaY, frame.scrollHeight - frame.clientHeight),
-    };
-    motion.base = base;
-    motion.responseTime = responseTime;
-    wheelPan.current = motion;
-    if (motion.request === undefined) {
-      motion.request = requestAnimationFrame(time => applyWheelPan(frame, motion, time));
-    }
-  }, [applyWheelPan, cameraAtPointer, resetPointerPan]);
-
-  useLayoutEffect(() => {
-    const frame = viewport.current;
-    if (!active || !frame) return;
-    frame.addEventListener("wheel", startWheelPan, { passive: false });
-    return () => frame.removeEventListener("wheel", startWheelPan);
-  }, [active, startWheelPan]);
-
-  const itemTargetAt = (event: React.PointerEvent<HTMLDivElement>): ItemTarget | undefined => {
-    const element = document.elementFromPoint(event.clientX, event.clientY);
-    if (!element || !event.currentTarget.contains(element) || element.closest("[data-tools-for]")) return;
-    const crumb = element.closest<HTMLElement>("[data-trail-id]");
-    if (crumb?.dataset.trailId !== undefined) return { parentId: crumb.dataset.trailId, trail: true };
-    const button = element.closest<HTMLElement>("button[data-bookmark-id]");
-    const node = data.nodes.get(button?.dataset.bookmarkId ?? "");
-    if (!node || !button) {
-      if (!canvas.current?.contains(element)) return;
-      const bounds = canvas.current.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) / mapZoom;
-      const y = (event.clientY - bounds.top) / mapZoom;
-      for (let columnIndex = renderedColumns.length - 1; columnIndex >= 0; columnIndex -= 1) {
-        const column = renderedColumns[columnIndex];
-        for (let index = 1; index < column.length; index += 1) {
-          const previous = column[index - 1], next = column[index];
-          const bottom = previous.y + previous.height / 2, top = next.y - next.height / 2;
-          if (x < previous.x || x > Math.max(previous.x + previous.width, next.x + next.width)
-            || y < bottom || y > top || top - bottom > 12) continue;
-          const after = previous.node.id !== itemDrag.current?.id
-            && (next.node.id === itemDrag.current?.id || y < (bottom + top) / 2);
-          const reference = after ? previous.node : next.node;
-          if (reference.parentId !== undefined) {
-            return { parentId: reference.parentId, referenceId: reference.id, side: after ? "after" : "before" };
-          }
-        }
-      }
-      return;
-    }
-    const parent = data.nodes.get(node.parentId ?? "");
-    if (parent && visiblePoints.has(node.id)) {
-      const bounds = button.getBoundingClientRect();
-      const fraction = (event.clientY - bounds.top) / bounds.height;
-      const edge = node.url === undefined ? .25 : .5;
-      if (fraction < edge || fraction >= 1 - edge) {
-        if (!data.permanentIds.has(node.id)) {
-          return { parentId: parent.id, referenceId: node.id, side: fraction < edge ? "before" : "after" };
-        }
-        return;
-      }
-    }
-    if (node.url === undefined) return { parentId: node.id };
-  };
-
-  const startItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const { startItemDrag, trackItemDrag, finishItemDrag, cancelItemDrag, suppressItemClick, isAtLastDrop, resetDropPointer } = useBookmarkDrag({
+    active, disabled: () => Boolean(organizationWrite.current || searching || editorOpen || addTarget || removeNode || folderOpening),
+    data, chosen, renderedColumns, visiblePoints, canvas, itemDrag, setDraggedId, setDropTarget, resetCameraPan,
+    onDragActivated: () => setFolderMenuId(undefined),
+    onHover: setHoveredId,
+    onEnter: enter,
+    onDrop: (id, target) => {
+      if (buttonFor(id) === document.activeElement) droppedFocus.current = { id, snapshot: data };
+      if (!target.trail && target.parentId !== chosen) setHoveredId(target.parentId);
+      organize(() => moveBookmark(id, target));
+    },
+  });
+  const onItemPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     pendingLinkOpening.current = undefined;
     suppressItemClick.current = false;
     suppressMiddleClick.current = false;
     if (event.button !== 2 && folderMenuId !== undefined
       && !(event.target as Element).closest(".bm-folder-menu, [data-tools-for]")) setFolderMenuId(undefined);
-    lastDropPointer.current = undefined;
-    if (event.pointerType !== "mouse" || event.button !== 0 || organizationWrite.current || searching
-      || editorOpen || addTarget || removeNode || folderOpening) return;
-    const id = (event.target as Element).closest<HTMLButtonElement>(".bm-point button[data-bookmark-id]")?.dataset.bookmarkId;
-    const node = data.nodes.get(id ?? "");
-    if (!node || !canDragBookmark(data, node)) return;
-    resetCameraPan();
-    itemDrag.current = {
-      id: node.id, pointer: event.pointerId, x: event.clientX, y: event.clientY, active: false, capture: event.currentTarget,
-    };
+    resetDropPointer();
+    startItemDrag(event);
   };
 
-  const trackItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = itemDrag.current;
-    if (!drag || drag.pointer !== event.pointerId) return;
-    if (!event.buttons) { cancelItemDrag(); return; }
-    if (!drag.active) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-      const hit = document.elementFromPoint(event.clientX, event.clientY);
-      if (hit?.closest<HTMLElement>("button[data-bookmark-id]")?.dataset.bookmarkId === drag.id) return;
-      drag.capture.setPointerCapture(event.pointerId);
-      drag.active = true;
-      suppressItemClick.current = true;
-      setDraggedId(drag.id);
-      setFolderMenuId(undefined);
-      resetCameraPan();
-    }
-    event.preventDefault();
-    const candidate = itemTargetAt(event);
-    const target = candidate && canDropBookmark(data, drag.id, candidate) ? candidate : undefined;
-    setDropTarget(target);
-    if (target?.referenceId && target.parentId !== chosen) setHoveredId(target.parentId);
-    const hoverKey = target && !target.referenceId ? (target.trail ? "trail/" : "folder/") + target.parentId : undefined;
-    if (drag.hoverKey === hoverKey) return;
-    drag.hoverKey = hoverKey;
-    clearTimeout(drag.hoverTimer);
-    if (target && hoverKey) {
-      drag.hoverTimer = setTimeout(() => {
-        if (target.trail) {
-          if (target.parentId !== chosen) enter(target.parentId);
-        } else if (target.parentId !== chosen) {
-          setHoveredId(target.parentId);
-        }
-      }, 450);
-    }
-  };
-
-  const cancelItemDrag = (keepHover = false) => {
-    const drag = itemDrag.current;
-    if (!drag) return;
-    itemDrag.current = undefined;
-    clearTimeout(drag.hoverTimer);
-    if (drag.active) {
-      if (drag.capture.hasPointerCapture(drag.pointer)) drag.capture.releasePointerCapture(drag.pointer);
-      setDraggedId(undefined);
-      setDropTarget(undefined);
-      if (!keepHover) setHoveredId(undefined);
-    }
-  };
-
-  const finishItemDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = itemDrag.current;
-    if (!drag || drag.pointer !== event.pointerId) return;
-    const target = drag.active ? itemTargetAt(event) : undefined;
-    const valid = target && canDropBookmark(data, drag.id, target);
-    if (valid) lastDropPointer.current = { x: event.clientX, y: event.clientY };
-    cancelItemDrag(valid);
-    if (target && valid) {
-      if (buttonFor(drag.id) === document.activeElement) droppedFocus.current = { id: drag.id, snapshot: data };
-      if (!target.trail && target.parentId !== chosen) setHoveredId(target.parentId);
-      organize(() => moveBookmark(drag.id, target));
-    }
-  };
-
-  const isAtLastDrop = (event: Pick<PointerEvent, "clientX" | "clientY">) => {
-    const point = lastDropPointer.current;
-    if (!point) return false;
-    // Releasing pointer capture or rearranging rows can retarget the stationary pointer.
-    if (point.x === event.clientX && point.y === event.clientY) return true;
-    lastDropPointer.current = undefined;
-    return false;
-  };
-
-  useEffect(() => {
-    if (!active) cancelItemDrag();
-    return () => clearTimeout(itemDrag.current?.hoverTimer);
-  }, [active]);
-
-  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (editorOpen || addTarget || event.pointerType !== "mouse" || (event.button !== 0 && event.button !== 1)) return;
-    const middle = event.button === 1;
-    const target = event.target as Element;
-    if (target.closest("label, input, select, [data-tools-for]")
-      || (target.closest("button") && (!middle || !target.closest("[data-bookmark-id]")))) return;
-    if (middle) event.preventDefault();
-    resetCameraPan();
-    const frame = event.currentTarget;
-    drag.current = {
-      pointer: event.pointerId, button: event.button,
-      x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop,
-    };
-    if (!middle) {
-      setHoveredId(undefined);
-      frame.setPointerCapture(event.pointerId);
-      frame.setAttribute("data-dragging", "");
-    }
-  };
   const toggleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
     if (editorOpen || addTarget || removeNode || folderOpening || itemDrag.current?.active) return;
     const trigger = (event.target as Element).closest<HTMLElement>("button[data-bookmark-id], .bm-folder-menu, [data-tools-for]");
@@ -1379,25 +1082,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
-    const start = drag.current;
-    const frame = event.currentTarget;
-    if (start && start.pointer === event.pointerId) {
-      if (start.button === 1 && !start.moved) {
-        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
-        frame.setPointerCapture(event.pointerId);
-        frame.setAttribute("data-dragging", "");
-        suppressMiddleClick.current = true;
-        setHoveredId(undefined);
-      }
-      frame.scrollLeft = start.left + start.x - event.clientX;
-      frame.scrollTop = start.top + start.y - event.clientY;
-      start.moved ||= event.clientX !== start.x || event.clientY !== start.y;
-      if (start.moved) {
-        const base = cameraAtPointer(frame, event.clientX, event.clientY, matchMedia("(prefers-reduced-motion: reduce)").matches);
-        manualOffset.current = { left: frame.scrollLeft - base.left, top: frame.scrollTop - base.top };
-      }
-      return;
-    }
+    if (dragCamera(event)) return;
     if (event.pointerType !== "mouse" || editorOpen || addTarget || removeNode || folderOpening) {
       resetCameraPan();
       return;
@@ -1472,76 +1157,6 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       hoverAnchor.current = { id, x: event.clientX, y: event.clientY };
     } else if (nextHover !== hoveredId) hoverAnchor.current = undefined;
   };
-  const applyPointerPan = (frame: HTMLDivElement, motion: PointerPan, time?: number) => {
-    motion.request = undefined;
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const base = cameraAtPointer(frame, motion.x, motion.y, reducedMotion);
-    const currentLeft = frame.scrollLeft, currentTop = frame.scrollTop;
-    const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, base.left + manualOffset.current.left));
-    const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, base.top + manualOffset.current.top));
-    const dx = left - currentLeft, dy = top - currentTop;
-    const settleX = Math.abs(dx) <= 1;
-    const settleY = Math.abs(dy) <= 1;
-    const elapsed = time !== undefined && motion.lastFrame !== undefined ? Math.min(50, time - motion.lastFrame) : 16;
-    const previousElapsed = motion.elapsed ?? 0;
-    const accelerationTime = reducedMotion ? 48 : 96;
-    const responseTime = reducedMotion ? 40 : 65;
-    // Gradually pick up speed after reentry, then slow down as the camera approaches the latest target.
-    const ramp = Math.min(1, (previousElapsed + elapsed / 2) / accelerationTime);
-    const progress = 1 - Math.exp(-elapsed * ramp / responseTime);
-    const step = (delta: number) => Math.sign(delta) * Math.max(1, Math.abs(delta) * progress);
-    if (dx || dy) {
-      frame.scrollTo({
-        left: settleX ? left : currentLeft + step(dx),
-        top: settleY ? top : currentTop + step(dy),
-        behavior: "auto",
-      });
-    }
-    if (settleX && settleY) {
-      motion.elapsed = undefined;
-      motion.lastFrame = undefined;
-    } else {
-      motion.elapsed = previousElapsed + elapsed;
-      motion.lastFrame = time;
-      motion.request = requestAnimationFrame(next => applyPointerPan(frame, motion, next));
-    }
-  };
-
-  const moveCamera = (event: Pick<PointerEvent, "pointerType" | "clientX" | "clientY">) => {
-    const frame = viewport.current;
-    if (!active || !frame || wheelPan.current || drag.current || itemDrag.current || event.pointerType !== "mouse"
-      || editorOpen || addTarget || removeNode || folderOpening || redirectInProgress.current || isAtLastDrop(event)) return;
-    if (frame.clientWidth <= 2 || frame.clientHeight <= 2) {
-      resetCameraPan();
-      return;
-    }
-
-    const { clientX: x, clientY: y } = event;
-    const motion = pointerPan.current ?? { x, y };
-    pointerPan.current = motion;
-    motion.x = x;
-    motion.y = y;
-    if (pointerSensitivityRef.current > 0 && motion.request === undefined) {
-      motion.request = requestAnimationFrame(time => applyPointerPan(frame, motion, time));
-    }
-  };
-
-  useLayoutEffect(() => {
-    if (pointerSensitivityRef.current === pointerSensitivity) return;
-    pointerSensitivityRef.current = pointerSensitivity;
-    if (pointerSensitivity === 0) {
-      resetPointerPan();
-      return;
-    }
-    const motion = pointerPan.current;
-    if (motion) moveCamera({ pointerType: "mouse", clientX: motion.x, clientY: motion.y });
-  }, [pointerSensitivity, moveCamera, resetPointerPan]);
-
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointer !== event.pointerId) return;
-    drag.current = undefined;
-    event.currentTarget.removeAttribute("data-dragging");
-  };
   useEffect(() => {
     if (!active || !dialog) return;
     const header = dialog.querySelector<HTMLElement>(".bm-header");
@@ -1571,7 +1186,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
 
   return (
     <div className="bm-layout" data-item-dragging={draggedId || undefined}
-      onPointerDownCapture={startItemDrag}
+      onPointerDownCapture={onItemPointerDown}
       onPointerMove={event => { trackItemDrag(event); moveCamera(event); }}
       onPointerUp={finishItemDrag}
       onPointerCancel={event => { if (itemDrag.current?.pointer === event.pointerId) cancelItemDrag(); }}
@@ -1609,7 +1224,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           }}
           onMouseDown={preventMiddleAutoScroll}
           onScroll={event => syncRenderWindow(event.currentTarget)} onPointerLeave={event => {
-            if (drag.current?.button === 1 && !drag.current.moved) endDrag(event);
+            endUnmovedMiddleDrag(event);
             if (event.pointerType === "mouse") {
               if (folderMenuId !== undefined && !menuHasFocusedOrder()) setFolderMenuId(undefined);
               setClosedLinkMenuId(undefined);
@@ -1651,42 +1266,15 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           </div>
         </div>
       </div>
-      {!editorOpen && !addTarget && <div className="bm-search">
-        <button type="button" className="bm-search-trigger bm-icon-button ui-button ui-button-secondary" ref={searchButton} hidden={searching}
-          aria-label={t("Search bookmarks")} aria-keyshortcuts="F" title={t("Search bookmarks")} onClick={startSearch}>
-          <Icon name="search" size={17} />
-        </button>
-        {searching && <div className="bm-search-panel ui-card">
-          <div className="bm-search-field">
-            <Icon name="search" size={17} />
-            <input ref={searchInput} type="text" role="combobox" aria-label={t("Search bookmarks")}
-              aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
-              aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
-              placeholder={t("Search bookmarks")} value={query} onChange={event => {
-                pendingLinkOpening.current = undefined;
-                setQuery(event.target.value);
-                setResultIndex(0);
-              }} />
-            <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close search")} onClick={() => closeSearch()}>
-              <Icon name="x" size={17} />
-            </button>
-          </div>
-          <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}>
-            {results.map(({ node }, index) => {
-              const folders = pathTo(data, node.id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
-              const selected = index === selectedIndex;
-              return <li key={node.id} id={resultId(index)} role="option" aria-selected={selected}
-                ref={selected ? selectedResult : undefined} onClick={() => openResult(node)}
-                onMouseDown={preventMiddleAutoScroll}
-                onAuxClick={event => { if (event.button === 1) activate(node, true); }}>
-                {node.url === undefined ? <Icon name="folder" size={15} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
-                <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
-              </li>;
-            })}
-          </ul>
-          {query?.trim() && !results.length && <p role="status">{t("No matching bookmarks.")}</p>}
-        </div>}
-      </div>}
+      {!editorOpen && !addTarget && <BookmarkSearchPanel data={data} query={query} results={results}
+        selectedIndex={selectedIndex} faviconRevision={faviconRevision} searchButton={searchButton}
+        searchInput={searchInput} selectedResult={selectedResult} startSearch={startSearch} closeSearch={closeSearch}
+        onQueryChange={value => {
+          pendingLinkOpening.current = undefined;
+          setQuery(value);
+          setResultIndex(0);
+        }}
+        onOpen={(node, background) => background ? activate(node, true) : openResult(node)} />}
       {editable && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
       {addTarget && <AddBookmarkItem target={addTarget} inFlight={creatingItem} onClose={closeAddItem} onCreated={node => {
         addedItem.current = node.id;
@@ -1756,43 +1344,6 @@ export default function BookmarkMap() {
   );
 }
 
-type AppearanceControl<T> = { state: AutoSaveState<T>; writer: AutoSave<T> };
-
-function MapAppearanceSettings({ appearance, update, blur, opacity, widgets, loadError, retryLoad }: {
-  appearance?: MapAppearance;
-  update<K extends keyof MapAppearance>(setting: K, value: MapAppearance[K]): void;
-  blur: AppearanceControl<number>;
-  opacity: AppearanceControl<number>;
-  widgets: AppearanceControl<boolean>;
-  loadError: boolean;
-  retryLoad(): void;
-}) {
-  const current = appearance ?? defaultMapAppearance;
-  const controls = [blur, opacity, widgets];
-  const failed = controls.find(control => control.state.error);
-  return <section className="bm-map-appearance" aria-label={t("Map appearance")}>
-    {([
-      ["blur", "Background blur", 24, "px"],
-      ["opacity", "Background opacity", 100, "%"],
-    ] as const).map(([setting, label, max, unit]) => <label className="bm-sensitivity-field" key={setting}>
-      <span>{t(label)}</span><span aria-hidden="true">{current[setting]}{unit}</span>
-      <input type="range" min={0} max={max} step={1} value={current[setting]} disabled={!appearance}
-        aria-valuetext={`${current[setting]}${unit}`}
-        onChange={event => update(setting, event.currentTarget.valueAsNumber)} />
-    </label>)}
-    <UiCheck>
-      <UiInput type="checkbox" checked={current.hideWidgets} disabled={!appearance}
-        onChange={event => update("hideWidgets", event.currentTarget.checked)} />
-      {t("Hide new tab widgets while the map is open")}
-    </UiCheck>
-    <UiAsyncState kind={loadError || failed ? "error" : !appearance ? "loading" : ""}
-      text={t(loadError ? "Could not load the bookmark map setting." : failed
-        ? "The bookmark map setting could not be saved." : "Loading...")}
-      retry={loadError || failed ? t("Try again") : undefined}
-      onRetry={() => loadError ? retryLoad() : void failed?.writer.retry()} />
-  </section>;
-}
-
 export function BookmarkMapProvider({ children }: { children: React.ReactNode }) {
   const { settings } = useContext(UiContext);
   const [opening, setOpening] = useState<"automatic" | "manual">();
@@ -1824,9 +1375,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     void appearanceWriters[setting].set(value);
   };
   const [mapSettingsOpen, setMapSettingsOpen] = useState(false);
-  const mapSettings = useRef<HTMLDivElement>(null);
   const mapSettingsButton = useRef<HTMLButtonElement>(null);
-  const mapSettingsId = useId();
   const startupHandled = useRef(false);
   const dialog = useRef<NativeDialog>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -1877,26 +1426,6 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     });
     return () => { disposed = true; };
   }, [appearanceLoadAttempt]);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!active || !mapSettingsOpen || !element) return;
-    const dismissOutside = (event: PointerEvent) => {
-      if (!mapSettings.current?.contains(event.target as Node)) setMapSettingsOpen(false);
-    };
-    const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      setMapSettingsOpen(false);
-      mapSettingsButton.current?.focus({ preventScroll: true });
-    };
-    element.addEventListener("pointerdown", dismissOutside, true);
-    element.addEventListener("keydown", dismissOnEscape, true);
-    return () => {
-      element.removeEventListener("pointerdown", dismissOutside, true);
-      element.removeEventListener("keydown", dismissOnEscape, true);
-    };
-  }, [active, mapSettingsOpen]);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (active && !settings && element && !element.open) {
@@ -2013,47 +1542,19 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       )}
       {createPortal(
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
-          <header className="bm-header">
-            <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
-            <div className="bm-header-actions">
-              <div className="bm-map-settings" ref={mapSettings}>
-                <button type="button" className="bm-icon-button ui-button ui-button-secondary" ref={mapSettingsButton}
-                  aria-label={t("Bookmark map settings")} title={t("Bookmark map settings")}
-                  aria-controls={mapSettingsId} aria-expanded={mapSettingsOpen} onClick={() => setMapSettingsOpen(open => !open)}>
-                  <Icon name="settings" size={17} />
-                </button>
-                <section className="bm-settings-panel ui-card" id={mapSettingsId} hidden={!mapSettingsOpen}
-                  aria-label={t("Bookmark map settings")}>
-                  <label className="bm-sensitivity-field">
-                    <span>{t("Mouse sensitivity")}</span>
-                    <span aria-hidden="true">{pointerSensitivity ?? defaultPointerSensitivity}%</span>
-                    <input type="range" min={0} max={200} step={1} value={pointerSensitivity ?? defaultPointerSensitivity}
-                      aria-valuetext={`${pointerSensitivity ?? defaultPointerSensitivity}%`} disabled={pointerSensitivity === undefined}
-                      onChange={event => {
-                        const sensitivity = event.currentTarget.valueAsNumber;
-                        setPointerSensitivityDraft(sensitivity);
-                        void sensitivityWriter.writer.set(sensitivity);
-                      }} />
-                  </label>
-                  {sensitivityLoadError ? (
-                    <UiAsyncState kind="error" text={t("Could not load the bookmark map setting.")} retry={t("Try again")}
-                      onRetry={() => { setSensitivityLoadError(false); setSensitivityLoadAttempt(attempt => attempt + 1); }} />
-                  ) : (
-                    <UiAsyncState kind={sensitivityWriter.state.error ? "error" : pointerSensitivity === undefined ? "loading" : ""}
-                      text={t(sensitivityWriter.state.error ? "The bookmark map setting could not be saved." : "Loading...")}
-                      retry={sensitivityWriter.state.error ? t("Try again") : undefined} onRetry={() => void sensitivityWriter.writer.retry()} />
-                  )}
-                  {mapSettingsOpen && <>
-                    <MapAppearanceSettings appearance={appearance} update={updateAppearance} blur={blurWriter}
-                      opacity={opacityWriter} widgets={widgetsWriter} loadError={appearanceLoadError}
-                      retryLoad={() => { setAppearanceLoadError(false); setAppearanceLoadAttempt(attempt => attempt + 1); }} />
-                    <SpotifyMapSettings {...spotify} />
-                  </>}
-                </section>
-              </div>
-              <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
-            </div>
-          </header>
+          <BookmarkMapHeader active={active} dialog={dialog} mapSettingsOpen={mapSettingsOpen}
+            mapSettingsButton={mapSettingsButton} onOpenChange={setMapSettingsOpen} close={close}
+            sensitivity={{
+              value: pointerSensitivity, loadError: sensitivityLoadError, control: sensitivityWriter,
+              retryLoad: () => { setSensitivityLoadError(false); setSensitivityLoadAttempt(attempt => attempt + 1); },
+              set: value => { setPointerSensitivityDraft(value); void sensitivityWriter.writer.set(value); },
+            }}
+            appearanceSettings={{
+              appearance, update: updateAppearance, blur: blurWriter, opacity: opacityWriter, widgets: widgetsWriter,
+              loadError: appearanceLoadError,
+              retryLoad: () => { setAppearanceLoadError(false); setAppearanceLoadAttempt(attempt => attempt + 1); },
+            }}
+            spotify={spotify} />
           {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
             loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"}
             pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings} onSpotifyArtwork={setSpotifyArtwork}

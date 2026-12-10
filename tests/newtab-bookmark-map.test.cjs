@@ -197,9 +197,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     pending.forEach(callback => callback());
   };
   const source = path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap");
+  const modules = new Map();
   function load(name) {
     const file = path.join(source, name);
+    if (modules.has(file)) return modules.get(file);
     const exports = {};
+    modules.set(file, exports);
     vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
     }).outputText, {
@@ -213,9 +216,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       require(id) {
         if (id in mocks) return mocks[id];
         if (id.endsWith(".css")) return {};
-        if (id === "./browserBookmarks") return load("browserBookmarks.ts");
-        if (id === "./mapLayout") return load("mapLayout.ts");
-        if (id === "./SpotifyPlayer") return load("SpotifyPlayer.tsx");
+        if (id.startsWith("./")) {
+          const name = id.slice(2);
+          const local = [`${name}.ts`, `${name}.tsx`].find(candidate => fs.existsSync(path.join(source, candidate)));
+          if (local) return load(local);
+        }
         throw Error(id);
       },
     }, { filename: file });
