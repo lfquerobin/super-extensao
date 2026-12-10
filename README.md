@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.9.9.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.9.10.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 A **1.9.7** verifica o túnel VPN ao voltar da suspensão e antecipa a nova tentativa após o intervalo de recuperação. A sincronização Git de favoritos usa agora a reconciliação e o diário do motor próprio. [Extensões de origem e adaptações](docs/atualizacoes-origens.md).
 
@@ -68,6 +68,14 @@ O mapa abre com os filhos diretos da pasta atual. Os títulos ficam completos em
 Clique com o botão do meio em uma pasta para abrir em segundo plano apenas os links que estão diretamente nela. Acima de 5 desses links, o mapa pede confirmação antes de abrir as guias.
 
 Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. **Abrir em guia privada** é uma preferência local por favorito. Para usá-la, permita a execução da Super Extensão no modo privado nas configurações do navegador.
+
+#### Mini-player do Spotify
+
+Na **1.9.10**, o mini-player fica no canto superior esquerdo da raiz do Mapa de favoritos. Mostra capa, faixa, artista e progresso e permite pausar, retomar e mudar de faixa no dispositivo Spotify ativo.
+
+Na engrenagem do mapa, marque **Mostrar mini-player do Spotify na raiz**. Crie ou abra um app no [Spotify Dashboard](https://developer.spotify.com/dashboard), cadastre a **URI de redirecionamento** exibida no mapa, informe o **Client ID** e clique em **Conectar Spotify**. Os controles exigem Spotify Premium e uma conta autorizada no app. O login usa PKCE. A configuração e a sessão ficam neste navegador. **Desconectar Spotify** remove a autorização local.
+
+As consultas são feitas enquanto o mapa estiver aberto na raiz e a guia estiver visível. Ao ocultar o widget, navegar para uma pasta ou fechar o mapa, a reprodução continua no dispositivo Spotify.
 
 ### Sincronização de favoritos
 

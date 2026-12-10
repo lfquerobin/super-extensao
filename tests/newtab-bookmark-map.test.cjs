@@ -155,6 +155,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       create: async value => newTabs.push(value),
     },
   };
+  const spotify = { enabled: false, clientId: "", connected: false, session: "" };
+  const spotifyListeners = new Set();
   const mocks = {
     react: React, "react-dom": ReactDOM, "webextension-polyfill": browser,
     "../../../contexts/ui": { UiContext: React.createContext({ settings: false }) },
@@ -167,6 +169,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       ),
     },
     "../../../views/shared": { Icon: () => null },
+    "./spotify": {
+      readSpotifySettings: async () => ({ ...spotify }),
+      watchSpotifySettings(listener) {
+        spotifyListeners.add(listener);
+        return () => spotifyListeners.delete(listener);
+      },
+      async saveSpotifySetting(patch) {
+        Object.assign(spotify, patch);
+        spotifyListeners.forEach(listener => listener());
+      },
+      spotifyRedirect: () => "https://test.chromiumapp.org/spotify",
+      validSpotifyClient: () => false,
+    },
     "../../../../../ui/autosave": require("../ui/autosave"),
     "../../../../../ui/modal": require("../ui/modal"),
   };
@@ -197,6 +212,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         if (id.endsWith(".css")) return {};
         if (id === "./browserBookmarks") return load("browserBookmarks.ts");
         if (id === "./mapLayout") return load("mapLayout.ts");
+        if (id === "./SpotifyPlayer") return load("SpotifyPlayer.tsx");
         throw Error(id);
       },
     }, { filename: file });
@@ -418,6 +434,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(settingsToggle().getAttribute("aria-expanded"), "true");
     assert.equal(sensitivitySlider().value, "100");
     assert.equal(sensitivitySlider().getAttribute("aria-valuetext"), "100%");
+    const spotifyCheckbox = () => settingsPanel().querySelector('[type="checkbox"]');
+    assert.equal(query(".bm-spotify"), null);
+    await act(async () => spotifyCheckbox().click());
+    assert.match(query(".bm-spotify").textContent, /Connect Spotify/);
+    await act(async () => spotifyCheckbox().click());
+    assert.equal(query(".bm-spotify"), null);
+
 
     await pointerAt(background, 620, 420);
     finishCameraAnimation();

@@ -12,6 +12,8 @@ import {
   defaultPointerSensitivity, readAutoOpen, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
+import { SpotifyMapSettings, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
+import { SpotifySettings } from "./spotify";
 import "./BookmarkMap.css";
 
 type Patch = { title?: string; url?: string };
@@ -460,13 +462,15 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSensitivity }: {
+function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSensitivity, spotify, openMapSettings }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
   loadFailed: boolean;
   isCurrent(snapshot: BookmarkSnapshot): boolean;
   initialSearchOpen: boolean;
   faviconRevision: number;
   pointerSensitivity: number;
+  spotify?: SpotifySettings;
+  openMapSettings(): void;
 }) {
   const [selected, setSelected] = useState(data.root.id);
   const [hoveredId, setHoveredId] = useState<string>();
@@ -1044,7 +1048,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
     const target = event.target as Element;
     const shortcut = key.toLowerCase();
-    if (itemDrag.current?.active || target.closest?.("select, .bm-sensitivity-field input") || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (itemDrag.current?.active || target.closest?.("select, .bm-sensitivity-field input, .bm-spotify-settings, .bm-spotify") || event.ctrlKey || event.metaKey || event.altKey) return;
     if (editorOpen || addTarget) {
       if ((shortcut !== "r" && shortcut !== "f") || creatingItem.current
         || target.closest?.("input, textarea, [contenteditable]")) return;
@@ -1583,6 +1587,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         event.preventDefault();
         event.stopPropagation();
       }}>
+      {active && chosen === top && spotify?.enabled && <SpotifyMiniPlayer key={spotify.session} settings={spotify} openSettings={openMapSettings} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
@@ -1753,6 +1758,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const { settings } = useContext(UiContext);
   const [opening, setOpening] = useState<"automatic" | "manual">();
   const active = opening !== undefined;
+  const spotify = useSpotifySettings(active);
   const [faviconRevision, setFaviconRevision] = useState(0);
   const [autoOpen, setAutoOpenDraft] = useState<boolean>();
   const [loadError, setLoadError] = useState(false);
@@ -1927,6 +1933,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
                       text={t(sensitivityWriter.state.error ? "The bookmark map setting could not be saved." : "Loading...")}
                       retry={sensitivityWriter.state.error ? t("Try again") : undefined} onRetry={() => void sensitivityWriter.writer.retry()} />
                   )}
+                  {mapSettingsOpen && <SpotifyMapSettings {...spotify} />}
                 </section>
               </div>
               <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
@@ -1934,7 +1941,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
           </header>
           {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
             loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"}
-            pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} />}
+            pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings}
+            openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,
