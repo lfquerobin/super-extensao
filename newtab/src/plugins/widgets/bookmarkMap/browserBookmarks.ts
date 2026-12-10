@@ -40,6 +40,30 @@ export function setPointerSensitivity(sensitivity: number) {
   return serialWrite(pointerSensitivityKey, () => browser.storage.local.set({ [pointerSensitivityKey]: sensitivity }));
 }
 
+export const defaultMapAppearance = { blur: 6, opacity: 71, hideWidgets: false };
+export type MapAppearance = typeof defaultMapAppearance;
+const mapAppearanceKey = (setting: keyof MapAppearance) => "superBookmarkMap/appearance/" + setting;
+
+export async function readMapAppearance(): Promise<MapAppearance> {
+  const blurKey = mapAppearanceKey("blur"), opacityKey = mapAppearanceKey("opacity");
+  const widgetsKey = mapAppearanceKey("hideWidgets");
+  const saved = await browser.storage.local.get([blurKey, opacityKey, widgetsKey]);
+  const readRange = (key: string, max: number, fallback: number) => {
+    const value = saved[key];
+    return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max ? value : fallback;
+  };
+  return {
+    blur: readRange(blurKey, 24, defaultMapAppearance.blur),
+    opacity: readRange(opacityKey, 100, defaultMapAppearance.opacity),
+    hideWidgets: saved[widgetsKey] === true,
+  };
+}
+
+export function setMapAppearance<K extends keyof MapAppearance>(setting: K, value: MapAppearance[K]) {
+  const key = mapAppearanceKey(setting);
+  return serialWrite(key, () => browser.storage.local.set({ [key]: value }));
+}
+
 export function updateBookmark(id: string, change: Bookmarks.UpdateChangesType) {
   return serialWrite(treeLock, async () => {
     if (change.title === undefined) return browser.bookmarks.update(id, change);

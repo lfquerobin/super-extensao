@@ -1,4 +1,8 @@
 {
+  "Map appearance": "Aparência do mapa",
+  "Background blur": "Desfoque do fundo",
+  "Background opacity": "Opacidade do fundo",
+  "Hide new tab widgets while the map is open": "Ocultar widgets da Nova guia ao abrir o mapa",
   "Use album artwork as the bookmark map background": "Usar a capa do álbum como fundo do mapa",
   "Album artwork": "Capa do álbum",
   "View album artwork": "Ampliar capa do álbum",

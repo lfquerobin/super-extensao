@@ -434,7 +434,28 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(settingsToggle().getAttribute("aria-expanded"), "true");
     assert.equal(sensitivitySlider().value, "100");
     assert.equal(sensitivitySlider().getAttribute("aria-valuetext"), "100%");
-    const spotifyCheckbox = () => settingsPanel().querySelector('[type="checkbox"]');
+    const appearance = () => settingsPanel().querySelector(".bm-map-appearance");
+    const [blurSlider, opacitySlider] = appearance().querySelectorAll('[type="range"]');
+    const hideWidgets = appearance().querySelector('[type="checkbox"]');
+    assert.equal(dialog.style.getPropertyValue("--bm-background-blur"), "6px");
+    assert.equal(dialog.style.getPropertyValue("--bm-background-opacity"), "71%");
+    await act(async () => {
+      blurSlider.value = "12";
+      Simulate.change(blurSlider);
+      opacitySlider.value = "40";
+      Simulate.change(opacitySlider);
+      hideWidgets.click();
+    });
+    assert.equal(dialog.style.getPropertyValue("--bm-background-blur"), "12px");
+    assert.equal(dialog.style.getPropertyValue("--bm-background-opacity"), "40%");
+    assert.equal(dialog.dataset.hideWidgets, "true");
+    assert.equal(values["superBookmarkMap/appearance/blur"], 12);
+    assert.equal(values["superBookmarkMap/appearance/opacity"], 40);
+    assert.equal(values["superBookmarkMap/appearance/hideWidgets"], true);
+    await act(async () => hideWidgets.click());
+    assert.equal(dialog.dataset.hideWidgets, undefined);
+
+    const spotifyCheckbox = () => settingsPanel().querySelector('.bm-spotify-settings [type="checkbox"]');
     assert.equal(query(".bm-spotify"), null);
     await act(async () => spotifyCheckbox().click());
     assert.match(query(".bm-spotify").textContent, /Connect Spotify/);

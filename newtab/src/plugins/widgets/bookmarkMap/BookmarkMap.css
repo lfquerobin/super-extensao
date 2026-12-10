@@ -27,18 +27,22 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  background: var(--newtab-controls-background);
+  background: transparent;
   color: var(--text);
   font: var(--font-body)/1.5 var(--ui-font);
   color-scheme: inherit;
 }
 .bm-dialog::backdrop {
-  background: color-mix(in srgb, var(--bg) 26%, transparent);
-  backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--bg) var(--bm-background-opacity, 71%), transparent);
+  backdrop-filter: blur(var(--bm-background-blur, 6px));
 }
 .Dashboard > .Background { transition: transform .3s ease-out; }
 body:has(> .bm-dialog[open]) .Dashboard > .Background {
   transform: translate3d(var(--bm-background-x, 0%), var(--bm-background-y, 0%), 0) scale(1.08);
+}
+body:has(> .bm-dialog[open][data-hide-widgets]) .Dashboard > .Widgets {
+  visibility: hidden;
+  opacity: 0;
 }
 .bm-dialog[open] {
   display: grid;
@@ -600,11 +604,12 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
   font-size: var(--font-description);
 }
 @media (prefers-reduced-motion: reduce) {
-  .bm-spotify-backdrop, .bm-spotify-viewer img { transition: none; transform: none; }
+  .bm-spotify-backdrop { transition-duration: 1ms; }
+  .bm-spotify-viewer img { transition: none; transform: none; }
   .bm-spotify-backdrop img[data-incoming] { animation-duration: 1ms; }
 }
 .bm-spotify p, .bm-spotify-settings p { margin: 0; color: var(--muted); }
-.bm-spotify-settings {
+.bm-spotify-settings, .bm-map-appearance {
   display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line);
 }
 .bm-spotify-settings input:not([type="checkbox"]) { width: 100%; min-width: 0; }

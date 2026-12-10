@@ -139,7 +139,7 @@ function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void 
   </dialog>;
 }
 
-function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLElement | null }) {
+export function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLElement | null }) {
   const [{ current, incoming }, setLayers] = useState<{ current?: string; incoming?: string }>({});
   useEffect(() => {
     if (!wallpaper || !src || src === current || incoming) return;
@@ -161,7 +161,10 @@ function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLEleme
   if (!wallpaper) return null;
   // Share the normal background's transform, dimming and blur while the map is open.
   return createPortal(
-    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && current)}>
+    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && current)}
+      onTransitionEnd={event => {
+        if (!src && event.target === event.currentTarget && event.propertyName === "opacity") setLayers({});
+      }}>
       {[current, incoming].filter((url): url is string => Boolean(url)).map(url => (
         <img key={url} src={url} alt="" referrerPolicy="no-referrer"
           data-incoming={url === incoming || undefined}
@@ -175,8 +178,8 @@ function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLEleme
   );
 }
 
-export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, wallpaper }: {
-  settings: SpotifySettings; showPlayer: boolean; openSettings(): void; wallpaper?: HTMLElement | null;
+export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, onArtwork }: {
+  settings: SpotifySettings; showPlayer: boolean; openSettings(): void; onArtwork(src?: string): void;
 }) {
   const [track, setTrack] = useState<SpotifyTrack | null>();
   const [viewer, setViewer] = useState<AlbumArtwork>();
@@ -282,6 +285,11 @@ export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, wallpape
     };
   }, [settings.connected, settings.session, listening]);
 
+  const backgroundArtwork = settings.albumBackground && settings.connected && track?.playing && !error
+    ? track.artwork : undefined;
+  useEffect(() => { onArtwork(backgroundArtwork); }, [onArtwork, backgroundArtwork]);
+  useEffect(() => () => { onArtwork(undefined); }, [onArtwork]);
+
   const progress = track ? Math.min(track.duration, track.progress + (track.playing ? Math.max(0, now - track.sampledAt) : 0)) : 0;
   const toggle: SpotifyCommand = track?.playing ? "pause" : "play";
   const disabled = busy || Boolean(error);
@@ -293,7 +301,6 @@ export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, wallpape
       onError={event => { event.currentTarget.hidden = true; }} key={track.cover} />}
   </>;
   return <>
-    <AlbumBackdrop wallpaper={wallpaper} src={settings.albumBackground && settings.connected && track?.playing && !error ? track.artwork : undefined} />
     {showPlayer && <section className="bm-spotify ui-card" aria-label="Spotify">
       {!track && <header className="bm-spotify-brand">Spotify</header>}
       {!settings.connected ? <button type="button" className="ui-button ui-button-secondary ui-button-compact"

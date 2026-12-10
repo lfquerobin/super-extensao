@@ -114,7 +114,7 @@ test("Spotify rate limits suspend subsequent reads and commands", async () => {
   assert.equal(f.requests.length, 2);
 });
 
-test("the Spotify backdrop crossfades loaded artwork and returns to the normal background on pause", async () => {
+test("the Spotify backdrop fades across album, playback, map and setting changes", async () => {
   const React = require("../newtab/node_modules/react");
   const { createRoot } = require("../newtab/node_modules/react-dom/client");
   const { act } = require("../newtab/node_modules/react-dom/test-utils");
@@ -166,9 +166,16 @@ test("the Spotify backdrop crossfades loaded artwork and returns to the normal b
     require: id => dependencies[id],
   });
   const root = createRoot(document.getElementById("root"));
-  const settings = { enabled: true, albumBackground: true, connected: true, session: "test" };
-  const render = showPlayer => root.render(React.createElement(exports.SpotifyMiniPlayer,
-    { settings, showPlayer, wallpaper: document.querySelector(".Dashboard > .Background"), openSettings() {} }));
+  const wallpaper = document.querySelector(".Dashboard > .Background");
+  function MapPreview({ active, albumBackground, showPlayer }) {
+    const [artwork, setArtwork] = React.useState();
+    const settings = { enabled: true, albumBackground, connected: true, session: "test" };
+    return React.createElement(React.Fragment, null,
+      React.createElement(exports.AlbumBackdrop, { wallpaper, src: active && albumBackground ? artwork : undefined }),
+      active && React.createElement(exports.SpotifyMiniPlayer, { settings, showPlayer, onArtwork: setArtwork, openSettings() {} }));
+  }
+  const render = (showPlayer, active = true, albumBackground = true) =>
+    root.render(React.createElement(MapPreview, { showPlayer, active, albumBackground }));
   try {
     await act(async () => render(true));
     assert.equal(document.querySelector(".bm-spotify-cover img").src, fixtureTrack.cover);
@@ -208,6 +215,31 @@ test("the Spotify backdrop crossfades loaded artwork and returns to the normal b
     });
     assert.deepEqual(images(), [nextArtwork]);
     assert.equal(backdrop.firstElementChild, incoming, "promotion keeps the decoded image mounted");
+    const finishFadeOut = async () => act(async () => {
+      const event = new dom.window.Event("transitionend", { bubbles: true });
+      Object.defineProperty(event, "propertyName", { value: "opacity" });
+      backdrop.dispatchEvent(event);
+    });
+    await act(async () => render(true, false));
+    assert.equal(document.querySelector(".bm-spotify"), null);
+    assert.equal(document.querySelector(".bm-spotify-backdrop"), backdrop);
+    assert.equal(backdrop.dataset.visible, "false");
+    assert.deepEqual(images(), [nextArtwork], "closing retains the artwork during the fade");
+    await finishFadeOut();
+    assert.deepEqual(images(), []);
+
+    await act(async () => render(true));
+    assert.equal(backdrop.dataset.visible, "false", "opening waits for the artwork");
+    await act(async () => loading.get(nextArtwork).onload());
+    assert.equal(backdrop.dataset.visible, "true", "opening fades in on the existing layer");
+    await act(async () => render(true, true, false));
+    assert.equal(backdrop.dataset.visible, "false");
+    assert.deepEqual(images(), [nextArtwork], "disabling retains the artwork during the fade");
+    await finishFadeOut();
+    assert.deepEqual(images(), []);
+    await act(async () => render(true));
+    await act(async () => loading.get(nextArtwork).onload());
+    assert.equal(backdrop.dataset.visible, "true", "re-enabling fades in on the existing layer");
     await act(async () => document.querySelector('[aria-label="Pause playback"]').click());
     assert.deepEqual(calls, ["next", "pause"]);
     assert.equal(backdrop.dataset.visible, "false");

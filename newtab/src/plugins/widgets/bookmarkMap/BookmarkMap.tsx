@@ -9,10 +9,10 @@ import { Icon } from "../../../views/shared";
 import {
   Bookmark, BookmarkSnapshot, bookmarkFavicon, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
   BookmarkDrop, OrderMode, PrivateAccessRequired, canDragBookmark, canDropBookmark, folderOrder, moveBookmark,
-  defaultPointerSensitivity, readAutoOpen, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
+  defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, pointerCameraOffset, Point, wirePath } from "./mapLayout";
-import { SpotifyMapSettings, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
+import { AlbumBackdrop, SpotifyMapSettings, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
 import "./BookmarkMap.css";
 
@@ -462,7 +462,7 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSensitivity, spotify, openMapSettings }: {
+function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSensitivity, spotify, onSpotifyArtwork, openMapSettings }: {
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
   loadFailed: boolean;
   isCurrent(snapshot: BookmarkSnapshot): boolean;
@@ -470,6 +470,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   faviconRevision: number;
   pointerSensitivity: number;
   spotify?: SpotifySettings;
+  onSpotifyArtwork(src?: string): void;
   openMapSettings(): void;
 }) {
   const [selected, setSelected] = useState(data.root.id);
@@ -523,7 +524,6 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const addedItem = useRef<string>();
   const creatingItem = useRef(false);
   const top = data.root.id;
-  const wallpaper = useMemo(() => dialog?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background"), [dialog]);
   const chosen = data.nodes.has(selected) ? selected : top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
   const currentRoot = data.nodes.get(chosen) ?? data.root;
@@ -1049,7 +1049,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
     const target = event.target as Element;
     const shortcut = key.toLowerCase();
-    if (itemDrag.current?.active || target.closest?.("select, .bm-sensitivity-field input, .bm-spotify-settings, .bm-spotify") || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (itemDrag.current?.active || target.closest?.("select, .bm-sensitivity-field input, .bm-map-appearance, .bm-spotify-settings, .bm-spotify") || event.ctrlKey || event.metaKey || event.altKey) return;
     if (editorOpen || addTarget) {
       if ((shortcut !== "r" && shortcut !== "f") || creatingItem.current
         || target.closest?.("input, textarea, [contenteditable]")) return;
@@ -1589,7 +1589,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         event.stopPropagation();
       }}>
       {active && spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify}
-        showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} wallpaper={wallpaper} />}
+        showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} onArtwork={onSpotifyArtwork} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
@@ -1756,11 +1756,51 @@ export default function BookmarkMap() {
   );
 }
 
+type AppearanceControl<T> = { state: AutoSaveState<T>; writer: AutoSave<T> };
+
+function MapAppearanceSettings({ appearance, update, blur, opacity, widgets, loadError, retryLoad }: {
+  appearance?: MapAppearance;
+  update<K extends keyof MapAppearance>(setting: K, value: MapAppearance[K]): void;
+  blur: AppearanceControl<number>;
+  opacity: AppearanceControl<number>;
+  widgets: AppearanceControl<boolean>;
+  loadError: boolean;
+  retryLoad(): void;
+}) {
+  const current = appearance ?? defaultMapAppearance;
+  const controls = [blur, opacity, widgets];
+  const failed = controls.find(control => control.state.error);
+  const saving = controls.some(control => control.state.saving);
+  return <section className="bm-map-appearance" aria-label={t("Map appearance")}>
+    {([
+      ["blur", "Background blur", 24, "px"],
+      ["opacity", "Background opacity", 100, "%"],
+    ] as const).map(([setting, label, max, unit]) => <label className="bm-sensitivity-field" key={setting}>
+      <span>{t(label)}</span><span aria-hidden="true">{current[setting]}{unit}</span>
+      <input type="range" min={0} max={max} step={1} value={current[setting]} disabled={!appearance}
+        aria-valuetext={`${current[setting]}${unit}`}
+        onChange={event => update(setting, event.currentTarget.valueAsNumber)} />
+    </label>)}
+    <UiCheck>
+      <UiInput type="checkbox" checked={current.hideWidgets} disabled={!appearance}
+        onChange={event => update("hideWidgets", event.currentTarget.checked)} />
+      {t("Hide new tab widgets while the map is open")}
+    </UiCheck>
+    <UiAsyncState kind={loadError || failed ? "error" : !appearance || saving ? "loading" : ""}
+      text={t(loadError ? "Could not load the bookmark map setting." : failed
+        ? "The bookmark map setting could not be saved." : saving ? "Saving settings…" : "Loading...")}
+      retry={loadError || failed ? t("Try again") : undefined}
+      onRetry={() => loadError ? retryLoad() : void failed?.writer.retry()} />
+  </section>;
+}
+
 export function BookmarkMapProvider({ children }: { children: React.ReactNode }) {
   const { settings } = useContext(UiContext);
   const [opening, setOpening] = useState<"automatic" | "manual">();
   const active = opening !== undefined;
   const spotify = useSpotifySettings(active);
+  const [spotifyArtwork, setSpotifyArtwork] = useState<string>();
+  const [wallpaper, setWallpaper] = useState<HTMLElement | null>(null);
   const [faviconRevision, setFaviconRevision] = useState(0);
   const [autoOpen, setAutoOpenDraft] = useState<boolean>();
   const [loadError, setLoadError] = useState(false);
@@ -1770,6 +1810,18 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const [pointerSensitivity, setPointerSensitivityDraft] = useState<number>();
   const [sensitivityLoadError, setSensitivityLoadError] = useState(false);
   const [sensitivityLoadAttempt, setSensitivityLoadAttempt] = useState(0);
+  const [appearance, setAppearance] = useState<MapAppearance>();
+  const [appearanceLoadError, setAppearanceLoadError] = useState(false);
+  const [appearanceLoadAttempt, setAppearanceLoadAttempt] = useState(0);
+  const blurWriter = useWriter((value: number) => setMapAppearance("blur", value));
+  const opacityWriter = useWriter((value: number) => setMapAppearance("opacity", value));
+  const widgetsWriter = useWriter((value: boolean) => setMapAppearance("hideWidgets", value));
+  const appearanceWriters: { [K in keyof MapAppearance]: AutoSave<MapAppearance[K]> } =
+    { blur: blurWriter.writer, opacity: opacityWriter.writer, hideWidgets: widgetsWriter.writer };
+  const updateAppearance = <K extends keyof MapAppearance>(setting: K, value: MapAppearance[K]) => {
+    setAppearance(previous => ({ ...(previous ?? defaultMapAppearance), [setting]: value }));
+    void appearanceWriters[setting].set(value);
+  };
   const [mapSettingsOpen, setMapSettingsOpen] = useState(false);
   const mapSettings = useRef<HTMLDivElement>(null);
   const mapSettingsButton = useRef<HTMLButtonElement>(null);
@@ -1811,6 +1863,15 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     return () => { disposed = true; };
   }, [sensitivityLoadAttempt]);
   useEffect(() => {
+    let disposed = false;
+    void readMapAppearance().then(value => {
+      if (!disposed) setAppearance(value);
+    }).catch(() => {
+      if (!disposed) setAppearanceLoadError(true);
+    });
+    return () => { disposed = true; };
+  }, [appearanceLoadAttempt]);
+  useEffect(() => {
     const element = dialog.current;
     if (!active || !mapSettingsOpen || !element) return;
     const dismissOutside = (event: PointerEvent) => {
@@ -1842,6 +1903,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     const element = dialog.current;
     const page = element?.ownerDocument.defaultView;
     const background = element?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background");
+    setWallpaper(background ?? null);
     if (!active || !element || !page) return;
     const motionLayers = background ? [element, background] : [element];
     const centerBackground = () => {
@@ -1910,8 +1972,14 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       setOpening("manual");
     } }}>
       {children}
+      <AlbumBackdrop wallpaper={wallpaper} src={active && spotify.settings?.albumBackground ? spotifyArtwork : undefined} />
       {createPortal(
-        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
+        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}
+          data-hide-widgets={appearance?.hideWidgets || undefined}
+          style={{
+            "--bm-background-blur": `${appearance?.blur ?? defaultMapAppearance.blur}px`,
+            "--bm-background-opacity": `${appearance?.opacity ?? defaultMapAppearance.opacity}%`,
+          } as React.CSSProperties}>
           <header className="bm-header">
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <div className="bm-header-actions">
@@ -1942,7 +2010,12 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
                       text={t(sensitivityWriter.state.error ? "The bookmark map setting could not be saved." : "Loading...")}
                       retry={sensitivityWriter.state.error ? t("Try again") : undefined} onRetry={() => void sensitivityWriter.writer.retry()} />
                   )}
-                  {mapSettingsOpen && <SpotifyMapSettings {...spotify} />}
+                  {mapSettingsOpen && <>
+                    <MapAppearanceSettings appearance={appearance} update={updateAppearance} blur={blurWriter}
+                      opacity={opacityWriter} widgets={widgetsWriter} loadError={appearanceLoadError}
+                      retryLoad={() => { setAppearanceLoadError(false); setAppearanceLoadAttempt(attempt => attempt + 1); }} />
+                    <SpotifyMapSettings {...spotify} />
+                  </>}
                 </section>
               </div>
               <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
@@ -1950,7 +2023,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
           </header>
           {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
             loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"}
-            pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings}
+            pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings} onSpotifyArtwork={setSpotifyArtwork}
             openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />}
           {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
