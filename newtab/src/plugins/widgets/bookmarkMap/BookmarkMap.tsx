@@ -1799,6 +1799,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const active = opening !== undefined;
   const spotify = useSpotifySettings(active);
   const [spotifyArtwork, setSpotifyArtwork] = useState<string>();
+  const [holdBackgroundEffects, setHoldBackgroundEffects] = useState(false);
   const [wallpaper, setWallpaper] = useState<HTMLElement | null>(null);
   const [faviconRevision, setFaviconRevision] = useState(0);
   const [autoOpen, setAutoOpenDraft] = useState<boolean>();
@@ -1831,6 +1832,10 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const id = useId();
   const { data, failed, reload, isCurrent } = useBookmarkTree(active);
   const close = () => {
+    const page = dialog.current?.ownerDocument;
+    const artwork = page?.querySelector<HTMLElement>(".Dashboard > .Background > .bm-spotify-backdrop");
+    setHoldBackgroundEffects(Boolean(artwork && (artwork.dataset.visible === "true"
+      || Number(page?.defaultView?.getComputedStyle(artwork).opacity) > 0)));
     startupHandled.current = true;
     setOpening(undefined);
     setMapSettingsOpen(false);
@@ -1973,12 +1978,17 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       {children}
       <AlbumBackdrop wallpaper={wallpaper} visible={active} src={spotify.settings?.albumBackground ? spotifyArtwork : undefined} />
       {createPortal(
-        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}
-          data-hide-widgets={appearance?.hideWidgets || undefined}
+        <div className="bm-background-effects" aria-hidden="true"
+          data-active={active} data-hold={!active && holdBackgroundEffects || undefined}
           style={{
             "--bm-background-blur": `${appearance?.blur ?? defaultMapAppearance.blur}px`,
             "--bm-background-opacity": `${appearance?.opacity ?? defaultMapAppearance.opacity}%`,
-          } as React.CSSProperties}>
+          } as React.CSSProperties} />,
+        document.body,
+      )}
+      {createPortal(
+        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}
+          data-hide-widgets={appearance?.hideWidgets || undefined}>
           <header className="bm-header">
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <div className="bm-header-actions">

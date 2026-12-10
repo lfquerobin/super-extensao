@@ -243,6 +243,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, true);
     assert.equal(query(".bm-search input"), null);
     const wallpaper = query(".Dashboard > .Background");
+    const backgroundEffects = query(".bm-background-effects");
+    assert.equal(backgroundEffects.dataset.active, "true");
     const wallpaperOffset = () => [
       wallpaper.style.getPropertyValue("--bm-background-x"),
       wallpaper.style.getPropertyValue("--bm-background-y"),
@@ -287,11 +289,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     await act(async () => pointAtCorner("mouse"));
     assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    const fadingAlbum = wallpaper.querySelector(".bm-spotify-backdrop");
+    assert.equal(fadingAlbum.dataset.visible, "false");
+    fadingAlbum.style.opacity = "0.4";
     await act(async () => query('.bm-header button[aria-label="Close"]').click());
     assert.deepEqual(wallpaperOffset(), ["", ""]);
+    assert.equal(backgroundEffects.dataset.active, "false");
+    assert.equal(backgroundEffects.dataset.hold, "true");
+    fadingAlbum.style.removeProperty("opacity");
     values["superBookmarkMap/private/3"] = true;
     rejectTree = true;
     await act(async () => query(".bm-trigger").click());
+    assert.equal(backgroundEffects.dataset.active, "true");
+    assert.equal(backgroundEffects.dataset.hold, undefined);
     await act(async () => node("4").click());
     assert.match(query(".bm-notice").textContent, /Could not load bookmarks/);
     await act(async () => node("3").click());
@@ -440,8 +450,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const appearance = () => settingsPanel().querySelector(".bm-map-appearance");
     const [blurSlider, opacitySlider] = appearance().querySelectorAll('[type="range"]');
     const hideWidgets = appearance().querySelector('[type="checkbox"]');
-    assert.equal(dialog.style.getPropertyValue("--bm-background-blur"), "6px");
-    assert.equal(dialog.style.getPropertyValue("--bm-background-opacity"), "71%");
+    assert.equal(backgroundEffects.style.getPropertyValue("--bm-background-blur"), "6px");
+    assert.equal(backgroundEffects.style.getPropertyValue("--bm-background-opacity"), "71%");
     let finishBlurWrite;
     pendingBlurWrite = new Promise(resolve => { finishBlurWrite = resolve; });
     await act(async () => {
@@ -451,8 +461,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       Simulate.change(opacitySlider);
       hideWidgets.click();
     });
-    assert.equal(dialog.style.getPropertyValue("--bm-background-blur"), "12px");
-    assert.equal(dialog.style.getPropertyValue("--bm-background-opacity"), "40%");
+    assert.equal(backgroundEffects.style.getPropertyValue("--bm-background-blur"), "12px");
+    assert.equal(backgroundEffects.style.getPropertyValue("--bm-background-opacity"), "40%");
     assert.equal(dialog.dataset.hideWidgets, "true");
     assert.equal(values[blurKey], undefined);
     assert.equal(appearance().querySelector('[role="status"]'), null);
