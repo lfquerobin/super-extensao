@@ -4,7 +4,7 @@ const scopes = "user-read-playback-state user-modify-playback-state";
 const accounts = "https://accounts.spotify.com";
 const api = "https://api.spotify.com/v1/me/player";
 
-type Config = { enabled: boolean; clientId: string; session: string };
+type Config = { enabled: boolean; albumBackground: boolean; clientId: string; session: string };
 type Grant = { access: string; refresh: string; expires: number; session: string };
 type TokenResponse = { access_token?: string; refresh_token?: string; expires_in?: number };
 type StorageChanges = Record<string, unknown>;
@@ -26,12 +26,12 @@ type Chrome = {
   };
 };
 const chromeApi = () => (globalThis as typeof globalThis & { chrome?: Chrome }).chrome;
-const defaultConfig: Config = { enabled: false, clientId: "", session: "" };
+const defaultConfig: Config = { enabled: false, albumBackground: false, clientId: "", session: "" };
 type LockManager = { request<T>(name: string, callback: () => Promise<T>): Promise<T> };
 const lock = <T>(action: () => Promise<T>) =>
   (navigator as Navigator & { locks: LockManager }).locks.request(settingsKey, action);
 
-export type SpotifySettings = { enabled: boolean; clientId: string; connected: boolean; session: string };
+export type SpotifySettings = { enabled: boolean; albumBackground: boolean; clientId: string; connected: boolean; session: string };
 export const validSpotifyClient = (value: string) => /^[a-f\d]{32}$/i.test(value);
 export const spotifyRedirect = () => chromeApi()?.identity?.getRedirectURL("spotify") || "";
 
@@ -51,7 +51,7 @@ async function read() {
 
 export async function readSpotifySettings(): Promise<SpotifySettings> {
   const { config, grant } = await read();
-  return { enabled: config.enabled, clientId: config.clientId, session: config.session, connected: Boolean(grant) };
+  return { enabled: config.enabled, albumBackground: config.albumBackground, clientId: config.clientId, session: config.session, connected: Boolean(grant) };
 }
 
 export function watchSpotifySettings(listener: () => void) {
@@ -63,7 +63,7 @@ export function watchSpotifySettings(listener: () => void) {
   return () => changes?.removeListener(changed);
 }
 
-export function saveSpotifySetting(patch: Partial<Pick<Config, "enabled" | "clientId">>) {
+export function saveSpotifySetting(patch: Partial<Pick<Config, "enabled" | "albumBackground" | "clientId">>) {
   return lock(async () => {
     const { config } = await read();
     const next = { ...config, ...patch };
@@ -146,11 +146,11 @@ export async function connectSpotify() {
   });
 }
 
-async function access(signal: AbortSignal, session: string, rejectedToken?: string) {
+async function access(signal: AbortSignal, session: string, command: boolean, rejectedToken?: string) {
   return lock(async () => {
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     const { config, grant } = await read();
-    if (!config.enabled || config.session !== session || !grant) throw new SpotifyError("auth");
+    if ((!config.enabled && (command || !config.albumBackground)) || config.session !== session || !grant) throw new SpotifyError("auth");
     if (grant.expires > Date.now() + 30000 && grant.access !== rejectedToken) return grant.access;
     try {
       const token = await exchange(new URLSearchParams({
@@ -171,9 +171,9 @@ async function request(signal: AbortSignal, session: string, command?: SpotifyCo
   const method = !command ? "GET" : command === "play" || command === "pause" ? "PUT" : "POST";
   const url = command ? api + "/" + command : api;
   const send = (token: string) => fetch(url, { method, headers: { Authorization: "Bearer " + token }, signal });
-  const token = await access(signal, session);
+  const token = await access(signal, session, Boolean(command));
   let response = await send(token);
-  if (response.status === 401) response = await send(await access(signal, session, token));
+  if (response.status === 401) response = await send(await access(signal, session, Boolean(command), token));
   if (response.status === 429) throw rateLimited(response);
   if (response.status === 404) throw new SpotifyError("device");
   if (response.status === 403) throw new SpotifyError("permission");
@@ -183,7 +183,7 @@ async function request(signal: AbortSignal, session: string, command?: SpotifyCo
 }
 
 export type SpotifyTrack = {
-  title: string; artists: string; cover?: string; url: string;
+  title: string; artists: string; cover?: string; artwork?: string; url: string;
   duration: number; progress: number; playing: boolean; sampledAt: number;
 };
 function httpsUrl(value: unknown, host: string) {
@@ -192,6 +192,20 @@ function httpsUrl(value: unknown, host: string) {
     const url = new URL(value);
     return url.protocol === "https:" && url.hostname === host && !url.username && !url.password ? url.href : undefined;
   } catch { return undefined; }
+}
+function albumImages(images: unknown) {
+  if (!Array.isArray(images)) return {};
+  const candidates = images.flatMap(image => {
+    const url = httpsUrl(image?.url, "i.scdn.co");
+    if (!url) return [];
+    const size = Number.isFinite(image.width) && Number.isFinite(image.height)
+      ? Math.max(0, Math.min(image.width, image.height)) : 0;
+    return [{ url, size }];
+  }).sort((a, b) => b.size - a.size);
+  const largest = candidates[0];
+  const cover = candidates.reduce((best, candidate) =>
+    candidate.size >= 88 && candidate.size < best.size ? candidate : best, largest);
+  return { cover: cover?.url, artwork: largest?.url };
 }
 export async function spotifyPlayback(signal: AbortSignal, session: string): Promise<SpotifyTrack | null> {
   const response = await request(signal, session);
@@ -206,7 +220,7 @@ export async function spotifyPlayback(signal: AbortSignal, session: string): Pro
     title: item.name,
     artists: Array.isArray(item.artists) ? item.artists.map((artist: { name?: unknown }) => artist?.name)
       .filter((name: unknown) => typeof name === "string").join(", ") : "",
-    cover: httpsUrl(item.album?.images?.[0]?.url, "i.scdn.co"),
+    ...albumImages(item.album?.images),
     url,
     duration: item.duration_ms,
     progress: Number.isFinite(data.progress_ms) ? Math.max(0, Math.min(item.duration_ms, data.progress_ms)) : 0,

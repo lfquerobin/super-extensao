@@ -70,13 +70,20 @@ test("playback is scoped to the active, enabled authorization and retries an exp
   f.responses.push(new Response(null, { status: 401 }), f.token("renewed"), Response.json({
     is_playing: true, progress_ms: 32000, item: {
       type: "track", name: "Fictional track", duration_ms: 200000, artists: [{ name: "Artist" }],
-      album: { images: [{ url: "https://i.scdn.co/image/demo" }] },
+      album: { images: [
+        { url: "https://i.scdn.co/image/small", width: 64, height: 64 },
+        { url: "https://not-spotify.test/art", width: 1200, height: 1200 },
+        { url: "https://i.scdn.co/image/large", width: 640, height: 640 },
+        { url: "https://i.scdn.co/image/thumb", width: 300, height: 300 },
+      ] },
       external_urls: { spotify: "https://open.spotify.com/track/demo" },
     },
   }));
   const track = await f.app.spotifyPlayback(signal, session);
   assert.equal(track.artists, "Artist");
   assert.equal(track.progress, 32000);
+  assert.equal(track.artwork, "https://i.scdn.co/image/large");
+  assert.equal(track.cover, "https://i.scdn.co/image/thumb");
   assert.equal(f.requests.at(-1).headers.Authorization, "Bearer renewed");
   f.responses.push(new Response(null, { status: 204 }));
   await f.app.spotifyCommand("next", signal, session);
@@ -87,9 +94,14 @@ test("playback is scoped to the active, enabled authorization and retries an exp
   const count = f.requests.length;
   await f.app.saveSpotifySetting({ enabled: false });
   await assert.rejects(f.app.spotifyPlayback(signal, session), { kind: "auth" });
+  await f.app.saveSpotifySetting({ albumBackground: true });
+  assert.equal((await f.app.readSpotifySettings()).albumBackground, true);
+  f.responses.push(new Response(null, { status: 204 }));
+  assert.equal(await f.app.spotifyPlayback(signal, session), null);
+  await assert.rejects(f.app.spotifyCommand("pause", signal, session), { kind: "auth" });
   await f.app.disconnectSpotify();
   assert.equal((await f.app.readSpotifySettings()).connected, false);
-  assert.equal(f.requests.length, count);
+  assert.equal(f.requests.length, count + 1);
 });
 
 test("Spotify rate limits suspend subsequent reads and commands", async () => {
@@ -100,4 +112,73 @@ test("Spotify rate limits suspend subsequent reads and commands", async () => {
   await assert.rejects(f.app.spotifyPlayback(signal, session), error => error.kind === "rate" && error.retryAt > Date.now() + 15000);
   await assert.rejects(f.app.spotifyCommand("pause", signal, session), { kind: "rate" });
   assert.equal(f.requests.length, 2);
+});
+
+test("artwork opens at full resolution and a successful pause fades out the map backdrop", async () => {
+  const React = require("../newtab/node_modules/react");
+  const { createRoot } = require("../newtab/node_modules/react-dom/client");
+  const { act } = require("../newtab/node_modules/react-dom/test-utils");
+  const { JSDOM } = require("jsdom");
+  const fs = require("node:fs"), ts = require("typescript"), vm = require("node:vm");
+  const dom = new JSDOM('<main id="root"></main>', { pretendToBeVisual: true });
+  const previous = [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT];
+  [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = [dom.window, dom.window.document, true];
+  const exports = {}, calls = [];
+  const { document } = dom.window;
+  const fixtureTrack = {
+    title: "Demo", artists: "Artist", cover: "https://i.scdn.co/image/thumb",
+    artwork: "https://i.scdn.co/image/large", url: "https://open.spotify.com/track/demo",
+    playing: true, progress: 1000, duration: 240000, sampledAt: Date.now(),
+  };
+  const dependencies = {
+    react: React,
+    "../../../locales/ui": { t: value => value },
+    "../../../ui": { UiCheck: "label", UiInput: "input" },
+    "../../../views/shared": { Icon: () => null },
+    "../../../../../ui/modal": require("../ui/modal"),
+    "./spotify": {
+      SpotifyError: class extends Error {},
+      spotifyPlayback: async () => fixtureTrack,
+      spotifyCommand: async value => calls.push(value),
+    },
+  };
+  const source = resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/SpotifyPlayer.tsx");
+  const code = ts.transpileModule(fs.readFileSync(source, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
+  });
+  vm.runInNewContext(code.outputText, {
+    exports, document, Date, AbortController, setTimeout, clearTimeout, setInterval, clearInterval,
+    Image: class { set src(_value) { this.onload?.(); } },
+    require: id => dependencies[id],
+  });
+  const root = createRoot(document.getElementById("root"));
+  const settings = { enabled: true, albumBackground: true, connected: true, session: "test" };
+  const render = showPlayer => root.render(React.createElement(exports.SpotifyMiniPlayer,
+    { settings, showPlayer, openSettings() {} }));
+  try {
+    await act(async () => render(true));
+    assert.equal(document.querySelector(".bm-spotify-cover img").src, fixtureTrack.cover);
+    const backdrop = document.querySelector(".bm-spotify-backdrop");
+    assert.equal(backdrop.dataset.visible, "true");
+    const cover = document.querySelector("button.bm-spotify-cover");
+    cover.focus();
+    await act(async () => cover.click());
+    const viewer = document.querySelector(".bm-spotify-viewer");
+    assert.equal(viewer.open, true);
+    assert.equal(viewer.querySelector("img").src, fixtureTrack.artwork);
+    await act(async () => viewer.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    assert.equal(document.querySelector(".bm-spotify-viewer"), null);
+    assert.equal(document.activeElement, cover);
+    await act(async () => document.querySelector('[aria-label="Pause playback"]').click());
+    assert.deepEqual(calls, ["pause"]);
+    assert.equal(backdrop.dataset.visible, "false");
+    assert.ok(backdrop.querySelector("img"), "retain the artwork during the fade");
+    await act(async () => render(false));
+    assert.equal(document.querySelector(".bm-spotify"), null);
+    assert.equal(document.querySelector(".bm-spotify-backdrop"), backdrop);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = previous;
+  }
 });

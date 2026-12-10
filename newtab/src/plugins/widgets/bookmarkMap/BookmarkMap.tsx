@@ -1587,7 +1587,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         event.preventDefault();
         event.stopPropagation();
       }}>
-      {active && chosen === top && spotify?.enabled && <SpotifyMiniPlayer key={spotify.session} settings={spotify} openSettings={openMapSettings} />}
+      {active && spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify}
+        showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
@@ -1840,10 +1841,13 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     const element = dialog.current;
     const page = element?.ownerDocument.defaultView;
     const background = element?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background");
-    if (!active || !element || !page || !background) return;
+    if (!active || !element || !page) return;
+    const motionLayers = background ? [element, background] : [element];
     const centerBackground = () => {
-      background.style.removeProperty("--bm-background-x");
-      background.style.removeProperty("--bm-background-y");
+      for (const layer of motionLayers) {
+        layer.style.removeProperty("--bm-background-x");
+        layer.style.removeProperty("--bm-background-y");
+      }
     };
     const offset = (position: number, size: number) => {
       const fraction = Math.max(0, Math.min(1, position / Math.max(1, size)));
@@ -1851,8 +1855,12 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     };
     const moveBackground = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
-      background.style.setProperty("--bm-background-x", offset(event.clientX, page.innerWidth));
-      background.style.setProperty("--bm-background-y", offset(event.clientY, page.innerHeight));
+      const x = offset(event.clientX, page.innerWidth);
+      const y = offset(event.clientY, page.innerHeight);
+      for (const layer of motionLayers) {
+        layer.style.setProperty("--bm-background-x", x);
+        layer.style.setProperty("--bm-background-y", y);
+      }
     };
     element.addEventListener("pointermove", moveBackground, true);
     element.addEventListener("pointerleave", centerBackground);

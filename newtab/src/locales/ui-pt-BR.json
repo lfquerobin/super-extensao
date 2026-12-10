@@ -1,4 +1,9 @@
 {
+  "Use album artwork as the bookmark map background": "Usar a capa do álbum como fundo do mapa",
+  "Album artwork": "Capa do álbum",
+  "View album artwork": "Ampliar capa do álbum",
+  "Could not load album artwork.": "Não foi possível carregar a capa do álbum.",
+  "Open in Spotify": "Abrir no Spotify",
   "Show Spotify mini-player at the root": "Mostrar mini-player do Spotify na raiz",
   "Could not load Spotify settings.": "Não foi possível carregar as configurações do Spotify.",
   "Spotify Client ID": "Client ID do Spotify",
