@@ -120,7 +120,7 @@ test("artwork opens at full resolution and a successful pause fades out the map 
   const { act } = require("../newtab/node_modules/react-dom/test-utils");
   const { JSDOM } = require("jsdom");
   const fs = require("node:fs"), ts = require("typescript"), vm = require("node:vm");
-  const dom = new JSDOM('<main id="root"></main>', { pretendToBeVisual: true });
+  const dom = new JSDOM('<div class="Dashboard"><div class="Background"></div></div><main id="root"></main>', { pretendToBeVisual: true });
   const previous = [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT];
   [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = [dom.window, dom.window.document, true];
   const exports = {}, calls = [];
@@ -132,6 +132,7 @@ test("artwork opens at full resolution and a successful pause fades out the map 
   };
   const dependencies = {
     react: React,
+    "react-dom": require("../newtab/node_modules/react-dom"),
     "../../../locales/ui": { t: value => value },
     "../../../ui": { UiCheck: "label", UiInput: "input" },
     "../../../views/shared": { Icon: () => null },
@@ -154,12 +155,13 @@ test("artwork opens at full resolution and a successful pause fades out the map 
   const root = createRoot(document.getElementById("root"));
   const settings = { enabled: true, albumBackground: true, connected: true, session: "test" };
   const render = showPlayer => root.render(React.createElement(exports.SpotifyMiniPlayer,
-    { settings, showPlayer, openSettings() {} }));
+    { settings, showPlayer, wallpaper: document.querySelector(".Dashboard > .Background"), openSettings() {} }));
   try {
     await act(async () => render(true));
     assert.equal(document.querySelector(".bm-spotify-cover img").src, fixtureTrack.cover);
     const backdrop = document.querySelector(".bm-spotify-backdrop");
     assert.equal(backdrop.dataset.visible, "true");
+    assert.ok(backdrop.matches(".Dashboard > .Background > .bm-spotify-backdrop"));
     const cover = document.querySelector("button.bm-spotify-cover");
     cover.focus();
     await act(async () => cover.click());

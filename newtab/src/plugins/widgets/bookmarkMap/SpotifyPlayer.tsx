@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../../../locales/ui";
 import { UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
@@ -138,7 +139,7 @@ function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void 
   </dialog>;
 }
 
-function AlbumBackdrop({ src }: { src?: string }) {
+function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLElement | null }) {
   const [loaded, setLoaded] = useState<string>();
   useEffect(() => {
     if (!src || src === loaded) return;
@@ -148,12 +149,19 @@ function AlbumBackdrop({ src }: { src?: string }) {
     image.src = src;
     return () => { image.onload = null; };
   }, [src, loaded]);
-  return <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && loaded === src)}>
-    {loaded && <img src={loaded} alt="" referrerPolicy="no-referrer" />}
-  </div>;
+  if (!wallpaper) return null;
+  // Share the normal background's transform, dimming and blur while the map is open.
+  return createPortal(
+    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && loaded === src)}>
+      {loaded && <img src={loaded} alt="" referrerPolicy="no-referrer" />}
+    </div>,
+    wallpaper,
+  );
 }
 
-export function SpotifyMiniPlayer({ settings, showPlayer, openSettings }: { settings: SpotifySettings; showPlayer: boolean; openSettings(): void }) {
+export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, wallpaper }: {
+  settings: SpotifySettings; showPlayer: boolean; openSettings(): void; wallpaper?: HTMLElement | null;
+}) {
   const [track, setTrack] = useState<SpotifyTrack | null>();
   const [viewer, setViewer] = useState<AlbumArtwork>();
   const listening = showPlayer || settings.albumBackground;
@@ -269,7 +277,7 @@ export function SpotifyMiniPlayer({ settings, showPlayer, openSettings }: { sett
       onError={event => { event.currentTarget.hidden = true; }} key={track.cover} />}
   </>;
   return <>
-    <AlbumBackdrop src={settings.albumBackground && settings.connected && track?.playing && !error ? track.artwork : undefined} />
+    <AlbumBackdrop wallpaper={wallpaper} src={settings.albumBackground && settings.connected && track?.playing && !error ? track.artwork : undefined} />
     {showPlayer && <section className="bm-spotify ui-card" aria-label="Spotify">
       {!track && <header className="bm-spotify-brand">Spotify</header>}
       {!settings.connected ? <button type="button" className="ui-button ui-button-secondary ui-button-compact"

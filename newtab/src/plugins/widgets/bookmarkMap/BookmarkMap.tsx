@@ -523,6 +523,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const addedItem = useRef<string>();
   const creatingItem = useRef(false);
   const top = data.root.id;
+  const wallpaper = useMemo(() => dialog?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background"), [dialog]);
   const chosen = data.nodes.has(selected) ? selected : top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
   const currentRoot = data.nodes.get(chosen) ?? data.root;
@@ -1588,7 +1589,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         event.stopPropagation();
       }}>
       {active && spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify}
-        showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} />}
+        showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} wallpaper={wallpaper} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
