@@ -139,7 +139,7 @@ function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void 
   </dialog>;
 }
 
-export function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLElement | null }) {
+export function AlbumBackdrop({ src, visible, wallpaper }: { src?: string; visible: boolean; wallpaper?: HTMLElement | null }) {
   const [{ current, incoming }, setLayers] = useState<{ current?: string; incoming?: string }>({});
   useEffect(() => {
     if (!wallpaper || !src || src === current || incoming) return;
@@ -161,7 +161,7 @@ export function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HT
   if (!wallpaper) return null;
   // Share the normal background's transform, dimming and blur while the map is open.
   return createPortal(
-    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && current)}
+    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(visible && src && current)}
       onTransitionEnd={event => {
         if (!src && event.target === event.currentTarget && event.propertyName === "opacity") setLayers({});
       }}>
@@ -178,15 +178,15 @@ export function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HT
   );
 }
 
-export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, onArtwork }: {
-  settings: SpotifySettings; showPlayer: boolean; openSettings(): void; onArtwork(src?: string): void;
+export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, onArtwork }: {
+  settings: SpotifySettings; active: boolean; showPlayer: boolean; openSettings(): void; onArtwork(src?: string): void;
 }) {
   const [track, setTrack] = useState<SpotifyTrack | null>();
   const [viewer, setViewer] = useState<AlbumArtwork>();
   const listening = showPlayer || settings.albumBackground;
   useEffect(() => {
-    if (!showPlayer) setViewer(undefined);
-  }, [showPlayer]);
+    if (!active || !showPlayer) setViewer(undefined);
+  }, [active, showPlayer]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -198,6 +198,7 @@ export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, onArtwor
       setError("");
       return;
     }
+    if (!active) return;
     let timer: ReturnType<typeof setTimeout> | undefined, ticker: ReturnType<typeof setInterval> | undefined;
     let running: AbortController | undefined, commandPending = false;
     const stop = () => {
@@ -283,7 +284,7 @@ export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, onArtwor
       command.current = undefined;
       retry.current = undefined;
     };
-  }, [settings.connected, settings.session, listening]);
+  }, [active, settings.connected, settings.session, listening]);
 
   const backgroundArtwork = settings.albumBackground && settings.connected && track?.playing && !error
     ? track.artwork : undefined;
@@ -316,13 +317,18 @@ export function SpotifyMiniPlayer({ settings, showPlayer, openSettings, onArtwor
             </span>
             <div className="bm-spotify-controls">
               {([
-                ["previous", "skip-back", "Previous track"],
-                [toggle, toggle, track.playing ? "Pause playback" : "Resume playback"],
-                ["next", "skip-forward", "Next track"],
-              ] as const).map(([value, icon, label]) => <button className={`ui-button ui-button-compact${value === toggle ? " bm-spotify-play" : ""}`}
-                key={icon === "play" || icon === "pause" ? "toggle" : icon} type="button" disabled={disabled}
+                ["previous", "Previous track", "M4 4h2v12H4z M16 4v12L7 10z"],
+                [toggle, track.playing ? "Pause playback" : "Resume playback", "M6 3v14l12-7z"],
+                ["next", "Next track", "M14 4h2v12h-2z M4 4l9 6-9 6z"],
+              ] as const).map(([value, label, path]) => <button className={`ui-button ui-button-compact${value === toggle ? " bm-spotify-play" : ""}`}
+                key={value === toggle ? "toggle" : value} type="button" disabled={disabled}
                 aria-label={t(label)} title={t(label)} onClick={() => command.current?.(value)}>
-                <Icon name={icon} size={15} />
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  {value === "pause" ? <>
+                    <rect x="4" y="3.5" width="5" height="13" rx="1" />
+                    <rect x="11" y="3.5" width="5" height="13" rx="1" />
+                  </> : <path d={path} />}
+                </svg>
               </button>)}
             </div>
           </div>

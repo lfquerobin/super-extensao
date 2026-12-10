@@ -403,6 +403,19 @@ body:has(> .bm-dialog[open][data-hide-widgets]) .Dashboard > .Widgets {
   animation: bm-appear .19s ease both;
 }
 @keyframes bm-appear { from { opacity: 0; } to { opacity: 1; } }
+
+@supports (overlay: auto) and (transition-behavior: allow-discrete) {
+  .bm-dialog, .bm-dialog::backdrop {
+    opacity: 0;
+    transition: opacity .19s ease, display .19s allow-discrete, overlay .19s allow-discrete;
+  }
+  .bm-dialog[open], .bm-dialog[open]::backdrop { opacity: 1; }
+  .bm-dialog[open][data-opening="manual"] { animation: none; }
+  @starting-style {
+    .bm-dialog[open][data-opening="manual"],
+    .bm-dialog[open][data-opening="manual"]::backdrop { opacity: 0; }
+  }
+}
 .bm-redirect {
   padding: 0;
   border: 0;
@@ -777,7 +790,7 @@ body:has(> .bm-dialog[open][data-hide-widgets]) .Dashboard > .Widgets {
   .bm-trail { display: flex; flex-wrap: wrap; max-width: calc(100% - 50px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bm-dialog, .bm-dialog :not(.bm-redirect-spinner) { animation: none !important; transition: none !important; }
+  .bm-dialog, .bm-dialog::backdrop, .bm-dialog :not(.bm-redirect-spinner) { animation: none !important; transition: none !important; }
 }
 
 .bm-folder-tools > .bm-order {
@@ -882,17 +895,25 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
 }
 .bm-spotify progress::-webkit-progress-bar { background: var(--line); }
 .bm-spotify progress::-webkit-progress-value { background: #1ed760; }
-.bm-spotify-controls button {
+.bm-spotify-controls .ui-button {
+  --icon-size: 16px;
+  flex: none;
+  display: grid;
+  place-items: center;
   width: 28px;
-  min-height: 30px;
+  height: 28px;
+  min-height: 0;
   padding: 0;
+  margin: 0;
   border-color: transparent;
   border-radius: 50%;
   background: transparent;
 }
-.bm-spotify-controls button.bm-spotify-play {
-  width: 33px;
-  min-height: 33px;
+.bm-spotify-controls svg { display: block; }
+.bm-spotify-controls .bm-spotify-play {
+  --icon-size: 18px;
+  width: 34px;
+  height: 34px;
   color: var(--bg);
   background: var(--text);
 }

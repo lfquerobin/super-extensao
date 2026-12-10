@@ -171,8 +171,8 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     const [artwork, setArtwork] = React.useState();
     const settings = { enabled: true, albumBackground, connected: true, session: "test" };
     return React.createElement(React.Fragment, null,
-      React.createElement(exports.AlbumBackdrop, { wallpaper, src: active && albumBackground ? artwork : undefined }),
-      active && React.createElement(exports.SpotifyMiniPlayer, { settings, showPlayer, onArtwork: setArtwork, openSettings() {} }));
+      React.createElement(exports.AlbumBackdrop, { wallpaper, visible: active, src: albumBackground ? artwork : undefined }),
+      React.createElement(exports.SpotifyMiniPlayer, { settings, active, showPlayer, onArtwork: setArtwork, openSettings() {} }));
   }
   const render = (showPlayer, active = true, albumBackground = true) =>
     root.render(React.createElement(MapPreview, { showPlayer, active, albumBackground }));
@@ -220,18 +220,22 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
       Object.defineProperty(event, "propertyName", { value: "opacity" });
       backdrop.dispatchEvent(event);
     });
+    const player = document.querySelector(".bm-spotify");
     await act(async () => render(true, false));
-    assert.equal(document.querySelector(".bm-spotify"), null);
+    assert.equal(document.querySelector(".bm-spotify"), player);
+    assert.equal(scheduled.size, 0, "closing stops polling");
     assert.equal(document.querySelector(".bm-spotify-backdrop"), backdrop);
     assert.equal(backdrop.dataset.visible, "false");
     assert.deepEqual(images(), [nextArtwork], "closing retains the artwork during the fade");
     await finishFadeOut();
-    assert.deepEqual(images(), []);
+    assert.equal(backdrop.firstElementChild, incoming, "closing keeps the decoded image after the fade");
 
+    loading.delete(nextArtwork);
     await act(async () => render(true));
-    assert.equal(backdrop.dataset.visible, "false", "opening waits for the artwork");
-    await act(async () => loading.get(nextArtwork).onload());
-    assert.equal(backdrop.dataset.visible, "true", "opening fades in on the existing layer");
+    assert.equal(document.querySelector("button.bm-spotify-cover"), cover);
+    assert.equal(backdrop.firstElementChild, incoming);
+    assert.equal(backdrop.dataset.visible, "true", "opening fades in without reloading the artwork");
+    assert.equal(loading.has(nextArtwork), false);
     await act(async () => render(true, true, false));
     assert.equal(backdrop.dataset.visible, "false");
     assert.deepEqual(images(), [nextArtwork], "disabling retains the artwork during the fade");

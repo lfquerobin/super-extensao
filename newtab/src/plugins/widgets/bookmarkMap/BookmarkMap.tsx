@@ -1588,7 +1588,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         event.preventDefault();
         event.stopPropagation();
       }}>
-      {active && spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify}
+      {spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify} active={active}
         showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} onArtwork={onSpotifyArtwork} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
@@ -1971,7 +1971,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       setOpening("manual");
     } }}>
       {children}
-      <AlbumBackdrop wallpaper={wallpaper} src={active && spotify.settings?.albumBackground ? spotifyArtwork : undefined} />
+      <AlbumBackdrop wallpaper={wallpaper} visible={active} src={spotify.settings?.albumBackground ? spotifyArtwork : undefined} />
       {createPortal(
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}
           data-hide-widgets={appearance?.hideWidgets || undefined}
