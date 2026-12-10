@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.9.10.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.9.11.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 A **1.9.7** verifica o túnel VPN ao voltar da suspensão e antecipa a nova tentativa após o intervalo de recuperação. A sincronização Git de favoritos usa agora a reconciliação e o diário do motor próprio. [Extensões de origem e adaptações](docs/atualizacoes-origens.md).
 
