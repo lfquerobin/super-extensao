@@ -140,20 +140,36 @@ function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void 
 }
 
 function AlbumBackdrop({ src, wallpaper }: { src?: string; wallpaper?: HTMLElement | null }) {
-  const [loaded, setLoaded] = useState<string>();
+  const [{ current, incoming }, setLayers] = useState<{ current?: string; incoming?: string }>({});
   useEffect(() => {
-    if (!src || src === loaded) return;
+    if (!wallpaper || !src || src === current || incoming) return;
     const image = new Image();
+    let canceled = false;
+    const ready = () => {
+      if (!canceled) setLayers(previous => previous.current
+        ? { current: previous.current, incoming: src }
+        : { current: src });
+    };
     image.referrerPolicy = "no-referrer";
-    image.onload = () => setLoaded(src);
+    image.onload = () => {
+      if (typeof image.decode === "function") void image.decode().then(ready, () => {});
+      else ready();
+    };
     image.src = src;
-    return () => { image.onload = null; };
-  }, [src, loaded]);
+    return () => { canceled = true; image.onload = null; };
+  }, [src, current, incoming, wallpaper]);
   if (!wallpaper) return null;
   // Share the normal background's transform, dimming and blur while the map is open.
   return createPortal(
-    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && loaded === src)}>
-      {loaded && <img src={loaded} alt="" referrerPolicy="no-referrer" />}
+    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(src && current)}>
+      {[current, incoming].filter((url): url is string => Boolean(url)).map(url => (
+        <img key={url} src={url} alt="" referrerPolicy="no-referrer"
+          data-incoming={url === incoming || undefined}
+          onAnimationEnd={event => {
+            if (event.animationName === "bm-spotify-artwork-in")
+              setLayers(previous => previous.incoming === url ? { current: url } : previous);
+          }} />
+      ))}
     </div>,
     wallpaper,
   );

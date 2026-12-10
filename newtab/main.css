@@ -913,6 +913,13 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
   object-fit: cover;
   object-position: center;
 }
+.bm-spotify-backdrop img[data-incoming] {
+  animation: bm-spotify-artwork-in .65s ease both;
+}
+@keyframes bm-spotify-artwork-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .bm-spotify-viewer.ui-card {
   width: min(760px, 84vw, 82vh);
   max-width: none;
@@ -945,6 +952,7 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
 }
 @media (prefers-reduced-motion: reduce) {
   .bm-spotify-backdrop, .bm-spotify-viewer img { transition: none; transform: none; }
+  .bm-spotify-backdrop img[data-incoming] { animation-duration: 1ms; }
 }
 .bm-spotify p, .bm-spotify-settings p { margin: 0; color: var(--muted); }
 .bm-spotify-settings {

@@ -114,7 +114,7 @@ test("Spotify rate limits suspend subsequent reads and commands", async () => {
   assert.equal(f.requests.length, 2);
 });
 
-test("artwork opens at full resolution and a successful pause fades out the map backdrop", async () => {
+test("the Spotify backdrop crossfades loaded artwork and returns to the normal background on pause", async () => {
   const React = require("../newtab/node_modules/react");
   const { createRoot } = require("../newtab/node_modules/react-dom/client");
   const { act } = require("../newtab/node_modules/react-dom/test-utils");
@@ -130,6 +130,9 @@ test("artwork opens at full resolution and a successful pause fades out the map 
     artwork: "https://i.scdn.co/image/large", url: "https://open.spotify.com/track/demo",
     playing: true, progress: 1000, duration: 240000, sampledAt: Date.now(),
   };
+  let playback = fixtureTrack;
+  const scheduled = new Map(), loading = new Map();
+  let timer = 0;
   const dependencies = {
     react: React,
     "react-dom": require("../newtab/node_modules/react-dom"),
@@ -139,7 +142,7 @@ test("artwork opens at full resolution and a successful pause fades out the map 
     "../../../../../ui/modal": require("../ui/modal"),
     "./spotify": {
       SpotifyError: class extends Error {},
-      spotifyPlayback: async () => fixtureTrack,
+      spotifyPlayback: async () => playback,
       spotifyCommand: async value => calls.push(value),
     },
   };
@@ -148,8 +151,18 @@ test("artwork opens at full resolution and a successful pause fades out the map 
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
   });
   vm.runInNewContext(code.outputText, {
-    exports, document, Date, AbortController, setTimeout, clearTimeout, setInterval, clearInterval,
-    Image: class { set src(_value) { this.onload?.(); } },
+    exports, document, Date, AbortController, setInterval, clearInterval,
+    setTimeout(fn, delay) {
+      scheduled.set(++timer, { fn, delay });
+      return timer;
+    },
+    clearTimeout(id) { scheduled.delete(id); },
+    Image: class {
+      set src(value) {
+        if (value === fixtureTrack.artwork) this.onload?.();
+        else loading.set(value, this);
+      }
+    },
     require: id => dependencies[id],
   });
   const root = createRoot(document.getElementById("root"));
@@ -171,8 +184,32 @@ test("artwork opens at full resolution and a successful pause fades out the map 
     await act(async () => viewer.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     assert.equal(document.querySelector(".bm-spotify-viewer"), null);
     assert.equal(document.activeElement, cover);
+    const nextArtwork = "https://i.scdn.co/image/new-album";
+    playback = { ...fixtureTrack, artwork: nextArtwork };
+    const images = () => Array.from(backdrop.querySelectorAll("img"), image => image.src);
+    await act(async () => document.querySelector('[aria-label="Next track"]').click());
+    await act(async () => {
+      const [id, next] = [...scheduled].find(([, task]) => task.delay === 550);
+      scheduled.delete(id);
+      await next.fn();
+    });
+    assert.equal(backdrop.dataset.visible, "true");
+    assert.deepEqual(images(), [fixtureTrack.artwork]);
+
+    await act(async () => loading.get(nextArtwork).onload());
+    const incoming = backdrop.querySelector("img[data-incoming]");
+    assert.equal(incoming.src, nextArtwork);
+    assert.deepEqual(images(), [fixtureTrack.artwork, nextArtwork]);
+    assert.equal(backdrop.dataset.visible, "true");
+    await act(async () => {
+      const event = new dom.window.Event("animationend", { bubbles: true });
+      Object.defineProperty(event, "animationName", { value: "bm-spotify-artwork-in" });
+      incoming.dispatchEvent(event);
+    });
+    assert.deepEqual(images(), [nextArtwork]);
+    assert.equal(backdrop.firstElementChild, incoming, "promotion keeps the decoded image mounted");
     await act(async () => document.querySelector('[aria-label="Pause playback"]').click());
-    assert.deepEqual(calls, ["pause"]);
+    assert.deepEqual(calls, ["next", "pause"]);
     assert.equal(backdrop.dataset.visible, "false");
     assert.ok(backdrop.querySelector("img"), "retain the artwork during the fade");
     await act(async () => render(false));
