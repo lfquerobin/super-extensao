@@ -292,16 +292,23 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const fadingAlbum = wallpaper.querySelector(".bm-spotify-backdrop");
     assert.equal(fadingAlbum.dataset.visible, "false");
     fadingAlbum.style.opacity = "0.4";
+    let finishAlbumFade;
+    const albumFade = new Promise(resolve => { finishAlbumFade = resolve; });
+    fadingAlbum.getAnimations = () => [{ transitionProperty: "opacity", finished: albumFade }];
     await act(async () => query('.bm-header button[aria-label="Close"]').click());
+    assert.equal(query("dialog").open, false);
+    assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    assert.equal(backgroundEffects.dataset.active, "true");
+    await act(async () => {
+      fadingAlbum.style.removeProperty("opacity");
+      finishAlbumFade();
+    });
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     assert.equal(backgroundEffects.dataset.active, "false");
-    assert.equal(backgroundEffects.dataset.hold, "true");
-    fadingAlbum.style.removeProperty("opacity");
     values["superBookmarkMap/private/3"] = true;
     rejectTree = true;
     await act(async () => query(".bm-trigger").click());
     assert.equal(backgroundEffects.dataset.active, "true");
-    assert.equal(backgroundEffects.dataset.hold, undefined);
     await act(async () => node("4").click());
     assert.match(query(".bm-notice").textContent, /Could not load bookmarks/);
     await act(async () => node("3").click());
@@ -463,7 +470,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     assert.equal(backgroundEffects.style.getPropertyValue("--bm-background-blur"), "12px");
     assert.equal(backgroundEffects.style.getPropertyValue("--bm-background-opacity"), "40%");
-    assert.equal(dialog.dataset.hideWidgets, "true");
+    assert.equal(backgroundEffects.dataset.hideWidgets, "true");
     assert.equal(values[blurKey], undefined);
     assert.equal(appearance().querySelector('[role="status"]'), null);
     await act(async () => finishBlurWrite());
@@ -471,7 +478,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(values["superBookmarkMap/appearance/opacity"], 40);
     assert.equal(values["superBookmarkMap/appearance/hideWidgets"], true);
     await act(async () => hideWidgets.click());
-    assert.equal(dialog.dataset.hideWidgets, undefined);
+    assert.equal(backgroundEffects.dataset.hideWidgets, undefined);
 
     const spotifyCheckbox = () => settingsPanel().querySelector('.bm-spotify-settings [type="checkbox"]');
     assert.equal(query(".bm-spotify"), null);

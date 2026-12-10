@@ -396,12 +396,11 @@ body { --bm-artwork-fade: .65s; }
   transition: opacity .19s ease;
 }
 .bm-background-effects[data-active="true"] { opacity: 1; }
-.bm-background-effects[data-hold] { transition-delay: var(--bm-artwork-fade); }
 .Dashboard > .Background { transition: transform .3s ease-out; }
-body:has(> .bm-dialog[open]) .Dashboard > .Background {
+body:has(> .bm-background-effects[data-active="true"]) .Dashboard > .Background {
   transform: translate3d(var(--bm-background-x, 0%), var(--bm-background-y, 0%), 0) scale(1.08);
 }
-body:has(> .bm-dialog[open][data-hide-widgets]) .Dashboard > .Widgets {
+body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashboard > .Widgets {
   visibility: hidden;
   opacity: 0;
 }

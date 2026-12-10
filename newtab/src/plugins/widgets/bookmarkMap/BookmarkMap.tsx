@@ -1799,7 +1799,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const active = opening !== undefined;
   const spotify = useSpotifySettings(active);
   const [spotifyArtwork, setSpotifyArtwork] = useState<string>();
-  const [holdBackgroundEffects, setHoldBackgroundEffects] = useState(false);
+  const [fadingArtwork, setFadingArtwork] = useState<HTMLElement>();
+  const backgroundActive = active || fadingArtwork !== undefined;
   const [wallpaper, setWallpaper] = useState<HTMLElement | null>(null);
   const [faviconRevision, setFaviconRevision] = useState(0);
   const [autoOpen, setAutoOpenDraft] = useState<boolean>();
@@ -1834,8 +1835,9 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
   const close = () => {
     const page = dialog.current?.ownerDocument;
     const artwork = page?.querySelector<HTMLElement>(".Dashboard > .Background > .bm-spotify-backdrop");
-    setHoldBackgroundEffects(Boolean(artwork && (artwork.dataset.visible === "true"
-      || Number(page?.defaultView?.getComputedStyle(artwork).opacity) > 0)));
+    const artworkVisible = artwork && (artwork.dataset.visible === "true"
+      || Number(page?.defaultView?.getComputedStyle(artwork).opacity) > 0);
+    setFadingArtwork(artworkVisible ? artwork : undefined);
     startupHandled.current = true;
     setOpening(undefined);
     setMapSettingsOpen(false);
@@ -1903,6 +1905,28 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     }
     if (settings && active) close();
   }, [active, settings]);
+  useLayoutEffect(() => {
+    if (active || !fadingArtwork) return;
+    const fade = fadingArtwork.getAnimations().find((animation: Animation & { transitionProperty?: string }) =>
+      animation.transitionProperty === "opacity");
+    if (!fade) {
+      setFadingArtwork(undefined);
+      return;
+    }
+    let disposed = false;
+    const clear = () => { if (!disposed) setFadingArtwork(undefined); };
+    void fade.finished.then(clear, clear);
+    return () => { disposed = true; };
+  }, [active, fadingArtwork]);
+  useLayoutEffect(() => {
+    if (backgroundActive) return;
+    const element = dialog.current;
+    const background = element?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background");
+    for (const layer of [element, background]) {
+      layer?.style.removeProperty("--bm-background-x");
+      layer?.style.removeProperty("--bm-background-y");
+    }
+  }, [backgroundActive]);
   useEffect(() => {
     const element = dialog.current;
     const page = element?.ownerDocument.defaultView;
@@ -1911,6 +1935,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     if (!active || !element || !page) return;
     const motionLayers = background ? [element, background] : [element];
     const centerBackground = () => {
+      if (!element.open) return;
       for (const layer of motionLayers) {
         layer.style.removeProperty("--bm-background-x");
         layer.style.removeProperty("--bm-background-y");
@@ -1936,7 +1961,6 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       element.removeEventListener("pointermove", moveBackground, true);
       element.removeEventListener("pointerleave", centerBackground);
       page.removeEventListener("blur", centerBackground);
-      centerBackground();
     };
   }, [active]);
   useEffect(() => {
@@ -1973,13 +1997,14 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       if (settings || active) return;
       startupHandled.current = true;
       trigger.current = button;
+      setFadingArtwork(undefined);
       setOpening("manual");
     } }}>
       {children}
       <AlbumBackdrop wallpaper={wallpaper} visible={active} src={spotify.settings?.albumBackground ? spotifyArtwork : undefined} />
       {createPortal(
         <div className="bm-background-effects" aria-hidden="true"
-          data-active={active} data-hold={!active && holdBackgroundEffects || undefined}
+          data-active={backgroundActive} data-hide-widgets={appearance?.hideWidgets || undefined}
           style={{
             "--bm-background-blur": `${appearance?.blur ?? defaultMapAppearance.blur}px`,
             "--bm-background-opacity": `${appearance?.opacity ?? defaultMapAppearance.opacity}%`,
@@ -1987,8 +2012,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
         document.body,
       )}
       {createPortal(
-        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}
-          data-hide-widgets={appearance?.hideWidgets || undefined}>
+        <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
           <header className="bm-header">
             <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
             <div className="bm-header-actions">
