@@ -1770,7 +1770,6 @@ function MapAppearanceSettings({ appearance, update, blur, opacity, widgets, loa
   const current = appearance ?? defaultMapAppearance;
   const controls = [blur, opacity, widgets];
   const failed = controls.find(control => control.state.error);
-  const saving = controls.some(control => control.state.saving);
   return <section className="bm-map-appearance" aria-label={t("Map appearance")}>
     {([
       ["blur", "Background blur", 24, "px"],
@@ -1786,9 +1785,9 @@ function MapAppearanceSettings({ appearance, update, blur, opacity, widgets, loa
         onChange={event => update("hideWidgets", event.currentTarget.checked)} />
       {t("Hide new tab widgets while the map is open")}
     </UiCheck>
-    <UiAsyncState kind={loadError || failed ? "error" : !appearance || saving ? "loading" : ""}
+    <UiAsyncState kind={loadError || failed ? "error" : !appearance ? "loading" : ""}
       text={t(loadError ? "Could not load the bookmark map setting." : failed
-        ? "The bookmark map setting could not be saved." : saving ? "Saving settings…" : "Loading...")}
+        ? "The bookmark map setting could not be saved." : "Loading...")}
       retry={loadError || failed ? t("Try again") : undefined}
       onRetry={() => loadError ? retryLoad() : void failed?.writer.retry()} />
   </section>;

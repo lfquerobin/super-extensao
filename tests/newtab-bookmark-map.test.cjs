@@ -120,6 +120,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectFolderOrder = false;
   let rejectPointerSensitivity = false;
   let pendingSensitivityWrite;
+  let pendingBlurWrite;
+  const blurKey = "superBookmarkMap/appearance/blur";
   const pointerSensitivityKey = "superBookmarkMap/pointerSpeed";
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
   const storage = {
@@ -127,6 +129,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     local: {
       get: async keys => Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])),
       set: async changes => {
+        if (blurKey in changes) await pendingBlurWrite;
         if ("superBookmarkMap/private/3" in changes) await pendingPrivacyWrite;
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
         if (pointerSensitivityKey in changes) {
@@ -439,6 +442,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const hideWidgets = appearance().querySelector('[type="checkbox"]');
     assert.equal(dialog.style.getPropertyValue("--bm-background-blur"), "6px");
     assert.equal(dialog.style.getPropertyValue("--bm-background-opacity"), "71%");
+    let finishBlurWrite;
+    pendingBlurWrite = new Promise(resolve => { finishBlurWrite = resolve; });
     await act(async () => {
       blurSlider.value = "12";
       Simulate.change(blurSlider);
@@ -449,7 +454,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(dialog.style.getPropertyValue("--bm-background-blur"), "12px");
     assert.equal(dialog.style.getPropertyValue("--bm-background-opacity"), "40%");
     assert.equal(dialog.dataset.hideWidgets, "true");
-    assert.equal(values["superBookmarkMap/appearance/blur"], 12);
+    assert.equal(values[blurKey], undefined);
+    assert.equal(appearance().querySelector('[role="status"]'), null);
+    await act(async () => finishBlurWrite());
+    assert.equal(values[blurKey], 12);
     assert.equal(values["superBookmarkMap/appearance/opacity"], 40);
     assert.equal(values["superBookmarkMap/appearance/hideWidgets"], true);
     await act(async () => hideWidgets.click());
