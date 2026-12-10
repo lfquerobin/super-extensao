@@ -97,6 +97,14 @@ function locked(file) {
     (!Number.isFinite(value) || Date.now() - value < 15 * 60 * 1000)
   );
 }
+function profileScope(profile, oauth) {
+  return profile.type === "git"
+    ? [profile.localRoot, profile.bookmark_file, profile.url, profile.branch, profile.bookmark_file_type || "xbel"]
+    : [profile.localRoot, profile.bookmark_file, profile.refreshToken, oauth.googleClientId];
+}
+function supportsOwnEngine(profile) {
+  return (profile.type === "google-drive" || profile.type === "git") && profile.localRoot !== "tabs";
+}
 async function synchronizeCore({
   id,
   profile,
@@ -111,17 +119,16 @@ async function synchronizeCore({
   progress = async () => {},
   validate = async () => {},
 }) {
-  if (profile.type !== "google-drive" || profile.localRoot === "tabs")
+  if (!supportsOwnEngine(profile))
     fail("SyncUnsupportedProvider");
   const check = () => {
     if (signal?.aborted) fail("SyncCancelled");
   };
-  const scope = await fingerprint([
-    profile.localRoot,
-    profile.bookmark_file,
-    profile.refreshToken,
-    oauth.googleClientId,
-  ]);
+  const scope = await fingerprint(profileScope(profile, oauth));
+  const git = profile.type === "git";
+  const encryptionPassword = git ? undefined : profile.password;
+  const parse = client?.parse || parseXbel;
+  const serialize = client?.serialize || serializeXbel;
   let state = (await storage.load(id)) || { schema: 1, scope, backups: [] };
   if (state.schema !== 1) fail("SyncUnsupportedState");
   const scopeChanged = state.scope !== scope;
@@ -159,9 +166,13 @@ async function synchronizeCore({
       interrupted.strategy === "default" &&
       (profile.strategy || "default") === "default") {
     const current = await local.read(bookmarks, interrupted.root);
-    if (!same(current, interrupted.expectedLocal)) {
-      const committed = file.exists && file.id === interrupted.fileId &&
-        file.content === interrupted.payload;
+    const exactPayload = file.exists && file.id === interrupted.fileId &&
+      file.content === interrupted.payload;
+    const advancedAfterCommit = git && file.exists && !exactPayload && interrupted.gitCommit &&
+      await client.contains(interrupted.gitCommit);
+    const noGitPushAttempted = git && interrupted.phase === "planned" && !interrupted.gitCommit;
+    if (advancedAfterCommit || noGitPushAttempted || !same(current, interrupted.expectedLocal)) {
+      const committed = exactPayload || advancedAfterCommit;
       const untouched = interrupted.phase === "planned" &&
         (interrupted.before.exists === false ? !file.exists :
           file.id === interrupted.before.id && file.content === interrupted.before.content);
@@ -181,7 +192,7 @@ async function synchronizeCore({
         state.highestId = interrupted.highestId;
         state.fileId = interrupted.fileId;
       }
-      if (committed || untouched) {
+      if (committed || untouched || noGitPushAttempted) {
         // Persist the rebase before planning, so another interruption is safe.
         await validate();
         state.journal = null;
@@ -205,8 +216,8 @@ async function synchronizeCore({
         knownHigh = Math.max(knownHigh, Number(value));
     const remote = file.exists
       ? prepareRemote(
-          parseXbel(
-            await decode(file.content, profile.password, profile.bookmark_file)
+          parse(
+            await decode(file.content, encryptionPassword, profile.bookmark_file)
           ),
           { ...state, highestId: knownHigh }
         )
@@ -245,15 +256,15 @@ async function synchronizeCore({
         server: remoteChanges.total,
         initial: !previous.tree,
       };
-    const xml = serializeXbel(target, identified.highestId);
+    const serialized = serialize(target, identified.highestId);
     // Persist generated IDs and encryption upgrades even if the semantic diff is empty.
     const needsRemote =
       !file.exists ||
       remoteChanges.total > 0 ||
       remote.assignedIds ||
-      Boolean(profile.password && file.content.trimStart().startsWith("<?xml"));
+      Boolean(encryptionPassword && file.content.trimStart().startsWith("<?xml"));
     const payload = needsRemote
-      ? await encode(xml, profile.password)
+      ? await encode(serialized, encryptionPassword)
       : file.content;
     if (new TextEncoder().encode(payload).length > LIMITS.bytes)
       fail("SyncFileTooLarge");
@@ -329,11 +340,18 @@ async function synchronizeCore({
           file,
           journal.payload,
           profile.bookmark_file,
-          journal.fileId
+          journal.fileId,
+          git ? async (oid) => {
+            check();
+            journal.gitCommit = oid;
+            await save(journal);
+          } : undefined
         );
       } catch (error) {
         // Definitive precondition failures made no changes: allow a fresh plan.
-        if (
+        if (git && error.code === "SyncGitRevisionChanged") {
+          await save(null);
+        } else if (
           error.code === "SyncWritePrecondition" ||
           (error.status === 412 && error.requestStage === "upload")
         ) {
@@ -352,6 +370,10 @@ async function synchronizeCore({
       journal.phase = "uploaded";
       await save(journal);
     } else fail("SyncRecoveryConflict");
+  }
+  if (git && !journal.gitCommit && file.revision) {
+    journal.gitCommit = file.revision;
+    await save(journal);
   }
   const confirmedRemote = await client.read(
     profile.bookmark_file,
@@ -405,11 +427,21 @@ async function synchronizeCore({
   return { ...journal.stats, resumed: alreadyWritten };
 }
 async function synchronize(input) {
-  if (
-    input.profile.type !== "google-drive" ||
-    input.profile.localRoot === "tabs"
-  )
-    fail("SyncUnsupportedProvider");
+  if (!supportsOwnEngine(input.profile)) fail("SyncUnsupportedProvider");
+  if (input.profile.type === "git") {
+    if (!input.client) fail("SyncUnsupportedProvider");
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await synchronizeCore(input);
+        } catch (error) {
+          if (attempt >= 2 || error.code !== "SyncGitRevisionChanged") throw error;
+        }
+      }
+    } finally {
+      await input.client.close?.();
+    }
+  }
   const client =
     input.client ||
     new GoogleDriveClient({
@@ -419,12 +451,7 @@ async function synchronize(input) {
     });
   if (input.dryRun || !client.acquireLease)
     return synchronizeCore({ ...input, client });
-  const scope = await fingerprint([
-    input.profile.localRoot,
-    input.profile.bookmark_file,
-    input.profile.refreshToken,
-    input.oauth.googleClientId,
-  ]);
+  const scope = await fingerprint(profileScope(input.profile, input.oauth));
   const state = (await input.storage.load(input.id)) || {
     schema: 1,
     scope,
@@ -446,4 +473,4 @@ async function synchronize(input) {
     }
   }
 }
-module.exports = { synchronize, prepareRemote, legacyBase };
+module.exports = { synchronize, prepareRemote, legacyBase, profileScope, supportsOwnEngine };

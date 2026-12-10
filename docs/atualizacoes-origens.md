@@ -1,4 +1,15 @@
-# Avaliação das extensões de origem — 15/11/2026
+# Extensões de origem e adaptações
+
+## Revisão de 10/12/2026 e adaptações na Super Extensão 1.9.7
+
+| Extensão de origem | Referência consultada | Uso nesta versão |
+| --- | --- | --- |
+| Proton VPN | O código 1.3.13, de 02/12, melhora o tempo de reconexão e evita verificações de estado acumuladas. O 1.3.14, de 05/12, melhora a estabilidade após suspensão. [Changelog](https://github.com/ProtonVPN/proton-vpn-browser-extension/blob/8da200b7aee4b06be660370344ba9c604b524dc4/changelog.md) | O motor próprio verifica o túnel ao retomar a atividade, agenda a tentativa após a espera e cancela a recuperação ao desconectar. [Recuperação da VPN](vpn-engine.md#inicialização-e-recuperação) |
+| Floccus | A versão publicada continua na 5.14.0. Na branch principal, o PR #2439 reforça as escritas concorrentes e a recuperação no Git. O PR #2444 evita recargas de abas com a mesma URL. [Versões](https://github.com/floccusaddon/floccus/releases) · [Concorrência no Git](https://github.com/floccusaddon/floccus/pull/2439) · [Recarga de abas](https://github.com/floccusaddon/floccus/pull/2444) | Favoritos em Git passam à reconciliação e ao diário próprios. A publicação usa uma revisão explícita e o diário registra o commit antes do push. A proteção contra recarga de abas já constava na 1.7.62. [Sincronização Git](sync-engine.md#formato-e-concorrência-no-git) |
+| Auto Clear History on Exit, Kuuloa | A 2.2.1, de 30/11, corrige a largura do popup e restaura notificações de conclusão com interruptor. [Notas e código](https://github.com/kuuloa-llc/auto-clear-history-on-exit#221) | A Super Extensão já oferece **Notificações de conclusão** e largura própria no popup. |
+| Tabliss | Base integrada 2.6.0. O último commit na origem segue em 16/01/2024. [Histórico](https://github.com/joelshepherd/tabliss/commits/main/) | Os widgets adaptados incluem as correções descritas abaixo. |
+| AutoplayStopper MV3 | Última atualização pública em 28/09/2026, no README sobre o estado do desenvolvimento. [Histórico](https://github.com/kenijo/AutoplayStopperMV3/commits/) | O controle de autoplay é próprio. |
+| Don't Close Window With Last Tab | Último commit público em 02/06/2022. [Histórico](https://github.com/moneytoo/DontCloseWindowWithLastTab/commits/) | A proteção da última aba é própria. |
 
 ## Adaptações na Super Extensão 1.7.62
 

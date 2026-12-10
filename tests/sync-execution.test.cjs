@@ -48,6 +48,68 @@ function setup(localTree, remoteTree, extra = {}) {
   return { d, remote, data, writes, args, run: overrides => synchronize({ ...args, ...overrides }) };
 }
 function content(tree) { return tree.children.map(node => ({ kind: node.kind, title: node.title, ...(node.kind === 'bookmark' ? { url: node.url } : { children: content(node) }) })); }
+test('Git replans after a competing push and reports a same-field conflict without writing', async () => {
+  const f = setup(root([bookmark('a', 'seed')]), root([bookmark('1', 'seed')]));
+  const profile = { ...f.args.profile, type: 'git', url: 'https://git.test/repo.git', branch: 'main', password: 'git credential' };
+  let compete;
+  const client = {
+    ...f.remote,
+    async write(before, payload, name, id, record) {
+      await record('candidate');
+      if (compete) {
+        compete();
+        compete = undefined;
+        throw Object.assign(Error('branch changed'), { code: 'SyncGitRevisionChanged' });
+      }
+      return f.remote.write(before, payload, name, id);
+    },
+    async contains() { return false; },
+  };
+  const run = () => f.run({ profile, client });
+  await run();
+  f.d.edit(tree => { tree.children[0].title = 'local'; });
+  compete = () => f.remote.edit(tree => { tree.children[0].url = 'https://remote.test/'; });
+  await run();
+  assert.equal(f.d.tree.children[0].title, 'local');
+  assert.equal(f.d.tree.children[0].url, 'https://remote.test/');
+
+  f.d.edit(tree => { tree.children[0].title = 'left'; });
+  compete = () => f.remote.edit(tree => { tree.children[0].title = 'right'; });
+  const pushes = f.remote.calls.length;
+  await assert.rejects(run, { code: 'SyncConflict' });
+  assert.equal(f.remote.calls.length, pushes);
+  assert.equal(f.d.tree.children[0].title, 'left');
+  assert.equal(parseXbel(f.remote.file.content).children[0].title, 'right');
+});
+
+test('Git recognizes a recorded push after the response is lost and another writer advances the branch', async () => {
+  const f = setup(root([bookmark('a', 'seed')]), root([bookmark('1', 'seed')]));
+  const profile = { ...f.args.profile, type: 'git', url: 'https://git.test/repo.git', branch: 'main' };
+  let loseResponse = true;
+  const client = {
+    ...f.remote,
+    async write(before, payload, name, id, record) {
+      await record('accepted');
+      await f.remote.write(before, payload, name, id);
+      if (loseResponse) {
+        loseResponse = false;
+        f.remote.edit(tree => tree.children.push(bookmark('30', 'other')));
+        throw Object.assign(Error('connection lost'), { code: 'SyncGitRequestFailed' });
+      }
+    },
+    async contains(oid) { return oid === 'accepted'; },
+  };
+  const run = () => f.run({ profile, client });
+  await run();
+  f.d.edit(tree => tree.children.push(bookmark('b', 'mine')));
+  await assert.rejects(run, { code: 'SyncGitRequestFailed' });
+  assert.equal(f.data.profile.journal.gitCommit, 'accepted');
+  await run();
+  assert.equal(f.remote.calls.length, 1);
+  assert.deepEqual(f.d.tree.children.map(item => item.title), ['seed', 'mine', 'other']);
+  assert.deepEqual(content(f.d.tree), content(parseXbel(f.remote.file.content)));
+});
+
 test('Drive treats the Edge rewrite of a Chromium bookmark as the same address', async () => {
   const f = setup(root([bookmark('a', 'Settings', 'edge://settings/privacy')]),
     root([bookmark('1', 'Settings', 'chrome://settings/privacy')]));

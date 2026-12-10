@@ -1,8 +1,8 @@
-# Motor próprio Google Drive — 1.6.3
+# Motor próprio de sincronização de favoritos
 
-Os perfis **Google Drive com pasta de favoritos** passam a executar o núcleo de `sync/engine` ao usar **Sincronizar**, as ações direcionais ou o agendamento já configurado. O painel de comparação introduzido em 1.5.19 foi removido. As funções de comparação sem escrita permanecem apenas como diagnóstico interno/testes.
+Os perfis de favoritos do **Google Drive** e, desde a 1.9.7, do **Git** executam o núcleo de `sync/engine` ao usar **Sincronizar**, as ações direcionais ou o agendamento já configurado. O painel de comparação introduzido em 1.5.19 foi removido. As funções de comparação sem escrita permanecem apenas como diagnóstico interno/testes.
 
-Git e os perfis de **abas** continuam no motor legado. Desde a 1.7.36, somente Google Drive e Git estão disponíveis; perfis dos demais serviços ficam desativados e preservados para backup/remoção. Cadastro, autenticação interativa, armazenamento dos perfis e a estrutura de agendamento ainda usam a camada de compatibilidade Floccus. O algoritmo de reconciliação, o transporte Drive, a aplicação local e o diário de execução dos perfis atendidos são próprios.
+Os perfis de **abas** continuam no Floccus adaptado. Desde a 1.7.36, somente Google Drive e Git estão disponíveis; perfis dos demais serviços ficam desativados e preservados para backup/remoção. Cadastro, autenticação interativa, armazenamento dos perfis e a estrutura de agendamento ainda usam a camada de compatibilidade Floccus. O algoritmo de reconciliação, o transporte Drive, a aplicação local e o diário de execução dos perfis atendidos são próprios.
 
 ## Fluxo
 
@@ -24,6 +24,16 @@ Alterações em campos distintos do mesmo item são mescladas. Edição concorre
 Essas ações direcionais usam o mesmo núcleo. A proteção de exclusão permanece ativa conforme `failsafe`: bloqueia exclusão de todos os itens e exclusões acima de `max(5 itens, 20% da árvore)`. Execução forçada não ignora essa proteção nem um bloqueio remoto ativo.
 
 Pastas sobrepostas entre perfis são recusadas por enquanto, para impedir motores ou perfis diferentes de escreverem na mesma árvore sem um modelo comum de propriedade.
+
+## Formato e concorrência no Git
+
+O perfil existente determina repositório, branch, caminho e formato do arquivo. O núcleo lê XBEL ou HTML e usa os IDs e mapeamentos que conseguir validar. As credenciais do Git autenticam o acesso ao repositório. O formato do arquivo é o escolhido no perfil.
+
+Cada publicação usa como pai o commit lido para montar o plano. O transporte confere a revisão anunciada pelo servidor no push, e o servidor rejeita a atualização se a branch mudar durante o envio. O núcleo refaz o plano até duas vezes após uma rejeição por mudança da branch. Edições incompatíveis no mesmo item aparecem como conflito no perfil.
+
+O diário registra o identificador do commit antes do push. Se a resposta sumir, a próxima execução reconhece o conteúdo exato ou comprova que o commit consta do histórico lido. Se houver mudanças posteriores e nenhum passo local em dúvida, o diário permite recalcular a partir do último checkpoint. Quando a confirmação não for possível com o histórico disponível e o conteúdo já tiver mudado, o perfil sinaliza conflito de recuperação e conserva os dados e os backups. A leitura para **Verificar alterações** também funciona em branch ainda inexistente.
+
+Os perfis de favoritos com pastas locais sobrepostas seguem a mesma restrição do núcleo do Google Drive. O transporte HTTP de Git e o formato HTML reaproveitam componentes do Floccus. [Mudanças da origem](atualizacoes-origens.md).
 
 ## Formato e concorrência no Drive
 
@@ -50,7 +60,7 @@ Cada perfil atendido usa `chrome.storage.local["superSync:engine[<id>]"]`:
 
 Os backups e checkpoints contêm favoritos e ficam no armazenamento local da extensão; o conteúdo remoto mantém a criptografia quando ela já estava habilitada. Eles não são anexados à exportação de perfis. Ainda não existe uma tela de restauração desses backups. Excluir o perfil remove esse estado; **redefinir o cache** descarta o plano/base e mantém os backups, permitindo uma nova mesclagem conservadora. Evite redefinir o cache como primeira resposta a um conflito sem conferir os dados.
 
-O worker retoma diários não cancelados após sua reinicialização. Cancelamento explícito marca a operação pausada. As operações existentes de cadastro e OAuth permanecem; não é preciso recriar um perfil Google Drive para acionar o núcleo próprio.
+O worker retoma diários não cancelados após sua reinicialização. Cancelamento explícito marca a operação pausada. As operações existentes de cadastro e OAuth permanecem; perfis Google Drive e Git existentes usam o núcleo próprio pelo fluxo habitual.
 
 Mudar pasta, arquivo ou autorização altera o escopo e impede aplicar uma recuperação antiga ao perfil novo. Quando não há operação pendente, o novo escopo inicia com mesclagem conservadora. Bloquear os perfis interrompe novas mutações nos checkpoints.
 
@@ -83,7 +93,7 @@ npm test
 
 A suíte cobre envio/recebimento, edições concorrentes, movimentação, ordem, exclusões, identidade na migração, arquivos novos, criptografia compatível, dois dispositivos simulados e falhas antes/depois dos checkpoints de armazenamento. O transporte de produção é exercitado contra respostas HTTP simuladas, incluindo precondição rejeitada e limpeza do bloqueio após cancelamento.
 
-Ainda faltam testes com uma conta Google real, interrupção real do worker, volume elevado, restauração por interface e migração do conector Git/perfis de abas. A raiz geral do navegador é suportada: as pastas permanentes são identificadas pelos papéis nativos e mantidas na posição original, com títulos canônicos compatíveis com o motor anterior. Apenas seu conteúdo é modificado. Itens comuns soltos na raiz do arquivo remoto são acomodados em Outros favoritos; a mudança é persistida no XBEL. Pastas permanentes ausentes no remoto são mantidas localmente, e tentativas de aninhá-las são recusadas antes de escrever conteúdo. Favoritos gerenciados por política continuam recusados; para esses casos selecione uma pasta modificável. Os limites de 20 MB, 100 mil nós e profundidade limitada permanecem. A aplicação local privilegia checkpoints por operação; o desempenho de importações grandes precisa ser medido.
+Ainda faltam testes com uma conta Google real, interrupção real do worker, volume elevado, restauração por interface, validação do Git em dois perfis de navegador e migração dos perfis de abas. A raiz geral do navegador é suportada: as pastas permanentes são identificadas pelos papéis nativos e mantidas na posição original, com títulos canônicos compatíveis com o motor anterior. Apenas seu conteúdo é modificado. Itens comuns soltos na raiz do arquivo remoto são acomodados em Outros favoritos; a mudança é persistida no XBEL. Pastas permanentes ausentes no remoto são mantidas localmente, e tentativas de aninhá-las são recusadas antes de escrever conteúdo. Favoritos gerenciados por política continuam recusados; para esses casos selecione uma pasta modificável. Os limites de 20 MB, 100 mil nós e profundidade limitada permanecem. A aplicação local privilegia checkpoints por operação; o desempenho de importações grandes precisa ser medido.
 
 [Validação pendente](validacao.md) · [Roteiro](../PROXIMOS-PASSOS.md)
 

@@ -4,7 +4,9 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.9.6.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.9.7.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+
+A **1.9.7** verifica o túnel VPN ao voltar da suspensão e antecipa a nova tentativa após o intervalo de recuperação. A sincronização Git de favoritos usa agora a reconciliação e o diário do motor próprio. [Extensões de origem e adaptações](docs/atualizacoes-origens.md).
 
 Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
 
@@ -21,8 +23,8 @@ Na **1.7.51**, a interface atrás das opções escurece enquanto um seletor est�
 | Área | Implementado | O que ainda depende de trabalho |
 | --- | --- | --- |
 | Interface | Componentes comuns HTML/DOM, Vue e React; árvore de pastas, assistente, editores, diálogos, progresso e erros unificados | Ampliar a conferência visual para todos os diálogos e estados com contas reais |
-| Sincronização | Google Drive/favoritos pelo núcleo próprio; Git e perfis de abas pelo motor legado | Convergência entre dois navegadores confirmada pelo usuário; faltam falhas/reinícios, restauração de backups por interface e migração do conector Git |
-| Núcleo Google Drive | Reconciliação, escrita condicional, criptografia, backup e retomada pelo diário | Ampliar a validação real relatada pelo usuário, medir grandes importações e suportar pastas sobrepostas |
+| Sincronização | Favoritos no Google Drive e Git pelo núcleo próprio. Perfis de abas pelo Floccus adaptado | Convergência do Google Drive confirmada em dois navegadores. Validação do Git em dois perfis reais e restauração de backups pela interface pendentes |
+| Núcleo de favoritos | Reconciliação, escrita condicional, criptografia no Drive, backup e retomada pelo diário | Ampliar a validação real relatada pelo usuário, medir grandes importações e suportar pastas sobrepostas |
 | VPN | Interface, regras, controlador de proxy, estado/recuperação, credenciais temporárias, transporte HTTP, catálogo/seleção, WebRTC e coordenação de login próprios | Revisão minuciosa e validação real; contratos do serviço e adaptadores Chromium/Proton permanecem |
 | Limpeza, Autoplay e Abas | Controles locais e testes automatizados | Validar fechamento nativo e recuperação no Helium |
 | Nova guia | Núcleo próprio de estado/configuração/persistência, importação/exportação, dashboard, editor, catálogo e sessões dos plugins | Extrair componentes/provedores, controles e inicialização e validar dados existentes no navegador real |
@@ -77,7 +79,7 @@ Na **1.7.36**, os demais serviços foram desativados no cadastro, na importaçã
 
 **Motor próprio Google Drive (1.6.3):** os perfis de favoritos usam `sync/engine` no botão **Sincronizar** e no agendamento existente. O núcleo faz leitura, reconciliação de três versões, escrita condicional, criptografia compatível, backup e aplicação local com checkpoints. Conflitos incompatíveis e exclusões grandes são interrompidos; as ações avançadas permitem escolher o sentido. O painel de comparação foi removido. Perfis com a raiz geral preservam as pastas permanentes e sincronizam seu conteúdo.
 
-Os perfis existentes são aproveitados, incluindo cache e mapeamentos quando consistentes. Git e perfis de abas continuam no legado; cadastro, OAuth interativo e a estrutura de agendamento ainda usam a camada de compatibilidade. Pastas sobrepostas entre perfis são recusadas por enquanto. Os backups ficam no armazenamento local; ainda não há tela de restauração.
+Os perfis existentes de favoritos em Google Drive ou Git são aproveitados, incluindo cache e mapeamentos quando consistentes. Os perfis de abas continuam no Floccus adaptado; cadastro, OAuth interativo e a estrutura de agendamento ainda usam a camada de compatibilidade. Pastas sobrepostas entre perfis são recusadas por enquanto. Os backups ficam no armazenamento local; ainda não há tela de restauração.
 
 Veja [a interface e a compatibilidade](docs/sync-interface.md) e [o escopo do novo motor](docs/sync-engine.md). Perfis exportados podem conter credenciais; guarde esses arquivos como configurações privadas. Backup de perfis não equivale a backup dos favoritos.
 
@@ -195,7 +197,7 @@ npm run check:integrity
 | Todas as interfaces, após instalar as três dependências de origem | `npm run build:interfaces` |
 | Conferir artefatos estáticos | `npm run check:ui` |
 | Interface da Sincronização | `npm run build:sync` |
-| Worker com núcleo Google Drive próprio | `npm run build:sync-engine` |
+| Worker com núcleo próprio | `npm run build:sync-engine` |
 | Somente interface da VPN | `npm run build:vpn-ui` |
 | Motor Proton e interface VPN | `npm run build:vpn` |
 | Estilos incorporados dos painéis | `npm run build:panels` |
@@ -213,7 +215,7 @@ As fontes das páginas estáticas ficam em `ui/templates/`; `popup.html`, `spare
 - [Guia rápido](LEIA-ME.md)
 - [Próximos passos e critérios de conclusão](PROXIMOS-PASSOS.md)
 - [Motor da VPN: contratos, primeira etapa e próximas substituições](docs/vpn-engine.md)
-- [Novo motor de sincronização](docs/sync-engine.md)
+- [Motor de sincronização de favoritos](docs/sync-engine.md)
 - [Interface da Sincronização](docs/sync-interface.md)
 - [Integração VPN](docs/proton-vpn.md) e [interface VPN](docs/vpn-interface.md)
 - [Componentes e idioma compartilhados](docs/ui-components.md)
@@ -223,7 +225,7 @@ As fontes das páginas estáticas ficam em `ui/templates/`; `popup.html`, `spare
 
 ### Repositórios das extensões de origem
 
-As referências abaixo identificam os projetos de origem. A referência do Proton também consta da documentação de integração.
+As referências abaixo identificam os projetos de origem. A [revisão das origens](docs/atualizacoes-origens.md) registra as versões consultadas e as adaptações entregues.
 
 | Extensão | Identificador na loja | Repositório público confirmado |
 | --- | --- | --- |

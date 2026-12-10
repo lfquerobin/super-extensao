@@ -8,7 +8,7 @@ Revisado em **18 de novembro de 2026**, referência **1.7.56**. A página de blo
 | --- | --- | --- | --- |
 | 1 | Google Drive/favoritos | Núcleo próprio integrado; sincronização confirmada pelo usuário na 1.6.2 | Dois navegadores confirmados pelo usuário em 17/11; faltam falhas/reinícios, grandes volumes e restauração de backups por interface |
 | 2 | Validação em navegador | Testes de execução, recuperação, transporte e interface; interface conferida parcialmente no Helium isolado | Ampliar falhas/reinícios no Google Drive e tráfego real da VPN; convergência entre dois navegadores já confirmada |
-| 3 | Demais sincronizações | Git e perfis de abas continuam no legado; demais serviços desativados | Migrar o conector Git e definir propriedade de pastas sobrepostas |
+| 3 | Demais sincronizações | Git de favoritos usa o núcleo próprio desde a 1.9.7. Perfis de abas ficam no Floccus adaptado | Validar Git com dois perfis reais, migrar perfis de abas e definir propriedade de pastas sobrepostas |
 | 4 | Motor próprio da VPN | 1.7.19: runner nativo aprovado; conta, troca EUA/Canadá, recuperação pela página local e inclusão/exclusão com medições externas no Helium; regras originais restauradas | Medir queda e transições com captura autorizada pelo Windows, ampliar IPv6/DNS, testar suspensão/reinício completo, liberação/cancelamento e recursos de terceiros; ver docs/vpn-validacao-pc.md |
 | Contínua | Interface e manutenção | 1.7.41: limpeza com inclusão/exclusão por tipo, gravação automática e seis módulos opcionais | Validar contas reais e reduzir ferramentas legadas ainda sinalizadas pelo npm audit. Ver docs/sync-migration.md |
 
@@ -50,7 +50,8 @@ A primeira execução no novo worker aproveita o perfil salvo; não exige recria
 
 - [ ] Substituir APIs de cadastro, armazenamento de perfis e autenticação interativa ainda importadas do Floccus.
 - [ ] Substituir a estrutura legada de alarmes/agendamento por uma própria, preservando as preferências existentes.
-- [ ] Migrar o conector Git, único serviço mantido além do Google Drive desde a 1.7.36. Os demais foram desativados, preservando perfis antigos para exportação/remoção.
+- [x] Usar a reconciliação, a escrita condicional e o diário próprios para favoritos em Git na 1.9.7.
+- [ ] Conferir concorrência e retomada com dois perfis reais e um repositório de teste.
 - [ ] Implementar perfis de abas no núcleo próprio.
 - [ ] Definir sincronização de subpastas sobrepostas entre perfis com propriedade explícita dos itens.
 - [ ] Manter fontes, licenças e avisos dos componentes ainda utilizados.

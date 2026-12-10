@@ -116,12 +116,8 @@ export default class GitAdapter extends CachingAdapter {
     return super.getBookmarksTree()
   }
 
-  async onSyncStart(needLock = true, forceLock = false) {
-    Logger.log('onSyncStart: begin')
-
-    this.committed = false
-
-    this.hash = await Crypto.sha256(JSON.stringify(this.server)) + Date.now()
+  private async openRepository(): Promise<void> {
+    this.hash = await Crypto.sha256(JSON.stringify(this.server) + Math.random()) + Date.now()
     this.dir = '/' + this.hash + '/'
 
     if (IS_BROWSER) {
@@ -152,23 +148,89 @@ export default class GitAdapter extends CachingAdapter {
       remote: 'origin',
       force: true
     })
+  }
 
+  private async fetchBranch(): Promise<void> {
+    Logger.log('(git) fetch from remote')
+    await git.fetch({
+      http,
+      fs: this.fs,
+      dir: this.dir,
+      ref: this.server.branch,
+      remoteRef: this.server.branch,
+      singleBranch: true,
+      remote: 'origin',
+      depth: 10,
+      onAuth: () => this.onAuth()
+    })
+    Logger.log('(git) checkout branch ' + (this.server.branch))
+    await git.checkout({ fs: this.fs, dir: this.dir, ref: this.server.branch, force: true })
+    this.expectedRevision = await this.localBranchHead()
+  }
+
+  /** Read the tracked file without creating a branch or a lock. */
+  async readSnapshot() {
+    if (!this.fs) await this.openRepository()
+    const tip = await this.readRemoteRef('refs/heads/' + this.server.branch, false)
+    if (!tip) {
+      if (await this.localBranchHead()) await this.openRepository()
+      this.expectedRevision = null
+      return { revision: null, content: null }
+    }
+    const checkedOut = await this.localBranchHead()
+    if (tip !== this.expectedRevision || checkedOut !== tip) {
+      // Fetch with a fresh local branch so checkout cannot retain the old tip.
+      if (checkedOut) await this.openRepository()
+      await this.fetchBranch()
+    }
     try {
-      Logger.log('(git) fetch from remote')
-      await git.fetch({
-        http,
-        fs: this.fs,
-        dir: this.dir,
-        ref: this.server.branch,
-        remoteRef: this.server.branch,
-        singleBranch: true,
-        remote: 'origin',
-        depth: 10,
-        onAuth: () => this.onAuth()
-      })
-      Logger.log('(git) checkout branch ' + (this.server.branch))
-      await git.checkout({ fs: this.fs, dir: this.dir, ref: this.server.branch })
-      this.expectedRevision = await this.localBranchHead()
+      const content = await this.fs.promises.readFile(this.dir + '/' + this.server.bookmark_file, { encoding: 'utf8' })
+      return { revision: this.expectedRevision, content }
+    } catch (error) {
+      if (isMissingFileError(error)) return { revision: this.expectedRevision, content: null }
+      throw error
+    }
+  }
+
+  /** Record the exact candidate before sending it to the remote. */
+  async writeSnapshot(revision: string | null, content: string, record: (oid: string) => Promise<void>) {
+    if (this.expectedRevision !== revision) throw new RemoteFileChangedError()
+    const path = this.server.bookmark_file.split('/')
+    for (let depth = 1; depth < path.length; depth++) {
+      try {
+        await this.fs.promises.mkdir(this.dir + path.slice(0, depth).join('/'))
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+      }
+    }
+    await this.fs.promises.writeFile(this.dir + this.server.bookmark_file, content, { encoding: 'utf8' })
+    await git.add({ fs: this.fs, dir: this.dir, filepath: this.server.bookmark_file })
+    const oid = await git.commit({
+      fs: this.fs, dir: this.dir, ref: 'refs/heads/' + this.server.branch,
+      parent: revision ? [revision] : [],
+      message: 'Super Extensão: atualizar favoritos',
+      author: { name: 'Super Extensão' },
+    })
+    await record(oid)
+    await this.pushBranch(oid)
+  }
+
+  async snapshotContains(oid: string): Promise<boolean> {
+    if (!this.expectedRevision) return false
+    if (this.expectedRevision === oid) return true
+    return git.isDescendent({
+      fs: this.fs, dir: this.dir, oid: this.expectedRevision, ancestor: oid,
+    }).catch(() => false)
+  }
+
+  async onSyncStart(needLock = true, forceLock = false) {
+    Logger.log('onSyncStart: begin')
+
+    this.committed = false
+
+    await this.openRepository()
+    try {
+      await this.fetchBranch()
     } catch (e) {
       if (e && e.code === git.Errors.NotFoundError.code && (e.data.what === 'HEAD' || e.data.what === this.server.branch || e.data.what === 'origin/' + this.server.branch)) {
         Logger.log('(git) writeFile ' + this.dir + '/README.md')
@@ -319,16 +381,21 @@ export default class GitAdapter extends CachingAdapter {
    * stays and this sync is retried against the new tip.
    */
   private async pushBranch(commitOid: string): Promise<void> {
+    const expected = this.expectedRevision
     try {
-      await this.assertRemoteHead(this.expectedRevision)
+      await this.assertRemoteHead(expected)
       Logger.log('(git) push')
       const result = await git.push({
         fs: this.fs,
         http,
         dir: this.dir,
-        ref: this.server.branch,
-        remoteRef: this.server.branch,
+        ref: commitOid,
+        remoteRef: 'refs/heads/' + this.server.branch,
         remote: 'origin',
+        onPrePush: ({ remoteRef }) => {
+          if (remoteRef.oid !== (expected ?? '0'.repeat(40))) throw new RemoteFileChangedError()
+          return true
+        },
         onAuth: () => this.onAuth()
       })
       if (result.error) {
@@ -383,12 +450,12 @@ export default class GitAdapter extends CachingAdapter {
   }
 
   /** The oid the remote ref points at, or null if it does not exist. */
-  private async readRemoteRef(ref: string): Promise<string|null> {
+  private async readRemoteRef(ref: string, forPush = true): Promise<string|null> {
     const refs = await git.listServerRefs({
       http,
       url: this.server.url,
       prefix: ref,
-      forPush: true,
+      forPush,
       // receive-pack only speaks protocol v0; asking for v2 makes git
       // http-backend omit the service announcement the parser expects.
       protocolVersion: 1,

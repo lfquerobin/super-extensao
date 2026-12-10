@@ -53,7 +53,8 @@ function boot(config = {}) {
     }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
     './crypto.cjs': { fingerprint },
     '../providers.cjs': require('../sync/providers.cjs'),
-    './runner.cjs': { async synchronize(input) { calls.push(['own', input.id, input.profile.strategy, input.dryRun]); await input.validate(); return config.execute ? config.execute(input) : { local: 0, server: 0 }; } },
+    './git': { createGitClient: () => ({}) },
+    './runner.cjs': { ...require('../sync/engine/runner.cjs'), async synchronize(input) { calls.push(['own', input.id, input.profile.strategy, input.dryRun]); await input.validate(); return config.execute ? config.execute(input) : { local: 0, server: 0 }; } },
   };
   for (const value of Object.values(dependencies)) value.__esModule = true;
   const exports = {};
@@ -97,15 +98,16 @@ test('cancelled syncs do not post a failure notification', async () => {
   await f.controller.syncAccount('a');
   assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 0);
 });
-test('normal Google Drive synchronization uses the own core while Git and tab profiles keep legacy execution', async () => {
+test('Git and Google Drive bookmarks use the own core while tab profiles keep legacy execution', async () => {
   const f = boot();
   await f.controller.syncAccount('a');
   assert.ok(f.calls.some(([type, id]) => type === 'own' && id === 'a'));
   assert.equal(f.accounts.a.data.syncEngine, 'super-drive-v1');
   assert.equal(f.accounts.a.data.syncing, false);
   f.accounts.b.data.type = 'git'; await f.controller.syncAccount('b');
-  f.accounts.b.data.type = 'google-drive'; f.accounts.b.data.localRoot = 'tabs'; await f.controller.syncAccount('b');
-  assert.equal(f.calls.filter(([type]) => type === 'legacy').length, 2);
+  assert.equal(f.accounts.b.data.syncEngine, 'super-git-v1');
+  f.accounts.b.data.localRoot = 'tabs'; await f.controller.syncAccount('b');
+  assert.equal(f.calls.filter(([type]) => type === 'legacy').length, 1);
 });
 test('locked profiles never execute; directional actions reach the same core and conflicts become localized status', async () => {
   const f = boot({ execute: async () => { throw Object.assign(Error('hidden detail'), { code: 'SyncConflict' }); } });

@@ -352,6 +352,22 @@ export const uiMessages = {
       "O perfil mudou com uma operação pendente. Confira os dados antes de redefinir o cache.",
     en: "The profile changed while an operation was pending. Check your data before resetting the cache.",
   },
+  SyncGitRequestFailed: {
+    "pt-BR": "Não foi possível concluir o acesso ao repositório Git. Confira a conexão e as credenciais do perfil e tente novamente.",
+    en: "The Git repository could not be reached or updated. Check the connection and profile credentials and try again.",
+  },
+  SyncGitRevisionChanged: {
+    "pt-BR": "A branch Git mudou durante a sincronização. As alterações foram preservadas. Tente sincronizar novamente.",
+    en: "The Git branch changed during sync. Changes were preserved. Try syncing again.",
+  },
+  SyncGitPermissions: {
+    "pt-BR": "Permita o acesso ao endereço do repositório nas opções do perfil Git.",
+    en: "Grant access to the repository address in the Git profile settings.",
+  },
+  SyncGitInvalidPath: {
+    "pt-BR": "Informe o caminho do arquivo de favoritos dentro do repositório Git.",
+    en: "Enter the path to the bookmark file inside the Git repository.",
+  },
   SyncRecoveryConflict: {
     "pt-BR":
       "Houve alterações simultâneas durante uma recuperação. Os backups foram preservados. Confira os dados antes de redefinir o cache.",

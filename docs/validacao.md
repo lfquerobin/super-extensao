@@ -1,5 +1,11 @@
 # Validação da Super Extensão
 
+
+## Versão 1.9.7
+
+- O teste do núcleo da VPN reproduz falha na verificação depois do retorno da inatividade, eventos duplicados, renovação de credenciais durante a espera, retomada no prazo e cancelamento ao desconectar. Suspensão real do Windows com conta Proton e servidor pago do Brasil ainda precisa ser validada.
+- O núcleo Git foi exercitado com alterações simultâneas em campos diferentes e no mesmo campo e com uma resposta de push perdida seguida de outro commit. A suíte do adaptador usou um servidor Git HTTP local para validar criação, concorrência, revisão rejeitada e leitura de commits anteriores. A sincronização em dois perfis reais de navegador permanece pendente.
+
 ## Entorno do seletor e borda da Nova guia — 1.7.51 (17/11/2026)
 
 Restauradas as cores do tema nas opções e removido o hint de esquema escuro obrigatório. Implementado scrim decorativo #0008 no documento/diálogo enquanto `select:open` corresponde, com `pointer-events: none`, guardas de suporte e desativação em cores forçadas. A folha é global para não gerar uma segunda camada quando o CSS de sincronização é escopado. O botão da logo recebeu `appearance: none` e `filter: none`, retirando o brilho genérico de hover que diferenciava sua borda/superfície da barra esquerda.

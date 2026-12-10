@@ -437,3 +437,54 @@ test('disconnect cancels a delayed fastest-server selection without saving or ap
   assert.equal(f.machine.peek().name,'off');assert.equal(f.saved,undefined);
   assert.ok(!f.events.some(([kind,name])=>kind==='apply'&&name==='late'));
 });
+
+test('resume verifies the tunnel once and retries the existing server at the failure deadline', async () => {
+  const f = fixture();
+  f.ports.hold = async () => {};
+  const tunnel = deferred();
+  let verifications = 0, retry, deadline;
+  f.ports.verify = async () => { verifications++; return tunnel.promise; };
+  f.ports.wakeAfterFailure = (at, resume) => {
+    deadline = at;
+    retry = resume;
+    return () => { retry = undefined; };
+  };
+  await connect(f, 'manual');
+  f.advance(60000);
+  const first = f.machine.resumeFromIdle();
+  const second = f.machine.resumeFromIdle();
+  assert.equal(verifications, 1);
+  tunnel.reject(Error('tunnel lost during sleep'));
+  await Promise.all([first, second]);
+  assert.equal(f.machine.peek().proxyEnabled, false);
+  assert.equal(deadline, 81000);
+  f.machine.setCredentials({ Username: 'new', Password: 'new' });
+  await tick();
+  assert.equal(f.events.filter(([kind]) => kind === 'apply').length, 1);
+  f.advance(20000);
+  retry();
+  await f.machine.refresh();
+  assert.equal(f.machine.peek().proxyEnabled, true);
+  assert.equal(f.machine.peek().data.server.name, 'manual');
+  assert.equal(f.events.filter(([kind]) => kind === 'apply').length, 2);
+});
+
+test('disconnect cancels a scheduled recovery after sleep', async () => {
+  const f = fixture();
+  f.ports.hold = async () => {};
+  f.ports.verify = async () => { throw Error('tunnel lost'); };
+  let wake, cancelled = false;
+  f.ports.wakeAfterFailure = (_deadline, resume) => {
+    wake = resume;
+    return () => { cancelled = true; };
+  };
+  await connect(f);
+  await f.machine.resumeFromIdle();
+  f.machine.disconnect();
+  assert.equal(cancelled, true);
+  f.advance(20000);
+  wake();
+  await tick();
+  assert.equal(f.machine.peek().name, 'off');
+  assert.equal(f.events.filter(([kind]) => kind === 'apply').length, 1);
+});

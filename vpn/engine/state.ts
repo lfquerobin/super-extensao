@@ -63,6 +63,7 @@ export interface StatePorts<S extends StateServer, C extends CredentialPair> {
   now?(): number;
   diagnostic?(stage: ConnectionStage, outcome: DiagnosticOutcome, error?: unknown): void;
   timing?: { set(run: () => void, ms: number): unknown; clear(timer: unknown): void };
+  wakeAfterFailure?(deadline: number, resume: () => void): () => void;
 }
 
 /** Own connection intent, transitions and recovery. Service and browser IO are ports. */
@@ -89,6 +90,7 @@ export class ConnectionMachine<
   private retryRequested = false;
   private lastRetry = -Infinity;
   private retryNotBefore = -Infinity;
+  private cancelRecoveryWake?: () => void;
   private connectingAt?: number;
   private pending = new Set<() => void>();
   private stage: ConnectionStage = "proxy-read";
@@ -105,6 +107,8 @@ export class ConnectionMachine<
   }
   private invalidate(): number {
     const generation = this.lifecycle.advance();
+    this.cancelRecoveryWake?.();
+    this.cancelRecoveryWake = undefined;
     for (const cancel of [...this.pending]) cancel();
     this.connectingAt = undefined;
     this.ports.invalidate();
@@ -331,7 +335,7 @@ export class ConnectionMachine<
     state.data.credsTry = 0;
     // The proxy authentication handler reads the active pair from this state.
     // Renewing it does not require changing the browser proxy or closing traffic.
-    if (state.proxyEnabled) return;
+    if (state.proxyEnabled || state.data.blocked && state.data.error) return;
     void this.connectCurrentServer().catch((error) => this.ports.failed(error));
   }
   connectCurrentServer(): Promise<boolean> {
@@ -397,6 +401,15 @@ export class ConnectionMachine<
       if (current()) this.connectionFailed(error);
       return false;
     }
+  }
+  async resumeFromIdle(): Promise<void> {
+    const state = this.state;
+    const generation = this.lifecycle.capture();
+    if (state?.name !== "on") return;
+    // The proxy configuration can survive sleep even if the tunnel did not.
+    // Check the live tunnel before waiting on background activity or catalog IO.
+    if (state.proxyEnabled) await this.verifyConnection();
+    if (this.valid(state, generation)) await this.refresh();
   }
   refresh(): Promise<void> {
     const state = this.state,
@@ -589,6 +602,10 @@ export class ConnectionMachine<
         state.data.blocked = true;
         delete state.data.starting;
         const generation = this.lifecycle.capture();
+        this.cancelRecoveryWake = this.ports.wakeAfterFailure?.(this.retryNotBefore, () => {
+          if (this.valid(state, generation))
+            void this.refresh().catch((failure) => this.ports.failed(failure));
+        });
         const failureReason = state.data.error;
         void this.ports.hold().catch((failure) => {
           if (this.valid(state, generation) && state.data.error === failureReason && state.data.blocked) {

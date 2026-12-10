@@ -6,7 +6,7 @@ As telas usam os componentes `Ui*` do catálogo comum para campos nativos, cart�
 
 O registro ocorre em `sync/source/index.js`. Para mudar um controle comum, altere o adaptador ou o catálogo, em vez de replicar a implementação em cada provedor. Na 1.7.39, perfis e conexões adotam gravação automática; backup, autorização e motores mantêm suas fronteiras existentes. [Catálogo, fontes e compilação](ui-components.md).
 
-A aplicação fica em `sync/source`. Os perfis Google Drive de favoritos executam o núcleo próprio de `sync/engine` pelo worker; Git e perfis de abas continuam no Floccus adaptado de `vendor/floccus-source`. O bloco de comparação foi removido em 1.6.0. Cadastro, autenticação interativa e comandos da interface mantêm a camada de compatibilidade.
+A aplicação fica em `sync/source`. Os perfis de favoritos do Google Drive e do Git executam o núcleo próprio de `sync/engine` pelo worker. Os perfis de abas usam o Floccus adaptado de `vendor/floccus-source`. O bloco de comparação foi removido em 1.6.0. Cadastro, autenticação interativa e comandos da interface mantêm a camada de compatibilidade.
 
 ## Telas
 

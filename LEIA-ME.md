@@ -31,13 +31,13 @@ A instalação já inclui os arquivos compilados e não exige Node.js. Desative 
 
 Arraste a alça inferior para ajustar a altura do popup. O menu fica fixo enquanto o conteúdo rola.
 
-## Google Drive e motor próprio
+## Sincronização de favoritos
 
-Configure o cliente OAuth em **Sincronização → Conexões** e autorize o perfil. Use o botão normal **Sincronizar**: os perfis Google Drive de favoritos passam a usar o núcleo próprio. O painel de comparação foi removido.
+Configure o cliente OAuth em **Sincronização → Conexões** e autorize o perfil. Use o botão normal **Sincronizar**: os perfis de favoritos no Google Drive e no Git usam o núcleo próprio. O painel de comparação foi removido.
 
 O motor preserva a criptografia e mantém backup/checkpoints locais para retomar interrupções. Se o mesmo item mudar de forma incompatível nos dois lados, o perfil mostra um conflito em vez de sobrescrever uma versão. Confira os itens ou use **Enviar/Receber uma vez** nas ações avançadas; a proteção de exclusão continua válida.
 
-Somente Google Drive e Git estão disponíveis. Git e perfis de abas ainda usam o motor anterior. Perfis antigos dos demais serviços ficam desativados, preservados para exportação ou remoção. Pastas sobrepostas entre perfis não são suportadas pelo núcleo próprio. Ainda falta validação real da conta Google e uma tela de restauração dos backups. [Escopo e limites](docs/sync-engine.md).
+Somente Google Drive e Git estão disponíveis. Perfis de abas usam o Floccus adaptado. Perfis antigos dos demais serviços ficam desativados, preservados para exportação ou remoção. Pastas sobrepostas entre perfis não são suportadas pelo núcleo próprio. Ainda falta validação real da conta Google e uma tela de restauração dos backups. [Escopo e limites](docs/sync-engine.md).
 
 Backup de perfis pode conter credenciais e não equivale a backup dos favoritos.
 

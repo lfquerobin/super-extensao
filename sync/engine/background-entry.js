@@ -1,12 +1,13 @@
 // Compatibility shell: existing profile/authentication/scheduling APIs remain
-// stable while Google Drive bookmark execution uses the independent core.
+// stable while Drive and Git bookmark execution use the independent core.
 import BrowserController from "@sync-engine/browser/BrowserController";
 import Account from "@sync-engine/Account";
 import browser from "@sync-engine/browser-api";
 import Logger from "@sync-engine/Logger";
 import { i18n } from "@sync-engine/native/I18n";
 import { uiMessages, requestStageMessages } from "../source/messages";
-import { synchronize } from "./runner.cjs";
+import { synchronize, profileScope, supportsOwnEngine } from "./runner.cjs";
+import { createGitClient } from "./git";
 import { fingerprint } from "./crypto.cjs";
 import { isSupportedProvider } from "../providers.cjs";
 
@@ -36,8 +37,7 @@ const storage = {
     }
   },
 };
-const usesOwnEngine = (data) =>
-  data.type === "google-drive" && data.localRoot !== "tabs";
+const usesOwnEngine = supportsOwnEngine;
 async function unlocked() {
   const data = await browser.storage.local.get({ accountsLocked: null });
   return (
@@ -155,13 +155,13 @@ async function options(account, signal) {
       [ancestor] = await chrome.bookmarks.get(ancestor.parentId);
     }
   }
-  const expected = await fingerprint([
-    profile.localRoot,
-    profile.bookmark_file,
-    profile.refreshToken,
-    profile.password,
-    oauth.googleClientId,
+  const profileConfiguration = (data, clients) => fingerprint([
+    ...profileScope(data, clients),
+    data.type,
+    data.password,
+    ...(data.type === "git" ? [data.username] : []),
   ]);
+  const expected = await profileConfiguration(profile, oauth);
   async function validate() {
     const lock = await browser.storage.local.get({
       accountsLocked: null,
@@ -172,13 +172,7 @@ async function options(account, signal) {
         code: "SyncProfilesLocked",
       });
     const current = await account.storage.getAccountData(null);
-    const actual = await fingerprint([
-      current.localRoot,
-      current.bookmark_file,
-      current.refreshToken,
-      current.password,
-      lock.oauthClients.googleClientId,
-    ]);
+    const actual = await profileConfiguration(current, lock.oauthClients);
     if (expected !== actual)
       throw Object.assign(new Error("SyncProfileChanged"), {
         code: "SyncProfileChanged",
@@ -189,6 +183,7 @@ async function options(account, signal) {
     id: account.id,
     profile,
     oauth,
+    client: profile.type === "git" ? createGitClient(profile, signal) : undefined,
     bookmarks: chrome.bookmarks,
     storage,
     signal,
@@ -202,6 +197,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     () => browser.tabs.getCurrent().catch(() => {}),
     20000
   );
+  const provider = account.getData().type;
   account.syncing = true;
   let outcome;
   try {
@@ -237,7 +233,7 @@ async function execute(id, strategy, abort, dryRun = false) {
         isTransientError: false,
         pendingChanges: null,
         checkScheduled: false,
-        syncEngine: "super-drive-v1",
+        syncEngine: provider === "git" ? "super-git-v1" : "super-drive-v1",
       });
       await controller.clearPendingNotification(id);
       outcome = "success";
@@ -245,7 +241,8 @@ async function execute(id, strategy, abort, dryRun = false) {
     }
   } catch (error) {
     const code =
-      typeof error.code === "string" ? error.code : "SyncGoogleRequestFailed";
+      typeof error.code === "string" ? error.code :
+        provider === "git" ? "SyncGitRequestFailed" : "SyncGoogleRequestFailed";
     const locale = await globalThis.SuperPreferences.locale.get();
     const stage = requestStageMessages[error.requestStage];
     const stageLabel = stage?.[locale] || stage?.en;
@@ -273,6 +270,8 @@ async function execute(id, strategy, abort, dryRun = false) {
         isTransientError: [
           "SyncGoogleRequestFailed",
           "SyncGoogleNetworkFailed",
+          "SyncGitRequestFailed",
+          "SyncGitRevisionChanged",
           "SyncGoogleRateLimited",
           "SyncRequestTimedOut",
           "SyncRemoteLocked",
@@ -298,7 +297,7 @@ async function execute(id, strategy, abort, dryRun = false) {
         .accountsLocked;
     if (!lockedNow) await account.setData({ syncing: false, scheduled: false });
     controller.updateStatus();
-    if (!dryRun) await reportSyncOutcome(id, "google-drive", outcome);
+    if (!dryRun) await reportSyncOutcome(id, provider, outcome);
   }
 }
 function enqueue(id, strategy, dryRun) {

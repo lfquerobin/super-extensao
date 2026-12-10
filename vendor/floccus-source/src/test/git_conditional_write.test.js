@@ -187,6 +187,46 @@ describe('Git conditional writes and lease', function() {
     return adapter
   }
 
+  describe('bookmark snapshot transport', function() {
+    it('creates a missing branch only on write and verifies the recorded commit', async function() {
+      const adapter = adapterFor(server)
+      try {
+        expect(await adapter.readSnapshot()).to.deep.equal({ revision: null, content: null })
+        let candidate
+        await adapter.writeSnapshot(null, 'first snapshot', oid => { candidate = oid })
+        const reader = adapterFor(server)
+        try {
+          expect(await reader.readSnapshot()).to.deep.equal({ revision: candidate, content: 'first snapshot' })
+          expect(await reader.snapshotContains(candidate)).to.equal(true)
+          await reader.writeSnapshot(candidate, 'second snapshot', async() => {})
+          expect((await adapter.readSnapshot()).content).to.equal('second snapshot')
+          expect(await adapter.snapshotContains(candidate)).to.equal(true)
+        } finally {
+          await reader.cleanupIndexedDB()
+        }
+      } finally {
+        await adapter.cleanupIndexedDB()
+      }
+    })
+
+    it('rejects the stale writer and reloads the winning snapshot', async function() {
+      await seed()
+      const first = adapterFor(server)
+      const second = adapterFor(server)
+      try {
+        const before = await first.readSnapshot()
+        expect((await second.readSnapshot()).revision).to.equal(before.revision)
+        await first.writeSnapshot(before.revision, 'winner', async() => {})
+        await expect(second.writeSnapshot(before.revision, 'stale', async() => {}))
+          .to.be.rejectedWith(RemoteFileChangedError)
+        expect((await second.readSnapshot()).content).to.equal('winner')
+      } finally {
+        await first.cleanupIndexedDB()
+        await second.cleanupIndexedDB()
+      }
+    })
+  })
+
   describe('conditional write', function() {
     it('leaves local bookmarks alone when the remote plan is rejected and converges on retry', async function() {
       await seed()

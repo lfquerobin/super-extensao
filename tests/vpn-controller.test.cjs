@@ -289,17 +289,17 @@ test('public connection snapshots use confirmed proxy state and exclude all secr
   assert.equal(out.signedIn,false);assert.equal(out.state.state,'logged-out');assert.equal(out.state.server,undefined);
 });
 
-test('idle wake uses the current engine state after readiness and never restores a saved server', async () => {
+test('returning from idle requests tunnel recovery while other idle states only update activity', async () => {
   const ready=deferred(),events=[];let wake;
   const idle=vendorLoad('vpn/initIdleWatcher',{
-    '../state':{waitForReadyState:()=>ready.promise,getCurrentState:()=>({refreshState:async()=>events.push('refresh-current')}),connect:()=>{throw Error('must not restore a server');}},
+    '../state':{resumeConnectionAfterIdle:async()=>{await ready.promise;events.push('verify-current');}},
     '../tools/idle':{setCurrentIdleState:value=>events.push(value)},
     '../tools/getGlobalBrowser':{getGlobalBrowser:()=>({idle:{onStateChanged:{addListener:fn=>{wake=fn;}}}})},
     '../tools/triggerPromise':{triggerPromise:p=>p.catch(error=>events.push(error.message))},
   });
   idle.initIdleWatcher();wake('idle');wake('active');
   assert.deepEqual(events,['idle','active']);ready.resolve();await tick();
-  assert.deepEqual(events,['idle','active','refresh-current']);
+  assert.deepEqual(events,['idle','active','verify-current']);
 });
 
 

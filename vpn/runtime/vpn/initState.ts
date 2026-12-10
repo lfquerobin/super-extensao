@@ -1,5 +1,5 @@
 import {maintainConnectionCredentials} from '../account/credentials/getConnectionCredentials';
-import {getCurrentState, waitForReadyState} from '../state';
+import {getCurrentState, resumeConnectionAfterIdle, waitForReadyState} from '../state';
 import {updateLocation} from './updateLocation';
 import {updateLogicalLoad} from './updateLogicalLoad';
 import {handleError} from '../tools/sentry';
@@ -9,7 +9,11 @@ const recoveryAlarm = 'superVpn:recovery';
 const recovery = new RecoveryLoop({
 	listen(wake) {
 		chrome.alarms.onAlarm.addListener((alarm) => {
-			if (alarm.name === recoveryAlarm) wake();
+			if (alarm.name !== recoveryAlarm) return;
+			// A suspended machine can wake without an idle-state transition.
+			if (Date.now() - alarm.scheduledTime >= 15_000)
+				void resumeConnectionAfterIdle().catch(handleError);
+			else wake();
 		});
 	},
 	arm: async () => {
@@ -18,8 +22,8 @@ const recovery = new RecoveryLoop({
 	},
 	async recover() {
 		await waitForReadyState();
-		await maintainConnectionCredentials().catch(handleError);
 		await getCurrentState().refreshState?.();
+		await maintainConnectionCredentials().catch(handleError);
 	},
 	failed: (error) => handleError(error),
 });

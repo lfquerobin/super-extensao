@@ -322,6 +322,12 @@ const diagnostics = createConnectionDiagnostics(entry => console.warn("[Super VP
 (globalThis as typeof globalThis & { getVpnDiagnostics?: () => unknown }).getVpnDiagnostics =
 	() => diagnostics.read();
 const machine = new ConnectionMachine<ProxyServer, Credentials>({
+	wakeAfterFailure(deadline, resume) {
+		// The regular alarm covers worker suspension. While the worker is
+		// running, retry as soon as the cooldown expires.
+		const timer = setTimeout(resume, Math.max(0, deadline - Date.now()));
+		return () => clearTimeout(timer);
+	},
 	diagnostic: (stage, outcome, error) => diagnostics.record(stage, outcome, error),
 	readServer: async () => (await connectedServer.get())?.value,
 	async restoreProxy(server, current) {
@@ -596,6 +602,10 @@ export function getCurrentStateIfDefined(): ConnectionState | undefined {
 export function getCurrentState(): ConnectionState {
 	machine.get();
 	return currentState;
+}
+export async function resumeConnectionAfterIdle(): Promise<void> {
+	await waitForReadyState();
+	await machine.resumeFromIdle();
 }
 export function waitForReadyState(): Promise<void> {
 	return machine.ready();
