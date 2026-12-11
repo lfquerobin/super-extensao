@@ -37,7 +37,7 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(entered.height > viewport.height);
 
   const finalLink = { id: "final", title: "A very long title ".repeat(16), url: "https://example.test/final" };
-  const nested = { id: "nested", title: "Long active folder ".repeat(3), children: [finalLink] };
+  const nested = { id: "nested", title: "Long active folder", children: [finalLink] };
   light.children.push(nested);
   const preview = mapLayout(root, viewport, 66, titleWidth, new Set(["light", "nested"]));
   assert.equal(preview.wires.length, 3);
@@ -63,10 +63,20 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(isInPointerCorridor(from, { x: from.x - 4, y: from.y + 16 }, actions, 6), false);
   assert.equal(isInPointerCorridor(from, { x: from.x + 50, y: from.y }, actions, 6), false);
   assert.equal(preview.wires[1].children[0].x, second.x + second.width + 34);
-  assert.ok(first.x + first.width > preview.wires[1].children[0].x);
   assert.equal(preview.wires[2].children[0].x, preview.wires[2].parent.x + preview.wires[2].parent.width + 34);
+  for (let index = 0; index < preview.wires.length - 1; index++) {
+    const nextX = preview.wires[index + 1].children[0].x;
+    for (const point of preview.wires[index].children) {
+      assert.equal(point.x + point.width + 34, nextX);
+    }
+  }
+  const compact = mapLayout(light, viewport, 66, () => 40, new Set());
+  assert.ok(compact.points.every(point => point.width === 186));
+  assert.equal(first.width, 256);
+  assert.ok(first.width < titleWidth(heavy));
+  assert.ok(wire.children.every(point => point.width === titleWidth(nested) + 56));
   assert.equal(preview.points.at(-1).node.id, "final");
-  assert.ok(preview.points.at(-1).width > titleWidth(finalLink));
+  assert.equal(preview.points.at(-1).width, 256);
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 

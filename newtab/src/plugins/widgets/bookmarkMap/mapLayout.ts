@@ -12,6 +12,9 @@ type Wire = { parent: Point; children: Point[] };
 export const mapZoom = 1.08;
 export const longColumnSize = 48;
 const wireCornerRadius = 8;
+const minColumnWidth = 186;
+const maxColumnWidth = 256;
+const columnGap = 34;
 type Segment = [x1: number, y1: number, x2: number, y2: number];
 type Position = { x: number; y: number };
 type CorridorTarget = { nearX: number; farX: number; top: number; bottom: number };
@@ -167,7 +170,7 @@ export function mapLayout(
   const points: Point[] = [];
   const wires: Wire[] = [];
   let parent = origin;
-  let x = origin.x + origin.width + 34;
+  let x = origin.x + origin.width + columnGap;
   let right = x;
   let bottom = origin.y + halfHeight;
 
@@ -177,13 +180,14 @@ export function mapLayout(
     const start = parent === origin && !longRoot
       ? origin.y - middle * pitch
       : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
+    const width = nodes.reduce((widest, node) =>
+      Math.min(maxColumnWidth, Math.max(widest, Math.ceil(titleWidth(node)) + 56)), minColumnWidth);
+    right = Math.max(right, x + width);
     const column = nodes.map((node, index) => {
       const point: Point = {
         node, x, y: start + index * pitch,
-        width: Math.max(186, Math.ceil(titleWidth(node)) + 56),
-        height: 30,
+        width, height: 30,
       };
-      right = Math.max(right, point.x + point.width);
       bottom = Math.max(bottom, point.y + point.height / 2);
       points.push(point);
       return point;
@@ -192,8 +196,7 @@ export function mapLayout(
     const folder = column.find(point => preview.has(point.node.id));
     if (!folder) break;
     parent = folder;
-    // A long title can cross into the next column without moving the preview of a different folder.
-    x = folder.x + folder.width + 34;
+    x += width + columnGap;
   }
 
   return {

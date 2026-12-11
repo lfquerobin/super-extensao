@@ -619,8 +619,14 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-folder-menu i { color: var(--muted); }
 .bm-folder-menu:is(:hover, :focus-visible, [aria-expanded="true"]) i { color: var(--accent); }
 .bm-major > i:first-child { width: 15px; }
-.bm-favicon { flex: none; object-fit: contain; }
-.bm-major > span { flex: 1; min-width: max-content; }
+.bm-major > i, .bm-favicon { flex: none; }
+.bm-favicon { object-fit: contain; }
+.bm-major > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .bm-origin > button[data-bookmark-id]:hover,
 .bm-dialog .bm-node:is(:focus-visible, [aria-expanded="true"]),
 .bm-point[data-hovered] .bm-node, .bm-link-wrap:has(:focus-visible) .bm-link {
