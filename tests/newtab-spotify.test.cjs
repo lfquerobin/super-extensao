@@ -187,8 +187,16 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     await act(async () => cover.click());
     const viewer = document.querySelector(".bm-spotify-viewer");
     assert.equal(viewer.open, true);
-    assert.equal(viewer.querySelector("img").src, fixtureTrack.artwork);
+    assert.deepEqual(Array.from(viewer.children, child => child.tagName), ["IMG"]);
+    assert.equal(viewer.firstElementChild.src, fixtureTrack.artwork);
     await act(async () => viewer.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    assert.equal(document.querySelector(".bm-spotify-viewer"), null);
+    assert.equal(document.activeElement, cover);
+    await act(async () => cover.click());
+    const reopenedViewer = document.querySelector(".bm-spotify-viewer");
+    await act(async () => reopenedViewer.dispatchEvent(new dom.window.MouseEvent("click", {
+      bubbles: true, clientX: reopenedViewer.getBoundingClientRect().right + 1,
+    })));
     assert.equal(document.querySelector(".bm-spotify-viewer"), null);
     assert.equal(document.activeElement, cover);
     const nextArtwork = "https://i.scdn.co/image/new-album";

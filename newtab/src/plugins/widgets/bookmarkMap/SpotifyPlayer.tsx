@@ -121,7 +121,7 @@ function errorMessage(error: unknown) {
   return "Could not update Spotify playback.";
 }
 
-type AlbumArtwork = { src: string; title: string; url: string };
+type AlbumArtwork = { src: string; title: string };
 
 function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -129,13 +129,10 @@ function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void 
   dismiss.current = close;
   const [failed, setFailed] = useState(false);
   useLayoutEffect(() => openModal(dialog.current!, () => dismiss.current()), []);
-  return <dialog ref={dialog} className="bm-spotify-viewer ui-card" aria-label={t("Album artwork")}>
-    <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")}
-      onClick={close}><Icon name="x" size={18} /></button>
+  return <dialog ref={dialog} className="bm-spotify-viewer" aria-label={t("Album artwork")}>
     {failed ? <p role="status">{t("Could not load album artwork.")}</p>
       : <img src={artwork.src} alt={artwork.title} referrerPolicy="no-referrer" draggable={false}
         onError={() => setFailed(true)} />}
-    <a href={artwork.url} target="_blank" rel="noopener noreferrer">{t("Open in Spotify")}</a>
   </dialog>;
 }
 
@@ -294,7 +291,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   const progress = track ? Math.min(track.duration, track.progress + (track.playing ? Math.max(0, now - track.sampledAt) : 0)) : 0;
   const toggle: SpotifyCommand = track?.playing ? "pause" : "play";
   const disabled = busy || Boolean(error);
-  const artwork = track?.artwork && { src: track.artwork, title: track.title, url: track.url };
+  const artwork = track?.artwork && { src: track.artwork, title: track.title };
   const openArtwork = artwork ? () => setViewer(artwork) : undefined;
   const cover = track && <>
     <Icon name="music" size={18} />
