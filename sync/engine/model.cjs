@@ -105,15 +105,26 @@ function identify(local, remote, previous, hints = {}) {
     });
   }
   return {
-    local: { kind: "folder", title: "", children: convert(local, ROOT) },
+    local: {
+      kind: "folder", title: "", children: convert(local, ROOT),
+      openPrivately: (local.id === "0" ? remote : local).openPrivately,
+      orderMode: (local.id === "0" ? remote : local).orderMode,
+    },
     mapping,
     highestId: high,
   };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const fields = ["kind", "title", "url", "parent"];
+const mapFields = ["openPrivately", "orderMode"];
+const bookmarkFields = ["kind", "title", "url", "parent"];
+const fields = [...bookmarkFields, ...mapFields];
 const recordSame = (a, b) =>
   Boolean(a && b) && fields.every((key) => a[key] === b[key]);
+function mergedValue(before, left, right, onConflict) {
+  if (left === right || right === before) return left;
+  if (left === before) return right;
+  onConflict();
+}
 function merge(base, local, remote, strategy = "default") {
   if (!["default", "overwrite", "slave"].includes(strategy))
     fail("SyncUnsupportedStrategy");
@@ -132,16 +143,24 @@ function merge(base, local, remote, strategy = "default") {
       right = r.nodes[id];
     if (strategy !== "default") {
       const chosen = strategy === "overwrite" ? left : right;
-      if (chosen)
+      if (chosen) {
         result[id] = { ...copy(right || before || {}), ...copy(chosen) };
+        for (const field of mapFields) result[id][field] = chosen[field];
+      }
       continue;
     }
     if (!before) {
-      if (left && right && !recordSame(left, right)) {
-        conflicts.push(id);
-        continue;
+      const node = copy(right || left);
+      if (left && right) {
+        if (bookmarkFields.some((field) => left[field] !== right[field])) {
+          conflicts.push(id);
+          continue;
+        }
+        for (const field of mapFields) {
+          node[field] = mergedValue(undefined, left[field], right[field], () => conflicts.push(id));
+        }
       }
-      result[id] = copy(right || left);
+      result[id] = node;
       continue;
     }
     if (!left || !right) {
@@ -151,16 +170,20 @@ function merge(base, local, remote, strategy = "default") {
     }
     const node = copy(right);
     for (const field of fields) {
-      if (left[field] === right[field]) node[field] = left[field];
-      else if (left[field] === before[field]) node[field] = right[field];
-      else if (right[field] === before[field]) node[field] = left[field];
-      else conflicts.push(id);
+      node[field] = mergedValue(before[field], left[field], right[field], () => conflicts.push(id));
     }
     result[id] = node;
   }
   // A deleted folder cannot silently discard a concurrently added/moved child.
   for (const node of Object.values(result))
     if (node.parent !== ROOT && !result[node.parent]) conflicts.push(node.id);
+  const rootSettings = {};
+  for (const field of mapFields) {
+    const value = strategy === "overwrite" ? local[field]
+      : strategy === "slave" ? remote[field]
+      : mergedValue(base?.[field], local[field], remote[field], () => conflicts.push(ROOT));
+    if (value !== undefined) rootSettings[field] = value;
+  }
   if (conflicts.length) fail("SyncConflict");
   const order = {},
     grouped = {};
@@ -229,14 +252,14 @@ function merge(base, local, remote, strategy = "default") {
     for (let id = head; id !== null; id = next.get(id)) merged.push(id);
     order[parent] = merged;
   }
-  return materialize(result, order, remote);
+  return { ...materialize(result, order, remote), ...rootSettings };
 }
 function changes(before, after) {
   const a = index(before),
     b = index(after);
   let created = 0,
     deleted = 0,
-    updated = 0;
+    updated = mapFields.some((key) => before[key] !== after[key]) ? 1 : 0;
   for (const id of Object.keys(a.nodes)) if (!b.nodes[id]) deleted++;
   for (const id of Object.keys(b.nodes))
     if (!a.nodes[id]) created++;

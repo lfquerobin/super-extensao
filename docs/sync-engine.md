@@ -25,6 +25,12 @@ Essas ações direcionais usam o mesmo núcleo. A proteção de exclusão perman
 
 Pastas sobrepostas entre perfis são recusadas por enquanto, para impedir motores ou perfis diferentes de escreverem na mesma árvore sem um modelo comum de propriedade.
 
+## Preferências do Mapa de favoritos
+
+Perfis de favoritos do Google Drive e Git sincronizam **Abrir em guia privada** por item e o **modo de ordenação** por pasta. As preferências acompanham os IDs da sincronização, inclusive ao renomear ou mover um item. Edições simultâneas em preferências diferentes são mescladas e mudanças incompatíveis na mesma preferência geram conflito. As opções gerais de aparência, ponteiro, abertura automática e Spotify ficam no perfil local.
+
+Essas preferências ficam no mesmo arquivo dos favoritos, em metadados próprios da Super Extensão, cobertos pela criptografia do Drive quando habilitada. Um cliente externo que regrave o arquivo pode descartar os metadados. Cada navegador continua controlando a permissão de abrir guias privadas.
+
 ## Formato e concorrência no Git
 
 O perfil existente determina repositório, branch, caminho e formato do arquivo. O núcleo lê XBEL ou HTML e usa os IDs e mapeamentos que conseguir validar. As credenciais do Git autenticam o acesso ao repositório. O formato do arquivo é o escolhido no perfil.

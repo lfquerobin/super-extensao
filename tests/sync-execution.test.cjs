@@ -5,6 +5,7 @@ const { serializeXbel, parseXbel } = require('../sync/engine/tree.cjs');
 const { index, merge, changes, identify } = require('../sync/engine/model.cjs');
 const { encode, decode } = require('../sync/engine/crypto.cjs');
 const { apply } = require('../sync/engine/local.cjs');
+const mapSettings = require('../sync/engine/map-settings.cjs');
 const clone = value => JSON.parse(JSON.stringify(value));
 const bookmark = (id, title, url = 'https://' + title + '.test') => ({ kind: 'bookmark', id, title, url: new URL(url).href });
 const folder = (id, title, children = []) => ({ kind: 'folder', id, title, children });
@@ -48,6 +49,160 @@ function setup(localTree, remoteTree, extra = {}) {
   return { d, remote, data, writes, args, run: overrides => synchronize({ ...args, ...overrides }) };
 }
 function content(tree) { return tree.children.map(node => ({ kind: node.kind, title: node.title, ...(node.kind === 'bookmark' ? { url: node.url } : { children: content(node) }) })); }
+function mapStorage(values = {}) {
+  return {
+    values,
+    async get(keys) { return Object.fromEntries(keys.map(key => [key, values[key]])); },
+    async set(updates) { Object.assign(values, updates); },
+  };
+}
+
+for (const type of ['google-drive', 'git']) {
+  test(`${type} synchronizes map preferences by ID, including resets and identical bookmarks`, async () => {
+    const a = setup(root([folder('a', 'Folder', [bookmark('one', 'same'), bookmark('two', 'same')]), folder('b', 'Destination')]), null);
+    const b = setup(folder('receiver', ''), null);
+    const aSettings = mapStorage({
+      'superBookmarkMap/order/root': 'folder',
+      'superBookmarkMap/order/a': 'recursive',
+      'superBookmarkMap/private/one': true,
+      'superBookmarkMap/private/b': true,
+      'superBookmarkMap/appearance/blur': 14,
+    });
+    const bSettings = mapStorage({ 'superBookmarkMap/appearance/blur': 4 });
+    const client = type === 'git' ? {
+      ...a.remote,
+      async write(before, payload, name, id, record) {
+        await record('new-commit');
+        return a.remote.write(before, payload, name, id);
+      },
+      async contains() { return false; },
+    } : a.remote;
+    const run = (device, settingsStorage, extra = {}) => device.run({
+      client, settingsStorage,
+      profile: {
+        ...device.args.profile, type,
+        url: 'https://git.test/repo.git', branch: 'main',
+        ...(type === 'google-drive' ? { password: 'encrypted map' } : {}),
+        ...extra,
+      },
+    });
+    await run(a, aSettings);
+    if (type === 'google-drive') {
+      assert.doesNotMatch(client.file.content, /bookmark-map|recursive/);
+      const plain = await decode(client.file.content, 'encrypted map', a.args.profile.bookmark_file);
+      assert.match(plain, /bookmark-map v1/);
+    }
+    await run(b, bSettings);
+    const [received, destination] = b.d.tree.children;
+    const [one, two] = received.children;
+    assert.equal(bSettings.values['superBookmarkMap/order/receiver'], 'folder');
+    assert.equal(bSettings.values['superBookmarkMap/order/' + received.id], 'recursive');
+    assert.equal(bSettings.values['superBookmarkMap/private/' + one.id], true);
+    assert.equal(bSettings.values['superBookmarkMap/private/' + two.id], undefined);
+    assert.equal(bSettings.values['superBookmarkMap/private/' + destination.id], true);
+    assert.equal(bSettings.values['superBookmarkMap/appearance/blur'], 4);
+
+    // Move and rename one occurrence, and reset the other preference on a different device.
+    await b.d.api.move(one.id, { parentId: destination.id, index: 0 });
+    await b.d.api.update(one.id, { title: 'Renamed' });
+    await aSettings.set({ 'superBookmarkMap/order/a': 'manual' });
+    await run(b, bSettings);
+    await run(a, aSettings);
+    await run(b, bSettings);
+    assert.deepEqual(a.d.tree.children[1].children, [bookmark('one', 'Renamed', 'https://same.test/')]);
+    assert.equal(aSettings.values['superBookmarkMap/private/one'], true);
+    assert.equal(bSettings.values['superBookmarkMap/order/' + received.id], 'manual');
+
+    // Verify-only detects a change to preferences without touching bookmarks or files.
+    delete bSettings.values['superBookmarkMap/private/' + one.id];
+    const writes = a.remote.calls.length;
+    assert.deepEqual(await b.run({
+      profile: { ...b.args.profile, type, url: 'https://git.test/repo.git', branch: 'main',
+        ...(type === 'google-drive' ? { password: 'encrypted map' } : {}) },
+      client, settingsStorage: bSettings, dryRun: true,
+    }), { local: 0, server: 1, initial: false });
+    assert.equal(a.remote.calls.length, writes);
+    await run(b, bSettings, { strategy: 'overwrite' });
+    await run(a, aSettings, { strategy: 'slave' });
+    assert.equal(aSettings.values['superBookmarkMap/private/one'], false);
+    const settled = a.remote.calls.length;
+    await run(a, aSettings);
+    await run(b, bSettings);
+    assert.equal(a.remote.calls.length, settled);
+  });
+}
+
+test('a preference checkpoint recovers when local storage commits but loses the response', async () => {
+  const a = setup(root([bookmark('a', 'same')]), null);
+  const b = setup(root([bookmark('b', 'same')]), null);
+  const aSettings = mapStorage({ 'superBookmarkMap/private/a': true });
+  const bSettings = mapStorage();
+  await a.run({ settingsStorage: aSettings });
+  const save = bSettings.set;
+  let writes = 0;
+  bSettings.set = async (values) => {
+    writes++;
+    await save(values);
+    throw Error('storage response lost');
+  };
+  const run = () => b.run({ client: a.remote, settingsStorage: bSettings });
+  await assert.rejects(run, { code: 'SyncLocalWriteFailed' });
+  assert.equal(b.data.profile.journal.pending.type, 'settings');
+  await run();
+  assert.equal(writes, 1);
+  assert.equal(bSettings.values['superBookmarkMap/private/b'], true);
+  assert.equal(b.d.calls.length, 0);
+  assert.equal(b.data.profile.journal, null);
+});
+
+test('a failed preference response never overwrites an unrelated local edit during recovery', async () => {
+  const a = setup(root([bookmark('a', 'one'), bookmark('b', 'two')]), null);
+  const b = setup(root([bookmark('c', 'one'), bookmark('d', 'two')]), null);
+  const aSettings = mapStorage({ 'superBookmarkMap/private/a': true });
+  const bSettings = mapStorage();
+  await a.run({ settingsStorage: aSettings });
+  const save = bSettings.set;
+  let writes = 0;
+  bSettings.set = async (values) => {
+    writes++;
+    await save(values);
+    bSettings.values['superBookmarkMap/private/d'] = true;
+    throw Error('storage response lost');
+  };
+  const run = () => b.run({ client: a.remote, settingsStorage: bSettings });
+  await assert.rejects(run, { code: 'SyncLocalWriteFailed' });
+  await assert.rejects(run, { code: 'SyncLocalTreeChanged' });
+  await run();
+  assert.equal(writes, 1);
+  await a.run({ settingsStorage: aSettings });
+  assert.equal(aSettings.values['superBookmarkMap/private/b'], true);
+});
+
+test('map settings merge independently and reject competing changes to the same policy', () => {
+  const base = root([folder('1', 'Folder')]);
+  const left = clone(base), right = clone(base);
+  left.children[0].openPrivately = true;
+  right.children[0].orderMode = 'folder';
+  const merged = merge(base, left, right).children[0];
+  assert.equal(merged.openPrivately, true);
+  assert.equal(merged.orderMode, 'folder');
+  left.children[0].orderMode = 'recursive';
+  assert.throws(() => merge(base, left, right), { code: 'SyncConflict' });
+});
+
+test('the HTML trailer leaves the bookmark document intact and rejects invalid metadata', () => {
+  const html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><DT><A ID="1" HREF="https://same.test/">same</A></DL>';
+  const tree = root([bookmark('1', 'same')]);
+  tree.children[0].openPrivately = true;
+  const text = mapSettings.append(html, tree);
+  const parse = content => {
+    assert.equal(content, html);
+    return root([bookmark('1', 'same')]);
+  };
+  assert.deepEqual(mapSettings.parse(text, parse), tree);
+  assert.throws(() => mapSettings.parse(text.replace('true,null', 'true,"recursive"'), parse), { code: 'SyncInvalidFile' });
+  assert.throws(() => mapSettings.parse(text.replace('map v1', 'map v2'), parse), { code: 'SyncInvalidFile' });
+});
 test('Git replans after a competing push and reports a same-field conflict without writing', async () => {
   const f = setup(root([bookmark('a', 'seed')]), root([bookmark('1', 'seed')]));
   const profile = { ...f.args.profile, type: 'git', url: 'https://git.test/repo.git', branch: 'main', password: 'git credential' };
@@ -395,12 +550,16 @@ test('encrypted profiles synchronize through the production transport without up
   const f = setup(root([bookmark('local', 'local')]), null), drive = httpDrive(null);
   const client = new GoogleDriveClient({ oauth: f.args.oauth, refreshToken: 'secret', fetchImpl: drive.fetchImpl });
   const profile = { ...f.args.profile, password: 'password' };
-  await f.run({ client, profile });
+  const settingsStorage = mapStorage({ 'superBookmarkMap/private/local': true });
+  await f.run({ client, profile, settingsStorage });
   assert.ok(!drive.file.content.includes('local.test'));
+  assert.doesNotMatch(drive.file.content, /bookmark-map/);
   const plain = await decode(drive.file.content, profile.password, profile.bookmark_file);
-  assert.equal(parseXbel(plain).children[0].title, 'local');
+  const [syncedBookmark] = mapSettings.parse(plain, parseXbel).children;
+  assert.equal(syncedBookmark.title, 'local');
+  assert.equal(syncedBookmark.openPrivately, true);
   const resumed = new GoogleDriveClient({ oauth: f.args.oauth, refreshToken: 'secret', fetchImpl: drive.fetchImpl });
-  await f.run({ client: resumed, profile });
+  await f.run({ client: resumed, profile, settingsStorage });
   assert.equal(drive.calls.filter(call => call.method === 'POST' && call.url.includes('/upload/')).length, 1);
 });
 test('legacy XBEL header and metadata round-trip without loading external DTDs', () => {

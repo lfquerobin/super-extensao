@@ -186,6 +186,7 @@ async function options(account, signal) {
     client: profile.type === "git" ? createGitClient(profile, signal) : undefined,
     bookmarks: chrome.bookmarks,
     storage,
+    settingsStorage: browser.storage.local,
     signal,
     legacy: { cache, mapping },
   };

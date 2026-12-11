@@ -18,6 +18,7 @@ const {
   guard,
 } = require("./model.cjs");
 const local = require("./local.cjs");
+const mapSettings = require("./map-settings.cjs");
 const { normalizeRootTitles, protectRoot } = require("./root.cjs");
 const { decode, encode, fingerprint } = require("./crypto.cjs");
 function prepareRemote(input, previous) {
@@ -111,6 +112,7 @@ async function synchronizeCore({
   oauth,
   bookmarks,
   storage,
+  settingsStorage,
   signal,
   legacy = {},
   client,
@@ -165,7 +167,7 @@ async function synchronizeCore({
       interrupted.root === String(profile.localRoot) &&
       interrupted.strategy === "default" &&
       (profile.strategy || "default") === "default") {
-    const current = await local.read(bookmarks, interrupted.root);
+    const current = await local.read(bookmarks, interrupted.root, interrupted.mapSettings ? settingsStorage : undefined);
     const exactPayload = file.exists && file.id === interrupted.fileId &&
       file.content === interrupted.payload;
     const advancedAfterCommit = git && file.exists && !exactPayload && interrupted.gitCommit &&
@@ -207,7 +209,7 @@ async function synchronizeCore({
     await storage.save(id, copy(state));
   };
   if (!state.journal) {
-    const before = await local.read(bookmarks, profile.localRoot);
+    const before = await local.read(bookmarks, profile.localRoot, settingsStorage);
     check();
     const hints = scopeChanged ? {} : legacy.mapping || {};
     let knownHigh = state.highestId || 0;
@@ -216,8 +218,9 @@ async function synchronizeCore({
         knownHigh = Math.max(knownHigh, Number(value));
     const remote = file.exists
       ? prepareRemote(
-          parse(
-            await decode(file.content, encryptionPassword, profile.bookmark_file)
+          mapSettings.parse(
+            await decode(file.content, encryptionPassword, profile.bookmark_file),
+            parse
           ),
           { ...state, highestId: knownHigh }
         )
@@ -256,7 +259,7 @@ async function synchronizeCore({
         server: remoteChanges.total,
         initial: !previous.tree,
       };
-    const serialized = serialize(target, identified.highestId);
+    const serialized = mapSettings.append(serialize(target, identified.highestId), target);
     // Persist generated IDs and encryption upgrades even if the semantic diff is empty.
     const needsRemote =
       !file.exists ||
@@ -287,6 +290,7 @@ async function synchronizeCore({
       target,
       highestId: identified.highestId,
       mapping: identified.mapping,
+      mapSettings: Boolean(settingsStorage),
       expectedLocal: before,
       pending: null,
       strategy: profile.strategy || "default",
@@ -301,6 +305,7 @@ async function synchronizeCore({
     });
   }
   const journal = state.journal;
+  const journalSettings = journal.mapSettings ? settingsStorage : undefined;
   if (journal.strategy !== (profile.strategy || "default"))
     fail("SyncRecoveryDirection");
   if (journal.scope !== scope || journal.root !== String(profile.localRoot))
@@ -331,7 +336,7 @@ async function synchronizeCore({
           file.content !== journal.before.content)
     )
       fail("SyncRecoveryConflict");
-    if (!same(await local.read(bookmarks, journal.root), journal.expectedLocal))
+    if (!same(await local.read(bookmarks, journal.root, journalSettings), journal.expectedLocal))
       fail("SyncLocalTreeChanged");
     if (journal.needsRemote) {
       try {
@@ -393,7 +398,7 @@ async function synchronizeCore({
   journal.phase = "applying";
   await save(journal);
   await progress(0.6);
-  await local.apply({ bookmarks, journal, save, signal, validate });
+  await local.apply({ bookmarks, settingsStorage: journalSettings, journal, save, signal, validate });
   check();
   const latestRemote = await client.read(profile.bookmark_file);
   if (
@@ -402,7 +407,7 @@ async function synchronizeCore({
     latestRemote.content !== journal.payload
   )
     fail("SyncRecoveryConflict");
-  const finalLocal = await local.read(bookmarks, journal.root);
+  const finalLocal = await local.read(bookmarks, journal.root, journalSettings);
   if (!same(finalLocal, journal.expectedLocal)) fail("SyncLocalTreeChanged");
   const verified = identify(finalLocal, journal.target, {
     tree: journal.target,

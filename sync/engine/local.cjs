@@ -1,6 +1,7 @@
 const { fromBrowserTree, fail } = require("./tree.cjs");
 const { copy, same, index, ROOT } = require("./model.cjs");
-async function read(bookmarks, root) {
+const mapSettings = require("./map-settings.cjs");
+async function read(bookmarks, root, settingsStorage) {
   let data;
   try {
     data = await bookmarks.getSubTree(String(root));
@@ -8,7 +9,9 @@ async function read(bookmarks, root) {
     fail("SyncLocalFolderMissing");
   }
   if (!data?.[0]) fail("SyncLocalFolderMissing");
-  return fromBrowserTree(data[0]);
+  const tree = fromBrowserTree(data[0]);
+  if (settingsStorage) await mapSettings.readLocal(tree, settingsStorage);
+  return tree;
 }
 function find(tree, id) {
   if (String(tree.id) === String(id)) return tree;
@@ -24,6 +27,10 @@ function parent(tree, id) {
     if (result) return result;
   }
 }
+function sameSettings(node, settings) {
+  return node?.kind === settings.kind &&
+    node.openPrivately === settings.openPrivately && node.orderMode === settings.orderMode;
+}
 function simulate(before, op, createdId) {
   const tree = copy(before);
   if (op.type === "create") {
@@ -35,6 +42,12 @@ function simulate(before, op, createdId) {
     if (item.kind === "folder") item.children = [];
     else item.url = op.item.url;
     find(tree, op.parentId).children.splice(op.index, 0, item);
+  } else if (op.type === "settings") {
+    const node = find(tree, op.id);
+    delete node.openPrivately;
+    delete node.orderMode;
+    if (op.openPrivately) node.openPrivately = true;
+    if (op.orderMode) node.orderMode = op.orderMode;
   } else if (op.type === "update") Object.assign(find(tree, op.id), op.details);
   else if (op.type === "move") {
     const old = parent(tree, op.id),
@@ -53,7 +66,7 @@ function simulate(before, op, createdId) {
   }
   return tree;
 }
-function nextOperation(journal, current) {
+function nextOperation(journal, current, settingsStorage) {
   const target = index(journal.target),
     inverse = Object.fromEntries(
       Object.entries(journal.mapping).map(([local, remote]) => [remote, local])
@@ -127,9 +140,23 @@ function nextOperation(journal, current) {
         };
     }
   }
+  if (settingsStorage) {
+    const actual = index(current).nodes;
+    for (const [id, desired] of [[ROOT, journal.target], ...Object.entries(target.nodes)]) {
+      const localId = inverse[id];
+      if (localId === "0") continue;
+      const node = id === ROOT ? current : actual[localId];
+      if (!sameSettings(node, desired))
+        return {
+          type: "settings", id: localId, kind: desired.kind,
+          openPrivately: desired.openPrivately, orderMode: desired.orderMode,
+        };
+    }
+  }
 }
 async function apply({
   bookmarks,
+  settingsStorage,
   journal,
   save,
   signal,
@@ -140,9 +167,24 @@ async function apply({
   };
   while (true) {
     check();
-    const current = await read(bookmarks, journal.root);
+    const current = await read(bookmarks, journal.root, settingsStorage);
     if (journal.pending) {
       const op = journal.pending;
+      if (op.type === "settings") {
+        const node = find(current, op.id);
+        if (sameSettings(node, op)) {
+          journal.expectedLocal = simulate(journal.expectedLocal, op);
+          journal.pending = null;
+          await save(journal);
+          continue;
+        }
+        if (!same(current, journal.expectedLocal) &&
+            sameSettings(node, find(journal.expectedLocal, op.id))) {
+          journal.pending = null;
+          await save(journal);
+          fail("SyncLocalTreeChanged");
+        }
+      }
       if (op.type === "create" && !op.result) {
         const beforeIds = new Set(
           (find(journal.expectedLocal, op.parentId)?.children || []).map(
@@ -159,7 +201,7 @@ async function apply({
         if (candidates.length === 1) op.result = candidates[0].id;
         else if (candidates.length > 1) fail("SyncRecoveryConflict");
       }
-      if (op.type !== "create" || op.result) {
+      if (op.type !== "settings" && (op.type !== "create" || op.result)) {
         const after = simulate(journal.expectedLocal, op, op.result);
         if (same(current, after)) {
           if (op.type === "create")
@@ -175,7 +217,7 @@ async function apply({
       // The API call never committed; retry the already-persisted operation.
     } else {
       if (!same(current, journal.expectedLocal)) fail("SyncLocalTreeChanged");
-      const op = nextOperation(journal, current);
+      const op = nextOperation(journal, current, settingsStorage);
       if (!op) return journal.mapping;
       journal.pending = op;
       await save(journal);
@@ -184,7 +226,24 @@ async function apply({
     await validate();
     try {
       const op = journal.pending;
-      if (op.type === "create") {
+      if (op.type === "settings") {
+        await mapSettings.withLocalLock(op, async () => {
+          check();
+          await validate();
+          const before = await read(bookmarks, journal.root, settingsStorage);
+          if (!same(before, journal.expectedLocal)) {
+            journal.pending = null;
+            await save(journal);
+            fail("SyncLocalTreeChanged");
+          }
+          await mapSettings.saveLocal(settingsStorage, op);
+          const after = await read(bookmarks, journal.root, settingsStorage);
+          if (!sameSettings(find(after, op.id), op)) fail("SyncRecoveryConflict");
+          journal.expectedLocal = simulate(before, op);
+          journal.pending = null;
+          await save(journal);
+        });
+      } else if (op.type === "create") {
         const created = await bookmarks.create({
           parentId: op.parentId,
           index: op.index,
