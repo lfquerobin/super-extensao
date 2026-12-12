@@ -398,7 +398,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(".bm-search [role=status]").textContent, "No matching bookmarks.");
     const mapFrame = query(".bm-viewport");
     const camera = () => [mapFrame.scrollLeft, mapFrame.scrollTop];
-    const home = camera();
+    let home = camera();
     const panCamera = () => mapFrame.scrollBy({ left: 80, top: 60 });
     panCamera();
     const beforeSearchReturn = camera();
@@ -493,6 +493,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(".bm-spotify"), null);
 
 
+    // The viewport was resized from the initial fallback to 800 x 600.
+    await act(async () => key("r"));
+    home = camera();
     await pointerAt(background, 620, 420);
     finishCameraAnimation();
     const defaultPosition = camera();
@@ -797,7 +800,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(guide.textContent, guideTitle);
     assert.equal(guide.title, guideTitle);
     const guideRow = guide.closest(".bm-point");
-    assert.equal(guideRow.style.width, "256px");
+    assert.ok(parseFloat(guideRow.style.width) >= 186);
     assert.ok(parseInt(guideRow.style.width, 10) < guideTitle.length * 8);
     assert.equal(guideRow.dataset.preview, "true");
     assert.equal(node("7").closest(".bm-point").dataset.path, "true");

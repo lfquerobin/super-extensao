@@ -13,7 +13,7 @@ export const mapZoom = 1.08;
 export const longColumnSize = 48;
 const wireCornerRadius = 8;
 const minColumnWidth = 186;
-const maxColumnWidth = 256;
+const maxColumnWidth = 720;
 const columnGap = 34;
 type Segment = [x1: number, y1: number, x2: number, y2: number];
 type Position = { x: number; y: number };
@@ -148,48 +148,88 @@ export function pointerCameraOffset(position: number, extent: number, origin: nu
   return delta * (.16 + .15 * distance ** 2);
 }
 
+// Reveal the active card first, then as much of its branch as will fit.
+export function revealRange(start: number, end: number, scroll: number, extent: number,
+  before = 0, after = 0) {
+  const margin = 16;
+  const room = Math.max(0, extent - (end - start) - margin * 2);
+  const leading = Math.min(room, before);
+  const trailing = Math.min(room - leading, after);
+  if (start - leading < scroll + margin) return start - leading - margin;
+  if (end + trailing > scroll + extent - margin) return end + trailing - extent + margin;
+  return scroll;
+}
+
 export function mapLayout(
   root: Bookmark,
   viewport: { width: number; height: number; centerY: number },
   rootWidth: number,
   titleWidth: (node: Bookmark) => number,
   expanded: ReadonlySet<string>,
+  anchor?: { origin: Point; widths: number[]; floor: number },
 ) {
   const children = root.children ?? [];
   const pitch = 38;
   const longRoot = children.length > longColumnSize;
   const halfHeight = longRoot ? 17 : Math.max(0, (children.length - 1) * pitch / 2) + 17;
-  const rootCenter = Math.max(57, Math.min(500, Math.round(viewport.width * .29)));
+  // All measurements are in canvas units. Parallel branches share a column.
+  const widths: number[] = [];
+  function measure(parent: Bookmark, depth: number) {
+    widths[depth] ??= minColumnWidth;
+    for (const node of parent.children ?? []) {
+      // Padding and borders, two gaps, favicon, trailing icon and rounding.
+      const chrome = 20 + 12 + 15 + (node.url === undefined ? 13 : 12) + 2;
+      widths[depth] = Math.max(widths[depth], Math.ceil(titleWidth(node)) + chrome);
+      if (node.url === undefined && expanded.has(node.id)) measure(node, depth + 1);
+    }
+  }
+  measure(root, 0);
+  const edge = 20;
+  let budget = viewport.width - 2 * edge - rootWidth - widths.length * columnGap;
+  // Give short columns their full width before sharing remaining space.
+  const fixed = anchor?.widths ?? [];
+  fixed.forEach((width, i) => {
+    widths[i] = width;
+    budget -= width;
+  });
+  const order = widths.map((_, i) => i).slice(fixed.length);
+  // A deeper preview must not shrink the row under the pointer.
+  if (!anchor) order.sort((a, b) => widths[a] - widths[b]);
+  for (const [index, depth] of order.entries()) {
+    const fairShare = anchor
+      ? Math.floor(budget + (order.length - index - 1) * columnGap)
+      : Math.floor(budget / (order.length - index));
+    widths[depth] = Math.min(widths[depth], maxColumnWidth,
+      Math.max(minColumnWidth, fairShare));
+    budget -= widths[depth];
+  }
+  const treeWidth = rootWidth + widths.reduce((sum, width) => sum + columnGap + width, 0);
   const origin: Point = {
     node: root,
-    x: Math.max(12, rootCenter - rootWidth / 2),
-    y: Math.max(viewport.centerY, halfHeight + 28),
+    x: anchor?.origin.x ?? Math.max(edge, (viewport.width - treeWidth) / 2),
+    y: anchor?.origin.y ?? Math.max(viewport.centerY, halfHeight + 28),
     width: rootWidth,
     height: 30,
   };
   const points: Point[] = [];
   const wires: Wire[] = [];
   const empty: Point[] = [];
-  let right = origin.x + origin.width + columnGap;
-  let bottom = origin.y + halfHeight;
+  let top = origin.y - 15;
 
   // Each open sibling gets a separate vertical band, including its descendants.
   // Closed rows still use the normal pitch alongside the preceding subtree.
-  function place(parent: Point, floor: number): number {
+  function place(parent: Point, floor: number, depth: number): number {
     const nodes = parent.node.children ?? [];
     const x = parent.x + parent.width + columnGap;
     if (!nodes.length) {
       empty.push(parent);
-      right = Math.max(right, x + minColumnWidth);
       return parent.y;
     }
     const middle = (nodes.length - 1) / 2;
     let y = parent === origin && !longRoot
       ? origin.y - middle * pitch
       : Math.max(floor, parent.y - Math.min(middle, 4) * pitch);
-    const width = nodes.reduce((widest, node) =>
-      Math.min(maxColumnWidth, Math.max(widest, Math.ceil(titleWidth(node)) + 56)), minColumnWidth);
-    right = Math.max(right, x + width);
+    const width = widths[depth];
     const column: Point[] = [];
     wires.push({ parent, children: column });
     let nextBand = floor;
@@ -197,18 +237,31 @@ export function mapLayout(
       const open = node.url === undefined && expanded.has(node.id);
       if (open) y = Math.max(y, nextBand);
       const point = { node, x, y, width, height: 30 };
+      top = Math.min(top, y - 15);
       column.push(point);
       points.push(point);
-      if (open) nextBand = place(point, nextBand) + pitch;
+      if (open) nextBand = place(point, nextBand, depth + 1) + pitch;
       y += pitch;
     }
     return Math.max(y, nextBand) - pitch;
   }
-  bottom = Math.max(bottom, place(origin, 45) + 15);
-
+  // Connectors stay inside the envelope of their endpoints.
+  let floor = anchor?.floor ?? 45;
+  let bottom = Math.max(origin.y, place(origin, floor, 0)) + 15;
+  const fitsY = bottom - top <= 2 * Math.min(viewport.centerY, viewport.height - viewport.centerY) - 32;
+  if (!anchor && fitsY) {
+    const shift = viewport.centerY - (top + bottom) / 2;
+    floor = Math.max(15, floor + shift);
+    origin.y += shift;
+    for (const point of points) point.y += shift;
+    top += shift;
+    bottom += shift;
+  }
+  const right = origin.x + treeWidth;
   return {
-    origin, points, wires, empty,
-    width: Math.max(viewport.width, right + 200),
-    height: Math.max(viewport.height + origin.y - viewport.centerY, bottom + 28),
+    origin, points, wires, empty, widths, fitsY, floor,
+    bounds: { left: origin.x, right, top, bottom },
+    width: Math.max(viewport.width, right + edge),
+    height: Math.max(viewport.height, bottom + 16),
   };
 }

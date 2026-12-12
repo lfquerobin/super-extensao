@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
+const { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, mapZoom, revealRange, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
@@ -15,7 +15,7 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(scene.points.length, 2);
   assert.equal(scene.height, viewport.height);
   assert.equal(scene.origin.y, viewport.centerY);
-  assert.equal(scene.origin.x + scene.origin.width / 2, 348);
+  assert.equal(scene.origin.x + first.x + first.width, viewport.width);
   assert.equal(second.y - first.y, 38);
   assert.equal((first.y + second.y) / 2, scene.origin.y);
   const trunk = (scene.origin.x + scene.origin.width + first.x) / 2;
@@ -30,7 +30,7 @@ test("the map connects only direct children to the centered root", () => {
 
   const entered = mapLayout(heavy, viewport, 132, titleWidth, new Set());
   assert.equal(entered.origin.node.id, "heavy");
-  assert.equal(entered.origin.x + entered.origin.width / 2, 348);
+  assert.equal(entered.bounds.left + entered.bounds.right, viewport.width);
   assert.equal(entered.points.length, 60);
   assert.ok(entered.points[0].y > 0);
   assert.ok(entered.points.at(-1).y < entered.height);
@@ -39,7 +39,7 @@ test("the map connects only direct children to the centered root", () => {
   const finalLink = { id: "final", title: "A very long title ".repeat(16), url: "https://example.test/final" };
   const nested = { id: "nested", title: "Long active folder", children: [finalLink] };
   light.children.push(nested);
-  const preview = mapLayout(root, viewport, 66, titleWidth, new Set(["light", "nested"]));
+  const preview = mapLayout(root, viewport, 66, titleWidth, new Set(["light", "nested"]), scene);
   assert.equal(preview.wires.length, 3);
   assert.deepEqual(preview.points.slice(0, 2), scene.points);
   assert.equal(preview.wires[1].parent.node.id, "light");
@@ -72,11 +72,11 @@ test("the map connects only direct children to the centered root", () => {
   }
   const compact = mapLayout(light, viewport, 66, () => 40, new Set());
   assert.ok(compact.points.every(point => point.width === 186));
-  assert.equal(first.width, 256);
+  assert.equal(first.width, 720);
   assert.ok(first.width < titleWidth(heavy));
-  assert.ok(wire.children.every(point => point.width === titleWidth(nested) + 56));
+  assert.ok(wire.children.every(point => point.width === titleWidth(nested) + 62));
   assert.equal(preview.points.at(-1).node.id, "final");
-  assert.equal(preview.points.at(-1).width, 256);
+  assert.equal(preview.points.at(-1).width, 186);
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 
@@ -169,4 +169,45 @@ test("pointer camera displacement responds to movement on either side of the ori
   assert.ok(shift(700, 720) > shift(240, 260));
   assert.ok(shift(50, 30) < shift(240, 220));
   assert.equal(shift(250, 320), -shift(320, 250));
+});
+
+test("the complete tree is centered below controls and uses the measured title at map zoom", () => {
+  for (const [width, height] of [[1920, 1080], [1366, 768], [720, 640]]) {
+    for (const inset of [52, 115]) {
+      const view = { width: width / mapZoom, height: (height - 69) / mapZoom,
+        centerY: (height - 69 + inset) / (2 * mapZoom) };
+      for (const count of [1, 6]) {
+        const links = Array.from({ length: count }, (_, i) => ({ id: String(i), url: "https://example.test/" + i,
+          measured: i === 2 ? 420 : 40 + i * 10 }));
+        const folder = { id: "folder", children: links };
+        const scene = mapLayout({ id: "root", children: [folder] }, view, 105, n => n.measured ?? 65, new Set(["folder"]));
+        const { left, right, top, bottom } = scene.bounds;
+        assert.ok(Math.abs((left + right) * mapZoom - width) < .01);
+        assert.ok(Math.abs((top + bottom) * mapZoom - (height - 69 + inset)) < .01);
+        const rows = scene.wires[1].children;
+        for (const [index, point] of rows.entries()) {
+          assert.equal(point.x, rows[0].x);
+          assert.equal(point.width, rows[0].width);
+          assert.ok(Math.abs(point.y - rows[0].y - index * 38) < .001);
+          if (width >= 1366) assert.ok(point.width >= point.node.measured + 61);
+        }
+      }
+    }
+  }
+});
+
+test("overflow keeps a deep active row visible and allows returning to the root", () => {
+  const links = Array.from({ length: 65 }, (_, i) => ({ id: String(i), url: "https://example.test/" + i }));
+  const root = { id: "root", children: [{ id: "a", children: [{ id: "b", children: links }] }] };
+  const view = { width: 480 / mapZoom, height: 600 / mapZoom, centerY: 350 / mapZoom };
+  const scene = mapLayout(root, view, 100, () => 360, new Set(["a", "b"]));
+  assert.ok(scene.bounds.right > view.width && !scene.fitsY);
+  const last = scene.points.at(-1);
+  const x = revealRange(last.x * mapZoom, (last.x + last.width) * mapZoom, 0, 480);
+  const y = revealRange((last.y - 15) * mapZoom, (last.y + 15) * mapZoom, 100, 500);
+  assert.ok(x > 0 && y > 100);
+  assert.ok(last.x * mapZoom >= x + 16 && (last.x + last.width) * mapZoom <= x + 464);
+  assert.ok((last.y - 15) * mapZoom >= y + 16 && (last.y + 15) * mapZoom <= y + 484);
+  assert.equal(revealRange(50, 250, 0, 480, 0, 900), 34);
+  assert.equal(revealRange(50, 250, x, 480), 34);
 });

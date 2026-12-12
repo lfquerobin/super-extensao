@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { defaultPointerSensitivity } from "./browserBookmarks";
-import { mapZoom, pointerCameraOffset } from "./mapLayout";
-import type { Point } from "./mapLayout";
+import { pointerCameraOffset } from "./mapLayout";
 
 type CameraPosition = { left: number; top: number };
 type Drag = CameraPosition & { pointer: number; button: number; x: number; y: number; moved?: boolean };
@@ -11,12 +10,11 @@ type WheelPan = { target: CameraPosition; base: CameraPosition; responseTime: nu
 
 type PointerPosition = Pick<PointerEvent, "pointerType" | "clientX" | "clientY">;
 
-export function useBookmarkCamera({ active, viewport, itemDrag, origin, centerY, marginX, rootScrollTop,
+export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX, rootScrollTop,
   pointerSensitivity, panningDisabled, onDragStart, canFollowPointer }: {
   active: boolean;
   viewport: RefObject<HTMLDivElement>;
   itemDrag: MutableRefObject<unknown>;
-  origin: Point;
   centerY: number;
   marginX: number;
   rootScrollTop: number;
@@ -68,16 +66,15 @@ export function useBookmarkCamera({ active, viewport, itemDrag, origin, centerY,
 
   const cameraAtPointer = useCallback((frame: HTMLDivElement, x: number, y: number, reducedMotion: boolean): CameraPosition => {
     const bounds = frame.getBoundingClientRect();
-    const rootX = (origin.x + origin.width / 2) * mapZoom;
     const pageHeight = frame.ownerDocument.defaultView?.innerHeight ?? bounds.bottom;
     const localX = Math.max(0, Math.min(bounds.width, x - bounds.left));
     const localY = Math.max(0, Math.min(pageHeight, y)) - bounds.top;
     const gain = pointerSensitivityRef.current / defaultPointerSensitivity * (reducedMotion ? .5 : 1);
     return {
-      left: marginX + pointerCameraOffset(localX, bounds.width, rootX) * gain,
+      left: marginX + pointerCameraOffset(localX, bounds.width, bounds.width / 2) * gain,
       top: rootScrollTop + pointerCameraOffset(localY, bounds.height, centerY) * gain,
     };
-  }, [marginX, rootScrollTop, origin, centerY]);
+  }, [marginX, rootScrollTop, centerY]);
 
   const applyWheelPan = useCallback(function advance(frame: HTMLDivElement, motion: WheelPan, time: number) {
     const left = frame.scrollLeft, top = frame.scrollTop;
