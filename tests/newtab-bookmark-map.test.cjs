@@ -1794,7 +1794,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(locate());
     await toggleGoogle();
     assert.deepEqual(options(), [google]);
-    assert.ok(query(".bm-search-field > svg"));
+    assert.ok(query(".bm-search-field > i > svg"));
+    assert.ok(query('.bm-search [role="option"] > i > svg'));
     assert.equal(search().placeholder, "Search Google");
     assert.equal(locate(), null);
     assert.equal(tabs.length, beforeToggle);
@@ -1817,7 +1818,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     for (const method of ["click", "keyboard"]) {
       await toggleGoogle();
       assert.deepEqual(options(), []);
-      assert.ok(query(".bm-search-field > svg"));
+      assert.ok(query(".bm-search-field > i > svg"));
       await searchFor("ranking");
       assert.deepEqual(options(), [google]);
       if (method === "click") {
