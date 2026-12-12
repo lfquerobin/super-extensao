@@ -6,12 +6,12 @@ const { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPrevi
 test("folder counters reserve a gap and digit widths without shifting link-only columns", () => {
   const folder = { id: "a", children: [{ id: "b", url: "https://example.test" }] };
   const layout = count => mapLayout({ id: "root", children: [folder] },
-    { width: 1200, height: 600, centerY: 300 }, 66, () => 180, new Set(["a"]),
+    { width: 1200, height: 600, centerY: 300 }, 66, () => 160, new Set(["a"]),
     undefined, new Map([["a", count]]));
   const [parent, child] = layout(1234).points;
-  assert.equal(parent.width, 180 + 62 + 6 + 4 * 7);
+  assert.equal(parent.width, 160 + 62 + 6 + 4 * 7);
   assert.equal(parent.width - layout(0).points[0].width, 21);
-  assert.equal(child.width, 180 + 61);
+  assert.equal(child.width, 160 + 61);
   assert.equal(child.x, parent.x + parent.width + 34);
 });
 
@@ -82,16 +82,16 @@ test("the map connects only direct children to the centered root", () => {
   for (let index = 0; index < preview.wires.length - 1; index++) {
     const nextX = preview.wires[index + 1].children[0].x;
     for (const point of preview.wires[index].children) {
-      assert.equal(point.x + point.width + 34, nextX);
+      assert.ok(point.x + point.width + 34 <= nextX);
     }
   }
   const compact = mapLayout(light, viewport, 66, () => 40, new Set());
-  assert.ok(compact.points.every(point => point.width === 186));
-  assert.equal(first.width, 720);
+  assert.ok(compact.points.every(point => point.width === (point.node.url ? 200 : 186)));
+  assert.equal(first.width, 260);
   assert.ok(first.width < titleWidth(heavy));
-  assert.ok(wire.children.every(point => point.width === titleWidth(nested) + 62));
+  assert.ok(wire.children.every(point => point.width === (point.node.url ? 200 : titleWidth(nested) + 62)));
   assert.equal(preview.points.at(-1).node.id, "final");
-  assert.equal(preview.points.at(-1).width, 186);
+  assert.equal(preview.points.at(-1).width, 320);
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 
@@ -104,10 +104,10 @@ test("parallel folders reserve space for long columns, nested branches and empty
   const layout = ids => mapLayout({ id: "root", children: folders },
     { width: 480, height: 320, centerY: 160 }, 66, () => 120, new Set(ids));
   const scene = layout(["a", "nested", "b", "empty"]);
-  const [root, a, nested, b] = scene.wires;
+  const [root, a, b, nested] = scene.wires;
   assert.equal(a.parent, root.children[0]);
   assert.equal(b.parent, root.children[1]);
-  assert.ok(b.parent.y >= nested.children.at(-1).y + 38);
+  assert.equal(b.parent.y - a.parent.y, 38);
   assert.ok(b.children[0].y >= a.children.at(-1).y + 38);
   assert.ok(scene.empty[0].y >= b.children.at(-1).y + 38);
   assert.ok(scene.height > scene.empty[0].y);
@@ -186,7 +186,7 @@ test("pointer camera displacement responds to movement on either side of the ori
   assert.equal(shift(250, 320), -shift(320, 250));
 });
 
-test("the complete tree is centered below controls and uses the measured title at map zoom", () => {
+test("the initial column stays centered below controls and uses the measured title at map zoom", () => {
   for (const [width, height] of [[1920, 1080], [1366, 768], [720, 640]]) {
     for (const inset of [52, 115]) {
       const view = { width: width / mapZoom, height: (height - 69) / mapZoom,
@@ -197,14 +197,14 @@ test("the complete tree is centered below controls and uses the measured title a
         const folder = { id: "folder", children: links };
         const scene = mapLayout({ id: "root", children: [folder] }, view, 105, n => n.measured ?? 65, new Set(["folder"]));
         const { left, right, top, bottom } = scene.bounds;
-        assert.ok(Math.abs((left + right) * mapZoom - width) < .01);
+        assert.ok(Math.abs((left + scene.points[0].x + scene.points[0].width) * mapZoom - width) < .01);
         assert.ok(Math.abs((top + bottom) * mapZoom - (height - 69 + inset)) < .01);
         const rows = scene.wires[1].children;
         for (const [index, point] of rows.entries()) {
           assert.equal(point.x, rows[0].x);
           assert.equal(point.width, rows[0].width);
           assert.ok(Math.abs(point.y - rows[0].y - index * 38) < .001);
-          if (width >= 1366) assert.ok(point.width >= point.node.measured + 61);
+          assert.ok(point.width >= Math.min(320, point.node.measured + 61));
         }
       }
     }
@@ -225,4 +225,47 @@ test("overflow keeps a deep active row visible and allows returning to the root"
   assert.ok((last.y - 15) * mapZoom >= y + 16 && (last.y + 15) * mapZoom <= y + 484);
   assert.equal(revealRange(50, 250, 0, 480, 0, 900), 34);
   assert.equal(revealRange(50, 250, x, 480), 34);
+});
+
+test("comparison packs groups around the active row and a preview preserves pinned cards", () => {
+  const folders = Array.from({ length: 15 }, (_, i) => ({
+    id: ["Tools", "Education", "Social", "Archive"][i - 6] ?? "folder-" + i,
+    children: Array.from({ length: [3, 7, 5, 60][i - 6] ?? 0 }, (_, j) =>
+      ({ id: i + "-" + j, url: "https://example.test/" + j })),
+  }));
+  const root = { id: "root", children: [...folders, { id: "long", url: "https://example.test" }] };
+  for (const [width, height] of [[1920, 1080], [1366, 768], [640, 600]]) {
+    const view = { width: width / mapZoom, height: height / mapZoom, centerY: height / 2 / mapZoom };
+    const layout = (ids, anchor) => mapLayout(root, view, 90, node =>
+      node.id === "long" || node.id === "9-0" ? 900 : 70, new Set(ids), anchor,
+      new Map([["Tools", 1234]]), ["root", "Social"]);
+    const ids = ["Tools", "Education", "Social"];
+    const pinned = layout(ids);
+    const [main, tools, education, social] = pinned.wires;
+    assert.equal(main.children.at(-1).width, 320);
+    assert.ok(main.children[6].width <= 260);
+    for (const [i, row] of main.children.entries())
+      assert.equal(row.y, main.children[0].y + i * 38);
+    if (width >= 1366) {
+      assert.ok(tools.children[0].y >= 31);
+      assert.ok(social.children.at(-1).y <= view.height - 31);
+    }
+    if (width !== 1366) {
+      assert.equal(social.children[2].y, social.parent.y);
+      assert.ok(social.parent.trunkX > education.parent.trunkX);
+    } else {
+      // The group shifts down just enough for the first row to fit.
+      assert.equal(tools.children[0].y, 31);
+      assert.ok(education.parent.trunkX > social.parent.trunkX);
+    }
+    assert.ok(tools.children.at(-1).y + 38 < education.children[0].y);
+    assert.ok(education.children.at(-1).y + 38 < social.children[0].y);
+    assert.notEqual(tools.parent.trunkX, education.parent.trunkX);
+    const preview = layout([...ids, "Archive"], pinned);
+    for (const { node, x, y, width } of pinned.points) {
+      const point = preview.points.find(p => p.node === node);
+      assert.deepEqual([point.x, point.y, point.width], [x, y, width]);
+    }
+    assert.equal(preview.wires.at(-1).children.length, 60);
+  }
 });

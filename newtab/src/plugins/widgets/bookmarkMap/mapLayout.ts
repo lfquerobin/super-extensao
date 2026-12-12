@@ -3,6 +3,7 @@ import type { Bookmark } from "./browserBookmarks";
 export type Point = {
   node: Bookmark;
   linkCount?: number;
+  trunkX?: number;
   x: number;
   y: number;
   width: number;
@@ -13,8 +14,6 @@ type Wire = { parent: Point; children: Point[] };
 export const mapZoom = 1.08;
 export const longColumnSize = 48;
 const wireCornerRadius = 8;
-const minColumnWidth = 186;
-const maxColumnWidth = 720;
 const columnGap = 34;
 type Segment = [x1: number, y1: number, x2: number, y2: number];
 type Position = { x: number; y: number };
@@ -23,7 +22,7 @@ type CorridorTarget = { nearX: number; farX: number; top: number; bottom: number
 function wireTrunkSegments(origin: Point, children: readonly Point[]): Segment[] {
   if (!children.length) return [];
   const start = origin.x + origin.width;
-  const trunk = (start + children[0].x) / 2;
+  const trunk = origin.trunkX ?? (start + children[0].x) / 2;
   const minY = Math.min(origin.y, children[0].y);
   const maxY = Math.max(origin.y, children[children.length - 1].y);
   return [
@@ -169,104 +168,121 @@ export function mapLayout(
   rootWidth: number,
   titleWidth: (node: Bookmark) => number,
   expanded: ReadonlySet<string>,
-  anchor?: { origin: Point; widths: number[]; floor: number },
+  anchor?: { origin: Point; widths: number[]; cardWidths: Map<string, number>; groups: Map<string, number> },
   linkCounts?: ReadonlyMap<string, number>,
+  activePath: readonly string[] = [],
 ) {
-  const children = root.children ?? [];
   const pitch = 38;
-  const longRoot = children.length > longColumnSize;
-  const halfHeight = longRoot ? 17 : Math.max(0, (children.length - 1) * pitch / 2) + 17;
-  // All measurements are in canvas units. Parallel branches share a column.
-  const widths: number[] = [];
-  function measure(parent: Bookmark, depth: number) {
-    widths[depth] ??= minColumnWidth;
-    for (const node of parent.children ?? []) {
-      // Padding and borders, two gaps, favicon, trailing icon and rounding.
-      const chrome = 20 + 12 + 15 + (node.url === undefined ? 13 : 12) + 2;
-      const count = linkCounts?.get(node.id);
-      // One additional flex gap and space for each tabular digit at 11px.
-      const counter = count === undefined ? 0 : 6 + String(count).length * 7;
-      widths[depth] = Math.max(widths[depth], Math.ceil(titleWidth(node)) + chrome + counter);
-      if (node.url === undefined && expanded.has(node.id)) measure(node, depth + 1);
-    }
-  }
-  measure(root, 0);
   const edge = 20;
-  let budget = viewport.width - 2 * edge - rootWidth - widths.length * columnGap;
-  // Give short columns their full width before sharing remaining space.
-  const fixed = anchor?.widths ?? [];
-  fixed.forEach((width, i) => {
-    widths[i] = width;
-    budget -= width;
-  });
-  const order = widths.map((_, i) => i).slice(fixed.length);
-  // A deeper preview must not shrink the row under the pointer.
-  if (!anchor) order.sort((a, b) => widths[a] - widths[b]);
-  for (const [index, depth] of order.entries()) {
-    const fairShare = anchor
-      ? Math.floor(budget + (order.length - index - 1) * columnGap)
-      : Math.floor(budget / (order.length - index));
-    widths[depth] = Math.min(widths[depth], maxColumnWidth,
-      Math.max(minColumnWidth, fairShare));
-    budget -= widths[depth];
-  }
-  const treeWidth = rootWidth + widths.reduce((sum, width) => sum + columnGap + width, 0);
-  const origin: Point = {
-    node: root,
-    x: anchor?.origin.x ?? Math.max(edge, (viewport.width - treeWidth) / 2),
-    y: anchor?.origin.y ?? Math.max(viewport.centerY, halfHeight + 28),
-    width: rootWidth,
-    height: 30,
-  };
+  const groupGap = 10;
+  const available = 2 * Math.min(viewport.centerY, viewport.height - viewport.centerY);
+  const widths: number[] = [];
+  const cardWidths = new Map<string, number>();
+  const groups = new Map<string, number>();
   const points: Point[] = [];
   const wires: Wire[] = [];
   const empty: Point[] = [];
-  let top = origin.y - 15;
+  const origin: Point = {
+    node: root, width: Math.min(120, Math.max(80, rootWidth)), height: 30,
+    x: 0, y: anchor?.origin.y ?? viewport.centerY,
+  };
+  let top = origin.y - 15, bottom = origin.y + 15;
+  let parents = [origin];
+  let right = 0;
+  for (let depth = 0; parents.length; depth++) {
+    const rows = parents.map(parent => {
+      const nodes = parent.node.children ?? [];
+      const count = Math.max(1, nodes.length);
+      const middle = (count - 1) / 2;
+      const fits = (count - 1) * pitch + 62 <= available;
+      const offset = depth === 0 ? (count > longColumnSize ? 0 : middle) : fits ? middle : Math.min(middle, 4);
+      const fixed = anchor?.groups.get(parent.node.id);
+      return { parent, nodes, height: count * pitch, y: fixed ?? parent.y - offset * pitch, fixed };
+    });
 
-  // Each open sibling gets a separate vertical band, including its descendants.
-  // Closed rows still use the normal pitch alongside the preceding subtree.
-  function place(parent: Point, floor: number, depth: number): number {
-    const nodes = parent.node.children ?? [];
-    const x = parent.x + parent.width + columnGap;
-    if (!nodes.length) {
-      empty.push(parent);
-      return parent.y;
+    // Allocate only this column. A grandchild never changes its parent's pitch.
+    if (!anchor) {
+      const pivot = Math.max(0, rows.findIndex(row => activePath.includes(row.parent.node.id)));
+      // If every group fits, constrain the active group's preferred center
+      // just enough to leave room on either side for its siblings.
+      if (depth && rows.length > 1) {
+        const space = (sum: number, row: typeof rows[number]) => sum + row.height + groupGap;
+        const before = rows.slice(0, pivot).reduce(space, 0);
+        const after = rows.slice(pivot).reduce(space, 0) - groupGap - pitch;
+        const min = viewport.centerY - available / 2 + 31 + before;
+        const max = viewport.centerY + available / 2 - 31 - after;
+        if (min <= max) rows[pivot].y = Math.max(min, Math.min(max, rows[pivot].y));
+      }
+      for (let i = pivot - 1; i >= 0; i--)
+        rows[i].y = Math.min(rows[i].y, rows[i + 1].y - rows[i].height - groupGap);
+      for (let i = pivot + 1; i < rows.length; i++)
+        rows[i].y = Math.max(rows[i].y, rows[i - 1].y + rows[i - 1].height + groupGap);
+    } else {
+      // A single preview path adds at most one group per depth. Find the
+      // nearest free interval without displacing any pinned group.
+      for (const row of rows) {
+        if (row.fixed !== undefined) continue;
+        let above = row.y, below = row.y;
+        for (const other of rows) {
+          if (other.fixed !== undefined && below < other.y + other.height + groupGap && below + row.height + groupGap > other.y)
+            below = other.y + other.height + groupGap;
+        }
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const other = rows[i];
+          if (other.fixed !== undefined && above < other.y + other.height + groupGap && above + row.height + groupGap > other.y)
+            above = other.y - row.height - groupGap;
+        }
+        row.y = row.y - above < below - row.y ? above : below;
+      }
     }
-    const middle = (nodes.length - 1) / 2;
-    let y = parent === origin && !longRoot
-      ? origin.y - middle * pitch
-      : Math.max(floor, parent.y - Math.min(middle, 4) * pitch);
-    const width = widths[depth];
-    const column: Point[] = [];
-    wires.push({ parent, children: column });
-    let nextBand = floor;
-    for (const node of nodes) {
-      const open = node.url === undefined && expanded.has(node.id);
-      if (open) y = Math.max(y, nextBand);
-      const point = { node, linkCount: linkCounts?.get(node.id), x, y, width, height: 30 };
+
+    let folderWidth = 186, linkWidth = 200;
+    for (const { nodes } of rows) for (const node of nodes) {
+      const title = Math.ceil(titleWidth(node));
+      const count = linkCounts?.get(node.id);
+      const counter = count === undefined ? 0 : 6 + String(count).length * 7;
+      if (node.url === undefined) folderWidth = Math.max(folderWidth, Math.min(depth ? 280 : 260, title + 62 + counter));
+      else linkWidth = Math.max(linkWidth, Math.min(320, title + 61));
+    }
+    const column = rows.reduce((width, row) => row.nodes.reduce((max, node) =>
+      Math.max(max, node.url === undefined ? folderWidth : linkWidth), width), 0);
+    widths.push(anchor?.widths[depth] ?? (column || 200));
+    if (!depth) {
+      origin.x = anchor?.origin.x ?? Math.max(edge, (viewport.width - origin.width - columnGap - widths[0]) / 2);
+      right = origin.x + origin.width;
+    }
+    const x = right + columnGap;
+    const next: Point[] = [];
+    for (const [index, { parent, nodes, y, height }] of rows.entries()) {
+      groups.set(parent.node.id, y);
       top = Math.min(top, y - 15);
-      column.push(point);
-      points.push(point);
-      if (open) nextBand = place(point, nextBand, depth + 1) + pitch;
-      y += pitch;
+      bottom = Math.max(bottom, y + height - pitch + 15);
+      // Outer groups turn closer to the source, leaving the inner
+      // lanes clear even when several trunks span the same vertical range.
+      const rank = y + height - pitch < parent.y ? index + 1
+        : y > parent.y ? rows.length - index : rows.length;
+      if (depth && (rows.length > 1 || parent.x + parent.width !== right)) parent.trunkX = right + columnGap * rank / (rows.length + 1);
+      if (!nodes.length) {
+        empty.push({ ...parent, x, y });
+        continue;
+      }
+      const children = nodes.map((node, i) => {
+        const width = anchor?.cardWidths.get(node.id) ??
+          Math.min(widths[depth], node.url === undefined ? folderWidth : linkWidth);
+        cardWidths.set(node.id, width);
+        const point = { node, linkCount: linkCounts?.get(node.id), x, y: y + i * pitch, width, height: 30 };
+        points.push(point);
+        if (node.url === undefined && expanded.has(node.id)) next.push(point);
+        return point;
+      });
+      wires.push({ parent, children });
     }
-    return Math.max(y, nextBand) - pitch;
+    parents = next;
+    right = x + widths[depth];
   }
-  // Connectors stay inside the envelope of their endpoints.
-  let floor = anchor?.floor ?? 45;
-  let bottom = Math.max(origin.y, place(origin, floor, 0)) + 15;
-  const fitsY = bottom - top <= 2 * Math.min(viewport.centerY, viewport.height - viewport.centerY) - 32;
-  if (!anchor && fitsY) {
-    const shift = viewport.centerY - (top + bottom) / 2;
-    floor = Math.max(15, floor + shift);
-    origin.y += shift;
-    for (const point of points) point.y += shift;
-    top += shift;
-    bottom += shift;
-  }
-  const right = origin.x + treeWidth;
+  const fitsY = bottom - top <= available - 32;
   return {
-    origin, points, wires, empty, widths, fitsY, floor,
+    origin, points, wires, empty, widths, cardWidths, fitsY, groups,
     bounds: { left: origin.x, right, top, bottom },
     width: Math.max(viewport.width, right + edge),
     height: Math.max(viewport.height, bottom + 16),

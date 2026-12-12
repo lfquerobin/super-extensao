@@ -546,12 +546,14 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   font: var(--font-body)/1.4 var(--ui-font);
   text-align: center;
 }
-.bm-wires { position: absolute; inset: 0; pointer-events: none; }
+.bm-center { position: absolute; z-index: 4; left: var(--bm-inset); bottom: var(--space-3); }
+.bm-wires { overflow: visible; position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
 .bm-point { position: absolute; z-index: 2; }
 .bm-dialog .bm-point[data-active-path] > .bm-node {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--surface), var(--accent) 10%);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--surface), var(--accent) 15%);
 }
 .bm-point[data-path] > .bm-node > i:last-child { transform: rotate(90deg); }
 .bm-point[data-path]:not([data-pinned]) > .bm-node { border-style: dashed; }
@@ -562,7 +564,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   position: absolute;
   inset: 0;
   z-index: 3;
-  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  background: color-mix(in srgb, var(--bg) 25%, transparent);
   opacity: var(--bm-scrim-opacity, 0);
   pointer-events: none;
   transition: opacity .16s ease;

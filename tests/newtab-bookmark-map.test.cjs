@@ -291,7 +291,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       const button = node(id);
       assert.equal(button.querySelector(".bm-link-count").textContent, String(count));
       const label = `${findBookmark(id).title} · ${count} ${count === 1 ? "link" : "links"} in this folder and its subfolders`;
-      assert.equal(button.title, label);
+      assert.equal(button.title, label + " · Ctrl + click or Ctrl + Enter to keep other folders open");
+      assert.equal(button.getAttribute("aria-keyshortcuts"), "Control+Enter");
       assert.equal(button.getAttribute("aria-label"), label);
     };
     checkCount("2", 0);
@@ -796,14 +797,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => cameraMenuToggle.click());
     const beforeMenuMove = camera();
     await pointerAt(query('[data-tools-for="4"] button'), 200, 200);
-    assert.equal(animationFrames.size, 1);
-    stepCameraAnimation();
-    assert.ok(camera()[0] < beforeMenuMove[0]);
-    finishCameraAnimation();
-    const afterMenuMove = camera();
+    assert.equal(animationFrames.size, 0);
+    assert.deepEqual(camera(), beforeMenuMove);
     await pointerAt(cameraMenuToggle, 650, 260);
     finishCameraAnimation();
-    assert.ok(camera()[0] > afterMenuMove[0]);
+    assert.deepEqual(camera(), beforeMenuMove);
     assert.equal(cameraMenuToggle.getAttribute("aria-expanded"), "true");
     await act(async () => cameraMenuToggle.click());
     delete mapFrame.getBoundingClientRect;
@@ -964,7 +962,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => node("7").click());
     assert.ok(node("9"));
     assert.deepEqual(Array.from(background.querySelectorAll("[data-active-path] > [data-bookmark-id]"), b => b.dataset.bookmarkId), ["4", "6", "7"]);
-    await act(async () => node("2").click());
+    await act(async () => node("2").dispatchEvent(new w.MouseEvent("click", { bubbles: true, ctrlKey: true })));
     assert.ok(node("9"));
     assert.ok(background.querySelector(".bm-empty"));
     await act(async () => node("2").click());
@@ -1256,6 +1254,51 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const frame = query(".bm-viewport");
     const canvas = query(".bm-canvas");
     const rootOffset = frame.scrollLeft;
+    // A synthetic import exercises comparison, ordinary navigation and removal.
+    const bar = tree.children[0];
+    const folders = Array.from({ length: 15 }, (_, i) => ({
+      id: "test-" + i, title: ["Tools", "Education", "Social"][i] ?? "Folder " + i, parentId: bar.id,
+      children: Array.from({ length: [3, 7, 5, 60][i] ?? 0 }, (_, j) => ({
+        id: "child-" + i + "-" + j, title: "Item " + j, parentId: "test-" + i, children: [],
+      })),
+    }));
+    bar.children.push(...folders);
+    await act(async () => { bookmarks.onImportEnded.fire(); await settle(); });
+    const row = i => node(folders[i].id);
+    const pinned = () => folders.filter((_, i) => row(i)?.parentElement.dataset.pinned).map(f => f.title);
+    const positions = () => folders.map((_, i) => row(i).parentElement.style.top);
+    const initial = positions();
+    for (const i of [0, 1, 2]) {
+      await hover(folders[i].id);
+      await act(async () => row(i).click());
+      assert.deepEqual(positions(), initial);
+    }
+    assert.deepEqual(pinned(), ["Social"]);
+    await act(async () => row(0).click());
+    await act(async () => row(1).dispatchEvent(new w.MouseEvent("click", { bubbles: true, ctrlKey: true })));
+    await act(async () => { row(2).focus(); key("Enter", { ctrlKey: true }); });
+    assert.deepEqual(pinned(), ["Tools", "Education", "Social"]);
+    assert.deepEqual(positions(), initial);
+    await act(async () => query(".bm-center").click());
+    await act(async () => row(1).click());
+    assert.deepEqual(pinned(), ["Tools", "Social"]);
+    await hover(folders[1].id);
+    await hover(folders[3].id);
+    await act(async () => key("Escape"));
+    assert.equal(node("child-3-0"), null);
+    assert.deepEqual(pinned(), ["Tools", "Social"]);
+    await act(async () => node("child-2-0").click());
+    await act(async () => node("child-2-1").click());
+    assert.equal(node("child-2-0").getAttribute("aria-expanded"), "false");
+    assert.deepEqual(pinned(), ["Tools", "Social"]);
+    await act(async () => key("Escape"));
+    assert.equal(doc.activeElement, node("child-2-1"));
+    assert.equal(current(), "Social");
+    bar.children.splice(-folders.length);
+    await act(async () => { bookmarks.onRemoved.fire("test-2"); await settle(); });
+    assert.equal(doc.activeElement, node("0"));
+    assert.equal(current(), "Bookmark root");
+    await act(async () => node("0").click());
     const archiveLinks = Array.from({ length: 400 }, (_, index) => ({
       id: String(10 + index), parentId: archive.id, title: `Favorito ${index} · ${"Título longo ".repeat(12)}`, url: `https://example.test/${index}`,
     }));

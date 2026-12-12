@@ -8,7 +8,7 @@ type Drag = CameraPosition & { pointer: number; button: number; x: number; y: nu
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
 type WheelPan = { target: CameraPosition; base: CameraPosition; responseTime: number; request?: number; lastFrame?: number };
 
-type PointerPosition = Pick<PointerEvent, "pointerType" | "clientX" | "clientY">;
+type PointerPosition = { target?: EventTarget | null } & Pick<PointerEvent, "pointerType" | "clientX" | "clientY">;
 
 export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX, rootScrollTop,
   pointerSensitivity, panningDisabled, onDragStart, canFollowPointer }: {
@@ -26,8 +26,10 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
   const drag = useRef<Drag>();
   const pointerPan = useRef<PointerPan>();
   const pointerSensitivityRef = useRef(pointerSensitivity);
+  const resumeFromView = useRef(false);
   const manualOffset = useRef<CameraPosition>({ left: 0, top: 0 });
   const wheelPan = useRef<WheelPan>();
+  const suppressPanClick = useRef(false);
   const suppressMiddleClick = useRef(false);
 
   const resetPointerPan = useCallback(() => {
@@ -43,6 +45,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
   }, [resetPointerPan]);
   const centerCamera = useCallback((animate = false) => {
     resetCameraPan();
+    resumeFromView.current = false;
     manualOffset.current = { left: 0, top: 0 };
     const behavior = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
@@ -145,6 +148,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     const target = event.target as Element;
     if (target.closest("label, input, select, [data-tools-for]")
       || (target.closest("button") && (!middle || !target.closest("[data-bookmark-id]")))) return;
+    suppressPanClick.current = false;
     if (middle) event.preventDefault();
     resetCameraPan();
     const frame = event.currentTarget;
@@ -174,6 +178,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
       frame.scrollTop = start.top + start.y - event.clientY;
       start.moved ||= event.clientX !== start.x || event.clientY !== start.y;
       if (start.moved) {
+        if (start.button === 0) suppressPanClick.current = true;
         const base = cameraAtPointer(frame, event.clientX, event.clientY, matchMedia("(prefers-reduced-motion: reduce)").matches);
         manualOffset.current = { left: frame.scrollLeft - base.left, top: frame.scrollTop - base.top };
       }
@@ -227,6 +232,13 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     }
 
     const { clientX: x, clientY: y } = event;
+    // Keyboard and click navigation can reveal a distant row. Resume
+    // tracking from that view instead of jumping to the old pointer offset.
+    if (resumeFromView.current) {
+      const base = cameraAtPointer(frame, x, y, matchMedia("(prefers-reduced-motion: reduce)").matches);
+      manualOffset.current = { left: frame.scrollLeft - base.left, top: frame.scrollTop - base.top };
+      resumeFromView.current = false;
+    }
     const motion = pointerPan.current ?? { x, y };
     pointerPan.current = motion;
     motion.x = x;
@@ -258,7 +270,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
   };
 
   return {
-    resetPointerPan, resetCameraPan, centerCamera, manualOffset, suppressMiddleClick,
+    resetPointerPan, resetCameraPan, centerCamera, resumeFromView, manualOffset, suppressMiddleClick, suppressPanClick,
     startDrag, dragCamera, endDrag, endUnmovedMiddleDrag, moveCamera,
   };
 }
