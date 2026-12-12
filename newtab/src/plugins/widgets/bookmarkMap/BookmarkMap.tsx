@@ -565,6 +565,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const redirectInProgress = useRef<symbol>();
   const pendingLinkOpening = useRef<PendingLinkOpening>();
   const [query, setQuery] = useState<string | undefined>(initialSearchOpen ? "" : undefined);
+  const [googleOnly, setGoogleOnly] = useState(false);
   const [resultId, setResultId] = useState<string>();
   const [locatedId, setLocatedId] = useState<string>();
   const searchView = useRef<{ left: number; top: number; offset: { left: number; top: number } }>();
@@ -654,13 +655,21 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const searching = query !== undefined;
   // Automatic opening shows an empty search field before the first click.
   const hasSearchText = Boolean(query?.trim());
-  const results = useBookmarkSearchResults(data, query);
+  useEffect(() => {
+    if (!googleOnly) return;
+    const page = searchInput.current?.ownerDocument.defaultView;
+    const reset = () => setGoogleOnly(false);
+    if (!page || !active || !searching) return reset();
+    page.addEventListener("blur", reset);
+    return () => page.removeEventListener("blur", reset);
+  }, [googleOnly, active, searching]);
+  const results = useBookmarkSearchResults(data, query, googleOnly);
   const matches = useMemo(() => new Set(results.flatMap(({ node }) => node ? [node.id] : [])), [results]);
   const selectedIndex = results.length ? Math.max(0, results.findIndex(({ id }) => id === resultId)) : -1;
   const selectedId = results[selectedIndex]?.id;
   useLayoutEffect(() => {
-    if (resultId !== selectedId) setResultId(selectedId);
-  }, [resultId, selectedId]);
+    if (!googleOnly && resultId !== selectedId) setResultId(selectedId);
+  }, [googleOnly, resultId, selectedId]);
   const highlightedId = searching ? results[selectedIndex]?.node?.id : locatedId;
   const activeTrail = highlightedId && data.nodes.has(highlightedId) ? pathTo(data, highlightedId) : trail;
 
@@ -1235,6 +1244,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       }
       if ((key === "ArrowUp" || key === "ArrowDown") && results.length) {
         event.preventDefault();
+        if (googleOnly) return;
         const step = key === "ArrowDown" ? 1 : -1;
         setResultId(results[(selectedIndex + step + results.length) % results.length].id);
       }
@@ -1570,6 +1580,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         </div>
       </div>
       {!editorOpen && !addTarget && <BookmarkSearchPanel data={data} query={query} results={results}
+        googleOnly={googleOnly} onGoogleOnlyChange={setGoogleOnly}
         selectedIndex={selectedIndex} faviconRevision={faviconRevision} searchButton={searchButton}
         searchInput={searchInput} selectedResult={selectedResult} startSearch={startSearch} closeSearch={closeSearch}
         onQueryChange={value => {
