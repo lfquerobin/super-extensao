@@ -95,3 +95,16 @@ test('new-tab settings and spare page consume the shared palette rather than a s
   assert.match(read('spare-tab.css'), /@import url\("ui-theme\.css"\)/);
   assert.doesNotMatch(read('spare-tab.css'), /prefers-color-scheme|#[0-9a-f]{3,8}\b/i);
 });
+
+test("popup keeps its preferred width without forcing narrow Chromium windows to scroll", () => {
+  const css = postcss.parse(read("popup.css"));
+  const sizes = {};
+  css.walkRules(rule => {
+    if (rule.parent.type !== "root") return;
+    if (!rule.selectors.some(selector => ["html", "body", ":root"].includes(selector))) return;
+    rule.walkDecls(/^(min-width|min-inline-size)$/, decl => assert.match(decl.value, /^(0(px)?|auto)$/));
+    if (rule.selector === "body") rule.walkDecls(decl => { sizes[decl.prop] = decl.value; });
+  });
+  assert.equal(sizes.width, "520px");
+  assert.equal(sizes["max-width"], "100%");
+});

@@ -1,5 +1,28 @@
 # Validação da Super Extensão
 
+## Versão 1.9.37 — responsividade do popup e das opções, 12/12/2026
+
+Windows, Node.js 24.20.0, Helium Chromium 159.0.8154.58 e Playwright 1.65.1. A comparação partiu de `21dd891` (1.9.36). Cada execução nativa usou perfil temporário, dados fictícios e resolução de nomes externos bloqueada.
+
+**Medições no navegador.** As larguras estão em pixels CSS. Na página de opções de 520 × 700 a 125%, as bordas direitas de Idioma, Módulos e Modo da lista passaram de 498, 495,2 e 500 para 404, 399,2 e 404. A 100% ficaram em 498, 495 e 500 nas duas versões.
+
+| Cenário | Zoom | innerWidth × innerHeight | scrollWidth antes | scrollWidth depois |
+| --- | ---: | ---: | ---: | ---: |
+| Opções | 100% | 520 × 700 | 520 | 520 |
+| Mesma janela de opções | 125% | 416 × 560 | 520 | 416 |
+| Popup real via openPopup, headless | 100% | 425 × 481 | 520 | 425 |
+| Popup real via openPopup, janela visível | 100% | 520 × 580 | sem medição | 520 |
+
+**Matriz das opções.** Em cada combinação de PT-BR ou inglês, tema claro ou escuro e zoom de 100% ou 125%, os valores de `innerWidth` foram 360, 416, 425, 520, 620 e 880. O corpo mediu respectivamente 360, 416, 425, 520, 520 e 620. O teste ajustou a viewport para cada largura e usou `chrome.tabs.setZoom` e `getZoom` para alterar e confirmar o zoom real. Altura interna de 700 e 560 e razão de pixels de 1 e 1,25, respectivamente.
+
+Nas 48 combinações, o teste percorreu Geral, Cookies, Cache, Armazenamento local, Favoritos, Autoplay, Abas, Sincronização (perfis, criação e conexões), VPN sem conta e Módulos. Conferiu larguras de rolagem e de cliente, deslocamento horizontal, retângulos antes e depois do foco e o elemento no centro do controle após rolagem vertical. Nenhuma falha com tolerância de 1 px. Os seletores de modo e destino mantiveram altura de 40 px, raio de 8 px e intervalo de 6 px. O cabeçalho usa controles compactos para preservar espaço para o painel.
+
+**Interação.** Em 360 px, a alça respondeu a End, seta para cima, Home e seta para baixo, entre 360 e 600 px. No diálogo do modo Forte, Tab e Shift+Tab alternaram as ações e Escape devolveu o foco. Foram medidos o erro de domínio inválido, a lista com 30 domínios longos e os painéis de Sincronização, VPN e Módulos na altura mínima. Após arrastar a alça de 360 para 440 px nas opções, o popup real reabriu com 440 px tanto em headless quanto com janela visível.
+
+**Regressão.** Passaram os 30 testes direcionados, os 670 de `npm test`, `check:ui`, `check:integrity` e `git diff --check`. A mudança de interface ficou em `popup.css`, sem alterar templates nem fontes compiladas. Para repetir a matriz, disponibilize o módulo Playwright para o Node, defina `CHROMIUM_PATH` com o executável compatível com extensões e execute `node scripts/check-popup-layout.cjs`. A opção `--visible` abre a janela.
+
+**Limites.** A matriz completa foi executada em headless nas opções. A janela visível serviu para conferir a abertura, telas estreitas e interações específicas. Os tamanhos da barra dependem do ambiente. Não foram usados perfis pessoais, contas autenticadas, serviços remotos, túneis VPN ou limpeza real.
+
 ## Versão 1.9.36 — salvamento automático, 12/12/2026
 
 Windows, Node.js 24.20.0 e Edge Chromium 159.0.4402.55. Base da comparação em `56429dd` (1.9.35). Os testes seguraram a primeira escrita até entregar as edições seguintes, sem depender de intervalos fixos.

@@ -1,10 +1,8 @@
 @import url("ui-theme.css");
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
-/* An extension popup starts with a narrow viewport. Give the root an intrinsic
-   minimum instead of shrinking the body to that initial viewport with 100vw. */
-html { min-width:520px; }
-body { width:520px; min-width:520px; margin:0 auto; font:13px/1.5 var(--ui-font); color:var(--text); background:var(--bg); }
+/* Keep an intrinsic preferred width for Chromium popup sizing. */
+body { width:520px; max-width:100%; margin:0 auto; font:13px/1.5 var(--ui-font); color:var(--text); background:var(--bg); }
 body > header { padding:22px 22px 17px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .brand { display:flex; gap:11px; align-items:center; }
 .brand-icon { width:36px; height:36px; flex-shrink:0; object-fit:contain; }
@@ -80,7 +78,7 @@ body > main > footer { padding:14px 0 8px; border-top:1px solid var(--line); mar
 .message { padding:10px 12px; margin:10px 0; border:1px solid var(--line); border-radius:8px; font-size:11px; overflow-wrap:anywhere; }
 .error { color:var(--danger); } .pause { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--warning); }
 .pause button { font-size:11px; padding:4px 8px; } .pause-menu { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; } .pause-menu button { font-size:11px; padding:5px 8px; }
-@media (min-width:700px) { body { width:620px; padding:20px 0; } }
+@media (min-width:700px) { body { width:620px; } }
 
 .vpn-note { margin:0 0 8px; color:var(--muted); font-size:11px; }
 body[data-active-tab="vpn"] .automation,
@@ -160,3 +158,30 @@ body:not([data-active-tab="cleanup"]) > main > #cleanupFooter { display: none !i
 #cleanupHistory summary { cursor: pointer; padding-block: var(--space-1); }
 #cleanupHistoryItems { margin-inline-start: var(--space-2); }
 .ui-confirmation { max-block-size: calc(100dvh - 24px); overflow: auto; }
+
+/* Keep the fixed navigation compact enough for the minimum popup height. */
+@media (max-width: 499px) {
+  body > header { padding: 10px 12px; gap: 8px; }
+  .brand { gap: 6px; }
+  .brand-icon { width: 28px; height: 28px; }
+  body > main, .popup-navigation { padding-inline: 12px; }
+  .popup-navigation .main-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .popup-navigation .tab { padding: 6px 3px; }
+  .sub-nav { margin-inline: 0; }
+  #cleanupSubmenu { grid-template-columns: repeat(5, auto); }
+  .module-submenu .tab { flex: 1 1 auto; overflow-wrap: normal; }
+  .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .presets .ui-button { padding-inline: 6px; }
+  #autoplayForm .input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #autoplayDomain { grid-column: 1 / -1; width: 100%; }
+  #autoplayPermission { max-width: none; }
+}
+@media (max-width: 399px) {
+  body > header { flex-direction: column; align-items: stretch; gap: 4px; }
+  .brand p { display: inline; margin-left: 8px; }
+  .brand h1 { display: inline; }
+  #cleanupSubmenu .tab { white-space: normal; overflow-wrap: normal; }
+}
