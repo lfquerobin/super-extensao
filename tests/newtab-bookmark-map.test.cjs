@@ -1693,6 +1693,27 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, true);
     assert.ok(search());
     assert.ok(doc.activeElement === search());
+    // Automatic opening must allow hover before a click, even after blur.
+    const startupFrame = query(".bm-viewport");
+    await act(async () => w.dispatchEvent(new w.Event("blur")));
+    await hover("2");
+    assert.ok(node("10"));
+    assert.equal(node("2").parentElement.dataset.pinned, undefined);
+    assert.equal(doc.activeElement, search());
+    await act(async () => Simulate.pointerLeave(startupFrame, { pointerType: "mouse" }));
+    assert.equal(node("10"), null);
+    await hover("2");
+    assert.ok(node("10"));
+    await act(async () => w.dispatchEvent(new w.Event("focus")));
+    await searchFor("arquivo");
+    assert.equal(node("10"), null);
+    await hover("2");
+    assert.equal(node("10"), null);
+    await searchFor("");
+    await hover("2");
+    assert.ok(node("10"));
+    assert.equal(doc.activeElement, search());
+    await act(async () => Simulate.pointerLeave(startupFrame, { pointerType: "mouse" }));
     await act(async () => settingsToggle().click());
     assert.equal(sensitivitySlider().value, "135");
     await act(async () => settingsToggle().click());

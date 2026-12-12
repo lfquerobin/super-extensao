@@ -588,6 +588,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const searchReturnFocus = useRef<HTMLElement | null>(null);
   const restoreSearchFocus = useRef(false);
   const selectedResult = useRef<HTMLLIElement>(null);
+  const lastPointer = useRef<{ x: number; y: number }>();
   const hoverAnchor = useRef<{ id: string; x: number; y: number }>();
   const lastOrigin = useRef<{ left: number; top: number; size: typeof size }>();
   const cameraTarget = useRef<{ id: string; center: boolean; focus?: boolean; anchor?: DOMRect }>();
@@ -651,6 +652,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const foreground = previewId && visibleFolders.has(previewId) ? previewId : undefined;
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
   const searching = query !== undefined;
+  // Automatic opening shows an empty search field before the first click.
+  const hasSearchText = Boolean(query?.trim());
   const results = useBookmarkSearchResults(data, query);
   const matches = useMemo(() => new Set(results.map(({ node }) => node.id)), [results]);
   const selectedIndex = results.length ? Math.max(0, results.findIndex(({ node }) => node.id === resultId)) : -1;
@@ -1337,12 +1340,17 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
-    if (dragCamera(event) || searching) return;
+    if (dragCamera(event) || hasSearchText) return;
     if (event.pointerType !== "mouse" || editorOpen || addTarget || styleNode || removeNode || folderOpening) {
       resetCameraPan();
       return;
     }
-    if (event.nativeEvent.isTrusted && event.movementX === 0 && event.movementY === 0) return;
+    // The first movement after entering an unfocused page can have zero
+    // movementX/Y. Ignore only retargeting at an already observed position.
+    if (event.nativeEvent.isTrusted) {
+      if (lastPointer.current?.x === event.clientX && lastPointer.current.y === event.clientY) return;
+      lastPointer.current = { x: event.clientX, y: event.clientY };
+    }
     const tools = target.closest<HTMLElement>("[data-tools-for], [data-folder-menu-for]");
     if (tools || target.closest(".bm-origin")) resetPointerPan();
     const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
@@ -1505,13 +1513,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           }}
           onMouseDown={preventMiddleAutoScroll}
           onScroll={event => syncRenderWindow(event.currentTarget)} onPointerLeave={event => {
+            lastPointer.current = undefined;
             endUnmovedMiddleDrag(event);
             collapsed.current = undefined;
             if (event.pointerType === "mouse") {
               if (folderMenuId !== undefined && !menuHasFocusedOrder()) setFolderMenuId(undefined);
               setClosedLinkMenuId(undefined);
             }
-            if (!searching && !editorOpen && !addTarget && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
+            if (!hasSearchText && !editorOpen && !addTarget && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
@@ -1567,6 +1576,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         searchInput={searchInput} selectedResult={selectedResult} startSearch={startSearch} closeSearch={closeSearch}
         onQueryChange={value => {
           pendingLinkOpening.current = undefined;
+          if (value.trim()) setHoveredId(undefined);
           setQuery(value);
           setResultId(undefined);
         }}
