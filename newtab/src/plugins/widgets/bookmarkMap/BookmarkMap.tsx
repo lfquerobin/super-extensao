@@ -36,6 +36,8 @@ type StylePatch = Partial<FolderStyle>;
 type StyleDraft = { patch: StylePatch; state: AutoSaveState<StylePatch>; writer: AutoSave<StylePatch> };
 
 type GraphState = {
+  matches: Set<string>;
+  highlightedId?: string;
   appearance(id: string): FolderStyle;
   customize(id: string): void;
   privacy: (node: Bookmark) => { enabled: boolean; inherited: boolean; draft?: PrivacyDraft };
@@ -493,6 +495,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
     : target && !target.trail && !target.referenceId && target.parentId === node.id ? "inside" : undefined;
   return (
     <li className="bm-point" data-path={expanded || undefined} data-pinned={pinned || undefined}
+      data-match={graph.highlightedId === node.id ? "selected" : graph.matches.has(node.id) ? "match" : undefined}
       data-active-path={activePath || undefined} data-preview={foreground || undefined} data-hovered={hovered || undefined}
       data-menu-open={graph.folderMenuId === node.id || undefined} data-drop={drop}
       data-link-menu-closed={graph.closedLinkMenuId === node.id || undefined}
@@ -554,7 +557,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const redirectInProgress = useRef<symbol>();
   const pendingLinkOpening = useRef<PendingLinkOpening>();
   const [query, setQuery] = useState<string | undefined>(initialSearchOpen ? "" : undefined);
-  const [resultIndex, setResultIndex] = useState(0);
+  const [resultId, setResultId] = useState<string>();
+  const [locatedId, setLocatedId] = useState<string>();
+  const searchView = useRef<{ left: number; top: number; offset: { left: number; top: number } }>();
   const [notice, setNotice] = useState<"private" | "open" | "openFolder" | "emptyFolder" | "saving" | "saveError" | "refresh" | undefined>();
   const [organizing, setOrganizing] = useState(false);
   const [organizeFailure, setOrganizeFailure] = useState<() => void>();
@@ -638,7 +643,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const editable = editId === undefined ? undefined : data.nodes.get(editId);
   const searching = query !== undefined;
   const results = useBookmarkSearchResults(data, query);
-  const selectedIndex = Math.min(resultIndex, results.length - 1);
+  const matches = useMemo(() => new Set(results.map(({ node }) => node.id)), [results]);
+  const selectedIndex = results.length ? Math.max(0, results.findIndex(({ node }) => node.id === resultId)) : -1;
+  const selectedId = results[selectedIndex]?.node.id;
+  useLayoutEffect(() => {
+    if (resultId !== selectedId) setResultId(selectedId);
+  }, [resultId, selectedId]);
+  const highlightedId = searching ? selectedId : locatedId;
+  const activeTrail = highlightedId && data.nodes.has(highlightedId) ? pathTo(data, highlightedId) : trail;
 
   useEffect(() => {
     setNotice(current => current === "refresh" ? undefined : current);
@@ -721,14 +733,15 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
 
   const startSearch = () => {
     pendingLinkOpening.current = undefined;
-    setHoveredId(undefined);
+    resetCameraPan();
     searchReturnFocus.current = document.activeElement as HTMLElement | null;
     setQuery("");
-    setResultIndex(0);
+    setResultId(undefined);
   };
   const closeSearch = (restoreFocus = true) => {
     if (pendingLinkOpening.current?.fromSearch) pendingLinkOpening.current = undefined;
     restoreSearchFocus.current = restoreFocus;
+    searchView.current = undefined;
     setQuery(undefined);
   };
 
@@ -838,15 +851,15 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     button?.focus({ preventScroll: true });
     moveTo(id, center);
   };
-  const enter = (id: string, focusButtonToo = false, collapse?: string) => {
+  const enter = (id: string, { collapse, locate }: { collapse?: string; locate?: string } = {}) => {
     pendingLinkOpening.current = undefined;
     resetCameraPan();
     const path = pathTo(data, id);
     const next = new Set(expanded);
     const index = trail.indexOf(id);
     const prune = collapse ?? (index >= 0 ? trail[index + 1] : undefined);
-    if (id === top && !collapse) next.clear();
-    else if (prune) {
+    if (id === top && !collapse && !locate) next.clear();
+    else if (prune && !locate) {
       for (const open of next) if (pathTo(data, open).includes(prune)) next.delete(open);
     }
     for (const ancestor of path.slice(1)) next.add(ancestor);
@@ -855,14 +868,15 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     setFolderMenuId(undefined);
     setHoveredId(undefined);
     setClosedLinkMenuId(undefined);
-    const target = collapse ?? id;
-    cameraTarget.current = { id: target, center: !collapse, focus: focusButtonToo };
+    setLocatedId(locate);
+    const target = locate ?? collapse ?? id;
+    cameraTarget.current = { id: target, center: !collapse, focus: true };
     setSelection(path);
     setFocusId(target);
     setNotice(undefined);
   };
   const collapseFolder = (node: Bookmark) => {
-    enter(trail.includes(node.id) ? node.parentId ?? top : chosen, true, node.id);
+    enter(trail.includes(node.id) ? node.parentId ?? top : chosen, { collapse: node.id });
   };
   const closeEditor = () => {
     setEditorOpen(false);
@@ -917,7 +931,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (fromSearch) closeSearch();
       if (backgroundTab) requestOpenFolder(node);
       else if (!fromSearch && expanded.has(node.id)) collapseFolder(node);
-      else enter(node.id, true);
+      else enter(node.id);
       return;
     }
     const path = pathTo(data, node.id);
@@ -950,6 +964,12 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         }
         setNotice(error instanceof PrivateAccessRequired ? "private" : "open");
       });
+  };
+  const locateResult = () => {
+    const node = selectedId && data.nodes.get(selectedId);
+    if (!node) return;
+    closeSearch(false);
+    enter(node.parentId ?? top, { locate: node.id });
   };
   const openResult = (node: Bookmark) => activate(node, false, true);
   useEffect(() => {
@@ -996,6 +1016,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       d={wirePath(parent, children, [child], true)} />;
   });
   const graph: GraphState = {
+    matches, highlightedId,
     appearance,
     customize: id => {
       resetCameraPan();
@@ -1067,6 +1088,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setFolderMenuId(undefined);
       setClosedLinkMenuId(undefined);
       setQuery(undefined);
+      setLocatedId(undefined);
+      searchView.current = undefined;
       setRemoveNode(undefined);
       setStyleId(undefined);
       setFolderOpening(undefined);
@@ -1106,7 +1129,10 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (visiblePoints.has(added)) focusButton(added);
     }
     syncRenderWindow(frame);
-  }, [active, chosen, data, focusId, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetCameraPan]);
+    if (searching && !searchView.current && (lastOrigin.current || !frame.clientWidth)) {
+      searchView.current = { left: frame.scrollLeft, top: frame.scrollTop, offset: { ...manualOffset.current } };
+    }
+  }, [active, chosen, data, focusId, scene, marginX, rootScrollTop, size.width, size.height, visiblePoints, resetCameraPan, searching]);
 
   useLayoutEffect(() => {
     if (!active) {
@@ -1125,7 +1151,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     if (selection.length !== trail.length || trail.some((id, i) => id !== selection[i])) {
       setSelection(trail);
       setFocusId(chosen);
-      cameraTarget.current = { id: chosen, center: true, focus: true };
+      if (!searching) cameraTarget.current = { id: chosen, center: true, focus: true };
     }
     if (!hoveredNode) setHoveredId(undefined);
   }, [active, data]);
@@ -1140,7 +1166,15 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (itemDrag.current?.active) cancelItemDrag();
       else if (addTarget) closeAddItem();
       else if (editorOpen) closeEditor();
-      else if (searching) closeSearch();
+      else if (searching) {
+        resetCameraPan();
+        const view = searchView.current;
+        if (view) {
+          manualOffset.current = view.offset;
+          viewport.current?.scrollTo({ left: view.left, top: view.top });
+        }
+        closeSearch();
+      }
       else if (folderMenuId !== undefined) setFolderMenuId(undefined);
       else close();
       return;
@@ -1163,14 +1197,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if ((key === "ArrowUp" || key === "ArrowDown") && results.length) {
         event.preventDefault();
         const step = key === "ArrowDown" ? 1 : -1;
-        setResultIndex((selectedIndex + step + results.length) % results.length);
+        setResultId(results[(selectedIndex + step + results.length) % results.length].node.id);
       }
       return;
     }
     if (shortcut === "r") {
       event.preventDefault();
       event.stopPropagation();
-      enter(top, true);
+      enter(top);
       return;
     }
     if (shortcut === "f") {
@@ -1182,13 +1216,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     if (key === "Backspace") {
       event.preventDefault();
       event.stopPropagation();
-      enter(data.nodes.get(chosen)?.parentId || top, true);
+      enter(data.nodes.get(chosen)?.parentId || top);
       return;
     }
     if (!["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(key) || event.shiftKey) return;
     event.preventDefault();
     event.stopPropagation();
     resetCameraPan();
+    setLocatedId(undefined);
     const id = (event.target as Element).closest<HTMLElement>("[data-bookmark-id]")?.dataset.bookmarkId;
     const child = id ? visiblePoints.get(id)?.node : undefined;
     const parent = (child?.parentId && data.nodes.get(child.parentId)) || data.root;
@@ -1199,7 +1234,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       return;
     }
     if (key === "ArrowRight" && child && child.url === undefined) {
-      if (!expanded.has(child.id)) enter(child.id, true);
+      if (!expanded.has(child.id)) enter(child.id);
       else if (child.children?.length) focusButton(child.children[0].id);
       return;
     }
@@ -1267,7 +1302,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const pan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
-    if (dragCamera(event)) return;
+    if (dragCamera(event) || searching) return;
     if (event.pointerType !== "mouse" || editorOpen || addTarget || styleNode || removeNode || folderOpening) {
       resetCameraPan();
       return;
@@ -1393,17 +1428,18 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} onArtwork={onSpotifyArtwork} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
-          data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id, true)}>
+          data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
           {id === top ? t("Bookmark root") : data.nodes.get(id)?.title || t("Unnamed folder")}
         </button>)}
       </nav>
       <div className="bm-stage"
-        onClick={() => { if (searching) closeSearch(false); }}
+        onClick={() => { setLocatedId(undefined); if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan}
           onContextMenu={toggleContextMenu}
           onFocus={event => {
             const button = event.target;
+            if (locatedId && button.dataset.bookmarkId !== locatedId) setLocatedId(undefined);
             const label = button.querySelector("span");
             if (button.matches(".bm-major:focus-visible") && label && label.scrollWidth > label.clientWidth) {
               setFocusTitle({ text: label.textContent ?? button.title, above: button.getBoundingClientRect().top > size.height / 2 });
@@ -1424,7 +1460,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
               if (folderMenuId !== undefined && !menuHasFocusedOrder()) setFolderMenuId(undefined);
               setClosedLinkMenuId(undefined);
             }
-            if (!editorOpen && !addTarget && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
+            if (!searching && !editorOpen && !addTarget && !itemDrag.current?.active && !isAtLastDrop(event) && !hasFocusedOrder(viewport.current)) setHoveredId(undefined);
           }}
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
@@ -1440,9 +1476,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
                   {coloredArms(parent, children, renderedColumns[index + 1])}
                 </React.Fragment>)}
               </svg>}
-              {trail.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-active-wires" aria-hidden="true">
-                {trail.slice(1).map((id, index) => {
-                  const parent = index ? visiblePoints.get(trail[index]) : scene.origin;
+              {activeTrail.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-active-wires" aria-hidden="true">
+                {activeTrail.slice(1).map((id, index) => {
+                  const parent = index ? visiblePoints.get(activeTrail[index]) : scene.origin;
                   const child = visiblePoints.get(id);
                   return parent && child && <path key={id} d={wirePath(parent, [child])} />;
                 })}
@@ -1450,13 +1486,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
               <div className="bm-origin"
                 data-drop={dropTarget && !dropTarget.trail && !dropTarget.referenceId && dropTarget.parentId === top ? "inside" : undefined}
                 style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
-                <button type="button" data-bookmark-id={top} onClick={() => enter(top, true)}
+                <button type="button" data-bookmark-id={top} onClick={() => enter(top)}
                   onAuxClick={event => { if (event.button === 1) requestOpenFolder(data.root); }}>
                   {originLabel}
                 </button>
               </div>
               <ul>
-                {renderedColumns.flat().map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={visibleFolders.has(point.node.id)} pinned={expanded.has(point.node.id)} activePath={trail.includes(point.node.id)}
+                {renderedColumns.flat().map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={visibleFolders.has(point.node.id)} pinned={expanded.has(point.node.id)} activePath={activeTrail.includes(point.node.id)}
                   foreground={foreground !== undefined && point.node.parentId === foreground} hovered={point.node.id === hoveredId} />)}
                 {scene.empty.map(parent => <li key={"empty-" + parent.node.id} className="bm-empty"
                   style={{ position: "absolute", left: parent.x + parent.width + 16, top: parent.y - 14 }}>
@@ -1473,8 +1509,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         onQueryChange={value => {
           pendingLinkOpening.current = undefined;
           setQuery(value);
-          setResultIndex(0);
+          setResultId(undefined);
         }}
+        onSelect={setResultId} onLocate={locateResult}
         onOpen={(node, background) => background ? activate(node, true) : openResult(node)} />}
       {focusTitle && <div className="bm-focus-title" data-above={focusTitle.above || undefined} aria-hidden="true">{focusTitle.text}</div>}
       {editable && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
@@ -1492,7 +1529,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         }}
         onRemoved={() => {
           setRemoveNode(undefined);
-          if (chosen === removeNode.id) enter(removeNode.parentId ?? top, true);
+          if (chosen === removeNode.id) enter(removeNode.parentId ?? top);
           else {
             setHoveredId(undefined);
             setFocusId(chosen);
