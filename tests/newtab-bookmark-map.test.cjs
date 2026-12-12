@@ -146,7 +146,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         if (rejectAutoOpen && autoOpenKey in changes) throw Error("Write failed");
         if (rejectFolderOrder && "superBookmarkMap/order/4" in changes) throw Error("Write failed");
         Object.assign(values, changes);
-        storage.onChanged.fire(changes, "local");
+        storage.onChanged.fire(Object.fromEntries(Object.entries(changes).map(([key, newValue]) => [key, { newValue }])), "local");
       },
       remove: async key => { delete values[key]; storage.onChanged.fire({ [key]: {} }, "local"); },
     },
@@ -327,6 +327,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await searchFor("cloudflare");
     await act(async () => key("ArrowDown"));
     await act(async () => key("ArrowDown"));
+    assert.equal(query('.bm-search [aria-selected="true"]').textContent, "Search Google for «cloudflare»");
+    assert.equal(locate(), null);
+    await act(async () => key("ArrowDown"));
     const selectedOption = () => query('.bm-search [aria-selected="true"]');
     assert.match(selectedOption().textContent, /Documentação/);
     assert.equal(node("b"), null);
@@ -439,7 +442,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(search().value, "");
     await searchFor("referencia");
     const matches = [...doc.querySelectorAll(".bm-search [role=option] strong")];
-    assert.deepEqual(matches.map(match => match.textContent), [reference.children[0].children[0].title, "Referência"]);
+    assert.deepEqual(matches.map(match => match.textContent), [reference.children[0].children[0].title, "Search Google for «referencia»", "Referência"]);
     await act(async () => { key("r"); key("f"); });
     assert.equal(doc.activeElement, search());
     const result = query('.bm-search [aria-selected="true"]');
@@ -451,6 +454,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(doc.activeElement, search());
     const redirect = () => query(".bm-redirect");
     assert.equal(redirect(), null);
+    const countsKey = "superBookmarkMap/openCounts";
+    assert.equal(values[countsKey]["9"], 1);
     let rejectNavigation;
     pendingNavigation = new Promise((resolve, reject) => { rejectNavigation = reject; });
     await act(async () => result.click());
@@ -462,6 +467,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(search(), null);
     assert.equal(tabs.length, 0);
     await act(async () => rejectNavigation(Error("Navigation failed")));
+    assert.equal(values[countsKey]["9"], 1);
     assert.equal(redirect(), null);
     assert.match(query(".bm-notice").textContent, /Could not open this bookmark/);
     await act(async () => key("f"));
@@ -474,6 +480,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => settle());
     assert.equal(redirect().open, true);
     await act(async () => completeNavigation());
+    assert.equal(values[countsKey]["9"], 2);
     pendingNavigation = undefined;
     assert.equal(redirect().open, true);
     assert.equal(tabs.pop()[1].url, "https://example.test/guide");
@@ -484,7 +491,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => query(".bm-search-trigger").click());
     await searchFor("nenhum resultado");
     assert.equal(locate(), null);
-    assert.equal(query(".bm-search [role=status]").textContent, "No matching bookmarks.");
+    assert.equal(selectedOption().textContent, "Search Google for «nenhum resultado»");
     const mapFrame = query(".bm-viewport");
     const camera = () => [mapFrame.scrollLeft, mapFrame.scrollTop];
     let home = camera();
@@ -1073,6 +1080,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(windows.at(-1).url, item.url);
     await act(async () => key("f"));
     await searchFor("documentacao");
+    await act(async () => key("ArrowDown"));
+    assert.equal(selectedOption().textContent, "Search Google for «documentacao»");
     await act(async () => key("ArrowDown"));
     await act(async () => key("Enter"));
     assert.equal(current(), "Documentação");
@@ -1736,6 +1745,55 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(values[autoOpenKey], false);
     await act(async () => renderPage(3, false));
     assert.equal(query("dialog").open, false);
+
+    values[autoOpenKey] = true;
+    const links = ["Alpha", "Beta", "Gamma", "Delta"].map(title => ({
+      id: title, parentId: "1", title, url: "https://ranking.test/",
+    }));
+    tree.children = [{ id: "1", title: "Barra", children: links }];
+    const options = () => [...doc.querySelectorAll(".bm-search [role=option] strong")].map(el => el.textContent);
+    const google = "Search Google for «ranking»";
+    await act(async () => renderPage(4, false));
+    for (const empty of ["", "   "]) {
+      await searchFor(empty);
+      assert.deepEqual(options(), []);
+    }
+    await searchFor("alpha");
+    assert.deepEqual(options(), ["Alpha", "Search Google for «alpha»"]);
+    await searchFor("ranking");
+    assert.deepEqual(options(), ["Alpha", "Beta", google, "Gamma", "Delta"]);
+    await act(async () => key("ArrowUp"));
+    assert.equal(values[countsKey].Delta, undefined);
+    await act(async () => auxClick(selectedOption()));
+    assert.equal(values[countsKey].Delta, 1);
+    assert.equal(options()[0], "Delta");
+    await act(async () => key("Enter"));
+    assert.equal(values[countsKey].Delta, 2);
+    await act(async () => renderPage(5, false));
+    await searchFor("ranking");
+    assert.deepEqual(options(), ["Delta", "Alpha", google, "Beta", "Gamma"]);
+    await act(async () => doc.querySelectorAll(".bm-search [role=option]")[3].click());
+    assert.equal(values[countsKey].Beta, 1);
+    links.splice(2, 1);
+    await act(async () => renderPage(6, false));
+    await searchFor("ranking");
+    assert.deepEqual(options(), ["Delta", "Beta", google, "Alpha"]);
+    await act(async () => auxClick(doc.querySelectorAll(".bm-search [role=option]")[1]));
+    assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha"]);
+    const beforeGoogle = JSON.stringify(values[countsKey]);
+    const term = "café & pão";
+    for (const method of ["click", "keyboard"]) {
+      const before = tabs.length;
+      await searchFor(term);
+      assert.deepEqual(options(), ["Search Google for «café & pão»"]);
+      assert.equal(tabs.length, before);
+      await act(async () => method === "click" ? selectedOption().click() : key("Enter"));
+      assert.equal(tabs.length, before + 1);
+      assert.equal(tabs.at(-1)[1].url, "https://www.google.com/search?q=caf%C3%A9+%26+p%C3%A3o");
+      assert.equal(JSON.stringify(values[countsKey]), beforeGoogle);
+      tree.children = [];
+      await act(async () => renderPage(method, false));
+    }
   } finally {
     await act(async () => renderer.unmount());
     w.close();

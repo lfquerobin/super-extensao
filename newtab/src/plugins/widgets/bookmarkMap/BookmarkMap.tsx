@@ -655,13 +655,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   // Automatic opening shows an empty search field before the first click.
   const hasSearchText = Boolean(query?.trim());
   const results = useBookmarkSearchResults(data, query);
-  const matches = useMemo(() => new Set(results.map(({ node }) => node.id)), [results]);
-  const selectedIndex = results.length ? Math.max(0, results.findIndex(({ node }) => node.id === resultId)) : -1;
-  const selectedId = results[selectedIndex]?.node.id;
+  const matches = useMemo(() => new Set(results.flatMap(({ node }) => node ? [node.id] : [])), [results]);
+  const selectedIndex = results.length ? Math.max(0, results.findIndex(({ id }) => id === resultId)) : -1;
+  const selectedId = results[selectedIndex]?.id;
   useLayoutEffect(() => {
     if (resultId !== selectedId) setResultId(selectedId);
   }, [resultId, selectedId]);
-  const highlightedId = searching ? selectedId : locatedId;
+  const highlightedId = searching ? results[selectedIndex]?.node?.id : locatedId;
   const activeTrail = highlightedId && data.nodes.has(highlightedId) ? pathTo(data, highlightedId) : trail;
 
   useEffect(() => {
@@ -907,7 +907,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     const links = ids.flatMap(id => {
       const node = data.nodes.get(id);
       if (!node?.url || node.parentId !== folder.id || !bookmarkUrl(node.url)) return [];
-      return [{ url: node.url, path: pathTo(data, id) }];
+      return [{ id, url: node.url, path: pathTo(data, id) }];
     });
     if (!links.length) { setNotice("emptyFolder"); return; }
     const blocker = openingBlocker(links.flatMap(link => link.path));
@@ -915,7 +915,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
 
     setNotice(undefined);
     openingFolder.current = true;
-    void openBookmarkTabs(links.map(({ url, path }) => ({ url, isPrivate: path.some(storedPrivateRule) })))
+    void openBookmarkTabs(links.map(({ id, url, path }) => ({ id, url, isPrivate: path.some(storedPrivateRule) })))
       .catch(error => setNotice(error instanceof PrivateAccessRequired ? "private" : "openFolder"))
       .finally(() => { openingFolder.current = false; });
   };
@@ -953,6 +953,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       }
       return;
     }
+    launch(node.url, path.some(storedPrivateRule), backgroundTab, fromSearch, node.id);
+  };
+  const launch = (url: string, isPrivate: boolean, backgroundTab: boolean, fromSearch: boolean, id?: string) => {
     if (fromSearch) closeSearch();
     setNotice(undefined);
     const redirect = backgroundTab ? undefined : Symbol();
@@ -961,7 +964,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setRedirecting("opening");
       resetCameraPan();
     }
-    void openBookmark(node.url, path.some(storedPrivateRule), backgroundTab)
+    void openBookmark(url, isPrivate, backgroundTab, id)
       .then(navigatesCurrentTab => {
         if (!redirect || redirectInProgress.current !== redirect) return;
         if (navigatesCurrentTab) setRedirecting("leaving");
@@ -981,7 +984,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     closeSearch(false);
     enter(node.parentId ?? top, { locate: node.id });
   };
-  const openResult = (node: Bookmark) => activate(node, false, true);
+  const openResult = (node: Bookmark | undefined, background = false) => {
+    if (node) return activate(node, background, !background);
+    if (!query?.trim() || redirectInProgress.current) return;
+    const google = new URL("https://www.google.com/search");
+    google.searchParams.set("q", query);
+    launch(google.href, false, background, !background);
+  };
   useEffect(() => {
     if (!active || loadFailed) {
       pendingLinkOpening.current = undefined;
@@ -1227,7 +1236,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if ((key === "ArrowUp" || key === "ArrowDown") && results.length) {
         event.preventDefault();
         const step = key === "ArrowDown" ? 1 : -1;
-        setResultId(results[(selectedIndex + step + results.length) % results.length].node.id);
+        setResultId(results[(selectedIndex + step + results.length) % results.length].id);
       }
       return;
     }
@@ -1570,7 +1579,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           setResultId(undefined);
         }}
         onSelect={setResultId} onLocate={locateResult}
-        onOpen={(node, background) => background ? activate(node, true) : openResult(node)} />}
+        onOpen={openResult} />}
       {focusTitle && <div className="bm-focus-title" data-above={focusTitle.above || undefined} aria-hidden="true">{focusTitle.text}</div>}
       {editable && <EditBookmark key={editable.id} node={editable} hidden={!editorOpen} onClose={closeEditor} />}
       {addTarget && <AddBookmarkItem target={addTarget} inFlight={creatingItem} onClose={closeAddItem} onCreated={node => {

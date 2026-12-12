@@ -167,9 +167,57 @@ export function bookmarkFavicon(value: string, revision: number) {
   return icon.href;
 }
 
+const openCountsKey = "superBookmarkMap/openCounts";
+type OpenCounts = Record<string, number>;
+
+function readCounts(value: unknown): OpenCounts {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value).filter(([, n]) => Number.isSafeInteger(n) && n > 0));
+}
+
+export function useOpenCounts() {
+  const [counts, setCounts] = useState<OpenCounts>({});
+  useLayoutEffect(() => {
+    let stale = false;
+    const changed = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local" || !(openCountsKey in changes)) return;
+      stale = true;
+      setCounts(readCounts(changes[openCountsKey].newValue));
+    };
+    browser.storage.onChanged.addListener(changed);
+    void browser.storage.local.get([openCountsKey]).then(saved => {
+      if (!stale) setCounts(readCounts(saved[openCountsKey]));
+    }).catch(console.warn);
+    return () => {
+      stale = true;
+      browser.storage.onChanged.removeListener(changed);
+    };
+  }, []);
+  return counts;
+}
+
+// Read before navigating so the write can start as soon as tabs.update succeeds.
+function countOpenings(ids: string[], open?: () => Promise<boolean>) {
+  return serialWrite(openCountsKey, async () => {
+    const saved = await browser.storage.local.get([openCountsKey]).catch(console.warn);
+    const navigatesCurrentTab = open ? await open() : false;
+    if (saved) {
+      const counts = readCounts(saved[openCountsKey]);
+      for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
+      await browser.storage.local.set({ [openCountsKey]: counts }).catch(console.warn);
+    }
+    return navigatesCurrentTab;
+  });
+}
+
 export class PrivateAccessRequired extends Error {}
 
-export async function openBookmark(url: string, isPrivate: boolean, backgroundTab = false) {
+export function openBookmark(url: string, isPrivate: boolean, backgroundTab = false, id?: string) {
+  const open = () => openLink(url, isPrivate, backgroundTab);
+  return id === undefined ? open() : countOpenings([id], open);
+}
+
+async function openLink(url: string, isPrivate: boolean, backgroundTab: boolean) {
   const destination = bookmarkUrl(url);
   if (!destination) throw new Error("Unsupported bookmark URL");
   if (isPrivate) {
@@ -190,19 +238,24 @@ export async function openBookmark(url: string, isPrivate: boolean, backgroundTa
   return false;
 }
 
-export async function openBookmarkTabs(links: readonly { url: string; isPrivate: boolean }[]) {
-  const regular: string[] = [], privateUrls: string[] = [];
-  for (const { url, isPrivate } of links) {
+export async function openBookmarkTabs(links: readonly { id: string; url: string; isPrivate: boolean }[]) {
+  const regular: { id: string; url: string }[] = [], privateUrls: string[] = [], privateIds: string[] = [];
+  for (const { id, url, isPrivate } of links) {
     const destination = bookmarkUrl(url);
     if (!destination) throw new Error("Unsupported bookmark URL");
-    (isPrivate ? privateUrls : regular).push(destination);
+    if (isPrivate) {
+      privateUrls.push(destination);
+      privateIds.push(id);
+    } else regular.push({ id, url: destination });
   }
   if (privateUrls.length && !await browser.extension.isAllowedIncognitoAccess()) throw new PrivateAccessRequired();
 
+  const opened: string[] = [];
   let failed = false;
-  for (const url of regular) {
+  for (const { id, url } of regular) {
     try {
       await browser.tabs.create({ url, active: false });
+      opened.push(id);
     } catch {
       failed = true;
     }
@@ -210,10 +263,12 @@ export async function openBookmarkTabs(links: readonly { url: string; isPrivate:
   if (privateUrls.length) {
     try {
       await browser.windows.create({ incognito: true, focused: false, url: privateUrls });
+      opened.push(...privateIds);
     } catch {
       failed = true;
     }
   }
+  if (opened.length) await countOpenings(opened);
   if (failed) throw new Error("Could not open all bookmark tabs");
 }
 

@@ -1,14 +1,17 @@
 import React, { useEffect, useId, useMemo, useRef } from "react";
 import { t } from "../../../locales/ui";
 import { Icon } from "../../../views/shared";
-import { Bookmark, BookmarkSnapshot, pathTo } from "./browserBookmarks";
+import { Bookmark, BookmarkSnapshot, pathTo, useOpenCounts } from "./browserBookmarks";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 
 function normalizeSearch(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+type SearchResult = { id: string; node?: Bookmark };
+
 export function useBookmarkSearchResults(data: BookmarkSnapshot, query?: string) {
+  const counts = useOpenCounts();
   const top = data.root.id;
   const searchIndex = useMemo(() => Array.from(data.nodes.values())
     .filter(node => node.id !== top)
@@ -18,11 +21,16 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query?: string)
       text: normalizeSearch(`${bookmarkTitle(node)} ${node.url ?? ""}`),
     })), [data, top]);
   return useMemo(() => {
-    const text = normalizeSearch(query?.trim() ?? "");
-    if (!text) return [];
+    if (!query?.trim()) return [];
+    const text = normalizeSearch(query.trim());
     const terms = text.split(/\s+/);
-    return searchIndex.filter(entry => terms.every(term => entry.text.includes(term)));
-  }, [query, searchIndex]);
+    const results: SearchResult[] = text ? searchIndex
+      .filter(entry => terms.every(term => entry.text.includes(term)))
+      .map(({ node }) => ({ id: node.id, node }))
+      .sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0)) : [];
+    results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
+    return results;
+  }, [query, searchIndex, counts]);
 }
 
 export function BookmarkSearchPanel({ data, query, results, selectedIndex, faviconRevision, searchButton,
@@ -40,7 +48,7 @@ export function BookmarkSearchPanel({ data, query, results, selectedIndex, favic
   onQueryChange(value: string): void;
   onSelect(id: string): void;
   onLocate(): void;
-  onOpen(node: Bookmark, background?: boolean): void;
+  onOpen(node: Bookmark | undefined, background?: boolean): void;
 }) {
   const searching = query !== undefined;
   // Crossing other rows on the way to Locate must not change the selection.
@@ -67,30 +75,34 @@ export function BookmarkSearchPanel({ data, query, results, selectedIndex, favic
           </button>
         </div>
         <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}>
-          {results.map(({ node }, index) => {
-            const folders = pathTo(data, node.id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
+          {results.map(({ id, node }, index) => {
+            const folders = node && pathTo(data, id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
             const selected = index === selectedIndex;
-            return <li key={node.id} id={resultId(index)} role="option" aria-selected={selected}
+            return <li key={id} id={resultId(index)} role="option" aria-selected={selected}
               onPointerMove={event => {
                 cancelHover();
                 if (!selected && event.pointerType === "mouse") {
-                  hoverTimer.current = setTimeout(() => onSelect(node.id), 180);
+                  hoverTimer.current = setTimeout(() => onSelect(id), 180);
                 }
               }}
               onPointerLeave={cancelHover}
               ref={selected ? selectedResult : undefined} onClick={() => onOpen(node)}
               onMouseDown={preventMiddleAutoScroll}
               onAuxClick={event => { if (event.button === 1) onOpen(node, true); }}>
-              {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
-              <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
+              {node ? <>
+                {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
+                <span><strong>{bookmarkTitle(node)}</strong><small>{folders?.join(" › ") || t("Bookmark root")}</small></span>
+              </> : <>
+                <Icon name="search" size={17} />
+                <span><strong>{t("Search Google for")} «{query}»</strong></span>
+              </>}
             </li>;
           })}
         </ul>
-        {selectedIndex >= 0 && <button type="button" className="bm-locate ui-button ui-button-secondary"
+        {results[selectedIndex]?.node && <button type="button" className="bm-locate ui-button ui-button-secondary"
           aria-describedby={resultId(selectedIndex)} onClick={onLocate}>
           <Icon name="crosshair" size={16} /> {t("Locate on map")}
         </button>}
-        {query?.trim() && !results.length && <p role="status">{t("No matching bookmarks.")}</p>}
       </div>}
     </div>
   );
