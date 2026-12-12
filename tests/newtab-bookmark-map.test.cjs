@@ -793,6 +793,31 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     reducedMotion = false;
     await act(async () => key("Escape"));
+    // Moving across a folder and its preview keeps tracking the pointer.
+    await act(async () => key("r"));
+    await pointerAt(node("4"), 300, 240);
+    finishCameraAnimation();
+    const overFolder = camera();
+    await pointerAt(node("4"), 380, 255);
+    finishCameraAnimation();
+    assert.ok(camera()[0] > overFolder[0]);
+    const overPreview = camera();
+    await pointerAt(node("3"), 610, 275);
+    finishCameraAnimation();
+    assert.ok(camera()[0] > overPreview[0]);
+    const overLink = camera();
+    await pointerAt(node("3"), 670, 280);
+    finishCameraAnimation();
+    assert.ok(camera()[0] > overLink[0]);
+    await pointerAt(node("4"), 350, 255);
+    assert.equal(animationFrames.size, 1);
+    await act(async () => node("4").click());
+    assert.equal(animationFrames.size, 0);
+    const afterClick = camera();
+    await pointerAt(node("4"), 350, 255);
+    finishCameraAnimation();
+    assert.deepEqual(camera(), afterClick);
+    await act(async () => key("r"));
     const cameraMenuToggle = node("4").closest(".bm-point").querySelector(".bm-folder-menu");
     await act(async () => cameraMenuToggle.click());
     const beforeMenuMove = camera();

@@ -718,8 +718,8 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     active, viewport, itemDrag, centerY: size.centerY, marginX, rootScrollTop,
     pointerSensitivity, panningDisabled: Boolean(editorOpen || addTarget),
     onDragStart: () => setHoveredId(undefined),
-    canFollowPointer: event => !(event.target as Element | undefined)?.closest?.(".bm-point, .bm-origin")
-      && !hoveredId && !editorOpen && !addTarget && !styleNode && !removeNode && !folderOpening
+    canFollowPointer: event => !(event.target as Element | undefined)?.closest?.("[data-tools-for], [data-folder-menu-for], .bm-origin")
+      && !editorOpen && !addTarget && !styleNode && !removeNode && !folderOpening
       && !redirectInProgress.current && !isAtLastDrop(event),
   });
 
@@ -1344,7 +1344,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
     if (event.nativeEvent.isTrusted && event.movementX === 0 && event.movementY === 0) return;
     const tools = target.closest<HTMLElement>("[data-tools-for], [data-folder-menu-for]");
-    if (tools || target.closest(".bm-point, .bm-origin")) resetPointerPan();
+    if (tools || target.closest(".bm-origin")) resetPointerPan();
     const item = target.closest<HTMLButtonElement>("button[data-bookmark-id]");
     const id = item?.dataset.bookmarkId ?? tools?.dataset.toolsFor ?? tools?.dataset.folderMenuFor;
     let nextHover = hoveredId;
