@@ -31,7 +31,7 @@ function wireTrunkSegments(origin: Point, children: readonly Point[]): Segment[]
   ];
 }
 
-export function wirePath(origin: Point, children: readonly Point[], visible = children, armsOnly = false): string {
+export function wirePath(origin: Point, children: readonly Point[], visible = children): string {
   const segments = wireTrunkSegments(origin, children);
   if (!segments.length) return "";
   const first = children[0], last = children[children.length - 1];
@@ -58,7 +58,6 @@ export function wirePath(origin: Point, children: readonly Point[], visible = ch
     return `M${trunk},${curveY}Q${trunk},${y} ${curveX},${y}H${end}`;
   };
   const arms = visible.map(child => arm(child, child.x));
-  if (armsOnly) return arms.join(" ");
   return [
     arm(origin, start),
     `M${trunk},${top + topRadius}V${bottom - bottomRadius}`,
@@ -247,11 +246,15 @@ export function mapLayout(
     const column = rows.reduce((width, row) => row.nodes.reduce((max, node) =>
       Math.max(max, node.url === undefined ? folderWidth : linkWidth), width), 0);
     widths.push(anchor?.widths[depth] ?? (column || 200));
+    const gap = !depth && viewport.width >= 800 ? columnGap * 2 : columnGap;
     if (!depth) {
-      origin.x = anchor?.origin.x ?? Math.max(edge, (viewport.width - origin.width - columnGap - widths[0]) / 2);
+      // Reserve space for one outgoing column without moving the root on expansion.
+      const free = viewport.width - origin.width - gap - widths[0];
+      const reserve = Math.min(320 + columnGap, viewport.width * .24);
+      origin.x = anchor?.origin.x ?? Math.max(edge, (free - reserve) / 2);
       right = origin.x + origin.width;
     }
-    const x = right + columnGap;
+    const x = right + gap;
     const next: Point[] = [];
     for (const [index, { parent, nodes, y, height }] of rows.entries()) {
       groups.set(parent.node.id, y);

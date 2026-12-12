@@ -1161,7 +1161,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => { releaseStyle(); await settle(); });
     assert.equal(values[stylesKey]["4"].color, "Blue");
     assert.equal(values[stylesKey]["4"].icon, "book-open");
-    assert.ok(query(".bm-folder-arm"));
+    const rootWires = () => query(".bm-wires:not(.bm-preview-wires, .bm-active-wires)");
+    assert.equal(rootWires().querySelectorAll("path").length, 1);
+    assert.equal(rootWires().querySelector("path").style.stroke, "");
+    assert.equal(query(".bm-preview-wires path").style.stroke, "");
     assert.equal(node("6").querySelector("i").dataset.icon, "folder");
     await exitStyle();
     assert.equal(styleDialog(), null);
@@ -1190,6 +1193,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => node("2").click());
     assert.equal(node("4").querySelector("i").dataset.icon, "book-open");
     assert.equal(node("4").querySelector("span").textContent, "Estudos");
+    // Custom colors belong to the icons, never to the wires.
+    assert.equal(query(".bm-preview-wires").querySelectorAll("path").length, 1);
+    assert.equal(doc.querySelectorAll(".bm-wires path[style], .bm-wires path[stroke]").length, 0);
     assert.equal(node("2").querySelector("i").dataset.icon, "briefcase");
     await act(async () => {
       await bookmarks.move("4", { parentId: "1", index: originalIndex });
@@ -1688,6 +1694,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => query("#root [role=alert] button").click());
     assert.equal(values[autoOpenKey], true);
     assert.equal(query("dialog").open, false);
+    // The long column was exercised above. Only one child is needed for startup hover.
+    archive.children = archiveLinks.slice(0, 1);
     await act(async () => renderPage(2, false));
     assert.equal(query(".bm-trigger"), null);
     assert.equal(query("dialog").open, true);

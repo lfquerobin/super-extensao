@@ -15,7 +15,7 @@ test("folder counters reserve a gap and digit widths without shifting link-only 
   assert.equal(child.x, parent.x + parent.width + 34);
 });
 
-test("the map connects only direct children to the centered root", () => {
+test("the map connects only direct children to the left-offset root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
   const heavy = { id: "heavy", title: "Long sibling ".repeat(24), children: links };
   const light = { id: "light", children: [{ id: "light-link", url: "https://example.test/light" }] };
@@ -27,7 +27,8 @@ test("the map connects only direct children to the centered root", () => {
   assert.equal(scene.points.length, 2);
   assert.equal(scene.height, viewport.height);
   assert.equal(scene.origin.y, viewport.centerY);
-  assert.equal(scene.origin.x + first.x + first.width, viewport.width);
+  assert.equal(scene.origin.x + first.x + first.width, viewport.width * .76);
+  assert.equal(first.x - scene.origin.x - scene.origin.width, 68);
   assert.equal(second.y - first.y, 38);
   assert.equal((first.y + second.y) / 2, scene.origin.y);
   const trunk = (scene.origin.x + scene.origin.width + first.x) / 2;
@@ -35,9 +36,6 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(route.startsWith(`M${scene.origin.x + scene.origin.width},${scene.origin.y}H${trunk}`));
   assert.ok(route.includes(`M${trunk},${first.y + 8}Q${trunk},${first.y} ${trunk + 8},${first.y}H${first.x}`));
   assert.ok(route.includes(`M${trunk},${second.y - 8}Q${trunk},${second.y} ${trunk + 8},${second.y}H${second.x}`));
-  // A folder tint must never cover the shared trunk or its sibling's arm.
-  assert.equal(wirePath(scene.origin, scene.points, [first], true),
-    `M${trunk},${first.y + 8}Q${trunk},${first.y} ${trunk + 8},${first.y}H${first.x}`);
   const culled = wirePath(scene.origin, scene.points, [first]);
   assert.ok(culled.includes(`V${second.y - 8}`));
   assert.ok(!culled.includes(`Q${trunk},${second.y} `));
@@ -45,7 +43,7 @@ test("the map connects only direct children to the centered root", () => {
 
   const entered = mapLayout(heavy, viewport, 132, titleWidth, new Set());
   assert.equal(entered.origin.node.id, "heavy");
-  assert.equal(entered.bounds.left + entered.bounds.right, viewport.width);
+  assert.equal(entered.bounds.left + entered.bounds.right, viewport.width * .76);
   assert.equal(entered.points.length, 60);
   assert.ok(entered.points[0].y > 0);
   assert.ok(entered.points.at(-1).y < entered.height);
@@ -186,7 +184,7 @@ test("pointer camera displacement responds to movement on either side of the ori
   assert.equal(shift(250, 320), -shift(320, 250));
 });
 
-test("the initial column stays centered below controls and uses the measured title at map zoom", () => {
+test("the initial column reserves room on the right and stays vertically centered", () => {
   for (const [width, height] of [[1920, 1080], [1366, 768], [720, 640]]) {
     for (const inset of [52, 115]) {
       const view = { width: width / mapZoom, height: (height - 69) / mapZoom,
@@ -197,7 +195,9 @@ test("the initial column stays centered below controls and uses the measured tit
         const folder = { id: "folder", children: links };
         const scene = mapLayout({ id: "root", children: [folder] }, view, 105, n => n.measured ?? 65, new Set(["folder"]));
         const { left, right, top, bottom } = scene.bounds;
-        assert.ok(Math.abs((left + scene.points[0].x + scene.points[0].width) * mapZoom - width) < .01);
+        assert.ok(left >= 20);
+        assert.ok(left + scene.points[0].x + scene.points[0].width < view.width);
+        assert.ok(right <= view.width || width === 720);
         assert.ok(Math.abs((top + bottom) * mapZoom - (height - 69 + inset)) < .01);
         const rows = scene.wires[1].children;
         for (const [index, point] of rows.entries()) {

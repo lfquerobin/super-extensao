@@ -1019,12 +1019,6 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       reload();
     });
   };
-  const coloredArms = (parent: Point, children: Point[], visible: Point[]) => visible.map(child => {
-    if (child.node.url !== undefined) return null;
-    const color = folderColors[appearance(child.node.id).color];
-    return color && <path key={child.node.id} className="bm-folder-arm" style={{ stroke: color }}
-      d={wirePath(parent, children, [child], true)} />;
-  });
   const graph: GraphState = {
     matches, highlightedId,
     appearance,
@@ -1528,21 +1522,16 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
             <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
               <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
                 {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])} />}
-                {scene.wires[0] && coloredArms(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])}
               </svg>
               {(scene.wires.length > 1 || scene.empty.length > 0) && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
                 {scene.empty.map(child => {
                   const parent = visiblePoints.get(child.node.id) ?? scene.origin;
-                  return <path key={"empty-" + child.node.id} d={wirePath(parent, [child])}
-                    style={{ stroke: folderColors[appearance(parent.node.id).color] }} />;
+                  return <path key={"empty-" + child.node.id} d={wirePath(parent, [child])} />;
                 })}
-                {scene.wires.slice(1).map(({ parent, children }, index) => <React.Fragment key={parent.node.id}>
-                  <g strokeDasharray={expanded.has(parent.node.id) ? undefined : "5 4"}>
-                    <path style={{ stroke: folderColors[appearance(parent.node.id).color] }}
-                      d={wirePath(parent, children, renderedColumns[index + 1])} />
-                    {coloredArms(parent, children, renderedColumns[index + 1])}
-                  </g>
-                </React.Fragment>)}
+                {scene.wires.slice(1).map(({ parent, children }, index) =>
+                  <path key={parent.node.id}
+                    strokeDasharray={expanded.has(parent.node.id) ? undefined : "5 4"}
+                    d={wirePath(parent, children, renderedColumns[index + 1])} />)}
               </svg>}
               {activeTrail.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-active-wires" aria-hidden="true">
                 {activeTrail.slice(1).map((id, index) => {

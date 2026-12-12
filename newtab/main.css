@@ -772,7 +772,6 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
 .bm-notice > button { justify-self: start; }
 .bm-add-bookmark > button { justify-self: end; }
-.bm-wires .bm-folder-arm { opacity: .75; }
 .bm-folder-sample { display: flex; align-items: center; gap: var(--space-2); color: var(--text); }
 .bm-folder-sample span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bm-folder-appearance fieldset {
