@@ -89,9 +89,9 @@
 .ui-check input { flex-shrink: 0; accent-color: var(--accent); }
 .ui-checkbox, .ui-radio, .ui-range { accent-color: var(--accent); }
 .ui-range { width: 100%; min-width: 0; }
-.ui-color { width: 48px; height: 32px; padding: 3px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
+.ui-color { width: 48px; height: 32px; padding: 3px; border: 1px solid var(--control-border); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
 .ui-file { min-width: 0; max-width: 100%; font: var(--font-description)/1.5 var(--ui-font); }
-.ui-file::file-selector-button { margin-inline-end: var(--space-3); padding: var(--button-padding); border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--accent-bg); color: var(--accent); cursor: pointer; }
+.ui-file::file-selector-button { margin-inline-end: var(--space-3); padding: var(--button-padding); border: 1px solid var(--control-border); border-radius: var(--control-radius); background: var(--accent-bg); color: var(--accent); cursor: pointer; }
 .ui-toggle {
   display: flex;
   align-items: center;
@@ -159,7 +159,12 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.ui-tab.active, .ui-tab[aria-current="page"] { background: var(--raised); color: var(--text); }
+.ui-tab.active, .ui-tab[aria-current="page"] {
+  background: var(--raised);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .ui-tab:disabled { opacity: .5; cursor: default; }
 .ui-field-compact {
   gap: 3px;
@@ -167,7 +172,7 @@
 }
 .ui-select {
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--text);
@@ -218,6 +223,9 @@
 .ui-button:not(:disabled):hover {
   filter: brightness(1.1);
 }
+.ui-button:not(:disabled):active {
+  filter: brightness(.95);
+}
 .ui-button :is(svg, .sync-native-icon) {
   width: var(--icon-size);
   height: var(--icon-size);
@@ -230,7 +238,7 @@
   min-width: 0;
   min-height: var(--control-height);
   padding: var(--control-padding);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--text);
@@ -253,7 +261,7 @@
   gap: var(--space-2);
   min-height: var(--control-height);
   padding: var(--control-padding);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   background: var(--surface);
   color: var(--muted);
@@ -335,7 +343,7 @@
   position: relative;
   flex-shrink: 0;
   margin: 0;
-  background: var(--line);
+  background: var(--control-border);
   cursor: pointer;
 }
 .ui-switch::before {
@@ -346,14 +354,13 @@
   top: 3px;
   left: 3px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--bg);
 }
 .ui-switch:checked {
   background: var(--accent);
 }
 .ui-switch:checked::before {
   left: 16px;
-  background: var(--bg);
 }
 .ui-switch:disabled {
   opacity: 0.5;
@@ -376,6 +383,26 @@
 :focus-visible {
   outline: var(--focus-width) solid var(--accent) !important;
   outline-offset: calc(-1 * var(--focus-width)) !important;
+}
+/* The accent is already the fill of primary actions and checked switches. */
+.ui-button-primary:focus-visible {
+  outline-color: var(--bg) !important;
+  outline-offset: calc(-2 * var(--focus-width)) !important;
+}
+.ui-switch:focus-visible {
+  outline-offset: var(--focus-width) !important;
+}
+@media (forced-colors: active) {
+  .ui-switch {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px ButtonText;
+  }
+  .ui-switch::before { background: ButtonText; }
+  .ui-switch:checked { background: Highlight; box-shadow: none; }
+  .ui-switch:checked::before { background: HighlightText; }
+  .ui-switch:disabled { opacity: 1; box-shadow: inset 0 0 0 1px GrayText; }
+  .ui-switch:focus-visible, .ui-button-primary:focus-visible { outline-color: Highlight !important; }
 }
 @media (max-width: 420px) {
   .ui-header-controls {

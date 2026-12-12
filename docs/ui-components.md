@@ -1,4 +1,4 @@
-# Componentes da interface — referência 1.7.43
+# Componentes da interface — referência 1.9.40
 
 
 Na 1.7.43, os campos do popup mantêm o grid e o espaçamento `--field-gap` de `.ui-field`. A classe local `.field` aplica margens externas; ela não substitui o layout nem adiciona uma segunda margem entre rótulo e controle.
@@ -155,7 +155,15 @@ Não edite `popup.html`, `spare-tab.html`, `newtab/index.html` ou `ui.js` direta
 
 `SuperPreferences.bindTheme(element, onChange?)` aplica `data-super-theme` e retorna a função de descarte. O tema sistema acompanha mudanças do sistema operacional. A preferência de idioma mantém a chave `tabliss/config/locale`; os módulos observam o mesmo valor. Textos permanecem nos catálogos existentes.
 
-Rótulos e campos preservam associações, IDs, atributos ARIA, estados desabilitados e tipos de botão. O foco tem contorno interno; buscas compostas possuem um único contorno. A escala usa espaços de 4, 8, 12, 16 e 24 px, campos de 40 px e botões de pelo menos 36 px. Navegação e alça de redimensionamento permanecem fora da rolagem.
+Rótulos e campos preservam associações, IDs, atributos ARIA, estados desabilitados e tipos de botão. A escala usa espaços de 4, 8, 12, 16 e 24 px. Campos comuns têm altura mínima de 40 px, intervalo de 6 px para o rótulo e raio de 8 px. Botões comuns têm pelo menos 36 px. O cabeçalho usa seletores de 36 px e as listas admitem ações compactas de 30 px. Navegação e alça de redimensionamento permanecem fora da rolagem.
+
+### Estados e exceções na 1.9.40
+
+Use `--control-border` nos campos e no contêiner de buscas compostas. Reserve `--line` para cartões e divisórias. A busca do Mapa de favoritos sinaliza foco no painel e seleção com uma barra lateral. O seletor de ordenação mantém a altura compacta e tem superfície opaca.
+
+O contorno interno de 2 px fica no contêiner de `.ui-focus-within` e usa `--bg` em `.ui-button-primary`. A exceção à regra de foco interno é `.ui-switch`, que precisa de 4 px livres ao redor para separar o anel da trilha. Em cores forçadas, o interruptor usa cores do sistema. A posição do indicador muda mesmo com movimento reduzido. Botões habilitados distinguem hover de pressionamento pelo brilho.
+
+Em Autoplay, passe a chave traduzível a `notifyMessage` para atualizar o aviso ao mudar de idioma. Falhas de leitura, JSON ou estrutura não exibem o diagnóstico nem o conteúdo do arquivo. O erro usa `role="alert"` e o seletor de arquivo é limpo para permitir nova tentativa. A persistência continua na fila de salvamento automático. A Sincronização mantém os avisos de backup da 1.9.38.
 
 ## Verificação
 

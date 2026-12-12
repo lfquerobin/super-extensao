@@ -66,6 +66,39 @@ test('cache falha sem sucesso estático, traduz e repete sem limpar',async t=>{
   assert.deepEqual(f.requests,[]);
 });
 
+test('Autoplay anuncia falhas de importação sem expor o arquivo e aceita nova tentativa', async t => {
+  const f = await fixture();
+  t.after(f.close);
+  f.d.querySelector('#tab-autoplay').click();
+  const input = f.d.querySelector('#autoplayImportFile');
+  const error = f.d.querySelector('#error');
+  async function read(text, size = 10) {
+    Object.defineProperty(input, 'files', {configurable:true, value:[{text, size}]});
+    input.dispatchEvent(new f.w.Event('change'));
+    await settle();
+  }
+  await read(async () => 'PRIVATE_TEST');
+  assert.equal(error.hidden, false);
+  assert.equal(error.getAttribute('role'), 'alert');
+  assert.equal(error.textContent, 'Arquivo de regras inválido.');
+  change(f, 'language', 'en');
+  await settle();
+  assert.equal(error.textContent, 'Invalid rules file.');
+  for (const text of [async () => { throw Error('PRIVATE_TEST'); }, async () => 'null',
+    async () => '[{"toString":"PRIVATE_TEST"}]']) {
+    await read(text);
+    assert.equal(error.textContent, 'Invalid rules file.');
+  }
+  await read(async () => '[]');
+  assert.equal(error.textContent, 'No valid rules found in the file.');
+  await read(async () => '[]', 1024 * 1024 + 1);
+  assert.equal(error.textContent, 'The rules file must be 1 MB or smaller.');
+  assert.equal(f.local.autoplay, undefined);
+  await read(async () => '["example.test"]');
+  assert.equal(error.hidden, true);
+  assert.equal(f.local.autoplay.siteSettings['example.test'], 'allow');
+});
+
 test('Autoplay valida domínios e combina edições com uma alteração externa durante a gravação', async t => {
   const gate = holdFirst('autoplay');
   const f = await fixture({}, gate);

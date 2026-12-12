@@ -1,4 +1,4 @@
-# Identidade visual — 1.7.51
+# Identidade visual — 1.9.40
 
 A identidade aprovada usa o símbolo S integrado ao escudo, sem título no ícone, e base quase preta com leve fundo violeta.
 
@@ -9,11 +9,18 @@ A identidade aprovada usa o símbolo S integrado ao escudo, sem título no ícon
 | Superfície elevada | #25212B | #EEEBF0 |
 | Texto | #EEEAF2 | #121015 |
 | Texto secundário | #B5AEBF | #62596D |
-| Borda | #3B3443 | #DCD6E1 |
+| Linha decorativa (`--line`) | #3B3443 | #DCD6E1 |
+| Limite de campo (`--control-border`) | #887E94 | #786D84 |
 | Destaque | #E8E5EC | #3E324C |
 | Fundo de seleção | #302936 | #E9E2EF |
 
 Sucesso, aviso e erro mantêm cores semânticas. O indicador por aba preserva verde, azul e vermelho e os símbolos correspondentes; a nova marca não indica, por si, que a VPN está conectada. Preferências de tema/idioma e configurações de widgets não são migradas nem apagadas.
+
+## Limites e foco na 1.9.40
+
+Nos campos, a borda própria substitui o uso geral de `--line`. A razão mínima entre essa borda e os quatro fundos sólidos da tabela é 3,65:1 no escuro e 3,84:1 no claro. Cartões, divisórias e barras translúcidas conservam a linha decorativa. A marca SVG e a opacidade dos controles superiores da Nova guia permanecem iguais.
+
+O contorno de foco usa o destaque sobre campos e a cor de fundo sobre ações preenchidas com o destaque. Nos interruptores, o anel fica separado da trilha e a posição do indicador comunica o estado. A seção selecionada recebe sublinhado. Para os menus vale a orientação da 1.7.51, que substituiu a paleta fixa da 1.7.50. [Medições e limites](validacao.md).
 
 ## Fonte e reprodução
 

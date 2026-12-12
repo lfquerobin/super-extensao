@@ -1,5 +1,53 @@
 # Validação da Super Extensão
 
+## Versão 1.9.40 — acabamento visual e acessibilidade, 12/12/2026
+
+Base `681fb39` (1.9.39). Windows, Node.js 24.20.0, Helium Chromium 159.0.8154.58 headless e Playwright 1.65.1. Perfis descartáveis, dados de teste, resolução de nomes externos bloqueada na extensão e serviços simulados. Medições de geometria e CSS computado. As razões abaixo usam luminância relativa sRGB das cores sólidas, sem estimar a composição sobre imagens.
+
+### Contraste antes e depois
+
+| Par | Escuro | Claro |
+| --- | --- | --- |
+| Borda antiga sobre superfície, mantida nos cartões | #3B3443 / #1B181F · 1,47:1 | #DCD6E1 / #FFFFFF · 1,42:1 |
+| Borda de campo sobre superfície | #887E94 / #1B181F · 4,56:1 | #786D84 / #FFFFFF · 4,86:1 |
+| Mesma borda sobre fundo | #121015 · 1,58 → 4,91:1 | #F6F4F7 · 1,30 → 4,45:1 |
+| Mesma borda sobre elevada | #25212B · 1,32 → 4,10:1 | #EEEBF0 · 1,21 → 4,12:1 |
+| Mesma borda sobre seleção | #302936 · 1,18 → 3,65:1 | #E9E2EF · 1,12 → 3,84:1 |
+| Foco de campo sobre superfície, sem mudança | #E8E5EC · 14,08:1 | #3E324C · 11,90:1 |
+| Foco primário, antes igual ao preenchimento | #121015 / #E8E5EC · 1 → 15,17:1 | #F6F4F7 / #3E324C · 1 → 10,88:1 |
+
+No switch ligado o contorno coincidia com o preenchimento (1:1). O anel agora fica a 2 px da trilha, com o contraste do foco sobre a superfície. Desligado, o indicador sobre a trilha tem 4,91:1 e 4,45:1, respectivamente. Textos principal e secundário sobre a superfície continuam em 14,78 e 8,16:1 no escuro e 18,91 e 6,63:1 no claro. O limiar de 3:1 se refere a limites e estados essenciais de controles ativos.
+
+### Chromium
+
+**Matriz A** — PT-BR e inglês × escuro e claro × 100% e 125% × 360, 416, 425, 520, 620 e 880 px CSS nas opções. Em `scripts/check-popup-layout.cjs`, 48 combinações sem falhas de geometria, com zoom conferido pela API de abas, tolerância de 1 px, foco programático, rolagem e teste do centro dos controles. **Matriz B** — os mesmos idiomas, temas e zoom em 360 e 880 px CSS nas páginas independentes. A largura de rolagem da raiz coincidiu com a largura interna. As interações adicionais são amostras.
+
+| Superfície | Condição e evidência | Limite |
+| --- | --- | --- |
+| Popup real | `openPopup`, 100%, 425 × 481 em PT-BR escuro e 520 × 481 nas outras três combinações. Idioma com a nova borda, sem excesso horizontal. Reabriu a 440 px de altura | Sem zoom independente de 125% no popup da barra |
+| Opções | A, navegação, seletores compactos, alça por teclado e arraste | Sem janela visível nesta rodada |
+| Limpeza | A, cinco seções. Campos de modo e destino com 40 px, intervalo de 6 px e raio de 8 px. A 360 px, erro de domínio, lista longa, Tab, Shift+Tab, Escape e retorno ao preset Forte | Sem executar limpeza |
+| Autoplay | A. A 520 px, nome do switch, alternância por Espaço, campo de 40 px, seletor desabilitado com opacidade 0,5 e botão de 36 px com brilho 1,1 no hover e 0,95 pressionado. Remoção compacta de 30 px com domínio no nome e foco de 2 px | Sem reprodução de mídia externa |
+| Abas | A, Tab e Shift+Tab no interruptor de proteção com nome traduzido | Sem fechar a última janela |
+| Módulos | A, foco e nome do switch de Limpeza | Sem recarregar módulos nesta rodada |
+| Sincronização | A, Vue sem perfis, criação e conexões. A 600 px e 100%, perfil fictício, busca com um único contorno de 2 px no rótulo, assistente e retorno de foco na árvore | Sem conta remota |
+| VPN | A, boas-vindas, botão de entrada com nome acessível e foco contrastante | Sem login, lista autenticada ou túnel |
+| Nova guia | B, React, editor por S e Tab, seletor de 40 px. Botão vetorial de 46 px com opacidade 0,5 em repouso | Sem avaliar todas as imagens e widgets |
+| Aba reserva | B, título traduzido e tema ativo. Página informativa sem controles | Abertura direta |
+| Bloqueio VPN | B, bloqueio simulado, Tab, Enter, Escape na confirmação e foco de volta a Liberar | Sem liberação de rede |
+
+Em PT-BR escuro e inglês claro, Espaço abriu o seletor do Autoplay na superfície do tema com fundo preto de alfa 0,533 atrás da lista. Escape removeu a camada e manteve o foco no seletor. Emulação de movimento reduzido resultou em transições de 0 s. Em cores forçadas, o switch alternou entre cores do sistema com posição distinta e foco Highlight. Sem leitor de tela ou teste do seletor legado do sistema.
+
+Com cores forçadas, a camada de escurecimento ficou sem conteúdo mesmo com o seletor aberto. No Mapa de favoritos recompilado, PT-BR, 520 px e 100% nos dois temas, o painel de busca teve um único contorno de 2 px, a seleção por seta ganhou uma barra de 3 px e Escape devolveu o foco a Buscar favoritos. O seletor de ordenação manteve 17,81 px de altura na área compacta da pasta, com a nova borda sobre superfície opaca.
+
+**Mensagens.** Na base, JSON inválido do Autoplay revelou um marcador fictício e o diagnóstico do parser em inglês. Depois, o mesmo arquivo mostrou “Arquivo de regras inválido.” ou “Invalid rules file.”. Um arquivo válido removeu o aviso e apresentou a regra. A Sincronização já usava mensagens traduzidas na 1.9.38. No pacote compilado com APIs simuladas, repetimos erro de arquivo e exportação e reimportação protegidas nos dois idiomas sem alerta nativo. O console registrou o aviso de política de unload.
+
+### Automação e pendências
+
+Passaram os 29 testes direcionados da etapa e 14 de salvamento do popup. DOM simulado e análise de CSS cobrem contraste, separação de bordas, foco, estados de carregamento, vazio, sucesso, erro, nova tentativa e tradução do alerta ao mudar de idioma. Arquivo ilegível, malformado, vazio de regras ou grande demais não gravou regras. O Webpack rejeitou o caractere de exclamação no caminho temporário do sandbox. A recompilação fora dele passou. Passaram `build:panels`, `build:newtab`, `check:ui`, `check:integrity` (67 arquivos) e `npm test` (684 testes, inclusive Mapa de favoritos, sem falha de memória).
+
+As etapas 1.9.36 a 1.9.39 já registram salvamento em série, responsividade, proteção dos backups e preservação de foco nas listas. Permanecem fora desta validação funcional o encerramento e recuperação no navegador pessoal, a convergência Git entre perfis reais e a recuperação de conexão VPN real.
+
 ## Versão 1.9.39 — listas de domínios e foco, 12/12/2026
 
 Windows, Node.js 24.20.0, Edge Chromium 159.0.4402.55 headless, Playwright 1.62.1, janela de 520 × 700. Comparação com `17032a3` (1.9.38). O script opcional `node scripts/check-domain-lists.cjs` exige Playwright e Edge. Para a base, execute o mesmo script a partir da pasta da versão anterior com `--baseline`. Cada execução usa perfil descartável, popup local, rede externa bloqueada e APIs simuladas.

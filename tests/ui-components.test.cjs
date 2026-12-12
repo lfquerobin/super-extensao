@@ -9,7 +9,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 // jsdom does not resolve custom properties. Resolve the selected theme for this
 // cascade check; the shipped, scoped motor CSS remains part of the stylesheet.
-function stylesheet(theme) {
+function themeTokens(theme) {
   const tokens = {};
   for (const file of ["ui-components.css", "ui-theme.css"]) {
     postcss.parse(read(file)).walkRules((rule) => {
@@ -17,6 +17,10 @@ function stylesheet(theme) {
       rule.walkDecls(/^--/, (decl) => { tokens[decl.prop] = decl.value; });
     });
   }
+  return tokens;
+}
+function stylesheet(theme) {
+  const tokens = themeTokens(theme);
   return ["ui-components.css", "ui-theme.css", "popup.css", "popup-panels.css"].map((file) => {
     const css = postcss.parse(read(file));
     css.walkAtRules((rule) => {
@@ -27,7 +31,33 @@ function stylesheet(theme) {
     return text;
   }).join("\n");
 }
+function luminance(hex) {
+  if (hex.length === 4) hex = hex.replace(/[a-f\d]/gi, digit => digit.repeat(2));
+  const [r,g,b] = hex.slice(1).match(/../g).map(pair => {
+    const v = parseInt(pair,16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126*r + 0.7152*g + 0.0722*b;
+}
 for (const theme of ["dark", "light"]) {
+  test(`contraste de campos, foco e texto em superfícies do tema ${theme}`, () => {
+    const tokens = themeTokens(theme);
+    for (const background of ["--bg", "--surface", "--raised", "--accent-bg"]) {
+      for (const foreground of ["--control-border", "--accent", "--text", "--muted"]) {
+        const a = luminance(tokens[foreground]), b = luminance(tokens[background]);
+        const ratio = (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
+        assert.ok(ratio >= (["--text", "--muted"].includes(foreground) ? 4.5 : 3),
+          `${foreground} / ${background} = ${ratio}`);
+      }
+    }
+    const css = postcss.parse(read("ui-components.css"));
+    for (const selector of [".ui-control", ".ui-select", ".ui-search", ".ui-color", ".ui-switch", ".ui-card"]) {
+      const rule = css.nodes.find(node => node.selector === selector);
+      const property = selector === ".ui-switch" ? "background" : "border";
+      const expected = selector === ".ui-card" ? "var(--line)" : "var(--control-border)";
+      assert.ok(rule.nodes.find(node => node.prop === property).value.includes(expected), selector);
+    }
+  });
   test(`shared controls survive the sync engine reset and match VPN and cleanup (${theme})`, () => {
     const errors = [];
     const vc = new VirtualConsole();
@@ -84,6 +114,20 @@ test('keyboard focus belongs to the compound field and remains inset on regular 
     assert.equal(buttonStyle.overflowWrap, 'anywhere');
     assert.equal(buttonStyle.whiteSpace, 'normal');
   } finally { dom.window.close(); }
+});
+test('o foco se distingue do preenchimento de ações primárias e switches ligados', () => {
+  const css = postcss.parse(read('ui-components.css'));
+  function value(selector, prop) {
+    return css.nodes.find(rule => rule.selector === selector).nodes.find(node => node.prop === prop).value;
+  }
+  assert.equal(value('.ui-button-primary', 'background'), 'var(--accent)');
+  assert.equal(value('.ui-button-primary:focus-visible', 'outline-color'), 'var(--bg)');
+  assert.equal(value('.ui-switch:focus-visible', 'outline-offset'), 'var(--focus-width)');
+  assert.equal(value('.ui-switch::before', 'background'), 'var(--bg)');
+  assert.notEqual(value('.ui-switch::before', 'left'), value('.ui-switch:checked::before', 'left'));
+  const map = read('newtab/src/plugins/widgets/bookmarkMap/BookmarkMap.css');
+  assert.match(map, /\.bm-search-panel:has\(\.bm-search-field input:focus\)\s*\{\s*outline: var\(--focus-width\) solid var\(--accent\)/);
+  assert.match(map, /\.bm-order select\s*\{[^}]*var\(--control-border\)/);
 });
 test('new-tab settings and spare page consume the shared palette rather than a second theme', () => {
   const css = postcss.parse(read('newtab/integration.css'));

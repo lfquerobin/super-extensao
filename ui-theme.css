@@ -7,6 +7,7 @@
   --text: #eeeaf2;
   --muted: #b5aebf;
   --line: #3b3443;
+  --control-border: #887e94;
   --accent: #e8e5ec;
   --accent-bg: #302936;
   --success: #8cdbb6;
@@ -36,6 +37,7 @@
   --text: #121015;
   --muted: #62596d;
   --line: #dcd6e1;
+  --control-border: #786d84;
   --accent: #3e324c;
   --accent-bg: #e9e2ef;
   --success: #19724e;

@@ -162,14 +162,22 @@
     $("autoplayImportFile").addEventListener("change",handle(async () => {
       const file=$("autoplayImportFile").files[0];if(!file)return;
       try {
-        if(file.size>1024*1024) throw new Error(SuperI18n.text("O arquivo de regras deve ter até 1 MB."));
-        const data=JSON.parse(await file.text());
-        const raw=Array.isArray(data)?Object.fromEntries(data.map(domain=>[domain,"allow"])):data?.siteSettings;
-        if(!raw || typeof raw!=="object" || Array.isArray(raw))throw new Error(SuperI18n.text("Arquivo de regras inválido."));
-        const parsed=SuperTools.autoplaySettings({siteSettings:raw});
-        const count=Object.keys(parsed.siteSettings).length;
-        if(!count)throw new Error(SuperI18n.text("Nenhuma regra válida encontrada no arquivo."));
-        await changeAutoplay(rulesPatch(parsed.siteSettings));
+        const invalid = () => notifyMessage("uiInvalidrulesfile758a3", undefined, "error", "autoplay");
+        if (file.size > 1024 * 1024) return notifyMessage("uiTherulesfilemustbe45d35", undefined, "error", "autoplay");
+        let rules;
+        try {
+          const data = JSON.parse(await file.text());
+          const raw = Array.isArray(data)
+            ? Object.fromEntries(data.map(domain => [domain, "allow"]))
+            : data?.siteSettings;
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) return invalid();
+          rules = SuperTools.autoplaySettings({siteSettings:raw}).siteSettings;
+        } catch {
+          return invalid();
+        }
+        if (!Object.keys(rules).length) return notifyMessage("uiNovalidrulesfoundin56d52", undefined, "error", "autoplay");
+        if (lastNotice?.tab === "autoplay") { lastNotice = undefined; renderNotice(); }
+        await changeAutoplay(rulesPatch(rules));
       } finally {$("autoplayImportFile").value="";}
     }, "autoplay"));
   }
