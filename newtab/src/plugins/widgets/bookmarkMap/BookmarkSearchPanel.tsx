@@ -42,12 +42,11 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
   }, [query, searchIndex, counts, googleOnly]);
 }
 
-export function BookmarkSearchPanel({ data, query, googleOnly, onGoogleOnlyChange, results, selectedIndex, faviconRevision, searchButton,
+export function BookmarkSearchPanel({ data, query, googleOnly, results, selectedIndex, faviconRevision, searchButton,
   searchInput, selectedResult, startSearch, closeSearch, onQueryChange, onSelect, onLocate, onOpen }: {
   data: BookmarkSnapshot;
   query?: string;
   googleOnly: boolean;
-  onGoogleOnlyChange(enabled: boolean): void;
   results: ReturnType<typeof useBookmarkSearchResults>;
   selectedIndex: number;
   faviconRevision: number;
@@ -79,9 +78,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, onGoogleOnlyChang
         <div className="bm-search-field">
           {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
           <input ref={searchInput} type="text" role="combobox" aria-label={label}
-            onKeyDown={event => { if (event.key === "Shift") onGoogleOnlyChange(true); }}
-            onKeyUp={event => { if (event.key === "Shift") onGoogleOnlyChange(false); }}
-            onBlur={() => onGoogleOnlyChange(false)}
+            aria-keyshortcuts="Tab"
             aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
             aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
             placeholder={label} value={query} onChange={event => onQueryChange(event.target.value)} />

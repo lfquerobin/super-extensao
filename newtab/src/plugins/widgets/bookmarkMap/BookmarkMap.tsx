@@ -655,14 +655,6 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const searching = query !== undefined;
   // Automatic opening shows an empty search field before the first click.
   const hasSearchText = Boolean(query?.trim());
-  useEffect(() => {
-    if (!googleOnly) return;
-    const page = searchInput.current?.ownerDocument.defaultView;
-    const reset = () => setGoogleOnly(false);
-    if (!page || !active || !searching) return reset();
-    page.addEventListener("blur", reset);
-    return () => page.removeEventListener("blur", reset);
-  }, [googleOnly, active, searching]);
   const results = useBookmarkSearchResults(data, query, googleOnly);
   const matches = useMemo(() => new Set(results.flatMap(({ node }) => node ? [node.id] : [])), [results]);
   const selectedIndex = results.length ? Math.max(0, results.findIndex(({ id }) => id === resultId)) : -1;
@@ -747,6 +739,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     restoreSearchFocus.current = restoreFocus;
     searchView.current = undefined;
     setQuery(undefined);
+    setGoogleOnly(false);
   };
 
   const finishRedirect = useCallback(() => {
@@ -1114,6 +1107,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setFolderMenuId(undefined);
       setClosedLinkMenuId(undefined);
       setQuery(undefined);
+      setGoogleOnly(false);
       setLocatedId(undefined);
       searchView.current = undefined;
       setRemoveNode(undefined);
@@ -1238,6 +1232,12 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
     if (searching) {
       if (event.target !== searchInput.current) return;
+      if (key === "Tab" && !event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) setGoogleOnly(current => !current);
+        return;
+      }
       if (key === "Enter" && selectedIndex >= 0) {
         event.preventDefault();
         openResult(results[selectedIndex].node);
@@ -1580,7 +1580,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         </div>
       </div>
       {!editorOpen && !addTarget && <BookmarkSearchPanel data={data} query={query} results={results}
-        googleOnly={googleOnly} onGoogleOnlyChange={setGoogleOnly}
+        googleOnly={googleOnly}
         selectedIndex={selectedIndex} faviconRevision={faviconRevision} searchButton={searchButton}
         searchInput={searchInput} selectedResult={selectedResult} startSearch={startSearch} closeSearch={closeSearch}
         onQueryChange={value => {

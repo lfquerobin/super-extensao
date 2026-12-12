@@ -1781,51 +1781,58 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => auxClick(doc.querySelectorAll(".bm-search [role=option]")[1]));
     assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha"]);
     const beforeGoogle = JSON.stringify(values[countsKey]);
-    const holdShift = () => act(async () => key("Shift", { shiftKey: true }));
-    const releaseShift = () => act(async () => search().dispatchEvent(
-      new w.KeyboardEvent("keyup", { key: "Shift", bubbles: true }),
-    ));
+    const toggleGoogle = () => act(async () => {
+      assert.equal(key("Tab"), false);
+      search().dispatchEvent(new w.KeyboardEvent("keyup", { key: "Tab", bubbles: true }));
+      assert.equal(doc.activeElement, search());
+    });
     await act(async () => key("ArrowUp"));
     const previousSelection = selectedOption().textContent;
     assert.ok(locate());
-    const beforeShift = tabs.length;
-    await holdShift();
+    const beforeToggle = tabs.length;
+    await act(async () => key("Shift", { shiftKey: true }));
+    assert.ok(locate());
+    await toggleGoogle();
     assert.deepEqual(options(), [google]);
     assert.ok(query(".bm-search-field > svg"));
     assert.equal(search().placeholder, "Search Google");
     assert.equal(locate(), null);
-    assert.equal(tabs.length, beforeShift);
-    await act(async () => key("ArrowDown", { shiftKey: true }));
-    await releaseShift();
+    assert.equal(tabs.length, beforeToggle);
+    await act(async () => key("Tab", { repeat: true }));
+    await act(async () => key("ArrowDown"));
+    await act(async () => w.dispatchEvent(new w.Event("blur")));
+    await act(async () => search().blur());
+    await act(async () => search().focus());
+    assert.deepEqual(options(), [google]);
+    await toggleGoogle();
+    assert.equal(search().value, "ranking");
     assert.equal(selectedOption().textContent, previousSelection);
     assert.ok(query('.bm-search-field > [data-icon="search"]'));
-    await holdShift();
-    await act(async () => w.dispatchEvent(new w.Event("blur")));
-    assert.equal(selectedOption().textContent, previousSelection);
-    await holdShift();
-    await act(async () => search().blur());
     assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha"]);
-    await act(async () => search().focus());
+    await toggleGoogle();
+    await act(async () => key("Escape"));
+    await act(async () => key("f"));
+    assert.equal(search().placeholder, "Search bookmarks");
     await searchFor("");
     for (const method of ["click", "keyboard"]) {
-      await holdShift();
+      await toggleGoogle();
       assert.deepEqual(options(), []);
       assert.ok(query(".bm-search-field > svg"));
       await searchFor("ranking");
       assert.deepEqual(options(), [google]);
       if (method === "click") {
         assert.equal(selectedOption().dispatchEvent(new w.MouseEvent("mousedown", {
-          button: 0, bubbles: true, cancelable: true, shiftKey: true,
+          button: 0, bubbles: true, cancelable: true,
         })), false);
         await act(async () => selectedOption().click());
       } else {
-        await act(async () => key("Enter", { shiftKey: true }));
+        await act(async () => key("Enter"));
       }
       assert.equal(tabs.at(-1)[1].url, "https://www.google.com/search?q=ranking");
       assert.equal(JSON.stringify(values[countsKey]), beforeGoogle);
-      await act(async () => renderPage("shift-" + method, false));
+      await act(async () => renderPage("tab-" + method, false));
     }
-    assert.equal(tabs.length, beforeShift + 2);
+    assert.equal(tabs.length, beforeToggle + 2);
     const term = "café & pão";
     for (const method of ["click", "keyboard"]) {
       const before = tabs.length;
