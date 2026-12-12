@@ -2,44 +2,98 @@
   "use strict";
   let currentHost = "";
   let currentAutoplay;
-  async function changeAutoplay(update) {
-    await serializeMutation(async () => {
-      const {autoplay} = await chrome.storage.local.get({autoplay:SuperTools.AUTOPLAY_DEFAULTS});
-      const next = SuperTools.autoplaySettings(autoplay);
-      update(next);
-      await chrome.storage.local.set({autoplay:SuperTools.autoplaySettings(next)});
+  // Only the edited fields are replayed on the latest persisted settings.
+  // Changes arriving during a write are merged into the next batch.
+  function settingsEditor(section, key, defaults, normalize, apply, draw, diff) {
+    let reading = 0, storageRevision = 0, writing;
+    const saver = draftSaver(section, patch => serializeMutation(async () => {
+      let data, revision;
+      do {
+        revision = storageRevision;
+        data = await chrome.storage.local.get({[key]:defaults});
+      } while (revision !== storageRevision);
+      const next = apply(normalize(data[key]), patch);
+      writing = {next, external:{}};
+      try {
+        await chrome.storage.local.set({[key]:next});
+        const {external} = writing;
+        for (const field of Object.keys(external)) if (saver.has(field)) delete external[field];
+        if (Object.keys(external).length) saver.set(external);
+      } finally { writing = undefined; }
+    }));
+    async function refresh() {
+      const id = ++reading;
+      const data = await chrome.storage.local.get({[key]:defaults});
+      if (id === reading) draw(apply(normalize(data[key]), saver.values()), normalize(data[key]));
+    }
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[key]) return;
+      storageRevision++;
+      const {oldValue, newValue} = changes[key];
+      if (writing && Object.keys(diff(writing.next, normalize(newValue))).length) {
+        Object.assign(writing.external, diff(normalize(oldValue), normalize(newValue)));
+      }
+      refresh().catch(error => showError(error, section));
     });
-    await renderAutoplay();
+    return {refresh, async change(patch) {
+      await saver.set(patch);
+      await refresh();
+      return !saver.failed;
+    }};
   }
-  async function renderAutoplay() {
-    const {autoplay} = await chrome.storage.local.get({autoplay:SuperTools.AUTOPLAY_DEFAULTS});
-    currentAutoplay = SuperTools.autoplaySettings(autoplay);
-    $("autoplayEnabled").checked = currentAutoplay.enabled;
-    $("autoplayDefault").value = currentAutoplay.globalBehavior;
-    $("currentAutoplayRule").value = currentAutoplay.siteSettings[currentHost] || "default";
+  function differences(before, after) {
+    const patch = {};
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (before[key] !== after[key]) patch[key] = after[key] ?? null;
+    }
+    return patch;
+  }
+  const rulesPatch = rules => Object.fromEntries(Object.entries(rules).map(([domain, value]) => ["site:" + domain, value]));
+  function applyAutoplay(settings, patch) {
+    for (const [key, value] of Object.entries(patch)) {
+      if (!key.startsWith("site:")) settings[key] = value;
+      else if (value === null) delete settings.siteSettings[key.slice(5)];
+      else settings.siteSettings[key.slice(5)] = value;
+    }
+    return settings;
+  }
+  function flatten({enabled, globalBehavior, siteSettings}) {
+    return {enabled, globalBehavior, ...rulesPatch(siteSettings)};
+  }
+  let autoplayEditor;
+  function changeAutoplay(patch) { return autoplayEditor.change(patch); }
+  function renderAutoplay(settings, persisted) {
+    currentAutoplay = persisted;
+    $("autoplayEnabled").checked = settings.enabled;
+    $("autoplayDefault").value = settings.globalBehavior;
+    $("currentAutoplayRule").value = settings.siteSettings[currentHost] || "default";
     $("currentAutoplayRule").disabled = !currentHost;
     if (currentHost) {
-      const policy = SuperTools.autoplayPolicy(currentHost,currentAutoplay);
-      $("currentAutoplayEffective").textContent = !currentAutoplay.enabled ? SuperI18n.text("Controle desativado.") : SuperI18n.t(policy.matched?"uiAutoplayMatched":"uiAutoplayGlobal",{action:SuperI18n.text(policy.block?"Bloqueando":"Permitindo"),domain:policy.matched});
+      const policy = SuperTools.autoplayPolicy(currentHost,persisted);
+      $("currentAutoplayEffective").textContent = !persisted.enabled ? SuperI18n.text("Controle desativado.") : SuperI18n.t(policy.matched?"uiAutoplayMatched":"uiAutoplayGlobal",{action:SuperI18n.text(policy.block?"Bloqueando":"Permitindo"),domain:policy.matched});
     }
+    const list = $("autoplayRules");
+    const focused = list.contains(document.activeElement) ? document.activeElement : null;
     const filter = $("autoplaySearch").value.trim().toLowerCase();
-    const entries = Object.entries(currentAutoplay.siteSettings).filter(([domain]) => domain.includes(filter)).sort(([a],[b]) => a.localeCompare(b));
-    SuperDomainList.renderDomainList($("autoplayRules"), entries.map(([domain, permission]) => ({
+    const entries = Object.entries(settings.siteSettings).filter(([domain]) => domain.includes(filter)).sort(([a],[b]) => a.localeCompare(b));
+    SuperDomainList.renderDomainList(list, entries.map(([domain, permission]) => ({
       domain, value: permission, choices: [
         {value: "allow", label: SuperI18n.text("Permitir")}, {value: "block", label: SuperI18n.text("Bloquear")},
       ],
     })), {
       removeLabel: domain => SuperI18n.t("uiRemoveRule", {domain}),
       choiceLabel: domain => SuperI18n.t("uiAutoplayLabel", {domain}),
-      onChoice: handle((domain, value) => changeAutoplay(next => {next.siteSettings[domain] = value;})),
-      onRemove: handle(domain => changeAutoplay(next => {delete next.siteSettings[domain];})),
+      onChoice: handle((domain, value) => changeAutoplay(rulesPatch({[domain]:value})), "autoplay"),
+      onRemove: handle(domain => changeAutoplay(rulesPatch({[domain]:null})), "autoplay"),
     });
+    if (focused) {
+      const label = focused.getAttribute("aria-label");
+      [...list.querySelectorAll("[aria-label]")].find(node => node.getAttribute("aria-label") === label)?.focus({preventScroll:true});
+    }
     $("autoplayEmpty").hidden=entries.length>0;
     $("autoplayEmpty").textContent=filter?SuperI18n.text("Nenhuma regra corresponde à busca."):SuperI18n.text("Nenhuma regra por site.");
   }
-  async function renderTabs() {
-    const {tabGuard}=await chrome.storage.local.get({tabGuard:SuperTools.TAB_DEFAULTS});
-    const settings=SuperTools.tabSettings(tabGuard);
+  function renderTabs(settings) {
     $("tabGuardEnabled").checked=settings.enabled;
     $("tabGuardScope").value=settings.scope;
     $("singleNewTab").checked=settings.singleNewTab;
@@ -47,36 +101,37 @@
     $("newTabLast").disabled=!settings.singleNewTab;
   }
   async function initAutoplay() {
-    SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");renderAutoplay().catch(showError); });
+    autoplayEditor = settingsEditor("autoplay", "autoplay", SuperTools.AUTOPLAY_DEFAULTS, SuperTools.autoplaySettings,
+      applyAutoplay, renderAutoplay, (a,b) => differences(flatten(a),flatten(b)));
+    SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");autoplayEditor.refresh().catch(error => showError(error,"autoplay")); });
     try {
       const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
       if (tab?.url && /^https?:\/\//u.test(tab.url)) currentHost=new URL(tab.url).hostname;
     } catch {}
     $("currentAutoplayHost").textContent=currentHost || SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");
-    await renderAutoplay();
-    $("autoplayEnabled").addEventListener("change",handle(() => changeAutoplay(next => {next.enabled=$("autoplayEnabled").checked;})));
-    $("autoplayDefault").addEventListener("change",handle(() => changeAutoplay(next => {next.globalBehavior=$("autoplayDefault").value;})));
-    $("currentAutoplayRule").addEventListener("change",handle(async () => {
+    await autoplayEditor.refresh();
+    $("autoplayEnabled").addEventListener("change",handle(event => changeAutoplay({enabled:event.target.checked}), "autoplay"));
+    $("autoplayDefault").addEventListener("change",handle(event => changeAutoplay({globalBehavior:event.target.value}), "autoplay"));
+    $("currentAutoplayRule").addEventListener("change",handle(event => {
       if (!currentHost) return;
-      const permission=$("currentAutoplayRule").value;
-      await changeAutoplay(next => {if(permission==="default") delete next.siteSettings[currentHost]; else next.siteSettings[currentHost]=permission;});
-      notify(SuperI18n.text("Regra do site salva."));
-    }));
-    $("autoplayForm").addEventListener("submit",event => {
-      event.preventDefault();handle(async () => {
-        const domain=SuperTools.normalizeHostname($("autoplayDomain").value);
-        const permission=$("autoplayPermission").value;
-        await changeAutoplay(next => {next.siteSettings[domain]=permission;});
-        $("autoplayDomain").value="";notify(SuperI18n.text("Regra de autoplay salva."));
-      })();
-    });
-    $("autoplaySearch").addEventListener("input",handle(renderAutoplay));
+      const permission = event.target.value;
+      return changeAutoplay(rulesPatch({[currentHost]:permission === "default" ? null : permission}));
+    }, "autoplay"));
+    $("autoplayForm").addEventListener("submit",handle(async event => {
+      event.preventDefault();
+      const input = $("autoplayDomain"), raw = input.value;
+      const domain = SuperTools.normalizeHostname(raw);
+      const permission = $("autoplayPermission").value;
+      if (lastNotice?.tab === "autoplay") {lastNotice = undefined; renderNotice();}
+      if (await changeAutoplay(rulesPatch({[domain]:permission})) && input.value === raw) input.value = "";
+    }, "autoplay"));
+    $("autoplaySearch").addEventListener("input",handle(autoplayEditor.refresh, "autoplay"));
     $("exportAutoplay").addEventListener("click",() => {
       const json=JSON.stringify({siteSettings:currentAutoplay.siteSettings,globalBehavior:currentAutoplay.globalBehavior},null,2);
       const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));
       const a=document.createElement("a");a.href=url;a.download="super-extensao-autoplay.json";a.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
-      notify(SuperI18n.text("Regras de autoplay exportadas."));
+      notify(SuperI18n.text("Regras de autoplay exportadas."), "success", "autoplay");
     });
     $("chooseAutoplayImport").addEventListener("click",() => $("autoplayImportFile").click());
     $("autoplayImportFile").addEventListener("change",handle(async () => {
@@ -89,17 +144,25 @@
         const parsed=SuperTools.autoplaySettings({siteSettings:raw});
         const count=Object.keys(parsed.siteSettings).length;
         if(!count)throw new Error(SuperI18n.text("Nenhuma regra válida encontrada no arquivo."));
-        await changeAutoplay(next=>{next.siteSettings={...next.siteSettings,...parsed.siteSettings};});
-        notifyMessage("uiRulesImported",{count});
+        await changeAutoplay(rulesPatch(parsed.siteSettings));
       } finally {$("autoplayImportFile").value="";}
-    }));
+    }, "autoplay"));
   }
   async function initTabs() {
-    await renderTabs();
-    for(const id of ["tabGuardEnabled","tabGuardScope","singleNewTab","newTabLast"]) $(id).addEventListener("change",handle(async()=>{
-      const next=SuperTools.tabSettings({enabled:$("tabGuardEnabled").checked,scope:$("tabGuardScope").value,singleNewTab:$("singleNewTab").checked,newTabLast:$("newTabLast").checked});
-      await serializeMutation(()=>chrome.storage.local.set({tabGuard:next}));await renderTabs();notify(SuperI18n.text("Preferências de abas salvas."));
-    }));
+    const editor = settingsEditor("tabs", "tabGuard", SuperTools.TAB_DEFAULTS, SuperTools.tabSettings,
+      (settings, patch) => SuperTools.tabSettings({...settings, ...patch}), renderTabs, differences);
+    await editor.refresh();
+    for (const [id, key] of Object.entries({tabGuardEnabled:"enabled",tabGuardScope:"scope",singleNewTab:"singleNewTab",newTabLast:"newTabLast"})) {
+      $(id).addEventListener("change", handle(event => {
+        const value = key === "scope" ? event.target.value : event.target.checked;
+        const patch = {[key]:value};
+        if (key === "singleNewTab") {
+          $("newTabLast").disabled = !value;
+          if (!value) patch.newTabLast = $("newTabLast").checked = false;
+        }
+        return editor.change(patch);
+      }, "tabs"));
+    }
   }
   async function initTools() {
     await SuperI18n.ready;
@@ -109,11 +172,6 @@
     if (!autoplay && !tabs) return;
     if (autoplay) void initAutoplay().catch(showError);
     if (tabs) void initTabs().catch(showError);
-    chrome.storage.onChanged.addListener((changes,area)=>{
-      if(area!=="local")return;
-      if(autoplay && changes.autoplay)renderAutoplay().catch(showError);
-      if(tabs && changes.tabGuard)renderTabs().catch(showError);
-    });
   }
   initTools().catch(showError);
 })();

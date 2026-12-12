@@ -256,7 +256,7 @@ test('disabled popup tools skip active tab and feature reads, retry repeats the 
         return requests.length===1 ? {ok:false,error:'ModuleSyncBusy'} : {ok:true,modules:{tabs:true}};
       }}
     };
-    for (const file of ['modules.js','modules-popup.js','rules.js','navigation-rules.js','popup.js','tools-popup.js'])
+    for (const file of ['ui/async-state.js','ui/autosave.js','modules.js','modules-popup.js','rules.js','navigation-rules.js','popup.js','tools-popup.js'])
       vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext(),{filename:file});
     await tick();
     assert.equal(w.document.body.dataset.activeTab,'modules');

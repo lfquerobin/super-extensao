@@ -32,9 +32,10 @@
     <div id="vpnSubmenu" class="module-submenu" hidden=""></div>
   </div>
   <main>
+    <div id="themeSave"></div><div id="languageSave"></div>
     <div id="error" class="ui-notice message error ui-notice-error" role="alert" hidden=""></div>
     <section id="panel-modules" aria-labelledby="tab-modules" hidden>
-  <div class="ui-section-heading section-heading"><h2 data-i18n="uiModules">Módulos</h2><span data-i18n="uiModulesAutoSaved">Salvo automaticamente</span></div>
+  <div class="ui-section-heading section-heading"><h2 data-i18n="uiModules">Módulos</h2></div>
   <p class="note" data-i18n="uiModulesHelp">Ative somente o que você usa. Os dados dos módulos desligados são preservados.</p>
   <p class="note" data-i18n="uiModulesRestart">A alteração é salva automaticamente e recarrega a extensão. Recarregue as páginas abertas para atualizar suas integrações.</p>
   <div class="ui-card options">
@@ -46,11 +47,12 @@
     <label class="ui-toggle toggle-line"><span><span data-i18n="uiModulesNewtab">Nova guia</span><small data-i18n="uiModulesNewtabHelp">Desligado: abre uma guia simples, sem widgets, imagens ou conexões externas.</small></span><input type="checkbox" role="switch" class="ui-switch" data-module="newtab"></label>
   </div>
   <p class="note" data-i18n="uiModulesPackage">Desativar não remove os arquivos nem as permissões fixas do pacote. A substituição da Nova guia permanece, com o painel desligado.</p>
-  <p id="modulesStatus" role="status" aria-live="polite"></p><button id="modulesRetry" data-i18n="uiModulesRetry" class="ui-button" type="button">Tentar novamente</button>
+  <p id="modulesStatus" role="status" aria-live="polite"></p><button id="modulesRetry" hidden data-i18n="uiModulesRetry" class="ui-button" type="button">Tentar novamente</button>
 </section>
 
     <section id="panel-cleanup" aria-labelledby="tab-cleanup">
-      <div class="ui-section-heading section-heading"><h2 data-i18n="uiWhattoclear08caf">Geral</h2><span data-i18n="uiSavedautomatically299aa">Salvo automaticamente</span></div>
+      <div class="ui-section-heading section-heading"><h2 data-i18n="uiWhattoclear08caf">Geral</h2></div>
+      <div id="cleanupSave"></div>
       <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><button class="ui-button ui-button-secondary" data-preset="safe" type="submit"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></button><button class="ui-button ui-button-secondary" data-preset="standard" type="submit"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></button><button class="ui-button ui-button-secondary" data-preset="strong" type="submit"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></button></div>
       <div class="ui-card options">
         <label class="ui-toggle toggle-line"><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><input id="clearHistory" type="checkbox" role="switch" class="ui-switch"></label>
@@ -62,6 +64,7 @@
       </div>
       <div class="ui-card options">
         <label class="ui-toggle toggle-line"><span data-i18n="uiCleanupNotifications">Notificações de conclusão</span><input id="cleanupNotifications" type="checkbox" role="switch" class="ui-switch"></label>
+        <div id="notificationStatus"></div>
         <button id="cleanupNotificationRetry" class="ui-button ui-button-secondary" hidden data-i18n="uiCleanupNotificationsRetry" type="button">Tentar salvar novamente</button>
       </div>
       <p class="ui-note note" data-i18n="uiSavedpasswordsarenotdeleted74677">Senhas salvas não são apagadas. A limpeza pode ser concluída na próxima abertura se o navegador encerrar antes de terminar.</p>
@@ -146,6 +149,7 @@
 
     <section id="panel-autoplay" aria-labelledby="tab-autoplay" hidden="">
       <div class="ui-section-heading section-heading"><h2 data-i18n="uiAutoplaycontrol8eebb">Controle da reprodução automática</h2></div>
+      <div id="autoplaySave"></div>
       <div class="ui-card options"><label class="ui-toggle toggle-line"><span><span data-i18n="uiControlautoplay93d4a">Controlar reprodução automática</span><small data-i18n="uiVideoandaudioonHTTP7b60f">Vídeos e áudios em páginas HTTP/HTTPS</small></span><input id="autoplayEnabled" type="checkbox" role="switch" class="ui-switch"></label></div>
       <label class="ui-field field"><span data-i18n="uiDefaultbehaviord8503">Comportamento padrão</span><select id="autoplayDefault" class="ui-control"><option value="block" data-i18n="uiBlockautoplay8218a">Bloquear reprodução automática</option><option value="allow" data-i18n="uiAllowautoplayc9632">Permitir reprodução automática</option></select></label>
       <div class="ui-card current-site"><span class="eyebrow" data-i18n="uiCURRENTWEBSITE408b6">SITE ATUAL</span><strong id="currentAutoplayHost" data-i18n="uiIdentifyingf5531">Identificando…</strong><p id="currentAutoplayEffective" class="ui-note note"></p><label class="ui-field field"><span data-i18n="uiRuleforthiswebsite407fa">Regra deste site</span><select id="currentAutoplayRule" disabled="" class="ui-control"><option value="default" data-i18n="uiUsedefaultinheritedruleb49be">Usar padrão / regra herdada</option><option value="allow" data-i18n="uiAllow91652">Permitir</option><option value="block" data-i18n="uiBlock5c3d5">Bloquear</option></select></label></div>
@@ -158,6 +162,7 @@
 
     <section id="panel-tabs" aria-labelledby="tab-tabs" hidden="">
       <div class="ui-section-heading section-heading"><h2 data-i18n="uiKeepthewindowopen78b41">Manter a janela aberta</h2></div>
+      <div id="tabsSave"></div>
       <div class="ui-card options"><label class="ui-toggle toggle-line"><span><span data-i18n="uiProtectthelasttab5d38c">Proteger a última aba</span><small data-i18n="uiAsparetabpreventsaccidental4a814">Uma aba de reserva evita o fechamento acidental</small></span><input id="tabGuardEnabled" type="checkbox" role="switch" class="ui-switch"></label></div>
       <label class="ui-field field"><span data-i18n="uiWhichwindowstoprotectffdbb">Quais janelas proteger</span><select id="tabGuardScope" class="ui-control"><option value="last" data-i18n="uiOnlythelastopenwindow28af9">Somente a última janela aberta</option><option value="first" data-i18n="uiFirstwindowandlastremainingf154e">Primeira janela e última restante</option><option value="every" data-i18n="uiAllwindows7359f">Todas as janelas</option></select></label>
       <div class="ui-card options"><label class="ui-toggle toggle-line"><span><span data-i18n="uiOneNewTabpageperafbc1">Uma única Nova guia por janela</span><small data-i18n="uiSkipspinnedtabsandpagesff0d1">Ignora abas fixadas e páginas em uso</small></span><input id="singleNewTab" type="checkbox" role="switch" class="ui-switch"></label><label class="ui-toggle toggle-line"><span><span data-i18n="uiKeepNewTabinthe54864">Manter Nova guia na última posição</span><small data-i18n="uiAvailablewhentheoptionaboveb6a61">Disponível com a opção acima ativada</small></span><input id="newTabLast" type="checkbox" role="switch" class="ui-switch"></label></div>
@@ -194,9 +199,10 @@
   <div id="popupResize" role="separator" tabindex="0" aria-label="Ajustar altura do popup" aria-orientation="horizontal" aria-valuemin="360" aria-valuemax="600" aria-valuenow="580" title="Arraste para ajustar a altura. Use ↑ e ↓ ou dê dois cliques para restaurar." data-i18n-title="uiDragtoresizeUseand9c407" data-i18n-aria-label="uiAdjustpopupheight48122"></div>
   <script src="ui.js"></script><script src="preferences.js"></script><script src="i18n.js"></script>
   <script src="popup-resize.js"></script>
+  <script src="ui/async-state.js"></script><script src="ui/autosave.js"></script>
   <script src="modules.js"></script><script src="modules-popup.js"></script>
   <script src="popup-panels.js"></script>
-  <script src="rules.js"></script><script src="ui/bookmark-preview.js"></script><script src="ui/domain-list.js"></script><script src="ui/async-state.js"></script><script src="ui/confirmation.js"></script><script src="ui/domain-editor.js"></script><script src="ui/bookmark-importer.js"></script><script src="navigation-rules.js"></script><script src="popup.js"></script><script src="tools-popup.js"></script>
+  <script src="rules.js"></script><script src="ui/bookmark-preview.js"></script><script src="ui/domain-list.js"></script><script src="ui/confirmation.js"></script><script src="ui/domain-editor.js"></script><script src="ui/bookmark-importer.js"></script><script src="navigation-rules.js"></script><script src="popup.js"></script><script src="tools-popup.js"></script>
 
 
 

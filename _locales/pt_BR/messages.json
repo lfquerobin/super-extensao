@@ -961,6 +961,8 @@
   "uiModulesSyncBusy": {
     "message": "Aguarde a sincronização terminar ou cancele-a antes de alterar os módulos."
   },
+  "uiPopupSaving": {"message": "Salvando…"},
+  "uiPopupSaveFailed": {"message": "Não foi possível salvar."},
   "uiModulesRetry": {
     "message": "Tentar novamente"
   },

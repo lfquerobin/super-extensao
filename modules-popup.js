@@ -8,11 +8,13 @@
     for (const id of ['autoplay','tabs','sync','vpn']) document.getElementById('tab-'+id).hidden = !isEnabled(id);
     document.getElementById('section-cleanup').hidden = !isEnabled('cleanup');
   }
+  let currentNotice;
   function notice(key, kind = 'success') {
+    currentNotice = [key, kind];
     status.textContent = SuperI18n.t(key);
     document.getElementById('modulesRetry').hidden = !failed && (!pending || saving);
     status.dataset.kind = kind;
-    status.setAttribute('role',kind === 'error' ? 'alert' : 'status');
+    SuperAsyncState.applyStatePresentation(status, kind);
   }
   async function load() {
     controls().forEach(input => {input.disabled = true;});
@@ -44,8 +46,5 @@
     if (pending) void save(pending.id, pending.value);
     else location.reload();
   });
-  SuperI18n.ready.then(() => {
-    if (!status.textContent) notice('uiModulesAutoSaved');
-  });
-  SuperI18n.watch(() => {if (!failed && !pending && !saving) notice('uiModulesAutoSaved');});
+  SuperI18n.watch(() => {if (currentNotice) notice(...currentNotice);});
 })();

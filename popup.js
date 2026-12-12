@@ -13,17 +13,23 @@ const domainEditors = [];
 let mutationQueue = Promise.resolve();
 
 let lastNotice;
+const modeNotices = new Map();
 function showError(error, tab) {
   lastNotice = {literal: error?.message || String(error), kind: "error", tab};
   renderNotice();
 }
 function renderNotice() {
-  const notice = lastNotice?.tab && lastNotice.tab !== document.body.dataset.activeTab ? undefined : lastNotice;
+  const tab = document.body.dataset.activeTab;
+  const modeNotice = modeNotices.get(tab === "bookmarks" ? importType() :
+    Object.keys(EXCEPTION_LISTS).find(type => EXCEPTION_LISTS[type].tab === tab));
+  const notice = modeNotice || (lastNotice?.tab && lastNotice.tab !== document.body.dataset.activeTab ? undefined : lastNotice);
   const message = notice?.key ? SuperI18n.t(notice.key, notice.values) : notice ? SuperI18n.text(notice.literal) : "";
   const error = $("error");
   error.hidden = notice?.kind !== "error";
   error.textContent = error.hidden ? "" : message;
-  if (!error.hidden) SuperAsyncState.applyStatePresentation(error, "error");
+  if (notice?.retry) {
+    SuperAsyncState.renderAsyncState(error, {kind:"error", text:message, retry:SuperI18n.t("uiModulesRetry")}, notice.retry);
+  } else if (!error.hidden) SuperAsyncState.applyStatePresentation(error, "error");
   SuperAsyncState.renderAsyncState($("popupStatus"), notice && error.hidden ? {
     kind: notice.kind, text: message, ...(notice.kind === "loading" ? {progress:null} : {})
   } : {});
@@ -31,12 +37,61 @@ function renderNotice() {
 function notify(message, kind = "success", tab) { lastNotice = {literal:message, kind, tab}; renderNotice(); }
 function notifyMessage(key, values, kind = "success", tab) { lastNotice = {key, values, kind, tab}; renderNotice(); }
 function handle(action, tab) {
-  return (...args) => Promise.resolve().then(() => action(...args)).catch(error => showError(error, tab));
+  return async (...args) => {
+    try { return await action(...args); }
+    catch (error) { showError(error, tab); }
+  };
 }
 function serializeMutation(action) {
   const result = mutationQueue.catch(() => {}).then(action);
   mutationQueue = result.catch(() => {});
   return result;
+}
+// Coalesce by field (or domain), never by replacing a whole settings object.
+// A successful batch acknowledges only the exact entries it captured.
+function draftSaver(section, write, label) {
+  const draft = new Map();
+  let revision = 0, state, dismiss;
+  function render() {
+    if (!state) return;
+    const {saving, error} = state;
+    const kind = saving ? "loading" : error ? "error" : "success";
+    const key = saving ? "uiPopupSaving" : error ? "uiPopupSaveFailed" : "uiSavedautomatically299aa";
+    const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t(key);
+    SuperAsyncState.renderAsyncState($(section + "Save"), {
+      kind, text, retry: kind === "error" ? SuperI18n.t("uiModulesRetry") : ""
+    }, () => queue.retry());
+  }
+  const queue = SuperAutoSave.createAutoSave({
+    async write() {
+      const batch = new Map(draft);
+      if (!batch.size) return;
+      await write(Object.fromEntries([...batch].map(([key, entry]) => [key, entry.value])));
+      for (const [key, entry] of batch) if (draft.get(key) === entry) draft.delete(key);
+    },
+    onState(next) {
+      state = next;
+      clearTimeout(dismiss);
+      render();
+      if (!state.saving && !state.error) {
+        dismiss = setTimeout(() => {
+          state = undefined;
+          $(section + "Save").replaceChildren();
+        }, 3000);
+      }
+    }
+  });
+  SuperI18n.watch(render);
+  return {
+    set(patch) {
+      for (const [key, value] of Object.entries(patch)) draft.set(key, {value});
+      return queue.set(++revision);
+    },
+    has: key => draft.has(key),
+    values: () => Object.fromEntries([...draft].map(([key, entry]) => [key, entry.value])),
+    flush: queue.flush,
+    get failed() {return Boolean(queue.error);}
+  };
 }
 const EXCEPTION_LISTS = {
   cookies: {key:"excludedSites", tab:"exceptions", prefix:""},
@@ -270,28 +325,37 @@ async function changeListMode(type, mode, tab) {
   const previous = currentModes[type];
   currentModes[type] = mode;
   pendingModes.add(type);
+  modeNotices.set(type, {kind:"loading", key:"uiPopupSaving"});
+  renderNotice();
   listRevisions[type] = (listRevisions[type] || 0) + 1;
   listElement(type,'filterEditor').disabled = true;
   $('importMode').disabled = true;
   bookmarkImporter?.render();
   try {
     await serializeMutation(() => chrome.storage.local.set({[ClearRules.SITE_FILTERS[type].modeKey]:mode}));
-    notifyMessage('uiCleanupModeSaved', undefined, 'success', tab);
-  } catch (error) {
+    modeNotices.delete(type);
+  } catch {
     currentModes[type] = previous;
-    throw error;
+    modeNotices.set(type, {
+      kind:"error", key:"uiPopupSaveFailed",
+      retry:handle(() => changeListMode(type, mode, tab), tab)
+    });
   } finally {
     pendingModes.delete(type);
+    renderNotice();
     await refreshList(type);
     await refreshPreview();
   }
+  if (!modeNotices.has(type) && (tab !== "bookmarks" || importType() === type)) {
+    notifyMessage("uiCleanupModeSaved", undefined, "success", tab);
+  }
 }
 async function refreshPreview() {
+  renderNotice();
   if (!pendingModes.has(importType())) await refreshList(importType());
   if (bookmarkImporter) await bookmarkImporter.refresh();
 }
 async function refreshLanguage(){
-  $("language").value=SuperI18n.locale;
   SuperI18n.apply();renderNotice();
   if (globalThis.SuperModulesUI && !SuperModulesUI.isEnabled("cleanup")) return;
   bookmarkImporter?.render();
@@ -300,55 +364,87 @@ async function refreshLanguage(){
 async function init() {
   await SuperI18n.ready;
   await globalThis.SuperModulesUI?.ready;
-  $("language").addEventListener("change",handle(()=>SuperPreferences.locale.set($("language").value)));
-  SuperI18n.watch(()=>{refreshLanguage().catch(showError);});
+  let languageRefresh;
+  const languageSave = draftSaver("language", async ({value}) => {
+    await SuperPreferences.locale.set(value);
+    await languageRefresh;
+  }, "uiLanguage00943");
+  const themeSave = draftSaver("theme", ({value}) => SuperPreferences.theme.set(value), "uiTheme6ae1b");
+  $("language").addEventListener("change", event => languageSave.set({value:event.target.value}));
+  SuperI18n.watch(() => {
+    if (!languageSave.has("value")) $("language").value = SuperI18n.locale;
+    languageRefresh = refreshLanguage().catch(showError);
+  });
   $("language").value=SuperI18n.locale;
   const stopTheme = SuperPreferences.bindTheme(document.documentElement, theme => {
-    $("theme").value = theme;
+    if (!themeSave.has("value")) $("theme").value = theme;
   });
   window.addEventListener("unload", stopTheme, { once: true });
   const {popupView:savedView} = await chrome.storage.local.get({popupView:null});
   if (CLEANUP_TABS.includes(savedView?.lastCleanupTab)) lastCleanupTab = savedView.lastCleanupTab;
   activateTab(location.hash === "#modules" ? "modules" : location.hash === "#vpn" ? "vpn" : savedView?.tab, false);
-  $("theme").addEventListener("change", handle(() => SuperPreferences.theme.set($("theme").value)));
+  $("theme").addEventListener("change", event => themeSave.set({value:event.target.value}));
   document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => activateTab(button.dataset.tab)));
   $("section-cleanup").addEventListener("click", () => activateTab(lastCleanupTab));
   if (globalThis.SuperModulesUI && !SuperModulesUI.isEnabled("cleanup")) return;
-  const settings = await chrome.storage.local.get(DEFAULTS);
+  const cleanupSave = draftSaver("cleanup", patch => serializeMutation(() => chrome.storage.local.set(patch)));
+  const initialChanges = {};
+  const remember = (changes, area) => {
+    if (area === "local") Object.assign(initialChanges, changes);
+  };
+  chrome.storage.onChanged.addListener(remember);
+  const settings = await chrome.storage.local.get({...DEFAULTS, cleanupNotifications:true})
+    .finally(() => chrome.storage.onChanged.removeListener(remember));
+  for (const key of [...TOGGLES, "cleanupNotifications"]) {
+    if (initialChanges[key]) settings[key] = initialChanges[key].newValue ?? DEFAULTS[key];
+  }
   for (const key of TOGGLES) $(key).checked = settings[key] === true;
   const cleanupNotifications = $("cleanupNotifications");
   const notificationRetry = $("cleanupNotificationRetry");
   cleanupNotifications.checked = settings.cleanupNotifications !== false;
-  let notificationRevision = 0;
+  let notificationRevision = 0, notificationPending = false;
+  let notificationState;
+  function renderNotification(state = notificationState) {
+    if (!state) return;
+    notificationState = state;
+    const key = {loading:"uiCleanupNotificationsSaving", success:"uiCleanupNotificationsSaved", error:"uiCleanupNotificationsFailed"}[state];
+    SuperAsyncState.renderAsyncState($("notificationStatus"), {kind:state, text:SuperI18n.t(key)});
+  }
+  SuperI18n.watch(() => renderNotification());
   function saveNotificationPreference() {
     const revision = ++notificationRevision;
     const value = cleanupNotifications.checked;
+    notificationPending = true;
     notificationRetry.hidden = true;
-    notifyMessage("uiCleanupNotificationsSaving", undefined, "loading", "cleanup");
-    return message({action:"setCleanupNotifications", value}).then(() => {
-      if (revision === notificationRevision) notifyMessage("uiCleanupNotificationsSaved", undefined, "success", "cleanup");
+    renderNotification("loading");
+    return serializeMutation(() => message({action:"setCleanupNotifications", value})).then(() => {
+      if (revision !== notificationRevision) return;
+      notificationPending = false;
+      renderNotification("success");
     }, () => {
       if (revision !== notificationRevision) return;
       notificationRetry.hidden = false;
-      notifyMessage("uiCleanupNotificationsFailed", undefined, "error", "cleanup");
+      renderNotification("error");
     });
   }
   cleanupNotifications.addEventListener("change", saveNotificationPreference);
   notificationRetry.addEventListener("click", saveNotificationPreference);
   refreshPresets();
   for (const key of TOGGLES) $(key).addEventListener("change", handle(async () => {
-    if (key === "clearCookies" && $(key).checked && !await SuperConfirmation.confirmAction(document, SuperI18n.text("Apagar cookies pode desconectar suas contas. Cada lista de exceções protege apenas o tipo correspondente. Ativar exclusão de cookies?"))) {
+    const value = $(key).checked;
+    if (key === "clearCookies" && value && !await SuperConfirmation.confirmAction(document, SuperI18n.text("Apagar cookies pode desconectar suas contas. Cada lista de exceções protege apenas o tipo correspondente. Ativar exclusão de cookies?"))) {
       $(key).checked = false; return;
     }
-    await serializeMutation(() => chrome.storage.local.set({[key]:$(key).checked}));
+    if ($(key).checked !== value) return;
+    cleanupSave.set({[key]:value});
     refreshPresets();
   }));
   document.querySelectorAll("[data-preset]").forEach(button => button.addEventListener("click", handle(async () => {
     const preset = PRESETS[button.dataset.preset];
     if (preset.clearCookies && !await SuperConfirmation.confirmAction(document, SuperI18n.text("O modo Forte apaga todos os tipos selecionáveis, inclusive cookies e armazenamento local. As exceções de cada tipo serão respeitadas. Aplicar?"))) return;
-    await serializeMutation(() => chrome.storage.local.set(preset));
+    cleanupSave.set(preset);
     Object.entries(preset).forEach(([key, value]) => { $(key).checked = value; });
-    refreshPresets(); notify(SuperI18n.text("Modo de limpeza salvo."));
+    refreshPresets();
   })));
   $("pauseToggle").addEventListener("click", () => {
     $("pauseMenu").hidden = !$("pauseMenu").hidden;
@@ -408,7 +504,18 @@ async function init() {
   $("importTarget").addEventListener("change", handle(refreshPreview, "bookmarks"));
   window.addEventListener("unload", () => {bookmarkImporter.dispose(); domainEditors.forEach(dispose => dispose());}, {once: true});
   $("clearNow").addEventListener("click", handle(async () => {
+    await cleanupSave.flush();
     await mutationQueue;
+    if (cleanupSave.failed) {
+      $("cleanupSave").querySelector("button")?.focus();
+      return;
+    }
+    if (modeNotices.size) {
+      const [type] = modeNotices.keys();
+      activateTab(EXCEPTION_LISTS[type].tab);
+      $("error").querySelector("button")?.focus();
+      return;
+    }
     const snapshot = await chrome.storage.local.get(DEFAULTS);
     if (!Object.keys(LABELS).some(type => snapshot[{history:"clearHistory", cache:"clearCache", cookies:"clearCookies", downloads:"clearDownloads", formData:"clearFormData", localStorage:"clearLocalStorage"}[type]])) {
       notify(SuperI18n.text("Escolha pelo menos um tipo de dado na aba Limpeza.")); return;
@@ -435,6 +542,11 @@ async function init() {
   }));
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    for (const key of TOGGLES) if (changes[key] && !cleanupSave.has(key)) {
+      $(key).checked = changes[key].newValue ?? DEFAULTS[key];
+    }
+    if (TOGGLES.some(key => changes[key])) refreshPresets();
+    if (changes.cleanupNotifications && !notificationPending) cleanupNotifications.checked = changes.cleanupNotifications.newValue !== false;
     for (const type of Object.keys(EXCEPTION_LISTS)) if (Object.values(ClearRules.SITE_FILTERS[type]).some(key => changes[key])) {
       const selectedImport = importType() === type;
       const tab = selectedImport && document.body.dataset.activeTab === "bookmarks" ? "bookmarks" : EXCEPTION_LISTS[type].tab;

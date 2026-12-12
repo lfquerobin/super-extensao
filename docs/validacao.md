@@ -1,5 +1,18 @@
 # Validação da Super Extensão
 
+## Versão 1.9.36 — salvamento automático, 12/12/2026
+
+Windows, Node.js 24.20.0 e Edge Chromium 159.0.4402.55. Base da comparação em `56429dd` (1.9.35). Os testes seguraram a primeira escrita até entregar as edições seguintes, sem depender de intervalos fixos.
+
+**Antes.** Permitir seguido de Bloquear terminou em Permitir. Escuro → Claro → Sistema terminou em Escuro. O idioma chegou a duas escritas simultâneas. Uma falha ao ativar o cache deixou a opção marcada com o valor persistido falso e o cabeçalho de sucesso. Abas já terminava em `every`.
+
+**Testes automatizados.** Os 123 testes direcionados passaram, incluindo os de Sincronização e VPN. O pico por fluxo foi uma escrita em Autoplay, Abas, Tema, Idioma e na sequência de preset e cache. A reabertura simulada confirmou Bloquear, `every`, Sistema e inglês. A integração cobriu domínio inválido seguido de válido, dois domínios e uma regra externa, troca de painel e idioma, falha antiga, rejeição final e repetição. O erro do cache desapareceu tanto com nova edição quanto com repetição, sem pedido de limpeza. Os testes também cancelaram os diálogos de cookies e do modo Forte.
+
+**Navegador.** Popup gerado em Edge headless com perfil descartável, dados fictícios e APIs simuladas. Espaço acionou o cache, a falha apareceu em português, a troca para inglês traduziu a ação e Enter repetiu a gravação. Os temas claro e escuro mudaram o atributo do documento. Ao trocar para Abas durante a escrita de Autoplay, a sequência gravada foi Permitir → Bloquear. Nenhuma mensagem de limpeza foi enviada.
+
+**Verificações.** Catálogos e interface regenerados. Versão igual nos quatro campos. `check:ui`, `check:integrity` e `git diff --check` passaram. O primeiro `npm test` passou em 668 de 669 testes. O Mapa de favoritos falhou com `RangeError: Array buffer allocation failed`. A repetição com `node --test --test-concurrency=2 tests/*.test.cjs` passou em 669 de 669, inclusive o Mapa, sem modificar esse módulo.
+
+**Limites.** O popup confirma a persistência de Autoplay e Abas. A ponte de mídia e a reconciliação das abas reagem ao armazenamento sem devolver confirmação ao popup. Não foram exercitados o Helium, a reprodução em sites reais, o fechamento nativo de janelas, contas, proxy ou limpeza real. As filas são locais ao contexto da interface e não oferecem transação entre processos.
 
 ## Versão 1.9.7
 

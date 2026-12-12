@@ -1,5 +1,6 @@
 <section id="panel-cleanup" aria-labelledby="tab-cleanup">
-      <ui-heading class="section-heading"><h2 data-i18n="uiWhattoclear08caf">Geral</h2><span data-i18n="uiSavedautomatically299aa">Salvo automaticamente</span></ui-heading>
+      <ui-heading class="section-heading"><h2 data-i18n="uiWhattoclear08caf">Geral</h2></ui-heading>
+      <div id="cleanupSave"></div>
       <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><ui-button class="ui-button-secondary" data-preset="safe" type="submit"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></ui-button><ui-button class="ui-button-secondary" data-preset="standard" type="submit"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></ui-button><ui-button class="ui-button-secondary" data-preset="strong" type="submit"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></ui-button></div>
       <ui-card class="options">
         <ui-toggle class="toggle-line"><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><input id="clearHistory" type="checkbox" role="switch" class="ui-switch"></ui-toggle>
@@ -11,6 +12,7 @@
       </ui-card>
       <ui-card class="options">
         <ui-toggle class="toggle-line"><span data-i18n="uiCleanupNotifications">Notificações de conclusão</span><input id="cleanupNotifications" type="checkbox" role="switch" class="ui-switch"></ui-toggle>
+        <div id="notificationStatus"></div>
         <ui-button id="cleanupNotificationRetry" class="ui-button-secondary" hidden data-i18n="uiCleanupNotificationsRetry">Tentar salvar novamente</ui-button>
       </ui-card>
       <ui-note class="note" data-i18n="uiSavedpasswordsarenotdeleted74677">Senhas salvas não são apagadas. A limpeza pode ser concluída na próxima abertura se o navegador encerrar antes de terminar.</ui-note>

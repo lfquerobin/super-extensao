@@ -102,3 +102,33 @@ test('preference watchers ignore unrelated changes and normalize removal and leg
   }
   assert.deepEqual(received, ['system', 'dark']); stop();
 });
+
+test('preferências serializam chamadas diretas e aplicam localmente mesmo sem onChanged', async () => {
+  const writes = [], applied = [];
+  let release;
+  const gate = new Promise(resolve => {release = resolve;});
+  const storage = {
+    local: {
+      get: async () => ({theme:'light'}),
+      async set({theme}) {
+        writes.push(theme);
+        if (theme === 'dark') await gate;
+      }
+    },
+    onChanged: {addListener(){},removeListener(){}}
+  };
+  const context = vm.createContext({chrome:{storage},console});
+  vm.runInContext(source, context);
+  const {theme} = context.SuperPreferences;
+  const stop = theme.watch(value => applied.push(value));
+  await new Promise(resolve => setImmediate(resolve));
+  const pending = ['dark','light','system'].map(value => theme.set(value));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes,['dark']);
+  assert.deepEqual(applied,['light']);
+  release();
+  await Promise.all(pending);
+  assert.deepEqual(writes,['dark','light','system']);
+  assert.deepEqual(applied,['light','dark','light','system']);
+  stop();
+});

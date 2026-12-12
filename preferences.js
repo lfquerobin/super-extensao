@@ -2,6 +2,8 @@
 
 (() => {
   function preference(area, key, defaultValue, normalize) {
+    let writes = Promise.resolve();
+    const subscribers = new Set();
     const get = async () => {
       const values = await chrome.storage[area].get({[key]: defaultValue});
       return normalize(values[key]);
@@ -21,6 +23,8 @@
         receivedChange = true;
         publish(normalize(changes[key].newValue));
       }
+      const applied = value => { receivedChange = true; publish(value); };
+      subscribers.add(applied);
       chrome.storage.onChanged.addListener(onChanged);
       get().catch(error => {
         console.error("Could not read preference", key, error);
@@ -30,13 +34,23 @@
       });
       return () => {
         active = false;
+        subscribers.delete(applied);
         chrome.storage.onChanged.removeListener(onChanged);
       };
     }
 
     return Object.freeze({
       defaultValue, get, normalize, watch,
-      set: value => chrome.storage[area].set({[key]: normalize(value)})
+      set(value) {
+        const selected = normalize(value);
+        const result = writes.then(async () => {
+          await chrome.storage[area].set({[key]: selected});
+          // A no-op write need not trigger onChanged. Apply locally before resolving.
+          for (const publish of subscribers) publish(selected);
+        });
+        writes = result.catch(() => {});
+        return result;
+      }
     });
   }
 
