@@ -354,7 +354,8 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   position: absolute;
   inset: -10px -12px;
   z-index: -1;
-  pointer-events: none;
+  /* Keep the visible padding interactive only while the menu is open. */
+  pointer-events: inherit;
   backdrop-filter: blur(2.4px) brightness(.72);
   border-radius: var(--control-radius, 6px);
 }
