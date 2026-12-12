@@ -66,37 +66,52 @@ test('cache falha sem sucesso estático, traduz e repete sem limpar',async t=>{
   assert.deepEqual(f.requests,[]);
 });
 
-test('Autoplay anuncia falhas de importação sem expor o arquivo e aceita nova tentativa', async t => {
-  const f = await fixture();
+test('Autoplay rejeita arquivos inteiros sem converter itens e mescla uma nova tentativa válida', async t => {
+  const previous = {enabled:true, globalBehavior:'block', siteSettings:{'old.test':'block'}};
+  let writes = 0;
+  const f = await fixture({autoplay:structuredClone(previous)}, {
+    set(values) { if ('autoplay' in values) writes++; }
+  });
   t.after(f.close);
   f.d.querySelector('#tab-autoplay').click();
   const input = f.d.querySelector('#autoplayImportFile');
   const error = f.d.querySelector('#error');
-  async function read(text, size = 10) {
+  async function read(text, size = 10, expectedError) {
+    Object.defineProperty(input, 'value', {configurable:true, writable:true, value:'rules.json'});
     Object.defineProperty(input, 'files', {configurable:true, value:[{text, size}]});
     input.dispatchEvent(new f.w.Event('change'));
     await settle();
+    assert.equal(input.value, '');
+    if (expectedError) {
+      assert.equal(writes, 0);
+      assert.deepEqual(f.local.autoplay, previous);
+      assert.equal(f.d.querySelector('#autoplaySave [data-state="success"]'), null);
+      assert.equal(error.hidden, false);
+      assert.equal(error.textContent, expectedError);
+    }
   }
-  await read(async () => 'PRIVATE_TEST');
-  assert.equal(error.hidden, false);
+  await read(async () => '[null, true, 123, ["site.example"]]', 40, 'Arquivo de regras inválido.');
   assert.equal(error.getAttribute('role'), 'alert');
-  assert.equal(error.textContent, 'Arquivo de regras inválido.');
   change(f, 'language', 'en');
   await settle();
   assert.equal(error.textContent, 'Invalid rules file.');
-  for (const text of [async () => { throw Error('PRIVATE_TEST'); }, async () => 'null',
-    async () => '[{"toString":"PRIVATE_TEST"}]']) {
-    await read(text);
-    assert.equal(error.textContent, 'Invalid rules file.');
+  for (const json of ['PRIVATE_TEST', 'null', '{}', '[{}]', '[{"toString":"PRIVATE_TEST"}]',
+    '["example.test",true]', '[["site.example"]]', '{"siteSettings":[]}']) {
+    await read(async () => json, json.length, 'Invalid rules file.');
   }
-  await read(async () => '[]');
-  assert.equal(error.textContent, 'No valid rules found in the file.');
-  await read(async () => '[]', 1024 * 1024 + 1);
-  assert.equal(error.textContent, 'The rules file must be 1 MB or smaller.');
-  assert.equal(f.local.autoplay, undefined);
-  await read(async () => '["example.test"]');
+  await read(async () => { throw Error('PRIVATE_TEST'); }, 10, 'Invalid rules file.');
+  await read(async () => '[]', 2, 'No valid rules found in the file.');
+  await read(async () => '[]', 1024 * 1024 + 1, 'The rules file must be 1 MB or smaller.');
+  await read(async () => '["EXAMPLE.test"]', 1024 * 1024);
   assert.equal(error.hidden, true);
-  assert.equal(f.local.autoplay.siteSettings['example.test'], 'allow');
+  await read(async () => '{"siteSettings":{"deny.test":"block","pass.test":"allow"}}');
+  assert.equal(writes, 2);
+  const reopened = await fixture(f.local);
+  t.after(reopened.close);
+  assert.deepEqual(reopened.local.autoplay.siteSettings, {
+    'old.test':'block', 'example.test':'allow', 'deny.test':'block', 'pass.test':'allow'
+  });
+  assert.equal(reopened.d.querySelectorAll('#autoplayRules select').length, 4);
 });
 
 test('Autoplay valida domínios e combina edições com uma alteração externa durante a gravação', async t => {

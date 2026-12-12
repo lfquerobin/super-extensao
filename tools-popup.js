@@ -167,6 +167,7 @@
         let rules;
         try {
           const data = JSON.parse(await file.text());
+          if (Array.isArray(data) && data.some(domain => typeof domain !== "string")) return invalid();
           const raw = Array.isArray(data)
             ? Object.fromEntries(data.map(domain => [domain, "allow"]))
             : data?.siteSettings;

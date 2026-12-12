@@ -535,6 +535,60 @@ test("the migrated wizard keeps hash navigation and its backup shortcut", async 
 });
 
 
+test("protected backup uses shared password controls and retries a failed unlock", async t => {
+  const ui = await boot({local: {"superSync:accounts": JSON.stringify({saved: profile})}});
+  t.after(() => ui.close());
+  const {w} = ui;
+  Object.defineProperty(w, "crypto", {value: require("node:crypto").webcrypto});
+  let blob;
+  w.URL.createObjectURL = value => { blob = value; return "blob:test"; };
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = () => {};
+  await ui.route("/importexport");
+  const backup = ui.component("ImportExport");
+  const [out, into] = w.document.querySelectorAll(".sync-backup .ui-card-body");
+  assert.equal(out.querySelector('[type="password"]'), null);
+  out.querySelector(":scope > label input[type=checkbox]").click();
+  await tick();
+  async function submit(card, value) {
+    const field = card.querySelector("label.ui-field input.ui-control[type=password]");
+    assert.ok(field);
+    assert.equal(field.maxLength, 256);
+    assert.equal(field.autocomplete, "off");
+    field.value = value;
+    field.dispatchEvent(new w.Event("input"));
+    field.dispatchEvent(new w.KeyboardEvent("keydown", {key:"Enter", cancelable:true}));
+    await backup.$nextTick();
+    assert.equal(field.disabled, true);
+    for (let i = 0; backup.busy && i < 300; i++) await tick();
+    assert.equal(backup.busy, false);
+    await backup.$nextTick();
+  }
+  const password = "synthetic backup pass";
+  await submit(out, password);
+  assert.equal(backup.message, "BackupEncrypted");
+  const text = await new Promise((resolve, reject) => {
+    const reader = new w.FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsText(blob);
+  });
+  const picker = backup.$refs.filePicker;
+  Object.defineProperty(picker, "files", {value:[{size:blob.size, text:async () => text}]});
+  picker.dispatchEvent(new w.Event("change"));
+  await tick();
+  assert.equal(w.document.activeElement, backup.$refs.filePassword);
+  await submit(into, "incorrect backup pass");
+  assert.equal(backup.message, "BackupLocked");
+  assert.equal(backup.$refs.filePassword.value, "");
+  assert.deepEqual(Object.keys(JSON.parse(ui.local["superSync:accounts"])), ["saved"]);
+  await submit(into, password);
+  assert.equal(backup.message, "BackupDone");
+  assert.equal(backup.created.length, 1);
+  assert.equal(into.querySelector("[type=password]"), null);
+  assert.deepEqual(ui.warnings, []);
+});
+
 test("the Vue 3 backup view exports compatible profiles and imports Git without modifying existing credentials", async () => {
  const google={...profile,type:"google-drive",password:"encryption-secret",refreshToken:"private-refresh"};
  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile,google})}});

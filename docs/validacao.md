@@ -1,5 +1,37 @@
 # Validação da Super Extensão
 
+## Versão 1.9.41 — correções finais, 12/12/2026
+
+Base `bb046af` (1.9.40), Windows, Node.js 24.20.0. Dados fictícios e perfil descartável, sem serviços externos.
+
+### Autoplay e backup no DOM simulado
+
+Antes da correção, o teste pelo formulário com `[null,true,123,["site.example"]]` detectou uma gravação indevida. Agora o formulário rejeita a lista inteira antes de criar chaves. A amostra, lista mista, objetos inválidos, lista aninhada ou vazia, JSON inválido, falha de leitura e arquivo acima de 1 MiB não gravaram Autoplay nem produziram sucesso. Estado anterior preservado, seletor limpo e aviso traduzido em PT-BR e inglês. Lista válida no limite simulado e objeto com `siteSettings` mantiveram normalização, mesclagem e ações após reabrir.
+
+No pacote Vue recompilado, o teste novo usa Web Crypto do Node no JSDOM. Conferiu proteção explícita, campos compartilhados, Enter, bloqueio durante processamento, foco ao pedir senha, erro sem criar perfil e nova tentativa concluída. O teste de exportação padrão continua verificando a ausência de credenciais.
+
+### Helium Chromium 159.0.8154.58 headless
+
+Extensão descompactada 1.9.41 em `popup.html`, com resolução externa bloqueada. O Autoplay recusou a amostra e a lista mista, exibiu o aviso em português e preservou a regra anterior. Após nova seleção com o mesmo nome e conteúdo válido, o erro desapareceu e a regra normalizada coexistiu com a anterior após recarregar. No Backup, exportação protegida de perfil Git fictício, seleção do arquivo gerado, senha incorreta e nova tentativa com sucesso.
+
+Na revisão da 1.9.40, os campos de senha mediam 21 px, raio zero, fonte de 13,33 px e borda de 2 px. Agora, nas oito combinações de claro/escuro, 360/880 px CSS e zoom de 100%/125% confirmado pela API de abas, exportação e importação coincidiram com a senha de Conexões. Altura de 40 px, raio de 8 px, fonte de 12 px. Borda sólida #786D84 no claro e #887E94 no escuro. Foco programático com contorno sólido #3E324C e #E8E5EC, respectivamente. A 100%, borda de 1 px e foco de 2 px. A 125%, o CSS computado nos três campos indicou 0,8 e 1,6 px CSS (1 e 2 pixels físicos).
+
+### Suíte e memória
+
+Medições sequenciais na base. Pico aproximado pela soma de WorkingSet64 dos processos Node visíveis a cada 250 ms, incluindo memória compartilhada. Durações do executor Node.
+
+| Execução | Aprovados | Tempo | Pico (MiB) |
+| --- | ---: | ---: | ---: |
+| Mapa isolado | 1/1 | 16,28 s | 323 |
+| Padrão original | 683/684 | 82,22 s | 23.380 |
+| Concorrência 2, base original | 684/684 | 63,85 s | 603 |
+
+A execução padrão reproduziu `RangeError: Array buffer allocation failed` no Mapa. Uma primeira rodada com concorrência 2 coincidiu com a edição do teste de Autoplay e falhou nessa regressão ainda sem correção. A tabela usa a medição refeita com o teste original.
+
+O teste do Mapa desmonta a raiz React, fecha a janela e restaura referências globais em `finally`. Verifica a remoção do listener de alteração. A inspeção dos efeitos, temporizadores e esperas não revelou vazamento específico. A diferença de memória apoia limitar `npm test` a dois processos, sem comprovar a causa da falha. Nenhuma alteração no Mapa.
+
+`npm run build:sync` concluído. No JavaScript gerado apenas as duas classes mudaram. Os quatro arquivos de teste direcionados passaram (44/44), assim como `check:ui` e `check:integrity` (67 arquivos). Duas execuções consecutivas de `npm test` passaram em 685/685, sem omissões, em 56,57 s e 46,29 s. Aos 684 testes da base somou-se um de backup e o de Autoplay foi ampliado.
+
 ## Versão 1.9.40 — acabamento visual e acessibilidade, 12/12/2026
 
 Base `681fb39` (1.9.39). Windows, Node.js 24.20.0, Helium Chromium 159.0.8154.58 headless e Playwright 1.65.1. Perfis descartáveis, dados de teste, resolução de nomes externos bloqueada na extensão e serviços simulados. Medições de geometria e CSS computado. As razões abaixo usam luminância relativa sRGB das cores sólidas, sem estimar a composição sobre imagens.

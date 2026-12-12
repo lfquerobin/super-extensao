@@ -33,7 +33,7 @@
       </label>
       <label v-if="protect" class="ui-field">
         {{ t("BackupPassword") }}
-        <input v-model="exportPassword" type="password" class="ui-input" autocomplete="off"
+        <input v-model="exportPassword" type="password" class="ui-control" autocomplete="off"
           maxlength="256" :disabled="busy" @keydown.enter.prevent="onTriggerExport" />
       </label>
       <div v-if="operation === 'export'" ref="exportStatus" tabindex="-1">
@@ -66,7 +66,7 @@
       </div>
       <label v-if="unlock" class="ui-field">
         {{ t("BackupPassword") }}
-        <input ref="filePassword" v-model="importPassword" type="password" class="ui-input"
+        <input ref="filePassword" v-model="importPassword" type="password" class="ui-control"
           autocomplete="off" maxlength="256" :disabled="busy" @keydown.enter.prevent="runImport()" />
       </label>
       <SyncCardActions>

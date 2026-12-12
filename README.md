@@ -4,7 +4,9 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.9.40.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.9.41.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+
+Na **1.9.41**, o Autoplay recusa listas que contenham itens que não sejam textos. Os campos de senha do backup protegido seguem o padrão de Conexões.
 
 Na **1.9.40**, campos e buscas têm bordas mais visíveis nos dois temas. A seção ativa fica sublinhada e o foco por teclado se destaca em ações primárias e interruptores. Se o Autoplay não conseguir ler um arquivo de regras, mostra um aviso no idioma da interface sem exibir trechos do arquivo. Para tentar de novo, use **Importar regras**.
 
