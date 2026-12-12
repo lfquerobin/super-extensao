@@ -80,6 +80,29 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(preview.width > preview.points.at(-1).x + preview.points.at(-1).width);
 });
 
+test("parallel folders reserve space for long columns, nested branches and empty folders", () => {
+  const folders = ["a", "b"].map(id => ({
+    id, children: Array.from({ length: 90 }, (_, i) => ({ id: id + i, url: "https://example.test/" + i })),
+  }));
+  folders[0].children.push({ id: "nested", children: [{ id: "leaf" }, { id: "last" }] });
+  folders.push({ id: "empty", children: [] });
+  const layout = ids => mapLayout({ id: "root", children: folders },
+    { width: 480, height: 320, centerY: 160 }, 66, () => 120, new Set(ids));
+  const scene = layout(["a", "nested", "b", "empty"]);
+  const [root, a, nested, b] = scene.wires;
+  assert.equal(a.parent, root.children[0]);
+  assert.equal(b.parent, root.children[1]);
+  assert.ok(b.parent.y >= nested.children.at(-1).y + 38);
+  assert.ok(b.children[0].y >= a.children.at(-1).y + 38);
+  assert.ok(scene.empty[0].y >= b.children.at(-1).y + 38);
+  assert.ok(scene.height > scene.empty[0].y);
+  assert.ok(scene.width > nested.children[0].x + nested.children[0].width);
+  const collapsed = layout(["b"]);
+  assert.equal(collapsed.wires[1].parent.node.id, "b");
+  assert.equal(collapsed.wires[1].children.length, 90);
+  assert.ok(collapsed.height < scene.height);
+});
+
 test("preview gaps follow adjacent rows without extending beyond the column", () => {
   const children = [
     { x: 300, y: 100, width: 186, height: 30 },

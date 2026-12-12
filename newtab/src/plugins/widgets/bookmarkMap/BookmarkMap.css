@@ -198,6 +198,15 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-wires { position: absolute; inset: 0; pointer-events: none; }
 .bm-wires path { fill: none; stroke: var(--bm-wire); stroke-width: 1px; stroke-linecap: round; }
 .bm-point { position: absolute; z-index: 2; }
+.bm-dialog .bm-point[data-active-path] > .bm-node {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface), var(--accent) 10%);
+}
+.bm-point[data-path] > .bm-node > i:last-child { transform: rotate(90deg); }
+.bm-point[data-path]:not([data-pinned]) > .bm-node { border-style: dashed; }
+.bm-point[data-pinned] > .bm-node { border-color: color-mix(in srgb, var(--line), var(--accent) 48%); }
+.bm-active-wires { z-index: 4; }
+.bm-active-wires path { stroke: var(--accent); stroke-width: 1.5px; }
 .bm-scrim {
   position: absolute;
   inset: 0;

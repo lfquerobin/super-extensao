@@ -153,7 +153,7 @@ export function mapLayout(
   viewport: { width: number; height: number; centerY: number },
   rootWidth: number,
   titleWidth: (node: Bookmark) => number,
-  preview: ReadonlySet<string>,
+  expanded: ReadonlySet<string>,
 ) {
   const children = root.children ?? [];
   const pitch = 38;
@@ -169,38 +169,45 @@ export function mapLayout(
   };
   const points: Point[] = [];
   const wires: Wire[] = [];
-  let parent = origin;
-  let x = origin.x + origin.width + columnGap;
-  let right = x;
+  const empty: Point[] = [];
+  let right = origin.x + origin.width + columnGap;
   let bottom = origin.y + halfHeight;
 
-  while (parent.node.children?.length) {
-    const nodes = parent.node.children;
+  // Each open sibling gets a separate vertical band, including its descendants.
+  // Closed rows still use the normal pitch alongside the preceding subtree.
+  function place(parent: Point, floor: number): number {
+    const nodes = parent.node.children ?? [];
+    const x = parent.x + parent.width + columnGap;
+    if (!nodes.length) {
+      empty.push(parent);
+      right = Math.max(right, x + minColumnWidth);
+      return parent.y;
+    }
     const middle = (nodes.length - 1) / 2;
-    const start = parent === origin && !longRoot
+    let y = parent === origin && !longRoot
       ? origin.y - middle * pitch
-      : Math.max(45, parent.y - Math.min(middle, 4) * pitch);
+      : Math.max(floor, parent.y - Math.min(middle, 4) * pitch);
     const width = nodes.reduce((widest, node) =>
       Math.min(maxColumnWidth, Math.max(widest, Math.ceil(titleWidth(node)) + 56)), minColumnWidth);
     right = Math.max(right, x + width);
-    const column = nodes.map((node, index) => {
-      const point: Point = {
-        node, x, y: start + index * pitch,
-        width, height: 30,
-      };
-      bottom = Math.max(bottom, point.y + point.height / 2);
-      points.push(point);
-      return point;
-    });
+    const column: Point[] = [];
     wires.push({ parent, children: column });
-    const folder = column.find(point => preview.has(point.node.id));
-    if (!folder) break;
-    parent = folder;
-    x += width + columnGap;
+    let nextBand = floor;
+    for (const node of nodes) {
+      const open = node.url === undefined && expanded.has(node.id);
+      if (open) y = Math.max(y, nextBand);
+      const point = { node, x, y, width, height: 30 };
+      column.push(point);
+      points.push(point);
+      if (open) nextBand = place(point, nextBand) + pitch;
+      y += pitch;
+    }
+    return Math.max(y, nextBand) - pitch;
   }
+  bottom = Math.max(bottom, place(origin, 45) + 15);
 
   return {
-    origin, points, wires,
+    origin, points, wires, empty,
     width: Math.max(viewport.width, right + 200),
     height: Math.max(viewport.height + origin.y - viewport.centerY, bottom + 28),
   };
