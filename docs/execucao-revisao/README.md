@@ -11,5 +11,6 @@ Mensagem sugerida para acompanhar cada anexo
 3. [Privacidade e importação dos backups de perfis](03-privacidade-backups.md)
 4. [Desempenho e foco nas listas de domínios](04-listas-e-foco.md)
 5. [Acabamento visual, acessibilidade e documentação](05-acabamento-visual.md)
+6. [Correções finais após a revisão da versão 1.9.40](06-correcoes-finais.md)
 
-As evidências de partida são da versão 1.9.35, commit `92dfcbe`. Cada execução deve partir da versão atual de `main`. As etapas 1 e 4 compartilham o Autoplay. As etapas 3 e 5 compartilham a tela Backup. A última etapa confere o resultado visual integrado.
+As etapas 1 a 5 partiram da versão 1.9.35, commit `92dfcbe`. A etapa 6 reúne as pendências encontradas na revisão da versão 1.9.40, commit `e47e069`. Cada execução deve partir da versão atual de `main`.
