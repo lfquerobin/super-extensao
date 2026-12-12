@@ -12,10 +12,24 @@ A aplicação fica em `sync/source`. Os perfis de favoritos do Google Drive e do
 
 - **Perfis:** estado vazio, busca por nome/serviço/pasta, status, última sincronização, opções e sincronização manual. Enviar/receber uma única vez ficam em ações avançadas, com confirmação do sentido da operação. Cancelamento, autorização, execução forçada e logs continuam disponíveis conforme o estado do perfil.
 - **Novo perfil:** seleção de serviço em cartões e assistente para nome, conexão, pasta e comportamento. Oferece somente Google Drive e Git, mantendo a seleção de favoritos ou abas do motor atual.
-- **Backup:** importação e exportação de perfis. O arquivo pode conter credenciais e não é uma cópia dos favoritos. Perfis existentes são selecionados ao abrir a tela.
+- **Backup:** importação e exportação de perfis. O JSON padrão omite credenciais. A opção protegida transfere senhas. Perfis existentes são selecionados ao abrir a tela.
 - **Conexões:** configuração OAuth própria para Google Drive. As credenciais e o repositório Git ficam no perfil.
 
 Tema e idioma acompanham as preferências compartilhadas. As telas internas não abrem outras abas. O login dos provedores continua usando o fluxo externo autorizado pelo respectivo serviço.
+
+## Backup de perfis na 1.9.38
+
+Confira a seleção antes de exportar. O JSON padrão contém uma lista de configurações. Por exemplo, `[{"type":"git","url":"https://example.org/pessoal.git","branch":"main"},{"type":"google-drive","bookmark_file":"favoritos.xbel","localRoot":"tabs"}]` é um arquivo válido. Mesmo sem senhas, nomes e caminhos podem identificar pessoas ou projetos. Evite escrever segredos nesses campos.
+
+A lista permitida em `sync/source/backups.cjs` inclui nome, estratégia, intervalo, preferências de agendamento e comportamento e o indicador de abas. Git inclui endereço HTTP(S), branch, arquivo e formato. Drive e Dropbox incluem arquivo e formato. WebDAV acrescenta endereço e S3 também região e bucket. Nextcloud, Karakeep e Linkwarden conservam endereço e pasta remota. Endereços perdem usuário, senha, consulta e fragmento. Dados aninhados, cabeçalhos, chaves privadas, tokens de sessão e renovação, clientes OAuth, histórico, favoritos, caminhos e IDs de pastas locais ficam fora. Os perfis originais permanecem intactos.
+
+Para levar usuário e senha de acesso Git (inclusive um token pessoal cadastrado como senha) e senhas de criptografia Git/Drive, marque a opção protegida a cada download. Escolha uma senha exclusiva de 12 a 256 caracteres, com pelo menos 12 após aparar as extremidades. A extensão usa a senha exata em UTF-8, sem persistir ou registrar. Não há recuperação dessa senha nem fallback para texto claro.
+
+O objeto JSON protegido exige exatamente `format` igual a `super-sync`, `version` 1, `iterations` 600000 e três campos Base64 canônicos. Web Crypto deriva uma chave de 256 bits por PBKDF2-HMAC-SHA-256 com `salt` de 16 bytes. AES-GCM usa `iv` de 12 bytes e produz `ciphertext` com a etiqueta de 128 bits no fim. Salt e IV são aleatórios e independentes por arquivo. O conteúdo autenticado é a lista em JSON UTF-8.
+
+Importe apenas arquivos confiáveis. O leitor aceita listas antigas com senhas, descarta campos fora da política e verifica todo o lote antes da primeira criação. O limite de 1 MiB antes da leitura acomoda 100 perfis de 4 KiB cada, inclusive com Base64, e limita memória e processamento. Até 100 perfis por vez limitam as gravações sequenciais. Cada perfil aceita até 100 propriedades, textos portáveis de até 4096 unidades UTF-16, ID antigo de até 256 e intervalo de 1 a 525600 minutos. Esses limites acomodam endereços longos e superam a faixa do seletor de 5 a 1440 minutos. Divida lotes maiores pela seleção.
+
+Os novos perfis chegam sem agendamento. Abra cada perfil pelo botão de configuração, escolha a pasta local para favoritos, autorize novamente o Drive e preencha as credenciais ausentes. Confira o destino e a estratégia antes de reativar a sincronização. Em falha parcial, a contagem indica os primeiros perfis criados na ordem do arquivo. Use **Tentar novamente** na mesma tela para continuar a partir do primeiro pendente. Se faltar apenas atualizar a lista, a tentativa repete só a leitura. A posição é mantida em memória até sair da tela. Selecionar um arquivo em uma nova sessão inicia outra importação.
 
 ## Compatibilidade e origem
 

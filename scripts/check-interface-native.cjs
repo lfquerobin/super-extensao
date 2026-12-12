@@ -71,6 +71,44 @@ async function main() {
   assert.equal(await page.locator('.ui-wizard-step:not([hidden])').count(),1);
   assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('role')),'heading');
   await page.screenshot({animations:"disabled",path:path.join(output,'sync-wizard-light.png')});
+  await page.evaluate(()=>window.superSyncApp.$router.push('/importexport'));
+  const backup = page.locator('.sync-backup');
+  const picker = backup.locator('input[type=file]');
+  const dialogs = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  for (const [locale, theme, error] of [['pt-BR','dark','Arquivo inválido'], ['en','light','Invalid, unsupported']]) {
+    await page.evaluate(async ([locale, theme]) => {
+      await window.SuperPreferences.locale.set(locale);
+      await window.SuperPreferences.theme.set(theme);
+    }, [locale, theme]);
+    const invalid = { name:'bad.json', mimeType:'application/json', buffer:Buffer.from('{bad') };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const chooser = page.waitForEvent('filechooser');
+      await backup.locator('.ui-card-body').last().locator('button').first().press('Enter');
+      await (await chooser).setFiles(invalid);
+      await backup.locator('[tabindex="-1"]:focus').filter({hasText:error}).waitFor({timeout:4000});
+      assert.equal(await picker.inputValue(),'');
+    }
+    await backup.locator('input[type=checkbox]').last().press('Space');
+    const secret = backup.locator('input[type=password]');
+    await page.keyboard.press('Tab');
+    assert.ok(await secret.evaluate(input=>input===document.activeElement));
+    await page.keyboard.type('unique-file-password');
+    const download = page.waitForEvent('download');
+    await page.keyboard.press('Enter');
+    const bytes = fs.readFileSync(await (await download).path());
+    assert.doesNotMatch(bytes.toString(),/fictitious|unique-file-password/);
+    assert.equal(JSON.parse(bytes).version,1);
+    await secret.waitFor({state:'detached'});
+    await picker.setInputFiles({name:'encrypted.json',mimeType:'application/json',buffer:bytes});
+    await secret.waitFor();
+    await page.keyboard.type('unique-file-password');
+    await page.keyboard.press('Enter');
+    await backup.getByText(/Import complete|Importação concluída/).waitFor({timeout:5000});
+    assert.equal(await backup.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  }
+  assert.equal(dialogs.length,0);
+  console.log('PASS keyboard backup, invalid file retry, protected round trip PT-BR/dark and EN/light');
   assert.deepEqual(errors,[]);
   console.log('PASS native folder hierarchy, exact selection, automatic saving, Escape and focus restoration');
   console.log('PASS native wizard progression, lazy panels, heading focus and light/dark layouts');

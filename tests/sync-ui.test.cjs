@@ -61,6 +61,7 @@ async function boot(initial = {}) {
       return Promise.resolve(r);
     },
     set(data, cb) {
+      initial.beforeSet?.(data);
       const changes = {};
       for (const [k, v] of Object.entries(data)) {
         changes[k] = { oldValue: state[k], newValue: v };
@@ -554,17 +555,36 @@ test("the Vue 3 backup view exports compatible profiles and imports Git without 
   backupCards[0].querySelector("button").click();
   await tick();
   const text=await new Promise((resolve,reject)=>{const reader=new ui.w.FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsText(blob);});
+  assert.doesNotMatch(text,/private-test|private-refresh|encryption-secret/);
   const exported=JSON.parse(text);
   assert.equal(download,"super-extensao-sync.json");assert.equal(exported.length,2);
-  assert.equal(exported.find(data=>data.type==="git").password,profile.password);
-  assert.equal(exported.find(data=>data.type==="google-drive").refreshToken,null);
+  assert.equal(exported.find(data=>data.type==="git").password,undefined);
+  assert.equal(exported.find(data=>data.type==="google-drive").refreshToken,undefined);
   assert.equal(JSON.parse(ui.local["superSync:accounts"]).google.refreshToken,"private-refresh");
-  Object.defineProperty(backup.$refs.filePicker,"files",{configurable:true,value:[{text:async()=>JSON.stringify(exported.filter(data=>data.type==="git"))}]});
+  ui.w.document.querySelectorAll(".sync-backup-profile input")[1].click();
+  await backup.onTriggerExport();
+  const selected=await new Promise(resolve=>{
+    const reader=new ui.w.FileReader();
+    reader.onload=()=>resolve(JSON.parse(reader.result));
+    reader.readAsText(blob);
+  });
+  assert.deepEqual(selected.map(data=>data.type),["git"]);
+  Object.defineProperty(backup.$refs.filePicker,"files",{configurable:true,value:[{size:blob.size,text:async()=>JSON.stringify(exported.filter(data=>data.type==="git"))}]});
   await backup.onFileSelect();await tick();
   const current=JSON.parse(ui.local["superSync:accounts"]);
   assert.equal(Object.keys(current).length,3);assert.equal(current.saved.password,profile.password);assert.equal(current.google.refreshToken,"private-refresh");
-  const imported=Object.entries(current).find(([id])=>id!=="saved"&&id!=="google")[1];assert.equal(imported.type,"git");assert.equal(imported.password,profile.password);
-  assert.equal(ui.warnings.filter(message=>!message.startsWith("alert:")).length,0);
+  const imported=Object.entries(current).find(([id])=>id!=="saved"&&id!=="google")[1];assert.equal(imported.type,"git");assert.equal(imported.password,"");assert.equal(imported.localRoot,null);
+  const review=[...ui.w.document.querySelectorAll(".sync-backup button")].find(button=>button.textContent.includes("Configurar perfil"));
+  review.click();
+  await tick();
+  const id=ui.app.$route.params.accountId;
+  assert.ok(id && !["saved","google"].includes(id));
+  const secret=ui.w.document.querySelector('input[type="password"]');
+  secret.value="replacement-password";
+  secret.dispatchEvent(new ui.w.Event("input",{bubbles:true}));
+  await tick();
+  assert.equal(JSON.parse(ui.local["superSync:accounts"])[id].password,"replacement-password");
+  assert.equal(ui.warnings.length,0);
  } finally {ui.close();}
 });
 
@@ -587,4 +607,44 @@ test("Google Drive login handles denial and autosaves synthetic OAuth credential
   await tick();const saved=JSON.parse(ui.local["superSync:accounts"]).saved;assert.equal(saved.refreshToken,"new-private-refresh");assert.equal(saved.password,"encryption-secret");assert.ok(!JSON.stringify(saved).includes("synthetic-access"));
   assert.deepEqual(ui.warnings,[]);
  } finally {ui.close();}
+});
+
+test("legacy file retries a failed second write without duplicating Git or restoring Drive tokens", async () => {
+  let writes = 0;
+  const ui = await boot({
+    local:{"superSync:accounts":JSON.stringify({saved:profile})},
+    beforeSet(data) {
+      if ("superSync:accounts" in data && ++writes === 2) throw new Error("private-service-marker");
+    }
+  });
+  try {
+    await ui.route("/importexport");
+    const backup = ui.component("ImportExport");
+    const google = {...profile,type:"google-drive",password:"drive-secret",refreshToken:"refresh-marker"};
+    const load = async list => {
+      const file = new Blob([JSON.stringify(list)]);
+      Object.defineProperty(backup.$refs.filePicker,"files",{configurable:true,value:[file]});
+      await backup.onFileSelect();
+      await tick();
+    };
+    await load([profile,{type:"dropbox"}]);
+    assert.equal(writes,0);
+    await load([profile,google]);
+    const body = () => ui.w.document.body.textContent;
+    assert.match(body(),/1\/2/);
+    assert.doesNotMatch(body(),/private-service-marker|drive-secret|refresh-marker/);
+    const previous = JSON.parse(ui.local["superSync:accounts"]);
+    assert.equal(Object.keys(previous).length,2);
+    await backup.runImport();
+    await tick();
+    const current = JSON.parse(ui.local["superSync:accounts"]);
+    assert.equal(Object.keys(current).length,3);
+    for (const id of Object.keys(previous)) assert.deepEqual(current[id],previous[id]);
+    const drive = Object.values(current).find(data=>data.type==="google-drive");
+    assert.equal(drive.refreshToken,null);
+    assert.equal(drive.password,"drive-secret");
+    assert.equal(drive.enabled,false);
+    assert.match(body(),/Importação concluída/);
+    assert.deepEqual(ui.warnings,[]);
+  } finally { ui.close(); }
 });

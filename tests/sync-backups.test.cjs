@@ -1,0 +1,95 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { serialize, readFile, prepareImport, importBatch } = require("../sync/source/backups.cjs");
+
+const password = "file-password-marker";
+const git = {
+  type: "git", url: "https://marker-user:marker-password@example.test/a.git?auth=marker-query#marker-hash",
+  username: "marker-login", password: "marker-git", passphrase: "marker-key",
+  label: "Example", branch: "main", localRoot: "123", bookmark_file: "test.xbel",
+  headers: { Authorization: "marker-header" }, privateKey: "marker-private",
+  accessToken: "marker-session", bookmarks: [{ title: "marker-tree" }], history: ["marker-history"],
+};
+const drive = {
+  type: "google-drive", bookmark_file: "cloud.xbel", password: "marker-drive",
+  localRoot: "tabs", refreshToken: "marker-refresh", clientSecret: "marker-oauth",
+  enabled: true, syncIntervalEnabled: true, syncOnStartupEnabled: true,
+};
+const profiles = [git, drive];
+const asFile = data => new Blob([JSON.stringify(data)]);
+
+test("safe export projects nested and historical data without mutating originals", async () => {
+  const before = structuredClone(profiles);
+  const bytes = await serialize(profiles);
+  assert.doesNotMatch(Buffer.from(bytes).toString(), /marker/);
+  const restored = prepareImport(await readFile(new Blob([bytes])));
+  assert.equal(restored[0].url, "https://example.test/a.git");
+  assert.equal(restored[0].localRoot, null);
+  assert.equal(restored[0].password, "");
+  assert.equal(restored[1].localRoot, "tabs");
+  assert.equal(restored[1].syncOnStartupEnabled, false);
+  assert.deepEqual(profiles, before);
+  for (const type of ["s3","webdav","dropbox","nextcloud-folders","nextcloud-bookmarks","linkwarden","karakeep"]) {
+    const old = { ...git, type, label: git.url };
+    for (const key of [null, password]) {
+      const value = await readFile(new Blob([await serialize([old], key)]));
+      const list = key ? await value(key) : value;
+      assert.doesNotMatch(JSON.stringify(list), /marker/);
+      assert.throws(() => prepareImport(list), /SyncProviderDisabled/);
+    }
+  }
+});
+
+test("legacy and protected files keep only portable credentials and authenticate before import", async () => {
+  const legacy = prepareImport(await readFile(asFile(profiles)));
+  assert.equal(legacy[0].password, git.password);
+  assert.equal(legacy[1].password, drive.password);
+  assert.equal(legacy[1].refreshToken, undefined);
+  assert.equal(legacy[0].headers, undefined);
+  const first = await serialize(profiles, password);
+  const second = await serialize(profiles, password);
+  assert.notDeepEqual(first, second);
+  assert.doesNotMatch(Buffer.from(first).toString(), /marker/);
+  const unlock = await readFile(new Blob([first]));
+  await assert.rejects(unlock("wrong-password"));
+  const decrypted = await unlock(password);
+  assert.doesNotMatch(JSON.stringify(decrypted), /marker-(refresh|session|oauth|private|header|user|query|hash|password|tree|history)/);
+  assert.deepEqual(prepareImport(decrypted), legacy);
+  const envelope = JSON.parse(Buffer.from(first));
+  for (const change of [{version:2},{iterations:1e9},{salt:"AA=="},{iv:""},{extra:true}])
+    await assert.rejects(readFile(asFile({...envelope,...change})));
+  const altered = Buffer.from(envelope.ciphertext,"base64");
+  altered[0] ^= 1;
+  const tampered = await readFile(asFile({...envelope, ciphertext:altered.toString("base64")}));
+  await assert.rejects(tampered(password));
+  await assert.rejects(serialize(profiles, ""));
+});
+
+test("limits and whole-list validation precede file reads and writes", async () => {
+  let calls = 0;
+  for (const size of [0,1048577]) await assert.rejects(readFile({ size, text() { calls++; } }));
+  await assert.rejects(readFile(new Blob(["{bad"])));
+  for (const list of [null, {}, [], Array(101).fill(git), [git, null], [git,{type:"webdav"}],
+    ...[{url:"file:///x"}, {url:123}, {password:{}}, {strategy:"other"}, {localRoot:[]},
+      {syncInterval:0}, {enabled:1}, {label:"x".repeat(4097)}, {bookmark_file_type:"bad"}]
+      .map(change => [drive, {...git,...change}])])
+    await assert.rejects(importBatch(list, () => calls++, () => calls++));
+  assert.equal(calls, 0);
+  assert.equal(prepareImport(Array(100).fill(git)).length, 100);
+});
+
+test("retries continue at the failed profile and a failed refresh never repeats writes", async () => {
+  const saved = ["existing"];
+  let attempts = 0, reloads = 0;
+  const partial = await importBatch(profiles, async data => {
+    if (++attempts === 2) throw new Error("private");
+    saved.push(data.type);
+    return {id:data.type};
+  }, async () => { if (++reloads === 2) throw new Error("private"); });
+  assert.deepEqual(partial.ids, ["git"]);
+  const stale = await partial.retry();
+  assert.deepEqual(stale.ids, ["git","google-drive"]);
+  const done = await stale.retry();
+  assert.equal(done.retry, null);
+  assert.deepEqual(saved, ["existing","git","google-drive"]);
+});

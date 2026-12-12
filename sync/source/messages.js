@@ -226,9 +226,64 @@ export const uiMessages = {
     en: "Transfer settings between installations or keep a copy of your profiles.",
   },
   UiBackupPrivacy: {
-    "pt-BR":
-      "O arquivo de perfis pode conter credenciais. Guarde-o em um local privado. Ele não é uma cópia dos favoritos.",
-    en: "The profile file may contain credentials. Keep it private. It is not a backup of your bookmarks.",
+    "pt-BR": "Por padrão, o JSON inclui configurações sem senhas. Nenhum modo inclui sessões, tokens do Google, favoritos ou histórico. Guarde o arquivo em local privado.",
+    en: "By default, JSON includes settings without passwords. Neither mode includes sessions, Google tokens, bookmarks or history. Keep the file private.",
+  },
+  BackupExport: {
+    "pt-BR": "Confira os perfis selecionados. O arquivo pode incluir nomes, servidores e caminhos remotos.",
+    en: "Review selected profiles. The file may include names, servers and remote paths.",
+  },
+  BackupProtect: {
+    "pt-BR": "Criptografar e incluir credenciais Git e senhas de criptografia do Git e Drive",
+    en: "Encrypt and include Git credentials and Git and Drive encryption passwords",
+  },
+  BackupPassword: {
+    "pt-BR": "Senha exclusiva do arquivo (12 a 256 caracteres)",
+    en: "Unique file password (12–256 characters)",
+  },
+  BackupImport: {
+    "pt-BR": "Use JSON atual, antigo ou protegido (até 1 MiB e 100 perfis). Importe apenas arquivos confiáveis. Os agendamentos ficarão desligados.",
+    en: "Use current, legacy or encrypted JSON (up to 1 MiB and 100 profiles). Only import trusted files. Schedules will be off.",
+  },
+  BackupInvalid: {
+    "pt-BR": "Arquivo inválido, incompatível ou acima dos limites. Confira o arquivo e tente novamente.",
+    en: "Invalid, unsupported or oversized file. Check the file and try again.",
+  },
+  BackupDisabled: {
+    "pt-BR": "O arquivo contém um serviço desativado ou desconhecido. Nenhum perfil foi importado.",
+    en: "The file contains a disabled or unknown service. No profiles were imported.",
+  },
+  BackupLocked: {
+    "pt-BR": "Senha incorreta ou arquivo protegido danificado. Tente novamente.",
+    en: "Incorrect password or damaged encrypted file. Try again.",
+  },
+  BackupFailed: {
+    "pt-BR": "Falha ao exportar. Confira os perfis e os limites e tente novamente.",
+    en: "Export failed. Check the profiles and limits and try again.",
+  },
+  BackupPlain: {
+    "pt-BR": "Download iniciado sem senhas ou usuários de acesso.",
+    en: "Download started without login names or passwords.",
+  },
+  BackupEncrypted: {
+    "pt-BR": "Download criptografado iniciado com as credenciais disponíveis do Git e senhas de criptografia do Git e Drive.",
+    en: "Encrypted download started with available Git credentials and Git and Drive encryption passwords.",
+  },
+  BackupPartial: {
+    "pt-BR": "Importação interrompida. Tente novamente para concluir sem duplicar. Perfis criados em ordem",
+    en: "Import interrupted. Try again to finish without duplicates. Profiles created in order",
+  },
+  BackupDone: {
+    "pt-BR": "Importação concluída. Abra os perfis abaixo para escolher as pastas locais, autorizar o Drive e preencher as credenciais Git ou senhas de criptografia ausentes antes de sincronizar.",
+    en: "Import complete. Open the profiles below to choose local folders, authorize Drive and enter missing Git credentials or encryption passwords before syncing.",
+  },
+  BackupOther: {
+    "pt-BR": "Escolher outro arquivo",
+    en: "Choose another file",
+  },
+  BackupReview: {
+    "pt-BR": "Configurar perfil",
+    en: "Configure profile",
   },
   UiConnectionHelp: {
     "pt-BR":

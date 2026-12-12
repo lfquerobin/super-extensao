@@ -2,6 +2,8 @@
 // Compatibility boundary for profiles and commands. The worker routes Google
 // Drive bookmark execution to the independent core; other providers stay legacy.
 import { actionsDefinition as engineActions } from "../../../vendor/floccus-source/src/ui/store/actions";
+import Account from "@sync-engine/Account";
+import { serialize, importBatch } from "../backups.cjs";
 import Controller from "@sync-engine/Controller";
 import Logger from "@sync-engine/Logger";
 import { downloadSyncLogs } from "../logs.cjs";
@@ -14,10 +16,13 @@ export const actionsDefinition = {
     return engineActions[actions.CREATE_ACCOUNT](context, data);
   },
   async [actions.IMPORT_ACCOUNTS](context, accounts) {
-    // Validate the entire backup before the engine creates any profiles.
-    if (!Array.isArray(accounts)) throw new Error("SyncProviderDisabled");
-    accounts.forEach((data) => assertSupportedProvider(data?.type));
-    return engineActions[actions.IMPORT_ACCOUNTS](context, accounts);
+    return importBatch(accounts, data => Account.create(
+      data.type === "google-drive" ? { ...data, refreshToken: null } : data
+    ), () => context.dispatch(actions.LOAD_ACCOUNTS));
+  },
+  async [actions.EXPORT_ACCOUNTS]({ state }, { ids, password }) {
+    const bytes = await serialize(ids.map(id => state.accounts[id].data), password);
+    await Logger.download("super-extensao-sync.json", new Blob([bytes], { type: "application/json" }));
   },
   async [actions.STORE_ACCOUNT](context, payload) {
     assertSupportedProvider(context.state.accounts[payload.id]?.data?.type);

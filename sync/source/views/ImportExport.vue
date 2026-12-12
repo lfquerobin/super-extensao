@@ -11,10 +11,10 @@
   <SyncCard>
     <SyncCardBody class="ui-stack">
       <h3 class="ui-title">{{ t("LabelExport") }}</h3>
-      <p class="ui-note">{{ t("DescriptionExport") }}</p>
+      <p class="ui-note">{{ t("BackupExport") }}</p>
       <div v-if="Object.keys(accounts).length" class="sync-backup-profiles">
         <label v-for="(account, id) in accounts" :key="id" class="ui-check sync-backup-profile">
-          <input v-model="selected[id]" type="checkbox" class="ui-checkbox" />
+          <input :disabled="busy" v-model="selected[id]" type="checkbox" class="ui-checkbox" />
           <span>
             <span class="sync-backup-folder">
               <SyncIcon aria-hidden="true">
@@ -26,9 +26,22 @@
           </span>
         </label>
       </div>
+      <label class="ui-check">
+        <input v-model="protect" type="checkbox" class="ui-checkbox" :disabled="busy"
+          @change="exportPassword = ''" />
+        {{ t("BackupProtect") }}
+      </label>
+      <label v-if="protect" class="ui-field">
+        {{ t("BackupPassword") }}
+        <input v-model="exportPassword" type="password" class="ui-input" autocomplete="off"
+          maxlength="256" :disabled="busy" @keydown.enter.prevent="onTriggerExport" />
+      </label>
+      <div v-if="operation === 'export'" ref="exportStatus" tabindex="-1">
+        <UiAsyncState :kind="kind" :text="t(message)" />
+      </div>
       <SyncCardActions>
         <SyncButton
-          :disabled="!Object.values(selected).some(Boolean)"
+          :disabled="!canExport"
           @click="onTriggerExport"
         >
           <SyncIcon aria-hidden="true">mdi-export</SyncIcon>
@@ -40,7 +53,7 @@
   <SyncCard>
     <SyncCardBody class="ui-stack">
       <h3 class="ui-title">{{ t("LabelImport") }}</h3>
-      <p class="ui-note">{{ t("DescriptionImport") }}</p>
+      <p class="ui-note">{{ t("BackupImport") }}</p>
       <input
         ref="filePicker"
         type="file"
@@ -48,12 +61,28 @@
         accept=".json,application/json"
         @change="onFileSelect"
       />
+      <div v-if="operation === 'import'" ref="importStatus" tabindex="-1">
+        <UiAsyncState :kind="kind" :text="t(message) + (retry ? ' ' + created.length + '/' + total : '')" />
+      </div>
+      <label v-if="unlock" class="ui-field">
+        {{ t("BackupPassword") }}
+        <input ref="filePassword" v-model="importPassword" type="password" class="ui-input"
+          autocomplete="off" maxlength="256" :disabled="busy" @keydown.enter.prevent="runImport()" />
+      </label>
       <SyncCardActions>
-        <SyncButton @click="onTriggerFilePicker">
+        <SyncButton v-if="unlock || retry" :disabled="busy || (unlock && !importPassword)"
+          @click="runImport()">{{ t(retry || kind === 'error' ? "UiRetry" : "LabelImport") }}</SyncButton>
+        <SyncButton v-if="!retry" :disabled="busy" @click="onTriggerFilePicker">
           <SyncIcon aria-hidden="true">mdi-import</SyncIcon>
-          {{ t("LabelImport") }}
+          {{ t(unlock ? "BackupOther" : operation === "import" && kind === "error" ? "UiRetry" : "LabelImport") }}
         </SyncButton>
       </SyncCardActions>
+      <template v-if="!retry && !busy">
+        <SyncButton v-for="(id, index) in created" :key="id"
+          @click="$router.push({ name: 'ACCOUNT_OPTIONS', params: { accountId: id } })">
+          {{ t("BackupReview") }} {{ index + 1 }} · {{ getProviderName(accounts[id]?.data.type) }}
+        </SyncButton>
+      </template>
     </SyncCardBody>
   </SyncCard>
 </SyncContainer>
@@ -61,7 +90,7 @@
 
 <script>
 import PathHelper from "@sync-engine/PathHelper";
-import { needsAuthorization } from "@sync-engine/AccountAuthorization";
+import { readFile } from "../backups.cjs";
 
 export default {
   name: "ImportExport",
@@ -69,9 +98,28 @@ export default {
   data() {
     return {
       selected: {},
+      protect: false,
+      exportPassword: "",
+      importPassword: "",
+      operation: "",
+      kind: "",
+      message: "",
+      unlock: null,
+      retry: null,
+      created: [],
+      total: 0,
     };
   },
   computed: {
+    busy() {
+      return this.kind === "loading";
+    },
+    ids() {
+      return Object.keys(this.accounts).filter(id => this.selected[id]);
+    },
+    canExport() {
+      return !this.busy && !this.retry && this.ids.length && (!this.protect || this.exportPassword.trim().length >= 12);
+    },
     accounts() {
       return this.$store.state.accounts;
     },
@@ -102,83 +150,73 @@ export default {
       );
       return pathArray[pathArray.length - 1] || this.t("LabelUntitledfolder");
     },
+    status(operation, kind, message) {
+      this.operation = operation;
+      this.kind = kind;
+      this.message = message;
+      if (!this.busy) this.$nextTick(() => this.$refs[operation + "Status"]?.focus());
+    },
     async onTriggerExport() {
+      if (!this.canExport) return;
+      this.status("export", "loading", "UiWorking");
       try {
-        const ids = Object.keys(this.selected).filter((id) =>
-          Boolean(this.selected[id])
-        );
-        if (!ids.length) {
-          return;
-        }
-        await this.$store.dispatch("EXPORT_ACCOUNTS", ids);
-      } catch (e) {
-        alert(this.t(e.message));
+        await this.$store.dispatch("EXPORT_ACCOUNTS", {
+          ids: this.ids, password: this.protect ? this.exportPassword : null,
+        });
+        this.status("export", "success", this.protect ? "BackupEncrypted" : "BackupPlain");
+        this.protect = false;
+      } catch {
+        this.status("export", "error", "BackupFailed");
+      } finally {
+        this.exportPassword = "";
       }
     },
-    async onTriggerFilePicker() {
+    onTriggerFilePicker() {
       this.$refs.filePicker.click();
-      if (this.isBrowser) {
-        await this.$store.dispatch("REQUEST_NETWORK_PERMISSIONS");
-      }
     },
     async onFileSelect() {
-      const file = this.$refs.filePicker.files[0];
-      if (!file) return;
+      const picker = this.$refs.filePicker;
+      const file = picker.files[0];
+      picker.value = "";
+      if (!file || this.busy || this.retry) return;
+      this.unlock = null;
+      this.importPassword = "";
+      this.created = [];
+      this.status("import", "loading", "UiWorking");
       try {
-        const accounts = JSON.parse(await file.text());
-        const ids = await this.$store.dispatch("IMPORT_ACCOUNTS", accounts);
-        const incomplete = await this.findIncompleteProfile(ids || []);
-        if (incomplete) {
-          alert(this.t(incomplete.description));
-          this.$router.push({
-            name: "ACCOUNT_OPTIONS",
-            params: { accountId: incomplete.accountId },
-          });
+        const value = await readFile(file);
+        if (typeof value === "function") {
+          this.unlock = value;
+          this.operation = this.kind = "";
+          this.$nextTick(() => this.$refs.filePassword?.focus());
           return;
         }
-        alert(this.t("LabelImportsuccessful"));
-      } catch (e) {
-        alert(this.t(e.message));
+        await this.runImport(value);
+      } catch {
+        this.status("import", "error", "BackupInvalid");
+      }
+    },
+    async runImport(profiles) {
+      if (!profiles && (this.busy || (!this.retry && !this.importPassword))) return;
+      this.status("import", "loading", "UiWorking");
+      try {
+        if (this.unlock) {
+          profiles = await this.unlock(this.importPassword);
+          this.unlock = null;
+        }
+        const result = this.retry ? await this.retry() :
+          await this.$store.dispatch("IMPORT_ACCOUNTS", profiles);
+        this.created = result.ids;
+        this.total = result.total;
+        this.retry = result.retry;
+        if (this.retry) this.status("import", "error", "BackupPartial");
+        else this.status("import", "success", "BackupDone");
+      } catch (error) {
+        this.status("import", "error", this.unlock ? "BackupLocked" :
+          error.message === "SyncProviderDisabled" ? "BackupDisabled" : "BackupInvalid");
       } finally {
-        this.$refs.filePicker.value = "";
+        this.importPassword = "";
       }
-    },
-
-    /**
-     * Imported profiles can arrive missing something only the user can supply:
-     * a login, which cannot travel in the file, or a local folder, because
-     * bookmark ids from another device mean nothing here. Point the user at the
-     * first such profile instead of letting them find out through a failed sync.
-     */
-    async findIncompleteProfile(ids) {
-      for (const accountId of ids) {
-        const account = this.$store.state.accounts[accountId];
-        if (!account) {
-          continue;
-        }
-        if (needsAuthorization(account.data)) {
-          return {
-            accountId,
-            description: "DescriptionImportauthorizationneeded",
-          };
-        }
-        if (this.isBrowser && !(await this.hasLocalFolder(account.data))) {
-          return {
-            accountId,
-            description: "DescriptionImportsyncfolderneeded",
-          };
-        }
-      }
-      return null;
-    },
-
-    async hasLocalFolder(data) {
-      if (data.localRoot === "tabs") {
-        return true;
-      }
-      const BrowserTree = (await import("@sync-engine/browser/BrowserTree"))
-        .default;
-      return BrowserTree.folderExists(data.localRoot);
     },
   },
 };

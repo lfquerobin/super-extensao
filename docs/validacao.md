@@ -1,5 +1,17 @@
 # Validação da Super Extensão
 
+## Versão 1.9.38 — privacidade dos backups de perfis, 12/12/2026
+
+Windows, Node.js 24.20.0 e Edge Chromium 159.0.4402.55. Na base `3a92fb2` (1.9.37), o teste do pacote confirmou senha Git legível no JSON. Com a interface em português, `{bad` mostrou um alerta nativo com o diagnóstico em inglês do parser.
+
+**Automação.** Passaram 26 testes direcionados de interface, sincronização, logs e migração e quatro de política de backup. Os marcadores de Git, Drive, serviços antigos, URLs e objetos aninhados ficaram fora dos bytes em claro e os perfis originais permaneceram intactos. Foram exercitados seleção parcial, JSON seguro, legado, proteção com resultados distintos, senha incorreta seguida da correta, adulteração, versão e parâmetros inválidos, arquivo vazio, malformado e acima do limite, tipos, quantidade e lote misto desativado. Testes de gravação e recarga cobrem retomada sem duplicação, inclusive erro na segunda gravação pelo adaptador do pacote. A senha ausente foi preenchida e persistida no editor.
+
+**Navegador.** O runner `scripts/check-interface-native.cjs` carregou o pacote compilado em perfil descartável com APIs simuladas e rede externa bloqueada. Em PT-BR/escuro e inglês/claro, Enter, Espaço e Tab acionaram o seletor, a proteção e as ações de exportar/importar. O mesmo arquivo inválido apresentou erro traduzido com foco duas vezes em cada idioma. O download protegido foi reimportado. Nenhum diálogo nativo de alerta, erro de página ou transbordamento horizontal no contêiner de Backup. O console registrou aviso de política de unload. O Edge precisou rodar fora do sandbox após falha de inicialização do Crashpad.
+
+**Suíte.** `npm run build:sync`, `check:ui`, `check:integrity` (67 arquivos), versão nos quatro campos e `git diff --check` passaram. O motor e o worker não mudaram. O primeiro `npm test` passou em 673 de 674 com esgotamento de memória no Mapa de favoritos. Com concorrência 2, o Mapa passou e o novo teste de falha parcial precisou injetar a falha antes da inicialização do adaptador. Após corrigir a simulação, uma rodada com outras verificações simultâneas teve falhas no Mapa e em dois arquivos de testes VPN, com erros de alocação de memória. A execução final isolada de `node --test --test-concurrency=2 tests/*.test.cjs` passou nos 675 testes, sem falhas ou ignorados.
+
+**Limites.** Não foram usados perfil pessoal, contas, proxy, favoritos ou sincronização reais. A retomada exige permanecer na tela. O agendamento fica desligado até revisão. A senha do arquivo não é recuperável. [Política e limites do formato](sync-interface.md#backup-de-perfis-na-1938).
+
 ## Versão 1.9.37 — responsividade do popup e das opções, 12/12/2026
 
 Windows, Node.js 24.20.0, Helium Chromium 159.0.8154.58 e Playwright 1.65.1. A comparação partiu de `21dd891` (1.9.36). Cada execução nativa usou perfil temporário, dados fictícios e resolução de nomes externos bloqueada.
