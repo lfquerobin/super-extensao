@@ -6,34 +6,7 @@ Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincroniza�
 
 **Versão do projeto: 1.9.41.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
-Na **1.9.41**, o Autoplay recusa listas que contenham itens que não sejam textos. Os campos de senha do backup protegido seguem o padrão de Conexões.
-
-Na **1.9.40**, campos e buscas têm bordas mais visíveis nos dois temas. A seção ativa fica sublinhada e o foco por teclado se destaca em ações primárias e interruptores. Se o Autoplay não conseguir ler um arquivo de regras, mostra um aviso no idioma da interface sem exibir trechos do arquivo. Para tentar de novo, use **Importar regras**.
-
-A **1.9.7** verifica o túnel VPN ao voltar da suspensão e antecipa a nova tentativa após o intervalo de recuperação. A sincronização Git de favoritos usa agora a reconciliação e o diário do motor próprio. [Extensões de origem e adaptações](docs/atualizacoes-origens.md).
-
-Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
-
-Na **1.7.46**, a identidade visual usa **#121015** como base escura, superfícies grafite e destaques em branco suave. O símbolo S/escudo substitui a marca anterior no popup, Nova guia/editor, aba de reserva, favicons, notificações e ícones da VPN. O SVG é recortado nos limites do desenho, sem título nem margem de prancheta; na 1.7.47, os PNGs quadrados também têm fundo transparente, mantendo somente o símbolo e suas proporções. [Paleta, arquivos e reconstrução](docs/identidade-visual.md).
-
-Na **1.7.49**, as listas dos seletores usam a paleta compartilhada, opções espaçadas, cantos arredondados e visto na seleção em navegadores com seletor personalizável. Teclado, formulário e mudança de valor continuam sob o controle nativo; navegadores antigos mantêm o seletor convencional.
-
-Na **1.7.50**, os dois controles superiores da Nova guia compartilham fundo, blur, borda, sombra e opacidade (50% em repouso e 100% no hover/foco).
-
-Na **1.7.51**, a interface atrás das opções escurece enquanto um seletor está aberto; fechar a lista remove o efeito. As opções voltam a acompanhar o tema escolhido. O botão da logo na Nova guia deixa de herdar o brilho de hover dos botões comuns, preservando a borda/superfície compartilhada com a barra esquerda.
-
-## Estado atual
-
-| Área | Implementado | O que ainda depende de trabalho |
-| --- | --- | --- |
-| Interface | Componentes comuns HTML/DOM, Vue e React; árvore de pastas, assistente, editores, diálogos, progresso e erros unificados | Ampliar a conferência visual para todos os diálogos e estados com contas reais |
-| Sincronização | Favoritos no Google Drive e Git pelo núcleo próprio. Perfis de abas pelo Floccus adaptado | Convergência do Google Drive confirmada em dois navegadores. Validação do Git em dois perfis reais e restauração de backups pela interface pendentes |
-| Núcleo de favoritos | Reconciliação, escrita condicional, criptografia no Drive, backup e retomada pelo diário | Ampliar a validação real relatada pelo usuário, medir grandes importações e suportar pastas sobrepostas |
-| VPN | Interface, regras, controlador de proxy, estado/recuperação, credenciais temporárias, transporte HTTP, catálogo/seleção, WebRTC e coordenação de login próprios | Revisão minuciosa e validação real; contratos do serviço e adaptadores Chromium/Proton permanecem |
-| Limpeza, Autoplay e Abas | Controles locais e testes automatizados | Validar fechamento nativo e recuperação no Helium |
-| Nova guia | Núcleo próprio de estado/configuração/persistência, importação/exportação, dashboard, editor, catálogo e sessões dos plugins | Extrair componentes/provedores, controles e inicialização e validar dados existentes no navegador real |
-
-O roteiro com prioridades e critérios de conclusão fica em [PROXIMOS-PASSOS.md](PROXIMOS-PASSOS.md). A cobertura e as limitações dos testes ficam em [docs/validacao.md](docs/validacao.md).
+[Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
 ## Instalar ou atualizar
 
@@ -49,6 +22,23 @@ O roteiro com prioridades e critérios de conclusão fica em [PROXIMOS-PASSOS.md
 
 Os arquivos compilados já estão no repositório: instalar a extensão não exige Node.js nem compilação. Desative outras extensões que executem as mesmas rotinas ou disputem a Nova guia e o proxy. Acesso em modo anônimo depende da autorização separada do navegador.
 
+## Guia rápido
+
+| Para fazer isso | Onde encontrar |
+| --- | --- |
+| Escolher tema e idioma | Cabeçalho do popup |
+| Ativar ou desativar recursos | **Módulos** |
+| Escolher o que apagar ao sair ou pausar a limpeza | **Limpeza → Geral** |
+| Proteger sites ou limpar só os sites selecionados | **Limpeza → Cookies**, **Cache** ou **Armazenamento local**. Cada tipo tem sua própria lista |
+| Permitir ou bloquear reprodução por domínio | **Autoplay** |
+| Proteger a última aba e configurar a aba reserva | **Abas** |
+| Configurar Google Drive ou Git e transferir perfis | **Sincronização → Conexões**, **Novo perfil** e **Backup** |
+| Conectar a conta Proton | **VPN → Entrar com a conta Proton** |
+| Configurar regras da VPN por site | **VPN → Recursos → Tunelamento dividido** |
+| Personalizar fundos e adicionar o Mapa de favoritos | Engrenagem da **Nova guia** |
+
+As configurações são gravadas automaticamente. Se uma gravação falhar, corrija o campo ou use **Tentar novamente**. Para encerrar o navegador com a proteção da última aba ativa, feche a janela pelo **X** ou use **Sair**.
+
 ## Usar
 
 ### Preferências e navegação
@@ -58,8 +48,6 @@ Em **Módulos**, ative somente o que você usa: Limpeza, Autoplay, Abas, Sincron
 Desligar a VPN desconecta e libera proxy, WebRTC e bloqueios de tráfego controlados pela extensão. Sincronização desligada não inicia o motor nem os agendamentos. Uma sincronização em andamento precisa terminar ou ser cancelada antes de mudar módulos. A Nova guia desligada abre uma página simples, sem dashboard, widgets ou conexões externas; a substituição da guia pelo manifesto permanece. Arquivos e permissões fixas continuam no pacote. [Funcionamento e limites](docs/modulos.md).
 
 Tema e idioma ficam no cabeçalho e atendem toda a extensão. Limpeza, Sincronização e VPN têm submenus fixos; o conteúdo interno continua rolável sem barras visíveis. Arraste a alça inferior para ajustar a altura do popup. A seção selecionada é preservada; a VPN também guarda sua página e rolagem.
-
-Na **1.7.39**, as configurações são salvas automaticamente, sem botões Salvar: perfis e OAuth da sincronização, regras da VPN e chaves de imagens da Nova guia. Campos inválidos e falhas de gravação mostram um aviso; corrija ou use Tentar novamente. Selecionar uma pasta já aplica a seleção, e fechar o diálogo não desfaz uma alteração aplicada. Criar perfis, adicionar regras, importar e remover dados continuam sendo ações explícitas.
 
 A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botões, campos, grupos de ações, cartões, avisos e espaçamento. Popup, sincronização, VPN, editor da nova guia e aba de reserva consomem essa base por seus adaptadores. A sincronização usa Vue 3 e controles HTML nativos; a Nova guia usa React. Os motores existentes permanecem. Detalhes da migração e das dependências em [docs/sync-migration.md](docs/sync-migration.md).
 
@@ -102,6 +90,8 @@ Os perfis existentes de favoritos em Google Drive ou Git são aproveitados, incl
 Veja [a interface e a compatibilidade](docs/sync-interface.md) e [o escopo do novo motor](docs/sync-engine.md). O JSON padrão omite credenciais. Para transferir senhas, escolha a exportação criptografada e defina uma senha exclusiva para o arquivo. Guarde os arquivos em local privado. O backup de perfis não inclui favoritos ou histórico.
 
 ### VPN
+
+Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
 
 A **1.7.56** compila a VPN pelo pacote local em `vpn/` e inicializa o worker MV3 pelo ponto de entrada da Super Extensão. Os adaptadores GPL-3.0 do Proton ficam em `vpn/runtime`. A conta, a autorização e os servidores continuam sendo do serviço Proton.
 
@@ -202,6 +192,7 @@ npm ci
 npm run setup:vpn
 npm run setup:newtab
 npm run setup:sync
+npm run check:ui
 npm test
 npm run check:integrity
 ```
@@ -224,20 +215,20 @@ npm run check:integrity
 
 `build:sync` recompila somente a interface; o worker próprio usa `build:sync-engine`. `build:vpn` preserva `vpn/source` e recompila o motor e a interface. Os dois módulos usam dependências da origem; consulte [a documentação da interface Sync](docs/sync-interface.md) e [da VPN](docs/vpn-interface.md) antes de alterar o processo.
 
-A execução da **1.7.13 passou 357 testes**, incluindo contratos dos adaptadores e APIs simuladas. A interface foi conferida na rodada 1.6.8 no Helium com perfil temporário, sem contas pessoais; isso não comprova tráfego VPN nem sincronização com os serviços reais. O usuário confirmou a sincronização real com Google Drive na versão 1.6.2; os cenários avançados permanecem pendentes. [Cobertura e checklist manual](docs/validacao.md).
+Consulte os [resultados e o checklist manual](docs/validacao.md) para distinguir a cobertura automatizada das verificações com serviços reais.
 
 As fontes das páginas estáticas ficam em `ui/templates/`; `popup.html`, `spare-tab.html`, `newtab/index.html` e `ui.js` são gerados por `build:ui`. Consulte [os contratos e adaptadores](docs/ui-components.md) antes de alterar componentes. Incremente a versão conforme `AGENTS.md` ao entregar alterações instaláveis.
 
 ## Documentação
 
-- [Guia rápido](LEIA-ME.md)
-- [Próximos passos e critérios de conclusão](PROXIMOS-PASSOS.md)
-- [Motor da VPN: contratos, primeira etapa e próximas substituições](docs/vpn-engine.md)
-- [Motor de sincronização de favoritos](docs/sync-engine.md)
-- [Interface da Sincronização](docs/sync-interface.md)
-- [Integração VPN](docs/proton-vpn.md) e [interface VPN](docs/vpn-interface.md)
-- [Componentes e idioma compartilhados](docs/ui-components.md)
-- [Validação e limitações](docs/validacao.md)
+| Área | Referências |
+| --- | --- |
+| Projeto | [Próximos passos](PROXIMOS-PASSOS.md) · [Validação e limites](docs/validacao.md) · [Atualizações das origens](docs/atualizacoes-origens.md) |
+| Interface | [Módulos](docs/modulos.md) · [Identidade visual](docs/identidade-visual.md) · [Componentes e idiomas](docs/ui-components.md) |
+| Navegação | [Limpeza por site](docs/limpeza-por-site.md) · [Nova guia](docs/newtab-engine.md) · [Imagens](docs/newtab-images.md) |
+| Sincronização | [Interface e backups](docs/sync-interface.md) · [Motor](docs/sync-engine.md) · [Migração](docs/sync-migration.md) |
+| VPN | [Integração e uso](docs/proton-vpn.md) · [Interface](docs/vpn-interface.md) · [Motor](docs/vpn-engine.md) · [Testes no PC](docs/vpn-validacao-pc.md) |
+| Auditorias | [Integridade](docs/auditoria-integridade.md) · [VPN](docs/auditoria-vpn.md) · [Dependências da VPN](docs/vpn-dependencias.md) |
 
 ## Créditos
 

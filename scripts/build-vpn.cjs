@@ -68,11 +68,6 @@ webpack(config, (error, stats) => {
     }
     fs.writeFileSync(path.join(vpn, "js/browser-polyfill.min.js"), releasePolyfill);
     fs.writeFileSync(path.join(vpn, "THIRD-PARTY-NOTICES.txt"), notices);
-    const integration = fs.readFileSync(path.join(root, "docs/proton-vpn.md"), "utf8");
-    fs.writeFileSync(path.join(vpn, "INTEGRACAO.md"), integration.replace(
-      /\((vpn-(?:interface|engine|dependencias)\.md)(?=[)#])/g,
-      "(../docs/$1",
-    ));
     console.log("Worker e relay da VPN compilados.");
   } catch (failure) {
     console.error(failure.message);
