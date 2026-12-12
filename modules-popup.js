@@ -1,5 +1,5 @@
 (() => {
-  let values = {}, failed = false;
+  let values = {}, failed = false, pending, saving = false;
   const controls = () => [...document.querySelectorAll('[data-module]')];
   const status = document.getElementById('modulesStatus');
   const isEnabled = id => values[id] === true;
@@ -10,7 +10,7 @@
   }
   function notice(key, kind = 'success') {
     status.textContent = SuperI18n.t(key);
-    document.getElementById('modulesRetry').hidden = key !== 'uiModulesReadFailed';
+    document.getElementById('modulesRetry').hidden = !failed && (!pending || saving);
     status.dataset.kind = kind;
     status.setAttribute('role',kind === 'error' ? 'alert' : 'status');
   }
@@ -20,23 +20,32 @@
     catch {failed = true;render();notice('uiModulesReadFailed','error');}
     finally {controls().forEach(input => {input.disabled = failed;});}
   }
-  const ui = globalThis.SuperModulesUI = {isEnabled, ready:load()};
-  for (const input of controls()) input.addEventListener('change', async () => {
-    const id = input.dataset.module, value = input.checked;
+  globalThis.SuperModulesUI = {isEnabled, ready:load()};
+  async function save(id, value) {
+    if (saving) return;
+    pending = {id, value};
+    saving = true;
     controls().forEach(item => {item.disabled = true;});
     notice('uiModulesChanging','loading');
     try {
       const response = await chrome.runtime.sendMessage({action:'modules:set', id, value});
       if (!response?.ok) throw Error(response?.error);
+      pending = undefined;
       values = response.modules;render();notice('uiModulesApplied');
+      if (response.reloading === false) location.reload();
     } catch (error) {
+      saving = false;
       notice(error.message === 'ModuleSyncBusy' ? 'uiModulesSyncBusy' : 'uiModulesWriteFailed','error');
       render();controls().forEach(item => {item.disabled = false;});
     }
+  }
+  for (const input of controls()) input.addEventListener('change', () => save(input.dataset.module, input.checked));
+  document.getElementById('modulesRetry').addEventListener('click', () => {
+    if (pending) void save(pending.id, pending.value);
+    else location.reload();
   });
-  document.getElementById('modulesRetry').addEventListener('click', () => {ui.ready = load();});
   SuperI18n.ready.then(() => {
     if (!status.textContent) notice('uiModulesAutoSaved');
   });
-  SuperI18n.watch(() => {if (!failed) notice('uiModulesAutoSaved');});
+  SuperI18n.watch(() => {if (!failed && !pending && !saving) notice('uiModulesAutoSaved');});
 })();

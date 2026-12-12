@@ -40,6 +40,13 @@
         await api.alarms.clear(alarm.name);
     }
   }
+  async function clearNotices(id) {
+    const prefixes = {cleanup:'clear-done-', sync:'super-sync-failed-', vpn:'super-vpn-privacy'};
+    if (!prefixes[id] || !api.notifications?.getAll) return;
+    const notices = await api.notifications.getAll();
+    await Promise.all(Object.keys(notices).filter(key => id === 'vpn'
+      ? key === prefixes[id] : key.startsWith(prefixes[id])).map(key => api.notifications.clear(key)));
+  }
   const content = [
     {id:'super-autoplay-main', module:'autoplay', js:['autoplay-main.js'], world:'MAIN', allFrames:true, matchOriginAsFallback:true},
     {id:'super-autoplay-bridge', module:'autoplay', js:['modules.js','navigation-rules.js','autoplay-bridge.js'], allFrames:true, matchOriginAsFallback:true},
@@ -70,19 +77,26 @@
     if (!api.scripting?.executeScript || !['autoplay','vpn'].includes(id)) return;
     for (const tab of await api.tabs.query({})) {
       if (!Number.isInteger(tab.id) || !/^https?:\/\//.test(tab.url || '')) continue;
+      const vpn = id === 'vpn';
+      if (vpn && !['https://account.proton.me/', 'https://account.protonvpn.com/'].some(origin => tab.url.startsWith(origin))) continue;
       try {
-        await api.scripting.executeScript({target:{tabId:tab.id, allFrames:true}, world:'MAIN',
-          func: module => document.dispatchEvent(new CustomEvent(module === 'autoplay' ? 'super-extensao:autoplay-config' : 'super-extension:vpn-disabled',
-            {detail: JSON.stringify({block:false, disabled:true})})), args:[id]});
-      } catch { /* Restricted frames and tabs that closed cannot retain a working bridge. */ }
+        await api.scripting.executeScript({target:{tabId:tab.id, allFrames:!vpn}, world:'MAIN',
+          func: module => {
+            if (module === 'vpn') window.dispatchEvent(new Event('super-extension:vpn-disabled'));
+            else document.dispatchEvent(new CustomEvent('super-extensao:autoplay-config',
+              {detail: JSON.stringify({block:false, disabled:true})}));
+          }, args:[id]});
+      } catch { /* Restricted pages or tabs closed during teardown. */ }
     }
   }
   async function removeSpareTabs() {
     const state = (await api.storage.session.get({tabGuardSession:{owned:{}}})).tabGuardSession;
     const url = api.runtime.getURL('spare-tab.html');
     for (const tab of await api.tabs.query({})) {
-      if (state.owned?.[String(tab.id)] !== tab.windowId || !tab.pinned || tab.url !== url) continue;
+      if (state.owned?.[String(tab.id)] !== tab.windowId || !tab.pinned || (tab.pendingUrl || tab.url) !== url) continue;
       const siblings = await api.tabs.query({windowId:tab.windowId});
+      const current = siblings.find(other => other.id === tab.id);
+      if (!current?.pinned || (current.pendingUrl || current.url) !== url) continue;
       if (siblings.some(other => other.id !== tab.id)) await api.tabs.remove(tab.id);
       else await api.tabs.update(tab.id, {pinned:false});
     }
@@ -92,7 +106,7 @@
     if (!modules.ids.includes(id) || typeof value !== 'boolean') throw Error('ModuleInvalidSetting');
     await host.ready;
     if (changing) throw Error('ModuleChanging');
-    if (values[id] === value) return values;
+    if (values[id] === value) return {...values};
     const next = {...values, [id]:value}, undo = [];
     const alarms = await api.alarms.getAll();
     const badge = await api.action.getBadgeText?.({}) || '';
@@ -108,11 +122,20 @@
       if (!next.vpn) {await releaseVpn();await clearAlarms('vpn');}
       if (!next.sync) await clearAlarms('sync');
       if (!next.cleanup) {await clearAlarms('cleanup');await api.action.setBadgeText({text:''});clearedBadge = true;}
-      if (!next.tabs) await removeSpareTabs();
+      if (id === 'tabs' && !value) await removeSpareTabs();
       await updateContent(next);
-      await api.storage.local.set({[modules.key(id)]:value});
+      const settings = {[modules.key(id)]:value};
+      // Never replay work from a previous enabled period, including upgrades
+      // where cleanup had already been disabled before this version.
+      if (id === 'cleanup') Object.assign(settings, {
+        pendingSession:null, pendingClear:false, lastExitTime:null, pendingClearNotification:null,
+      });
+      await api.storage.local.set(settings);
       values = next;
-      if (!value) await releasePages(id);
+      if (!value) {
+        await releasePages(id).catch(() => console.warn('Could not reach open pages', id));
+        await clearNotices(id).catch(() => console.warn('Could not clear notifications', id));
+      }
       // Reply first so the UI knows the change was persisted before it closes.
       setTimeout(() => api.runtime.reload(), 200);
       return {...values};
@@ -133,7 +156,7 @@
     }
   }
   const host = globalThis.SuperModuleHost = {
-    isEnabled: enabled, listen, releaseVpn,
+    isEnabled: enabled, isLoading: () => values === undefined, listen, releaseVpn,
     register(id, start) {factories.push({id,start});},
     onStop(id, stop) {stops.set(id,stop);},
     message(id, handler) {routes.set(id,handler);},
@@ -169,7 +192,7 @@
       if (changing) {failure(Error('ModuleChanging'));return;}
       const result = queue.then(() => change(message.id,message.value));
       queue = result.catch(() => {});
-      result.then(result => reply({ok:true,modules:result}),failure);
+      result.then(result => reply({ok:true,modules:result,reloading:changing}),failure);
     } else void host.ready.then(() => {
       if (control) reply({ok:true,modules:{...values}});
       else if (!enabled(id)) failure(Error('ModuleDisabled'));

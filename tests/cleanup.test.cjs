@@ -42,6 +42,17 @@ function worker(initial = {}, beforeWrite) {
   vm.runInContext(fs.readFileSync(path.join(base, 'background.js'), 'utf8'), context);
   return {state, calls, notifications, listeners, context};
 }
+test('ao reativar a limpeza, restaura a pausa ainda válida e descarta a vencida', async () => {
+  for (const active of [true,false]) {
+    const when=Date.now()+(active?60000:-60000), alarms=[];
+    const w=worker({paused:true,pauseUntil:new Date(when).toISOString()});
+    w.context.chrome.alarms.create=(name,details)=>{if(name==='pause-resume') alarms.push(details.when);};
+    await w.context.SuperModuleHost.ready;
+    await vm.runInContext('clearQueue',w.context);
+    assert.equal(w.state.paused,active);
+    assert.deepEqual(alarms,active?[when]:[]);
+  }
+});
 test('notificações de conclusão são opcionais e dispensáveis, inclusive após reiniciar', async () => {
   const receipt = {id:'one', trigger:'exit', finishedAt:Date.now(), typeKeys:['history']};
   for (const cleanupNotifications of [true, false]) {

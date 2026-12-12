@@ -89,6 +89,8 @@
   listen(chrome.tabs.onCreated, schedule);
   listen(chrome.tabs.onUpdated, (_id, change) => { if (change.url || change.pinned !== undefined || change.status === "complete") void schedule(); });
   chrome.tabs.onRemoved.addListener((_id, info) => {
+    // A closing window must be remembered before the first reconcile on cold start.
+    if (host && !host.isLoading() && !host.isEnabled('tabs')) return;
     if (info.isWindowClosing) { closingWindows.add(info.windowId); return; }
     void schedule();
   });
@@ -97,17 +99,12 @@
   listen(chrome.tabs.onMoved, schedule);
   listen(chrome.tabs.onActivated, schedule);
   listen(chrome.windows.onCreated, schedule);
-  chrome.windows.onRemoved.addListener(id => { closingWindows.delete(id); void schedule(); });
+  listen(chrome.windows.onRemoved, id => { closingWindows.delete(id); void schedule(); });
   listen(chrome.storage.onChanged, (changes, area) => { if (area === "local" && changes.tabGuard) void schedule(); });
   listen(chrome.runtime.onStartup, schedule);
-  listen(chrome.runtime.onInstalled, async () => {
-    const current = await chrome.storage.local.get(["autoplay","tabGuard"]);
-    const initial = {};
-    if (!current.autoplay) initial.autoplay = SuperTools.AUTOPLAY_DEFAULTS;
-    if (!current.tabGuard) initial.tabGuard = SuperTools.TAB_DEFAULTS;
-    if (Object.keys(initial).length) await chrome.storage.local.set(initial);
-    void schedule();
-  });
+  // Both features already supply defaults on read. Installing Tabs must not
+  // initialize Autoplay, which can be disabled independently.
+  listen(chrome.runtime.onInstalled, schedule);
   if (host) {
     host.onStop('tabs', async () => {
       while (running) await new Promise(resolve => setTimeout(resolve, 10));

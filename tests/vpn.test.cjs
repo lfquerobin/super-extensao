@@ -13,7 +13,7 @@ function load(file, mocks = {}, globals = {}) {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020}
   }).outputText;
   vm.runInNewContext(code, {
-    exports, URL, setTimeout, clearTimeout, ...globals,
+    exports, URL, AbortController, setTimeout, clearTimeout, ...globals,
     require(spec) {
       if (spec in mocks) return mocks[spec];
       return load(path.relative(source, path.resolve(path.dirname(filename), spec)), mocks, globals);
@@ -41,9 +41,15 @@ test('split tunneling works for Free and paid accounts, with separate include/ex
 });
 
 test('account relay accepts only session forks from exact account origins', () => {
-  let listener;
+  let listener, stop;
   const sent = [];
-  const window = {addEventListener(_, fn) {listener = fn;}};
+  const window = {addEventListener(type, fn, options) {
+    if (type === 'super-extension:vpn-disabled') stop = fn;
+    if (type === 'message') {
+      listener = fn;
+      options.signal.addEventListener('abort', () => {listener = null;});
+    }
+  }};
   load('tools/relayMessagesToExtension').relayMessagesToExtension(window, {
     sendMessage: async value => sent.push(value)
   });
@@ -57,6 +63,8 @@ test('account relay accepts only session forks from exact account origins', () =
   listener(event);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].channel, 'super-vpn');
+  stop();
+  assert.equal(listener, null);
 });
 
 test('VPN background ignores other modules and page requests to connect', async () => {

@@ -43,6 +43,7 @@ function harness({deferHost = false, singleNewTab = false} = {}) {
     });
     ctx.SuperModuleHost = {
       isEnabled: () => enabled,
+      isLoading: () => !enabled,
       onStop() {},
       register(_id, factory) { start = factory; },
       listen(_id, event, handler) { event.addListener((...args) => ready.then(() => handler(...args))); },

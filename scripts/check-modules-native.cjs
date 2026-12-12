@@ -39,7 +39,13 @@ async function main(){
     await chrome.privacy.network.webRTCIPHandlingPolicy.set({value:'disable_non_proxied_udp',scope:'regular'});
     await chrome.declarativeNetRequest.updateDynamicRules({addRules:[{id:880001,priority:1,action:{type:'block'},condition:{urlFilter:'||synthetic-block.invalid',resourceTypes:['main_frame']}}]});
   });
+  const account=await context.newPage();
+  await account.route('https://account.proton.me/', route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Test</title>'}));
+  await account.goto('https://account.proton.me/');
+  assert.equal(await account.evaluate(()=>chrome.runtime.sendMessage.toString().includes('jplgfhpm')),true);
   await change('vpn',false);
+  assert.equal(await account.evaluate(()=>!!chrome.runtime?.sendMessage?.toString().includes('jplgfhpm')),false);
+  await account.close();
   const off=await worker.evaluate(async()=>({
     proxy:(await chrome.proxy.settings.get({incognito:false})).levelOfControl,
     privacy:(await chrome.privacy.network.webRTCIPHandlingPolicy.get({})).levelOfControl,
@@ -55,7 +61,16 @@ async function main(){
   await change('autoplay',false);
   assert.equal(await site.evaluate(()=>HTMLMediaElement.prototype.play.toString().includes('[native code]')),true);
   await site.close();
-  for(const id of ['cleanup','tabs','sync','newtab'])await change(id,false);
+  await settings();
+  await worker.evaluate(async()=>{
+    await chrome.storage.local.set({tabGuard:{enabled:true,scope:'every'}});
+    await chrome.windows.create({url:'https://modules-test.invalid/',focused:false});
+  });
+  await page.waitForFunction(async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html')));
+  await change('cleanup',false);
+  await change('tabs',false);
+  assert.equal(await worker.evaluate(async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html'))),false);
+  for(const id of ['sync','newtab'])await change(id,false);
   await settings();
   assert.equal(await page.locator('.main-nav button:visible').count(),1);
   assert.equal(await page.locator('[data-module]:checked').count(),0);

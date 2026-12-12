@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   let currentHost = "";
-  let currentAutoplay = SuperTools.autoplaySettings();
+  let currentAutoplay;
   async function changeAutoplay(update) {
     await serializeMutation(async () => {
       const {autoplay} = await chrome.storage.local.get({autoplay:SuperTools.AUTOPLAY_DEFAULTS});
@@ -46,15 +46,14 @@
     $("newTabLast").checked=settings.newTabLast;
     $("newTabLast").disabled=!settings.singleNewTab;
   }
-  async function initTools() {
-    await SuperI18n.ready;
+  async function initAutoplay() {
     SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");renderAutoplay().catch(showError); });
     try {
       const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
       if (tab?.url && /^https?:\/\//u.test(tab.url)) currentHost=new URL(tab.url).hostname;
     } catch {}
     $("currentAutoplayHost").textContent=currentHost || SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");
-    await renderAutoplay();await renderTabs();
+    await renderAutoplay();
     $("autoplayEnabled").addEventListener("change",handle(() => changeAutoplay(next => {next.enabled=$("autoplayEnabled").checked;})));
     $("autoplayDefault").addEventListener("change",handle(() => changeAutoplay(next => {next.globalBehavior=$("autoplayDefault").value;})));
     $("currentAutoplayRule").addEventListener("change",handle(async () => {
@@ -94,14 +93,26 @@
         notifyMessage("uiRulesImported",{count});
       } finally {$("autoplayImportFile").value="";}
     }));
+  }
+  async function initTabs() {
+    await renderTabs();
     for(const id of ["tabGuardEnabled","tabGuardScope","singleNewTab","newTabLast"]) $(id).addEventListener("change",handle(async()=>{
       const next=SuperTools.tabSettings({enabled:$("tabGuardEnabled").checked,scope:$("tabGuardScope").value,singleNewTab:$("singleNewTab").checked,newTabLast:$("newTabLast").checked});
       await serializeMutation(()=>chrome.storage.local.set({tabGuard:next}));await renderTabs();notify(SuperI18n.text("Preferências de abas salvas."));
     }));
+  }
+  async function initTools() {
+    await SuperI18n.ready;
+    await globalThis.SuperModulesUI?.ready;
+    const enabled = id => !globalThis.SuperModulesUI || SuperModulesUI.isEnabled(id);
+    const autoplay = enabled("autoplay"), tabs = enabled("tabs");
+    if (!autoplay && !tabs) return;
+    if (autoplay) void initAutoplay().catch(showError);
+    if (tabs) void initTabs().catch(showError);
     chrome.storage.onChanged.addListener((changes,area)=>{
       if(area!=="local")return;
-      if(changes.autoplay)renderAutoplay().catch(showError);
-      if(changes.tabGuard)renderTabs().catch(showError);
+      if(autoplay && changes.autoplay)renderAutoplay().catch(showError);
+      if(tabs && changes.tabGuard)renderTabs().catch(showError);
     });
   }
   initTools().catch(showError);

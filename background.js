@@ -160,6 +160,7 @@ function getPendingSession(settings) {
 }
 
 async function markSessionPending() {
+  if (!SuperModuleHost.isEnabled("cleanup")) return null;
   const pendingSession = {
     id: makeUniqueId("session"),
     markedAt: Date.now()
@@ -189,7 +190,16 @@ function requestClear(trigger, options = {}) {
 }
 
 void SuperModuleHost.ready.then(() => {
-  if (SuperModuleHost.isEnabled("cleanup")) return queueCleanup(reconcileCleanupReports);
+  if (SuperModuleHost.isEnabled("cleanup")) return queueCleanup(async () => {
+    await reconcileCleanupReports();
+    const {paused, pauseUntil} = await chrome.storage.local.get({paused:false, pauseUntil:null});
+    if (!paused || !SuperModuleHost.isEnabled("cleanup")) return;
+    if (pauseUntil && Date.parse(pauseUntil) <= Date.now()) return handleResume();
+    if (Number.isFinite(Date.parse(pauseUntil)) && !await chrome.alarms.get?.("pause-resume"))
+      await chrome.alarms.create("pause-resume", {when:Date.parse(pauseUntil)});
+    await chrome.action.setBadgeText({text:"||"});
+    await chrome.action.setBadgeBackgroundColor({color:"#ff9800"});
+  });
 }).catch(error => console.warn("Cleanup reports unavailable", error));
 
 // ====== メイン削除処理 ======
@@ -405,7 +415,7 @@ async function showClearNotification(receipt, { deferred = false } = {}) {
     notificationOptions.contextMessage = m("desktopNotifContext", [clearedTypeText]);
   }
 
-  await chrome.notifications.create(notificationId, notificationOptions);
+  if (SuperModuleHost.isEnabled("cleanup")) await chrome.notifications.create(notificationId, notificationOptions);
 }
 
 async function deliverPendingClearNotification(receipt, options = {}) {
@@ -471,12 +481,15 @@ async function openSettingsPopup() {
   }
 }
 
+async function handleVpnNotification(notificationId, buttonIndex = 0) {
+  if (notificationId !== "super-vpn-privacy" || buttonIndex !== 0) return;
+  await chrome.tabs.create({url: chrome.runtime.getURL("vpn-blocked.html")});
+  await chrome.notifications.clear(notificationId);
+}
+SuperModuleHost.listen("vpn", chrome.notifications.onClicked, handleVpnNotification);
+SuperModuleHost.listen("vpn", chrome.notifications.onButtonClicked, handleVpnNotification);
+
 async function handleClearNotificationAction(notificationId) {
-  if (notificationId === "super-vpn-privacy") {
-    await chrome.tabs.create({url: chrome.runtime.getURL("vpn-blocked.html")});
-    await chrome.notifications.clear(notificationId);
-    return;
-  }
   if (!notificationId.startsWith(CLEAR_NOTIFICATION_PREFIX)) return;
   await openSettingsPopup();
   await chrome.notifications.clear(notificationId);
@@ -533,11 +546,6 @@ async function handleStartup() {
     pendingClear: false,
     lastExitTime: null
   });
-
-  if (settings.paused) {
-    await chrome.action.setBadgeText({ text: "||" });
-    await chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
-  }
 
   // 終了中にOS通知まで到達できなかった場合は、次回起動時に再表示する。
   if (settings.pendingClearNotification) {
@@ -617,13 +625,13 @@ function handleCleanupMessage(msg, sender, sendResponse) {
     return true;
   }
   if (msg.action === "pause") {
-    handlePause(msg.duration)
+    queueCleanup(() => handlePause(msg.duration))
       .then(() => sendResponse({ ok: true }))
       .catch((error) => sendResponse({ ok: false, error: String(error) }));
     return true;
   }
   if (msg.action === "resume") {
-    handleResume()
+    queueCleanup(handleResume)
       .then(() => sendResponse({ ok: true }))
       .catch((error) => sendResponse({ ok: false, error: String(error) }));
     return true;
@@ -651,28 +659,30 @@ async function handlePause(durationMinutes) {
   await chrome.alarms.clear("pause-resume");
   if (durationMinutes > 0) {
     pauseUntil = new Date(Date.now() + durationMinutes * 60 * 1000).toISOString();
-    chrome.alarms.create("pause-resume", { delayInMinutes: durationMinutes });
+    await chrome.alarms.create("pause-resume", { delayInMinutes: durationMinutes });
   }
   await chrome.storage.local.set({ paused: true, pauseUntil });
-  chrome.action.setBadgeText({ text: "||" });
-  chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
+  await chrome.action.setBadgeText({ text: "||" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
 }
 
 async function handleResume() {
   await chrome.alarms.clear("pause-resume");
   await chrome.storage.local.set({ paused: false, pauseUntil: null });
-  chrome.action.setBadgeText({ text: "" });
+  await chrome.action.setBadgeText({ text: "" });
 }
 
 SuperModuleHost.listen("cleanup", chrome.alarms.onAlarm, async (alarm) => {
   if (alarm.name === CLEANUP_REPORT_ALARM) await queueCleanup(reconcileCleanupReports);
   if (alarm.name === "pause-resume") {
-    await chrome.storage.local.set({ paused: false, pauseUntil: null });
-    chrome.action.setBadgeText({ text: "" });
+    await queueCleanup(async () => {
+      const {paused, pauseUntil} = await chrome.storage.local.get({paused:false, pauseUntil:null});
+      if (paused && pauseUntil && Date.parse(pauseUntil) <= Date.now()) await handleResume();
+    });
   }
 });
 
-SuperModuleHost.onStop('cleanup', async () => {await clearQueue;});
+SuperModuleHost.onStop('cleanup', async () => {await Promise.all([clearQueue, notificationPreferenceQueue]);});
 
 // Motor de sincronizacao isolado em superSync: e super-sync.
 importScripts("sync/js/background-script.js");

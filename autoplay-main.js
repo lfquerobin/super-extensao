@@ -52,7 +52,7 @@
   function scheduleScan() {
     if (scheduled || !shouldBlock()) return;
     scheduled = true;
-    queueMicrotask(() => {scheduled = false; scan(document);});
+    queueMicrotask(() => {scheduled = false; if (shouldBlock()) scan(document);});
   }
   function observe(root) {
     if (roots.has(root)) return;

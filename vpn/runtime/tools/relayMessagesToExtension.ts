@@ -7,6 +7,8 @@ export const relayMessagesToExtension = (
 		"https://account.proton.me",
 		"https://account.protonvpn.com",
 	];
+	const lifetime = new AbortController();
+	source.addEventListener("super-extension:vpn-disabled", () => lifetime.abort(), {once: true});
 	source.addEventListener("message", (event) => {
 		if (event.source !== source || !origins.includes(event.origin)) return;
 		const data = event.data;
@@ -30,6 +32,7 @@ export const relayMessagesToExtension = (
 			payload: { state, selector, persistent: persistent === true },
 		})
 			.then((result) => {
+				if (lifetime.signal.aborted) return;
 				if (bridge) {
 					source.postMessage(
 						{
@@ -45,7 +48,7 @@ export const relayMessagesToExtension = (
 				}
 			})
 			.catch(() => {
-				if (bridge)
+				if (bridge && !lifetime.signal.aborted)
 					source.postMessage(
 						{
 							channel: "super-vpn-auth",
@@ -62,5 +65,5 @@ export const relayMessagesToExtension = (
 						event.origin,
 					);
 			});
-	});
+	}, {signal: lifetime.signal});
 };

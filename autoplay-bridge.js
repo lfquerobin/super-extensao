@@ -17,14 +17,24 @@
       if (!hostname && document.referrer) {
         try { hostname = new URL(document.referrer).hostname; } catch { }
       }
-      latest = values['superModules:autoplay'] === true
-        ? {block:SuperTools.autoplayPolicy(hostname, autoplay).block} : {block:false,disabled:true};
+      if (values['superModules:autoplay'] !== true) return stop();
+      latest = {block:SuperTools.autoplayPolicy(hostname, autoplay).block};
       emit();
     } catch { /* Invalidated extension contexts leave existing page state alone. */ }
   }
+  function stop() {
+    generation++;
+    latest = {block:false,disabled:true};
+    emit();
+    document.removeEventListener("super-extensao:autoplay-ready", emit);
+    chrome.storage.onChanged.removeListener(onChange);
+  }
+  function onChange(changes, area) {
+    if (area !== "local") return;
+    if (changes['superModules:autoplay']?.newValue === false) return stop();
+    if (changes.autoplay || changes['superModules:autoplay']) void refresh();
+  }
   document.addEventListener("super-extensao:autoplay-ready", emit);
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes.autoplay || changes['superModules:autoplay'])) void refresh();
-  });
+  chrome.storage.onChanged.addListener(onChange);
   void refresh();
 })();

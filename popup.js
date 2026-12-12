@@ -293,6 +293,7 @@ async function refreshPreview() {
 async function refreshLanguage(){
   $("language").value=SuperI18n.locale;
   SuperI18n.apply();renderNotice();
+  if (globalThis.SuperModulesUI && !SuperModulesUI.isEnabled("cleanup")) return;
   bookmarkImporter?.render();
   await Promise.all([refreshReport(),refreshPause(),refreshList(),refreshPreview()]);
 }
@@ -302,7 +303,18 @@ async function init() {
   $("language").addEventListener("change",handle(()=>SuperPreferences.locale.set($("language").value)));
   SuperI18n.watch(()=>{refreshLanguage().catch(showError);});
   $("language").value=SuperI18n.locale;
-  const settings = await chrome.storage.local.get({...DEFAULTS, popupView:null});
+  const stopTheme = SuperPreferences.bindTheme(document.documentElement, theme => {
+    $("theme").value = theme;
+  });
+  window.addEventListener("unload", stopTheme, { once: true });
+  const {popupView:savedView} = await chrome.storage.local.get({popupView:null});
+  if (CLEANUP_TABS.includes(savedView?.lastCleanupTab)) lastCleanupTab = savedView.lastCleanupTab;
+  activateTab(location.hash === "#modules" ? "modules" : location.hash === "#vpn" ? "vpn" : savedView?.tab, false);
+  $("theme").addEventListener("change", handle(() => SuperPreferences.theme.set($("theme").value)));
+  document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => activateTab(button.dataset.tab)));
+  $("section-cleanup").addEventListener("click", () => activateTab(lastCleanupTab));
+  if (globalThis.SuperModulesUI && !SuperModulesUI.isEnabled("cleanup")) return;
+  const settings = await chrome.storage.local.get(DEFAULTS);
   for (const key of TOGGLES) $(key).checked = settings[key] === true;
   const cleanupNotifications = $("cleanupNotifications");
   const notificationRetry = $("cleanupNotificationRetry");
@@ -323,17 +335,7 @@ async function init() {
   }
   cleanupNotifications.addEventListener("change", saveNotificationPreference);
   notificationRetry.addEventListener("click", saveNotificationPreference);
-  const stopTheme = SuperPreferences.bindTheme(document.documentElement, theme => {
-    $("theme").value = theme;
-  });
-  window.addEventListener("unload", stopTheme, { once: true });
-  const savedView = settings.popupView;
-  if (CLEANUP_TABS.includes(savedView?.lastCleanupTab)) lastCleanupTab = savedView.lastCleanupTab;
-  activateTab(location.hash === "#modules" ? "modules" : location.hash === "#vpn" ? "vpn" : savedView?.tab, false);
   refreshPresets();
-  $("theme").addEventListener("change", handle(() => SuperPreferences.theme.set($("theme").value)));
-  document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => activateTab(button.dataset.tab)));
-  $("section-cleanup").addEventListener("click", () => activateTab(lastCleanupTab));
   for (const key of TOGGLES) $(key).addEventListener("change", handle(async () => {
     if (key === "clearCookies" && $(key).checked && !await SuperConfirmation.confirmAction(document, SuperI18n.text("Apagar cookies pode desconectar suas contas. Cada lista de exceções protege apenas o tipo correspondente. Ativar exclusão de cookies?"))) {
       $(key).checked = false; return;

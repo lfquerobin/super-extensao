@@ -126,6 +126,50 @@ test('a disabled module can be enabled without changing its saved settings',asyn
   assert.equal(response.ok,true);assert.equal(w.state['superModules:sync'],true);assert.equal(w.state['superSync:accounts'],'original');
 });
 
+test('disabling cleanup retires only its pending session and notices, preserving preferences',async()=>{
+  const w=worker({pendingSession:{id:'old'},pendingClear:true,lastExitTime:12,
+    pendingClearNotification:{id:'pending'},excludedSites:['example.org'],paused:true});
+  const cleared=[];
+  w.chrome.notifications.getAll=async()=>({'clear-done-old':true,'super-vpn-privacy':true,'super-sync-failed-2':true});
+  w.chrome.notifications.clear=async key=>cleared.push(key);
+  const result=await w.message({action:'modules:set',id:'cleanup',value:false});
+  assert.equal(result.ok,true);
+  assert.equal(w.state.pendingSession,null);assert.equal(w.state.pendingClear,false);
+  assert.equal(w.state.lastExitTime,null);assert.equal(w.state.pendingClearNotification,null);
+  assert.deepEqual(cleared,['clear-done-old']);
+  assert.equal(w.state.paused,true);assert.deepEqual(w.state.excludedSites,['example.org']);
+});
+
+test('disabling tabs preserves a spare navigating away and unpins the last tab',async()=>{
+  const w=worker(),url=w.chrome.runtime.getURL('spare-tab.html'),actions=[];
+  w.session.tabGuardSession={owned:{1:10,2:20,3:30}};
+  const tabs=[1,2,3].map(id=>({id,windowId:id*10,pinned:true,url}));
+  tabs.push({id:4,windowId:30,url:'https://site.test/'});
+  w.chrome.tabs.query=async({windowId})=>windowId ? tabs.filter(tab=>tab.windowId===windowId)
+    .map(tab=>tab.id===1?{...tab,pendingUrl:'https://site.test/'}:tab) : tabs;
+  w.chrome.tabs.remove=async id=>actions.push(['remove',id]);
+  w.chrome.tabs.update=async(id,options)=>actions.push(['update',id,options.pinned]);
+  assert.equal((await w.message({action:'modules:set',id:'tabs',value:false})).ok,true);
+  assert.deepEqual(actions,[['update',2,false],['remove',3]]);
+});
+
+test('autoplay disable wins over pending storage reads and removes the isolated listener',async()=>{
+  const dom=new JSDOM('',{url:'https://site.test/',runScripts:'outside-only'});
+  try {
+    const w=dom.window, events=[];
+    let listener,resolve;
+    w.chrome={storage:{local:{get:()=>new Promise(done=>{resolve=done;})},onChanged:{
+      addListener:fn=>{listener=fn;},removeListener:fn=>{assert.equal(fn,listener);listener=null;},
+    }}};
+    w.document.addEventListener('super-extensao:autoplay-config',event=>events.push(JSON.parse(event.detail)));
+    for(const file of ['navigation-rules.js','autoplay-bridge.js'])w.eval(fs.readFileSync(path.join(root,file),'utf8'));
+    listener({'superModules:autoplay':{newValue:false}},'local');
+    resolve({'superModules:autoplay':true});await tick();
+    w.document.dispatchEvent(new w.Event('super-extensao:autoplay-ready'));
+    assert.equal(listener,null);assert.deepEqual(events,[{block:false,disabled:true}]);
+  } finally {dom.window.close();}
+});
+
 test('module settings reject foreign senders and malformed values',async()=>{
   const w=worker();await w.host.ready;
   assert.equal(await w.message({action:'modules:set',id:'vpn',value:false},{id:'test',url:'https://account.proton.me/'}),undefined);
@@ -189,5 +233,39 @@ test('disabled new tab loads neither the dashboard nor provider integrations',as
     w.eval(fs.readFileSync(path.join(root,'newtab/loader.js'),'utf8'));await tick();
     assert.equal(w.document.querySelectorAll('script').length,0);assert.equal(theme,1);
     assert.equal(w.document.querySelector('link[href="main.css"]'),null);
+  } finally {dom.window.close();}
+});
+
+test('disabled popup tools skip active tab and feature reads, retry repeats the failed choice',async()=>{
+  const dom=new JSDOM(fs.readFileSync(path.join(root,'popup.html'),'utf8'),{
+    url:'https://extension.test/popup.html',runScripts:'outside-only'
+  });
+  try {
+    const w=dom.window,requests=[],reads=[];
+    w.SuperI18n={ready:Promise.resolve(),watch(){},t:key=>key,text:key=>key};
+    w.SuperPreferences={bindTheme:()=>()=>{}};
+    w.SuperAsyncState={renderAsyncState(){}};
+    w.chrome={
+      tabs:{query:async()=>{reads.push('activeTab');return [];}},
+      storage:{local:{get:async defaults=>{
+        reads.push(...Object.keys(defaults));
+        return Object.fromEntries(Object.keys(defaults).map(key=>[key,false]));
+      }}},
+      runtime:{sendMessage:async request=>{
+        requests.push(plain(request));
+        return requests.length===1 ? {ok:false,error:'ModuleSyncBusy'} : {ok:true,modules:{tabs:true}};
+      }}
+    };
+    for (const file of ['modules.js','modules-popup.js','rules.js','navigation-rules.js','popup.js','tools-popup.js'])
+      vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext(),{filename:file});
+    await tick();
+    assert.equal(w.document.body.dataset.activeTab,'modules');
+    assert.deepEqual(reads.filter(key=>!key.startsWith('superModules:')),['popupView']);
+    const input=w.document.querySelector('[data-module="tabs"]'),retry=w.document.getElementById('modulesRetry');
+    input.click();await tick();
+    assert.equal(input.checked,false);assert.equal(retry.hidden,false);
+    retry.click();await tick();
+    assert.deepEqual(requests,[{action:'modules:set',id:'tabs',value:true},requests[0]]);
+    assert.equal(input.checked,true);assert.equal(retry.hidden,true);
   } finally {dom.window.close();}
 });

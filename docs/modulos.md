@@ -1,16 +1,18 @@
-# Módulos opcionais — 1.7.40
+# Módulos opcionais — 1.9.26
 
 Implementado em 15/11/2026. A área **Módulos** fica sempre acessível no popup, mesmo quando todos os recursos estão desligados. Cada interruptor salva automaticamente e recarrega a extensão para encerrar os motores, listeners e temporizadores da instância anterior. A interface informa esse recarregamento antes da alteração. Não há botão Salvar nem remoção dos dados pessoais.
+
+Se a gravação falhar, o interruptor volta ao estado confirmado. **Tentar novamente** repete a escolha que falhou. Ao desativar Limpeza, Sincronização ou VPN, a extensão tenta fechar os avisos do próprio módulo que ainda estão visíveis.
 
 ## Efeito de cada interruptor
 
 | Módulo | Desligado |
 | --- | --- |
-| Limpeza | Não responde a solicitações de limpeza manual nem executa limpeza automática, inicialização de sessão ou retomada pelo alarme de pausa. Preferências e listas ficam preservadas. |
+| Limpeza | Recusa a limpeza manual e interrompe a automação. Descarta a limpeza e o aviso pendentes da sessão anterior. Preserva listas e preferências e restaura pausas ainda válidas ao reativar. |
 | Autoplay | Remove o registro dos scripts em sites novos e restaura os métodos de mídia/shadow DOM e observers instalados nas páginas alcançáveis já abertas. As regras de domínio permanecem armazenadas. |
 | Abas | Não inicializa a proteção/organização. Abas de reserva ainda reconhecidas como próprias são removidas; se uma for a única aba da janela, é apenas desafixada, evitando fechar a janela. Abas navegadas ou modificadas pelo usuário não são removidas. |
 | Sincronização | Não inicializa o bundle do worker, não agenda operações e recusa comandos. Perfis, credenciais, cache e backups permanecem. |
-| VPN | Desconecta a sessão de rede, libera proxy e política WebRTC próprios e remove somente as regras DNR e alarmes da VPN. Não inicializa o motor nem injeta os scripts de autorização em novas páginas. Conta e configurações são preservadas. |
+| VPN | Desconecta a sessão de rede, libera proxy e política WebRTC próprios e remove somente as regras DNR e alarmes da VPN. Desativa a integração nas páginas de login acessíveis já abertas e deixa de injetá-la nas novas. Conta e configurações são preservadas. |
 | Nova guia | Não carrega `main.js`, polyfills do dashboard, React, widgets ou provedores de imagens. Exibe uma página simples com acesso às configurações. Layout, notas, imagens e chaves permanecem armazenados. |
 
 Todos começam ligados quando a preferência ainda não existe. As chaves locais `superModules:<id>` contêm somente booleanos e são independentes; valores inválidos não habilitam um módulo. Essas chaves não fazem parte dos backups de perfis/favoritos ou da configuração exportada da Nova guia.
@@ -33,6 +35,6 @@ O navegador define a substituição da Nova guia no manifesto, por `chrome_url_o
 
 ## Validação
 
-**543 testes automatizados passaram**, incluindo bloqueio de motores, estados padrão, recusa de valores/remetentes inválidos, falha de armazenamento, liberação de VPN, preservação de dados, recuperação de agendamentos e eventos de favoritos/autenticação recebidos no início do worker. O TypeScript completo da origem VPN, `check:ui` e `check:integrity` passaram.
+Na versão 1.9.26, passaram 652 testes automatizados, a verificação de tipos da VPN, `check:ui` e `check:integrity`.
 
-No Edge 157.0.4341.60, em perfil temporário e sem contas reais, `scripts/check-modules-native.cjs` desligou os seis recursos pela interface, conferiu que apenas Módulos permanecia visível, restaurou o método de mídia em uma página fictícia e verificou ausência de scripts/alarme dos motores. Também confirmou liberação de proxy/WebRTC/DNR próprios, ausência do bundle do dashboard e reativação de sincronização/VPN preservando perfil e credenciais OAuth fictícias. Os runners da extensão completa e da Nova guia passaram, inclusive notas/widgets/imagem local/importação/exportação e reinício. Capturas ficam em `work/ui-review`, fora do Git. Esta rodada não usa nem certifica contas pessoais ou sincronização remota real.
+No Edge 159.0.4402.55, em perfil temporário, `scripts/check-modules-native.cjs` desligou os seis módulos pela interface. O teste conferiu a liberação do proxy, WebRTC e regras de rede, a remoção da integração de login em página simulada, a restauração do método de mídia e a remoção da aba de reserva após mudar outro módulo. Também verificou a ausência de scripts registrados, alarmes dos motores e painel da Nova guia, além da reativação de Sincronização e VPN com dados fictícios. A validação não usou contas pessoais nem sincronização remota real.
