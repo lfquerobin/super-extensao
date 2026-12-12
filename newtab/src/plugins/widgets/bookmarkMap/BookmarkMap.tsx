@@ -482,7 +482,10 @@ function FolderMenuToggle({ node, graph }: { node: Bookmark; graph: GraphState }
 function Branch({ point, graph, expanded, pinned, activePath, foreground, hovered }: {
   point: Point; graph: GraphState; expanded: boolean; pinned: boolean; activePath: boolean; foreground: boolean; hovered: boolean;
 }) {
-  const { node, width, height, x, y } = point;
+  const { node, width, height, x, y, linkCount } = point;
+  const folderLabel = linkCount === undefined ? undefined : `${bookmarkTitle(node)} · ${linkCount === 1
+    ? t("1 link in this folder and its subfolders")
+    : t("{count} links in this folder and its subfolders").replace("{count}", String(linkCount))}`;
   const isFolder = node.url === undefined;
   const buttonClass = "bm-node bm-major";
   const target = graph.target;
@@ -496,12 +499,13 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
       style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? <>
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
-          title={bookmarkTitle(node)} aria-expanded={expanded}
+          title={folderLabel} aria-label={folderLabel} aria-expanded={expanded}
           onClick={() => graph.activate(node)}
           onMouseDown={preventMiddleAutoScroll}
           onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}
           onFocus={() => graph.focus(node)}>
           <FolderIcon appearance={graph.appearance(node.id)} /><span>{bookmarkTitle(node)}</span>
+          <small className="bm-link-count" aria-hidden="true">{linkCount}</small>
           <Icon name="chevron-right" size={13} />
         </button>
         <FolderMenuToggle node={node} graph={graph} />
@@ -606,7 +610,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     height: size.height / mapZoom,
     centerY: size.centerY / mapZoom,
   }, Math.max(66, Math.ceil(measureTitle(originLabel, true)) + 24),
-  node => measureTitle(bookmarkTitle(node)), open, anchor), [data.root, size, originLabel, measureTitle]);
+  node => measureTitle(bookmarkTitle(node)), open, anchor, data.linkCounts), [data.root, data.linkCounts, size, originLabel, measureTitle]);
   const pinnedScene = useMemo(() => layout(expanded), [layout, expanded]);
   const scene = useMemo(() => visibleFolders.size === expanded.size
     ? pinnedScene : layout(visibleFolders, pinnedScene), [layout, expanded, visibleFolders, pinnedScene]);
@@ -1402,7 +1406,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
             const button = event.target;
             const label = button.querySelector("span");
             if (button.matches(".bm-major:focus-visible") && label && label.scrollWidth > label.clientWidth) {
-              setFocusTitle({ text: button.title, above: button.getBoundingClientRect().top > size.height / 2 });
+              setFocusTitle({ text: label.textContent ?? button.title, above: button.getBoundingClientRect().top > size.height / 2 });
             }
           }}
           onBlur={event => {

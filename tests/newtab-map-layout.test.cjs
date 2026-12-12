@@ -3,6 +3,18 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, mapLayout, mapZoom, revealRange, pointerCameraOffset, wirePath } = require("./helpers/load-ts.cjs")(path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/mapLayout.ts"));
 
+test("folder counters reserve a gap and digit widths without shifting link-only columns", () => {
+  const folder = { id: "a", children: [{ id: "b", url: "https://example.test" }] };
+  const layout = count => mapLayout({ id: "root", children: [folder] },
+    { width: 1200, height: 600, centerY: 300 }, 66, () => 180, new Set(["a"]),
+    undefined, new Map([["a", count]]));
+  const [parent, child] = layout(1234).points;
+  assert.equal(parent.width, 180 + 62 + 6 + 4 * 7);
+  assert.equal(parent.width - layout(0).points[0].width, 21);
+  assert.equal(child.width, 180 + 61);
+  assert.equal(child.x, parent.x + parent.width + 34);
+});
+
 test("the map connects only direct children to the centered root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
   const heavy = { id: "heavy", title: "Long sibling ".repeat(24), children: links };

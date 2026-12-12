@@ -287,7 +287,40 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const backgroundTabs = links => links.map(url => ({ url, active: false }));
     const takeNewTabs = () => newTabs.splice(0).map(tab => ({ ...tab }));
 
+    const checkCount = (id, count) => {
+      const button = node(id);
+      assert.equal(button.querySelector(".bm-link-count").textContent, String(count));
+      const label = `${findBookmark(id).title} · ${count} ${count === 1 ? "link" : "links"} in this folder and its subfolders`;
+      assert.equal(button.title, label);
+      assert.equal(button.getAttribute("aria-label"), label);
+    };
+    checkCount("2", 0);
+    checkCount("4", 2);
+    assert.equal(node("8").querySelector(".bm-link-count"), null);
     await act(async () => node("4").click());
+    checkCount("6", 1);
+    // Simulate native events from another tab, including repeated URLs.
+    const duplicate = (id, parentId) => ({ ...item, id, parentId });
+    folder.children.push(duplicate("a", "4"));
+    reference.children.push(duplicate("b", "6"), duplicate("c", "6"));
+    await act(async () => { bookmarks.onCreated.fire("c"); await settle(); });
+    checkCount("4", 5);
+    checkCount("6", 3);
+    assert.equal(node("b"), null);
+    await act(async () => { await bookmarks.move("c", { parentId: "4", index: 3 }); await settle(); });
+    checkCount("4", 5);
+    checkCount("6", 2);
+    reference.children.pop();
+    folder.children.splice(2);
+    await act(async () => { bookmarks.onRemoved.fire("b"); await settle(); });
+    checkCount("4", 2);
+    checkCount("6", 1);
+    archive.children = Array.from({ length: 1234 }, (_, i) => duplicate("bulk-" + i, "2"));
+    await act(async () => { bookmarks.onImportEnded.fire(); await settle(); });
+    checkCount("2", 1234);
+    archive.children = [];
+    await act(async () => { bookmarks.onRemoved.fire("bulk-0"); await settle(); });
+    checkCount("2", 0);
     const originalUrl = item.url;
     item.url = "https://example.test/updated";
     await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); node("3").click(); });
@@ -1084,7 +1117,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => query(".bm-trigger").click());
     await act(async () => node("2").click());
     assert.equal(node("4").querySelector("i").dataset.icon, "book-open");
-    assert.equal(node("4").textContent, "Estudos");
+    assert.equal(node("4").querySelector("span").textContent, "Estudos");
     assert.equal(node("2").querySelector("i").dataset.icon, "briefcase");
     await act(async () => {
       await bookmarks.move("4", { parentId: "1", index: originalIndex });

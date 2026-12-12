@@ -647,6 +647,12 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   box-shadow: var(--shadow);
 }
 .bm-focus-title[data-above] { top: var(--space-3); bottom: auto; }
+.bm-major > .bm-link-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 .bm-major > span {
   flex: 1;
   min-width: 0;

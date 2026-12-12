@@ -232,6 +232,7 @@ export type BookmarkDrop = {
 export type BookmarkSnapshot = {
   root: Bookmark;
   nodes: Map<string, Bookmark>;
+  linkCounts: ReadonlyMap<string, number>;
   privateIds: Set<string>;
   permanentIds: Set<string>;
   barId?: string;
@@ -258,6 +259,17 @@ async function readBookmarks(cleanStyles = false): Promise<BookmarkSnapshot> {
     nodes.set(node.id, node);
     for (const child of node.children || []) stack.push(child);
   }
+  // Parents precede their children in the map tree, so reverse order resolves each subtree once.
+  const linkCounts = new Map<string, number>();
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const node = stack[index];
+    if (node.url !== undefined) continue;
+    let total = 0;
+    for (const child of node.children ?? []) {
+      total += child.url === undefined ? linkCounts.get(child.id)! : 1;
+    }
+    linkCounts.set(node.id, total);
+  }
   const ids = Array.from(nodes.keys());
   const folderIds = ids.filter(id => id !== root.id && nodes.get(id)?.url === undefined);
   const saved = await browser.storage.local.get(ids.map(keyFor).concat(folderIds.map(orderKey), stylesKey));
@@ -274,7 +286,7 @@ async function readBookmarks(cleanStyles = false): Promise<BookmarkSnapshot> {
     for (const id of styles.keys()) if (!nodes.has(id) && id !== bar?.id) styles.delete(id);
     if (styles.size !== count) await storeStyles(styles);
   }
-  return { root, nodes, privateIds, orders, styles, barId: bar?.id, permanentIds: new Set(sections.map(node => node.id)) };
+  return { root, nodes, linkCounts, privateIds, orders, styles, barId: bar?.id, permanentIds: new Set(sections.map(node => node.id)) };
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: "accent" });

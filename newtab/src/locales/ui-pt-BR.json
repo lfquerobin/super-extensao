@@ -68,6 +68,8 @@
   "Could not load the bookmark map setting.": "Não foi possível carregar a configuração do mapa de favoritos.",
   "Could not open this bookmark.": "Não foi possível abrir este favorito.",
   "Could not open all bookmarks in this folder.": "Não foi possível abrir todos os favoritos desta pasta.",
+  "1 link in this folder and its subfolders": "1 link nesta pasta e em suas subpastas",
+  "{count} links in this folder and its subfolders": "{count} links nesta pasta e em suas subpastas",
   "No links to open in this folder.": "Nenhum link para abrir nesta pasta.",
   "Open all bookmarks?": "Abrir todos os favoritos?",
   "Open {count} bookmarks from this folder?": "Abrir {count} favoritos desta pasta?",

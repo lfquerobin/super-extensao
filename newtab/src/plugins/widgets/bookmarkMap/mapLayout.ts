@@ -2,6 +2,7 @@ import type { Bookmark } from "./browserBookmarks";
 
 export type Point = {
   node: Bookmark;
+  linkCount?: number;
   x: number;
   y: number;
   width: number;
@@ -169,6 +170,7 @@ export function mapLayout(
   titleWidth: (node: Bookmark) => number,
   expanded: ReadonlySet<string>,
   anchor?: { origin: Point; widths: number[]; floor: number },
+  linkCounts?: ReadonlyMap<string, number>,
 ) {
   const children = root.children ?? [];
   const pitch = 38;
@@ -181,7 +183,10 @@ export function mapLayout(
     for (const node of parent.children ?? []) {
       // Padding and borders, two gaps, favicon, trailing icon and rounding.
       const chrome = 20 + 12 + 15 + (node.url === undefined ? 13 : 12) + 2;
-      widths[depth] = Math.max(widths[depth], Math.ceil(titleWidth(node)) + chrome);
+      const count = linkCounts?.get(node.id);
+      // One additional flex gap and space for each tabular digit at 11px.
+      const counter = count === undefined ? 0 : 6 + String(count).length * 7;
+      widths[depth] = Math.max(widths[depth], Math.ceil(titleWidth(node)) + chrome + counter);
       if (node.url === undefined && expanded.has(node.id)) measure(node, depth + 1);
     }
   }
@@ -238,7 +243,7 @@ export function mapLayout(
     for (const node of nodes) {
       const open = node.url === undefined && expanded.has(node.id);
       if (open) y = Math.max(y, nextBand);
-      const point = { node, x, y, width, height: 30 };
+      const point = { node, linkCount: linkCounts?.get(node.id), x, y, width, height: 30 };
       top = Math.min(top, y - 15);
       column.push(point);
       points.push(point);
