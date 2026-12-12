@@ -1,5 +1,30 @@
 # Validação da Super Extensão
 
+## Versão 1.9.39 — listas de domínios e foco, 12/12/2026
+
+Windows, Node.js 24.20.0, Edge Chromium 159.0.4402.55 headless, Playwright 1.62.1, janela de 520 × 700. Comparação com `17032a3` (1.9.38). O script opcional `node scripts/check-domain-lists.cjs` exige Playwright e Edge. Para a base, execute o mesmo script a partir da pasta da versão anterior com `--baseline`. Cada execução usa perfil descartável, popup local, rede externa bloqueada e APIs simuladas.
+
+**Autoplay no navegador.** Domínios determinísticos de site00000.test em diante. Tempos em ms desde o evento change no seletor central até o valor esperado na gravação e na lista, com dois quadros de animação para incluir uma oportunidade de pintura. A primeira edição aparece separada. As demais colunas mostram mediana e intervalo de cinco alternâncias. A última coluna mede até a notificação do armazenamento simulado, incluindo preparação e cópia dos dados.
+
+| Regras | Primeira antes → depois | Antes | Depois | Mediana até notificação antes → depois |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 19 → 19 | 20 (13–20) | 20 (20–60) | 0 → 0 |
+| 100 | 154 → 176 | 40 (40–50) | 20 (20–20) | 1 → 0 |
+| 1.000 | 259 → 16 | 256 (240–274) | 20 (20–20) | 12 → 1 |
+| 5.000 | 1.405 → 78 | 1.275 (1.188–1.487) | 59 (50–69) | 43 → 8 |
+
+Houve uma gravação por edição nas duas versões. Antes, o MutationObserver contou duas remoções e duas inserções por linha a cada edição. O foco voltava a outro SELECT pelo rótulo. A perda para BODY ao editar não se reproduziu nessa base. Depois, o seletor original, a primeira linha e a rolagem permaneceram, sem inserções, remoções ou mutações de atributos na lista. A alteração nativa da propriedade value foi conferida separadamente. O teste de regressão contou uma chamada de renderização.
+
+O PerformanceObserver registrou seis tarefas longas com 1.000 regras (233–260 ms) e seis com 5.000 (1.152–1.442 ms) na base. Depois, houve apenas quatro com 5.000 (50–63 ms). A primeira edição de 100 regras ficou 22 ms mais lenta e uma repetição de 10 levou 60 ms. Não houve aumento das medianas. Mantivemos todas as linhas acessíveis por teclado sem virtualização. A medição cobre edição, sem estimar o custo da montagem inicial ou isolar a pintura da lógica de renderização.
+
+**Repouso.** Com 100 regras, alternamos Abas e Autoplay por 60 ciclos. Após 3,5 s de repouso e coleta explícita de lixo pelo CDP em 0, 20, 40 e 60 ciclos, a base manteve 3.579 nós e 300 listeners. Na nova versão foram 3.585 nós e 300 listeners em todos os pontos. O heap JS usado em bytes passou por 2.025.712, 2.040.964, 2.045.496 e 2.045.496 na base e 2.041.540, 2.055.956, 2.060.488 e 2.060.488 depois. Não observamos crescimento contínuo nesse intervalo.
+
+**Interações no Edge.** Com 30 regras, Enter removeu itens do meio, início e fim em Autoplay, Limpeza (Cookies) e VPN com motor simulado. O foco seguiu para o próximo botão ou o anterior no fim. Os nomes acessíveis incluíram o domínio. A rolagem central permaneceu em 624 px nos três casos e o fim acompanhou o novo limite de 1.060 px. A Limpeza preservou a ação durante a gravação e a VPN reaproveitou a lista ao recriar o painel. Também testamos filtro, troca para inglês e tema claro, inclusão, falha e nova tentativa no Autoplay e atualização de outra página por uma ponte de armazenamento fictícia. A VPN foi montada a partir das fontes com adaptador de teste.
+
+**Automação.** Passaram os 67 testes direcionados de listas, fluxos, Limpeza e VPN e os 13 de salvamento do popup. A cobertura inclui troca de idioma, opções, texto externo, controles desabilitados, callbacks, filtro sem leituras, foco na lista vazia, edições rápidas na mesma regra, resposta antiga e alterações externas. Passaram `build:vpn-ui`, `check:ui`, `check:integrity` (67 arquivos), `npm test` (680 testes, inclusive Mapa de favoritos) e `git diff --check`. O popup carrega o componente diretamente. A VPN o incorpora em `vpn/interface.js`. Os templates não mudaram.
+
+**Limites.** Sem perfil pessoal, serviços, favoritos, histórico, credenciais ou proxy reais. Não medimos a latência do armazenamento real do Chromium nem executamos leitor de tela.
+
 ## Versão 1.9.38 — privacidade dos backups de perfis, 12/12/2026
 
 Windows, Node.js 24.20.0 e Edge Chromium 159.0.4402.55. Na base `3a92fb2` (1.9.37), o teste do pacote confirmou senha Git legível no JSON. Com a interface em português, `{bad` mostrou um alerta nativo com o diagnóstico em inglês do parser.

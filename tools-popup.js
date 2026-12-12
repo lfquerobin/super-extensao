@@ -4,42 +4,64 @@
   let currentAutoplay;
   // Only the edited fields are replayed on the latest persisted settings.
   // Changes arriving during a write are merged into the next batch.
-  function settingsEditor(section, key, defaults, normalize, apply, draw, diff) {
-    let reading = 0, storageRevision = 0, writing;
+  function settingsEditor(section, key, defaults, normalize, apply, draw, diff, equal = sameFields) {
+    let reading = 0, storageRevision = 0, writing, persisted;
+    function redraw() {
+      if (persisted) draw(apply(persisted, saver.values()), persisted);
+    }
     const saver = draftSaver(section, patch => serializeMutation(async () => {
       let data, revision;
       do {
         revision = storageRevision;
         data = await chrome.storage.local.get({[key]:defaults});
       } while (revision !== storageRevision);
-      const next = apply(normalize(data[key]), patch);
+      const next = apply(equal(persisted, data[key]) ? persisted : normalize(data[key]), patch);
       writing = {next, external:{}};
       try {
         await chrome.storage.local.set({[key]:next});
         const {external} = writing;
         for (const field of Object.keys(external)) if (saver.has(field)) delete external[field];
         if (Object.keys(external).length) saver.set(external);
+        ++reading;
+        persisted = next;
+        redraw();
       } finally { writing = undefined; }
     }));
     async function refresh() {
       const id = ++reading;
       const data = await chrome.storage.local.get({[key]:defaults});
-      if (id === reading) draw(apply(normalize(data[key]), saver.values()), normalize(data[key]));
+      if (id !== reading) return;
+      persisted = normalize(data[key]);
+      redraw();
     }
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes[key]) return;
       storageRevision++;
       const {oldValue, newValue} = changes[key];
-      if (writing && Object.keys(diff(writing.next, normalize(newValue))).length) {
-        Object.assign(writing.external, diff(normalize(oldValue), normalize(newValue)));
+      ++reading;
+      // The storage event can arrive on either side of the set() promise.
+      if (equal(writing?.next, newValue) || equal(persisted, newValue)) return;
+      const updated = normalize(newValue);
+      if (writing) {
+        Object.assign(writing.external, diff(normalize(oldValue), updated));
       }
-      refresh().catch(error => showError(error, section));
+      persisted = updated;
+      redraw();
     });
-    return {refresh, async change(patch) {
+    return {refresh, redraw, async change(patch) {
       await saver.set(patch);
-      await refresh();
+      if (saver.failed) redraw();
       return !saver.failed;
     }};
+  }
+  function sameFields(a, b) {
+    if (!a || !b || typeof b !== "object") return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
+  }
+  function sameAutoplay(a, b) {
+    return a && b && a.enabled === b.enabled && a.globalBehavior === b.globalBehavior &&
+      sameFields(a.siteSettings, b.siteSettings);
   }
   function differences(before, after) {
     const patch = {};
@@ -50,6 +72,8 @@
   }
   const rulesPatch = rules => Object.fromEntries(Object.entries(rules).map(([domain, value]) => ["site:" + domain, value]));
   function applyAutoplay(settings, patch) {
+    if (!Object.keys(patch).length) return settings;
+    settings = {...settings, siteSettings:{...settings.siteSettings}};
     for (const [key, value] of Object.entries(patch)) {
       if (!key.startsWith("site:")) settings[key] = value;
       else if (value === null) delete settings.siteSettings[key.slice(5)];
@@ -69,27 +93,28 @@
     $("currentAutoplayRule").value = settings.siteSettings[currentHost] || "default";
     $("currentAutoplayRule").disabled = !currentHost;
     if (currentHost) {
-      const policy = SuperTools.autoplayPolicy(currentHost,persisted);
+      const policy = SuperTools.policyForSettings(currentHost,persisted);
       $("currentAutoplayEffective").textContent = !persisted.enabled ? SuperI18n.text("Controle desativado.") : SuperI18n.t(policy.matched?"uiAutoplayMatched":"uiAutoplayGlobal",{action:SuperI18n.text(policy.block?"Bloqueando":"Permitindo"),domain:policy.matched});
     }
+    renderRules(settings.siteSettings);
+  }
+  let displayedRules = {};
+  function renderRules(rules) {
+    displayedRules = rules;
     const list = $("autoplayRules");
-    const focused = list.contains(document.activeElement) ? document.activeElement : null;
     const filter = $("autoplaySearch").value.trim().toLowerCase();
-    const entries = Object.entries(settings.siteSettings).filter(([domain]) => domain.includes(filter)).sort(([a],[b]) => a.localeCompare(b));
-    SuperDomainList.renderDomainList(list, entries.map(([domain, permission]) => ({
-      domain, value: permission, choices: [
-        {value: "allow", label: SuperI18n.text("Permitir")}, {value: "block", label: SuperI18n.text("Bloquear")},
-      ],
-    })), {
+    const entries = Object.keys(rules).filter(domain => domain.includes(filter)).sort((a,b) => a.localeCompare(b));
+    const choices = [
+      {value: "allow", label: SuperI18n.text("Permitir")}, {value: "block", label: SuperI18n.text("Bloquear")},
+    ];
+    SuperDomainList.renderDomainList(list, entries.map(domain => ({domain, value:rules[domain], choices})), {
+      fallback: $("autoplayDomain"),
+      labelRevision: SuperI18n.locale,
       removeLabel: domain => SuperI18n.t("uiRemoveRule", {domain}),
       choiceLabel: domain => SuperI18n.t("uiAutoplayLabel", {domain}),
       onChoice: handle((domain, value) => changeAutoplay(rulesPatch({[domain]:value})), "autoplay"),
       onRemove: handle(domain => changeAutoplay(rulesPatch({[domain]:null})), "autoplay"),
     });
-    if (focused) {
-      const label = focused.getAttribute("aria-label");
-      [...list.querySelectorAll("[aria-label]")].find(node => node.getAttribute("aria-label") === label)?.focus({preventScroll:true});
-    }
     $("autoplayEmpty").hidden=entries.length>0;
     $("autoplayEmpty").textContent=filter?SuperI18n.text("Nenhuma regra corresponde à busca."):SuperI18n.text("Nenhuma regra por site.");
   }
@@ -102,8 +127,8 @@
   }
   async function initAutoplay() {
     autoplayEditor = settingsEditor("autoplay", "autoplay", SuperTools.AUTOPLAY_DEFAULTS, SuperTools.autoplaySettings,
-      applyAutoplay, renderAutoplay, (a,b) => differences(flatten(a),flatten(b)));
-    SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");autoplayEditor.refresh().catch(error => showError(error,"autoplay")); });
+      applyAutoplay, renderAutoplay, (a,b) => differences(flatten(a),flatten(b)), sameAutoplay);
+    SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");autoplayEditor.redraw(); });
     try {
       const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
       if (tab?.url && /^https?:\/\//u.test(tab.url)) currentHost=new URL(tab.url).hostname;
@@ -125,7 +150,7 @@
       if (lastNotice?.tab === "autoplay") {lastNotice = undefined; renderNotice();}
       if (await changeAutoplay(rulesPatch({[domain]:permission})) && input.value === raw) input.value = "";
     }, "autoplay"));
-    $("autoplaySearch").addEventListener("input",handle(autoplayEditor.refresh, "autoplay"));
+    $("autoplaySearch").addEventListener("input",() => renderRules(displayedRules));
     $("exportAutoplay").addEventListener("click",() => {
       const json=JSON.stringify({siteSettings:currentAutoplay.siteSettings,globalBehavior:currentAutoplay.globalBehavior},null,2);
       const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));

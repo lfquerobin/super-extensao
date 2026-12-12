@@ -217,3 +217,68 @@ test('uma nova edição de cache limpa o erro e não aciona a limpeza',async t=>
   assert.equal(f.local.clearCache,false);
   assert.deepEqual(f.requests,[]);
 });
+
+test("Autoplay atualiza uma vez, mantém foco e filtra sem ler storage", async t => {
+  const siteSettings = {"a.test":"block","b.test":"allow","c.test":"block"};
+  let reads = 0, draws = 0;
+  const f = await fixture({autoplay:{siteSettings}}, {get(keys){ if (keys.autoplay) reads++; }});
+  t.after(f.close);
+  const original = f.w.SuperDomainList.renderDomainList;
+  f.w.SuperDomainList.renderDomainList = (list,...args) => {
+    if (list.id === "autoplayRules") draws++;
+    original(list,...args);
+  };
+  const list = f.d.querySelector("#autoplayRules"), rows = [...list.children];
+  const select = rows[1].querySelector("select");
+  select.focus();
+  select.value = "block";
+  select.dispatchEvent(new f.w.Event("change"));
+  await settle();
+  assert.equal(draws,1);
+  assert.equal(f.local.autoplay.siteSettings["b.test"],"block");
+  assert.equal(f.d.activeElement,select);
+  rows.forEach((row,i)=>assert.equal(list.children[i],row));
+  const label = select.getAttribute("aria-label");
+  change(f,"language","en");
+  await settle();
+  assert.notEqual(select.getAttribute("aria-label"),label);
+  assert.equal(f.d.activeElement,select);
+  const before = reads, search = f.d.querySelector("#autoplaySearch");
+  search.focus();
+  for (const value of ["b","b.test",""]) {
+    search.value = value;
+    search.dispatchEvent(new f.w.Event("input"));
+    assert.equal(f.d.activeElement,search);
+    assert.equal(list.children.length,value ? 1 : 3);
+  }
+  assert.equal(reads,before);
+  assert.equal(list.children[1],rows[1]);
+  for (const index of [0,1,0]) {
+    const button = list.children[index].querySelector("button");
+    button.focus();
+    button.click();
+    await settle();
+    assert.equal(f.d.activeElement,list.querySelector("button") || f.d.querySelector("#autoplayDomain"));
+  }
+});
+
+test("edições rápidas na mesma regra preservam o último valor e o controle focado", async t => {
+  const gate = holdFirst("autoplay");
+  const f = await fixture({autoplay:{siteSettings:{"a.test":"block"}}}, gate);
+  t.after(f.close);
+  const select = f.d.querySelector("#autoplayRules select");
+  select.focus();
+  for (const value of ["allow","block"]) {
+    select.value = value;
+    select.dispatchEvent(new f.w.Event("change"));
+    await settle();
+  }
+  assert.equal(gate.writes.length,1);
+  gate.release();
+  await settle();
+  assert.equal(gate.peak,1);
+  assert.deepEqual(gate.writes.map(v=>v.siteSettings["a.test"]),["allow","block"]);
+  assert.equal(f.local.autoplay.siteSettings["a.test"],"block");
+  assert.equal(select.value,"block");
+  assert.equal(f.d.activeElement,select);
+});

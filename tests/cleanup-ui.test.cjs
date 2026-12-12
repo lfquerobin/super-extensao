@@ -329,3 +329,17 @@ test('a aba Geral mostra a limpeza mais recente e recolhe os relatórios anterio
     assert.equal(f.local.cleanupReports.length, 2);
   } finally { f.close(); }
 });
+
+test("Limpeza mantém as linhas e o foco ao remover por teclado", async t => {
+  const f = await fixture({excludedSites:["a.test","b.test","c.test"]});
+  t.after(f.close);
+  const list = f.d.querySelector("#domainList"), middle = list.children[1];
+  for (const index of [0,1,0]) {
+    const button = list.children[index].querySelector("button");
+    button.focus();
+    button.click();
+    await tick();
+    if (list.children.length) assert.equal(list.firstChild,middle);
+    assert.equal(f.d.activeElement,list.querySelector("button") || f.d.querySelector("#domainInput"));
+  }
+});

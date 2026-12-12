@@ -1,46 +1,103 @@
 /* Shared editable domain list. Adapters own persistence and removal behavior. */
 (function (root) {
   "use strict";
-  function renderDomainList(list, items, options) {
-    const scroll = list.scrollTop;
-    const doc = list.ownerDocument;
-    list.classList.add("ui-domain-list");
-    list.replaceChildren();
-    for (const item of items) {
-      const row = doc.createElement("li");
-      const text = doc.createElement("span");
-      text.textContent = item.domain;
-      if (item.detail) {
-        const detail = doc.createElement("small");
-        detail.textContent = item.detail;
-        text.append(detail);
-      }
-      const remove = doc.createElement("button");
-      remove.type = "button";
-      remove.className = "ui-button ui-button-compact ui-button-danger";
-      remove.textContent = "×";
-      remove.setAttribute("aria-label", options.removeLabel(item.domain));
-      remove.disabled = Boolean(options.disabled);
-      if (options.action) {
-        remove.dataset.action = options.action;
-        remove.dataset.domain = item.domain;
-      }
-      if (options.onRemove) remove.addEventListener("click", () => options.onRemove(item.domain, remove));
-      row.append(text);
-      if (item.choices) {
-        const select = doc.createElement("select"); select.className = "ui-control ui-domain-choice";
-        select.setAttribute("aria-label", options.choiceLabel(item.domain));
-        for (const choice of item.choices) {
-          const option = doc.createElement("option"); option.value = choice.value; option.textContent = choice.label; select.append(option);
-        }
-        select.value = item.value; select.disabled = Boolean(options.disabled);
-        select.addEventListener("change", () => options.onChoice(item.domain, select.value));
-        row.append(select);
-      }
-      row.append(remove);
-      list.append(row);
+  const lists = new WeakMap();
+
+  function createRow(doc, domain) {
+    const row = doc.createElement("li");
+    const text = doc.createElement("span");
+    text.append(doc.createTextNode(domain));
+    const remove = doc.createElement("button");
+    remove.type = "button";
+    remove.className = "ui-button ui-button-compact ui-button-danger";
+    remove.textContent = "×";
+    row.append(text, remove);
+    const entry = {row, text, remove, domain};
+    remove.addEventListener("click", () => entry.options.onRemove?.(domain, remove));
+    return entry;
+  }
+
+  function label(control, value) {
+    if (control.getAttribute("aria-label") !== value) control.setAttribute("aria-label", value);
+  }
+
+  function updateRow(entry, item, options) {
+    // An adapter can identify a fixed set of translated labels and choices.
+    const sameLabels = options.labelRevision !== undefined &&
+      options.labelRevision === entry.options?.labelRevision;
+    entry.options = options;
+    const {row, text, remove} = entry;
+    const disabled = Boolean(options.disabled);
+    if (item.detail) {
+      if (!text.lastElementChild) text.append(row.ownerDocument.createElement("small"));
+      if (text.lastElementChild.textContent !== item.detail) text.lastElementChild.textContent = item.detail;
+    } else text.lastElementChild?.remove();
+    if (!sameLabels) label(remove, options.removeLabel(item.domain));
+    if (remove.disabled !== disabled) remove.disabled = disabled;
+    if (options.action) {
+      if (remove.dataset.action !== options.action) remove.dataset.action = options.action;
+      if (remove.dataset.domain !== item.domain) remove.dataset.domain = item.domain;
+    } else if (remove.hasAttribute("data-action")) {
+      delete remove.dataset.action;
+      delete remove.dataset.domain;
     }
-    list.scrollTop = scroll;
+    if (!item.choices) {
+      entry.select?.remove();
+      entry.select = undefined;
+      return;
+    }
+    const reuseChoices = sameLabels && entry.select;
+    if (!entry.select) {
+      const select = entry.select = row.ownerDocument.createElement("select");
+      select.className = "ui-control ui-domain-choice";
+      select.addEventListener("change", () => entry.options.onChoice(entry.domain, select.value));
+      row.insertBefore(select, remove);
+    }
+    const {select} = entry;
+    if (!reuseChoices) {
+      label(select, options.choiceLabel(item.domain));
+      item.choices.forEach((choice, index) => {
+        if (!select.options[index]) select.append(row.ownerDocument.createElement("option"));
+        const option = select.options[index];
+        if (option.value !== choice.value) option.value = choice.value;
+        if (option.textContent !== choice.label) option.textContent = choice.label;
+      });
+      while (select.options.length > item.choices.length) select.lastChild.remove();
+    }
+    if (select.value !== item.value) select.value = item.value;
+    if (select.disabled !== disabled) select.disabled = disabled;
+  }
+
+  function renderDomainList(list, items, options) {
+    const doc = list.ownerDocument;
+    const scroll = list.scrollTop;
+    const active = options.previousFocus || doc.activeElement;
+    const focused = list.contains(active) ? active : null;
+    const previous = lists.get(list);
+    const rows = previous && previous.context === options.context ? previous.rows : new Map();
+    if (!previous) list.classList.add("ui-domain-list");
+    const next = new Map();
+    const fallbackIndex = focused ? Array.prototype.indexOf.call(list.children, focused.closest("li")) : -1;
+    for (const item of items) {
+      const entry = rows.get(item.domain) || createRow(doc, item.domain);
+      updateRow(entry, item, options);
+      next.set(item.domain, entry);
+    }
+    if (rows !== previous?.rows) list.replaceChildren();
+    else for (const [domain, entry] of rows) if (!next.has(domain)) entry.row.remove();
+    let cursor = list.firstChild;
+    for (const {row} of next.values()) {
+      if (row !== cursor) list.insertBefore(row, cursor);
+      cursor = row.nextSibling;
+    }
+    lists.set(list, {context:options.context, rows:next});
+    if (focused && doc.activeElement !== focused) {
+      const neighbor = list.children[Math.min(fallbackIndex, next.size - 1)];
+      const target = list.contains(focused) ? focused :
+        neighbor?.querySelector(focused.localName) || neighbor?.querySelector("button") || options.fallback;
+      target?.focus({preventScroll:true});
+    }
+    if (list.scrollTop !== scroll) list.scrollTop = scroll;
   }
   if (typeof module !== "undefined" && module.exports) module.exports = {renderDomainList};
   else root.SuperDomainList = {renderDomainList};

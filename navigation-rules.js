@@ -21,7 +21,9 @@
     return {enabled:settings.enabled !== false, globalBehavior:settings.globalBehavior === "allow" ? "allow" : "block", siteSettings:rules};
   }
   function autoplayPolicy(hostname, value) {
-    const settings = autoplaySettings(value);
+    return policyForSettings(hostname, autoplaySettings(value));
+  }
+  function policyForSettings(hostname, settings) {
     let behavior = settings.globalBehavior;
     let matched = "";
     const host = String(hostname || "").toLowerCase().replace(/\.+$/u, "");
@@ -49,5 +51,5 @@
   function protectsWindow(settings, windowId, firstId, windowCount) {
     return settings.enabled && (settings.scope === "every" || windowCount === 1 || (settings.scope === "first" && windowId === firstId));
   }
-  root.SuperTools = {AUTOPLAY_DEFAULTS, TAB_DEFAULTS, normalizeHostname, autoplaySettings, autoplayPolicy, tabSettings, isNewTab, protectsWindow};
+  root.SuperTools = {AUTOPLAY_DEFAULTS, TAB_DEFAULTS, normalizeHostname, autoplaySettings, autoplayPolicy, policyForSettings, tabSettings, isNewTab, protectsWindow};
 })(globalThis);

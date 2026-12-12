@@ -151,7 +151,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     if (!hydrated || disposed) return;
     if (disposed) return;
     const oldScroll = root.scrollTop;
-    const domainListScroll = root.querySelector("[data-domain-list]")?.scrollTop || 0;
+    const previousList = root.querySelector("[data-domain-list]");
+    const domainListScroll = previousList?.scrollTop || 0;
     const focusedNavigation = hostNavigation?.contains(document.activeElement)
       ? document.activeElement.dataset.page
       : null;
@@ -181,13 +182,20 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       notice.textContent = t(statusMessage);
       root.querySelector(".vpn-app").prepend(notice);
     }
-    const domainList = root.querySelector("[data-domain-list]");
+    let domainList = root.querySelector("[data-domain-list]");
     if (domainList) {
+      if (previousList) {
+        domainList.replaceWith(previousList);
+        domainList = previousList;
+      }
       renderDomainList(domainList, domainRules(model.draft, model.draft.mode).map(rule => ({
         domain: rule.domain, detail: rule.withSubDomains ? t("subdomains") : "",
       })), {
         removeLabel: domain => t("remove") + " " + domain,
         action: "remove-domain",
+        context: model.draft.mode,
+        previousFocus: focused,
+        fallback: root.querySelector("[data-domain-input]"),
         disabled: model.busy || !model.snapshot.splitControllable || model.snapshot.featuresReady === false,
       });
       domainList.scrollTop = domainListScroll;

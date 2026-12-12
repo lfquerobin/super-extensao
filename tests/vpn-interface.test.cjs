@@ -1414,3 +1414,25 @@ test('fastest recovery preference serializes edits, retains failure and retries 
   assert.equal(ui.w.document.querySelector('[data-action="retry-reconnect"]'),null);
   await ui.close();
 });
+
+test("VPN preserves the active removal action across autosave renders", async () => {
+  const initial = snapshot();
+  initial.split.value = ["a.test","b.test","c.test"].map(domain => ({domain,mode:"exclude"}));
+  const ui = await boot(initial);
+  try {
+    await ui.app.navigate("features");
+    const doc = ui.w.document, list = doc.querySelector("[data-domain-list]");
+    const middle = list.children[1];
+    for (const index of [0,1,0]) {
+      const button = list.children[index].querySelector("button");
+      assert.match(button.getAttribute("aria-label"), /\.test/);
+      button.focus();
+      button.click();
+      await tick();
+      assert.equal(doc.querySelector("[data-domain-list]"),list);
+      if (list.children.length) assert.equal(list.firstChild,middle);
+      assert.equal(doc.activeElement,list.querySelector("button") || doc.querySelector("[data-domain-input]"));
+    }
+    assert.equal(ui.calls.filter(call=>call[0]==="split").length,3);
+  } finally {await ui.close();}
+});

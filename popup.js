@@ -252,14 +252,19 @@ async function refreshList(type) {
   }
   const list = listElement(type, "domainList");
   SuperDomainList.renderDomainList(list, sites.map(domain => ({domain})), {
+    context: key,
+    fallback: listElement(type, "domainInput"),
     removeLabel: domain => SuperI18n.t("uiRemoveDomain", {domain}),
     onRemove: handle(async (domain, remove) => {
-      remove.disabled = true;
-      await serializeMutation(async () => {
-        const latest = await chrome.storage.local.get({[key]:[]});
-        await chrome.storage.local.set({[key]:ClearRules.normalizeList(latest[key]).filter(site => site !== domain)});
-      });
-      await refreshList(type); await refreshPreview();
+      if (remove.hasAttribute("aria-disabled")) return;
+      remove.setAttribute("aria-disabled", "true");
+      try {
+        await serializeMutation(async () => {
+          const latest = await chrome.storage.local.get({[key]:[]});
+          await chrome.storage.local.set({[key]:ClearRules.normalizeList(latest[key]).filter(site => site !== domain)});
+        });
+        await refreshList(type); await refreshPreview();
+      } finally { remove.removeAttribute("aria-disabled"); }
       notifyMessage("uiCleanupDomainRemoved", undefined, "success", EXCEPTION_LISTS[type].tab);
     }, EXCEPTION_LISTS[type].tab),
   });
