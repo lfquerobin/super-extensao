@@ -23,6 +23,9 @@ test("the map connects only direct children to the centered root", () => {
   assert.ok(route.startsWith(`M${scene.origin.x + scene.origin.width},${scene.origin.y}H${trunk}`));
   assert.ok(route.includes(`M${trunk},${first.y + 8}Q${trunk},${first.y} ${trunk + 8},${first.y}H${first.x}`));
   assert.ok(route.includes(`M${trunk},${second.y - 8}Q${trunk},${second.y} ${trunk + 8},${second.y}H${second.x}`));
+  // A folder tint must never cover the shared trunk or its sibling's arm.
+  assert.equal(wirePath(scene.origin, scene.points, [first], true),
+    `M${trunk},${first.y + 8}Q${trunk},${first.y} ${trunk + 8},${first.y}H${first.x}`);
   const culled = wirePath(scene.origin, scene.points, [first]);
   assert.ok(culled.includes(`V${second.y - 8}`));
   assert.ok(!culled.includes(`Q${trunk},${second.y} `));

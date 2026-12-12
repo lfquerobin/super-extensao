@@ -31,7 +31,7 @@ function wireTrunkSegments(origin: Point, children: readonly Point[]): Segment[]
   ];
 }
 
-export function wirePath(origin: Point, children: readonly Point[], visible = children): string {
+export function wirePath(origin: Point, children: readonly Point[], visible = children, armsOnly = false): string {
   const segments = wireTrunkSegments(origin, children);
   if (!segments.length) return "";
   const first = children[0], last = children[children.length - 1];
@@ -57,10 +57,12 @@ export function wirePath(origin: Point, children: readonly Point[], visible = ch
     const curveY = y + (atTop ? corner : -corner);
     return `M${trunk},${curveY}Q${trunk},${y} ${curveX},${y}H${end}`;
   };
+  const arms = visible.map(child => arm(child, child.x));
+  if (armsOnly) return arms.join(" ");
   return [
     arm(origin, start),
     `M${trunk},${top + topRadius}V${bottom - bottomRadius}`,
-    ...visible.map(child => arm(child, child.x)),
+    ...arms,
   ].join(" ");
 }
 

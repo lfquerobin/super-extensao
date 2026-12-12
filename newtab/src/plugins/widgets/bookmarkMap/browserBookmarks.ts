@@ -23,6 +23,47 @@ function serialWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
   return result;
 }
 
+const stylesKey = "superBookmarkMap/folderStyles";
+export const folderIcons = ["folder", "book-open", "briefcase", "star", "music", "heart"] as const;
+export const folderColors = {
+  Default: undefined, Blue: "#85c5ff", Orange: "#ffb477", Green: "#78dbab", Purple: "#c7a5ff", Pink: "#ff9fc6",
+};
+export type FolderStyle = { icon: typeof folderIcons[number]; color: keyof typeof folderColors };
+export const defaultStyle: FolderStyle = { icon: "folder", color: "Default" };
+
+function readStyles(value: unknown) {
+  const styles = new Map<string, FolderStyle>();
+  if (value && typeof value === "object") {
+    for (const [id, entry] of Object.entries(value)) {
+      const icon = folderIcons.includes(entry?.icon) ? entry.icon : defaultStyle.icon;
+      const color = typeof entry?.color === "string" && Object.prototype.hasOwnProperty.call(folderColors, entry.color)
+        ? entry.color : defaultStyle.color;
+      if (icon !== defaultStyle.icon || color !== defaultStyle.color) styles.set(id, { icon, color });
+    }
+  }
+  return styles;
+}
+
+function storeStyles(styles: Map<string, FolderStyle>) {
+  return styles.size ? browser.storage.local.set({ [stylesKey]: Object.fromEntries(styles) })
+    : browser.storage.local.remove(stylesKey);
+}
+
+export function setFolderStyle(id: string, patch: Partial<FolderStyle>) {
+  return serialWrite(treeLock, async () => {
+    const [folder] = await browser.bookmarks.get(id);
+    if (!folder || folder.url !== undefined) throw new Error("Missing folder");
+    const styles = readStyles((await browser.storage.local.get([stylesKey]))[stylesKey]);
+    const { icon, color } = { ...defaultStyle, ...styles.get(id), ...patch };
+    if (!folderIcons.includes(icon) || typeof color !== "string" || !Object.prototype.hasOwnProperty.call(folderColors, color)) {
+      throw new Error("Invalid folder appearance");
+    }
+    if (icon === defaultStyle.icon && color === defaultStyle.color) styles.delete(id);
+    else styles.set(id, { icon, color });
+    await storeStyles(styles);
+  });
+}
+
 export async function readAutoOpen() {
   return (await browser.storage.local.get([autoOpenKey]))[autoOpenKey] === true;
 }
@@ -195,9 +236,10 @@ export type BookmarkSnapshot = {
   permanentIds: Set<string>;
   barId?: string;
   orders: Map<string, OrderMode>;
+  styles: Map<string, FolderStyle>;
 };
 
-async function readBookmarks(): Promise<BookmarkSnapshot> {
+async function readBookmarks(cleanStyles = false): Promise<BookmarkSnapshot> {
   const [nativeRoot] = await browser.bookmarks.getTree();
   if (!nativeRoot) throw new Error("Missing bookmark root");
   const sections = nativeRoot.children || [];
@@ -218,14 +260,21 @@ async function readBookmarks(): Promise<BookmarkSnapshot> {
   }
   const ids = Array.from(nodes.keys());
   const folderIds = ids.filter(id => id !== root.id && nodes.get(id)?.url === undefined);
-  const saved = await browser.storage.local.get(ids.map(keyFor).concat(folderIds.map(orderKey)));
+  const saved = await browser.storage.local.get(ids.map(keyFor).concat(folderIds.map(orderKey), stylesKey));
+  const styles = readStyles(saved[stylesKey]);
   const privateIds = new Set(ids.filter(id => saved[keyFor(id)] === true));
   const orders = new Map<string, OrderMode>();
   for (const id of folderIds) {
     const mode = saved[orderKey(id)];
     if (mode === "folder" || mode === "recursive") orders.set(id, mode);
   }
-  return { root, nodes, privateIds, orders, barId: bar?.id, permanentIds: new Set(sections.map(node => node.id)) };
+  // Only prune after a successful full native read, never from visible columns.
+  if (cleanStyles && nativeRoot.children) {
+    const count = styles.size;
+    for (const id of styles.keys()) if (!nodes.has(id) && id !== bar?.id) styles.delete(id);
+    if (styles.size !== count) await storeStyles(styles);
+  }
+  return { root, nodes, privateIds, orders, styles, barId: bar?.id, permanentIds: new Set(sections.map(node => node.id)) };
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: "accent" });
@@ -396,7 +445,7 @@ export function useBookmarkTree(active: boolean) {
     const load = async () => {
       const request = ++generation;
       try {
-        const next = await serialWrite(treeLock, readBookmarks);
+        const next = await serialWrite(treeLock, () => readBookmarks(true));
         if (!disposed && request === generation) {
           current.current = orderBookmarkView(next);
           setData(current.current);
@@ -413,7 +462,7 @@ export function useBookmarkTree(active: boolean) {
       timer = setTimeout(load, 55);
     };
     const changed = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && Object.keys(changes).some(key => key.startsWith(privatePrefix) || key.startsWith(orderPrefix))) refresh();
+      if (area === "local" && Object.keys(changes).some(key => key === stylesKey || key.startsWith(privatePrefix) || key.startsWith(orderPrefix))) refresh();
     };
     type BookmarkEvent = { addListener(listener: () => void): void; removeListener(listener: () => void): void };
     const events = browser.bookmarks as typeof browser.bookmarks & {

@@ -764,6 +764,35 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
 .bm-notice > button { justify-self: start; }
 .bm-add-bookmark > button { justify-self: end; }
+.bm-wires .bm-folder-arm { opacity: .75; }
+.bm-folder-sample { display: flex; align-items: center; gap: var(--space-2); color: var(--text); }
+.bm-folder-sample span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-folder-appearance fieldset {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.bm-folder-appearance legend { margin-bottom: var(--space-2); padding: 0; }
+.bm-folder-appearance label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+.bm-folder-appearance label:hover { background: var(--accent-bg); }
+.bm-folder-appearance label:has(:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.bm-folder-appearance label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bm-folder-appearance input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bm-folder-appearance label span { width: 18px; height: 18px; border-radius: 50%; }
+.bm-folder-appearance i { display: grid; }
+.bm-editor.bm-folder-appearance,
 .bm-editor.bm-remove-bookmark {
   inset: 0;
   margin: auto;
@@ -772,6 +801,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   max-height: calc(100% - 2 * var(--bm-inset));
   gap: var(--space-3);
 }
+.bm-editor.bm-folder-appearance { width: min(360px, calc(100% - 2 * var(--bm-inset))); }
 .bm-remove-bookmark:not([open]) { display: none; }
 .bm-remove-bookmark p { display: grid; gap: var(--space-1); margin: 0; }
 .bm-editor [role="alert"], .bm-save-error { color: var(--danger); }

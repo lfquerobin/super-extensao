@@ -2,7 +2,7 @@ import React, { useId, useMemo } from "react";
 import { t } from "../../../locales/ui";
 import { Icon } from "../../../views/shared";
 import { Bookmark, BookmarkSnapshot, pathTo } from "./browserBookmarks";
-import { BookmarkFavicon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
+import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 
 function normalizeSearch(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -68,7 +68,7 @@ export function BookmarkSearchPanel({ data, query, results, selectedIndex, favic
               ref={selected ? selectedResult : undefined} onClick={() => onOpen(node)}
               onMouseDown={preventMiddleAutoScroll}
               onAuxClick={event => { if (event.button === 1) onOpen(node, true); }}>
-              {node.url === undefined ? <Icon name="folder" size={15} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
+              {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
               <span><strong>{bookmarkTitle(node)}</strong><small>{folders.join(" › ") || t("Bookmark root")}</small></span>
             </li>;
           })}

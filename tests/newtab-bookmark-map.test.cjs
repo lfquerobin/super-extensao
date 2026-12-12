@@ -61,6 +61,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       if (rejectTree) throw Error("Bookmark tree unavailable");
       return structuredClone([tree]);
     },
+    get: async id => [structuredClone(findBookmark(id))],
     getChildren: async id => structuredClone(findBookmark(id).children),
     create: async change => {
       if (rejectCreate) throw Error("Write failed");
@@ -121,6 +122,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectPointerSensitivity = false;
   let pendingSensitivityWrite;
   let pendingBlurWrite;
+  const stylesKey = "superBookmarkMap/folderStyles";
+  let rejectStyle = false, pendingStyle;
   const blurKey = "superBookmarkMap/appearance/blur";
   const pointerSensitivityKey = "superBookmarkMap/pointerSpeed";
   const autoOpenKey = "superBookmarkMap/openOnNewTab";
@@ -129,6 +132,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     local: {
       get: async keys => Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])),
       set: async changes => {
+        if (stylesKey in changes) {
+          await pendingStyle;
+          if (rejectStyle) throw Error("Write failed");
+        }
         if (blurKey in changes) await pendingBlurWrite;
         if ("superBookmarkMap/private/3" in changes) await pendingPrivacyWrite;
         if (rejectFolderPrivacy && changes["superBookmarkMap/private/4"]) throw Error("Write failed");
@@ -163,7 +170,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const mocks = {
     react: React, "react-dom": ReactDOM, "webextension-polyfill": browser,
     "../../../contexts/ui": { UiContext: React.createContext({ settings: false }) },
-    "../../../locales/ui": { t: text => text },
+    "../../../locales/ui": { t: text => text, iconLabel: text => text },
     "../../../ui": {
       UiCheck: "label", UiInput: "input",
       UiAsyncState: ({ kind, text, retry, onRetry }) => kind && React.createElement(
@@ -171,7 +178,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         retry && React.createElement("button", { onClick: onRetry }, retry),
       ),
     },
-    "../../../views/shared": { Icon: () => null },
+    "../../../views/shared": { Icon: ({ name, colour }) => React.createElement("i", { "data-icon": name, style: { color: colour } }) },
     "./spotify": {
       readSpotifySettings: async () => ({ ...spotify }),
       watchSpotifySettings(listener) {
@@ -1029,6 +1036,83 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(current(), folder.title);
     assert.equal(query(".bm-editor").hidden, true);
     const action = (id, name) => Array.from(tools(id).querySelectorAll("button")).find(button => button.textContent === name);
+    const styleDialog = () => query(".bm-folder-appearance");
+    const customize = id => act(async () => action(id, "Folder appearance").click());
+    const pick = name => act(async () => styleDialog().querySelector(`input[aria-label="${name}"]`).click());
+    const exitStyle = () => act(async () => key("Escape"));
+    const refreshStyles = () => act(async () => { storage.onChanged.fire({ [stylesKey]: {} }, "local"); await settle(); });
+    const originalTitle = archive.title;
+    archive.title = folder.title;
+    await refreshStyles();
+    await customize("4");
+    assert.equal(doc.activeElement.getAttribute("aria-label"), "folder");
+    let releaseStyle;
+    pendingStyle = new Promise(resolve => { releaseStyle = resolve; });
+    await pick("book-open");
+    await pick("Pink");
+    await pick("Blue");
+    assert.match(styleDialog().textContent, /Saving bookmark/);
+    assert.equal(values[stylesKey], undefined);
+    await act(async () => { releaseStyle(); await settle(); });
+    assert.equal(values[stylesKey]["4"].color, "Blue");
+    assert.equal(values[stylesKey]["4"].icon, "book-open");
+    assert.ok(query(".bm-folder-arm"));
+    assert.equal(node("6").querySelector("i").dataset.icon, "folder");
+    await exitStyle();
+    assert.equal(styleDialog(), null);
+    assert.equal(query("dialog").open, true);
+    await customize("2");
+    await pick("briefcase");
+    rejectStyle = true;
+    await pick("Orange");
+    assert.ok(styleDialog().querySelector('[aria-label="Orange"]').checked);
+    assert.equal(values[stylesKey]["2"].color, "Default");
+    await exitStyle();
+    await customize("2");
+    rejectStyle = false;
+    await act(async () => { styleDialog().querySelector('[role="alert"] button').click(); await settle(); });
+    assert.equal(values[stylesKey]["2"].color, "Orange");
+    assert.equal(values[stylesKey]["2"].icon, "briefcase");
+    assert.equal(values[stylesKey]["4"].color, "Blue");
+    await exitStyle();
+    // Move and rename while the map is closed, then reload the real tree shape.
+    await act(async () => query('.bm-header button[aria-label="Close"]').click());
+    const originalFolderTitle = folder.title;
+    const originalIndex = tree.children[0].children.indexOf(folder);
+    await bookmarks.move("4", { parentId: "2", index: 0 });
+    await bookmarks.update("4", { title: "Estudos" });
+    await act(async () => query(".bm-trigger").click());
+    await act(async () => node("2").click());
+    assert.equal(node("4").querySelector("i").dataset.icon, "book-open");
+    assert.equal(node("4").textContent, "Estudos");
+    assert.equal(node("2").querySelector("i").dataset.icon, "briefcase");
+    await act(async () => {
+      await bookmarks.move("4", { parentId: "1", index: originalIndex });
+      await bookmarks.update("4", { title: originalFolderTitle });
+      archive.title = originalTitle;
+      await settle();
+    });
+    await act(async () => node("4").click());
+    values[stylesKey]["2"] = { icon: "invalid", color: "constructor" };
+    await refreshStyles();
+    assert.equal(node("2").querySelector("i").dataset.icon, "folder");
+    values[stylesKey]["2"] = { icon: "music", color: "Green" };
+    await refreshStyles();
+    assert.equal(node("2").querySelector("i").dataset.icon, "music");
+    await customize("2");
+    await act(async () => { styleDialog().querySelector(":scope > button").click(); await settle(); });
+    assert.equal(values[stylesKey]["2"], undefined);
+    assert.equal(values[stylesKey]["4"].icon, "book-open");
+    await exitStyle();
+    const { setFolderStyle } = load("browserBookmarks.ts");
+    await assert.rejects(setFolderStyle("4", { color: "red" }), /Invalid folder/);
+    await assert.rejects(setFolderStyle("4", { icon: "invalid" }), /Invalid folder/);
+    await act(async () => {
+      await Promise.all([setFolderStyle("4", { icon: "heart" }), setFolderStyle("4", { color: "Purple" })]);
+      await settle();
+    });
+    assert.equal(values[stylesKey]["4"].icon, "heart");
+    assert.equal(values[stylesKey]["4"].color, "Purple");
     const addButton = () => action("4", "Add bookmark");
     const folderMenu = () => node("4").closest(".bm-point").querySelector(".bm-folder-menu");
     await act(async () => key("r"));
@@ -1419,6 +1503,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     assert.equal(confirmation(), null);
     assert.equal(node("4"), null);
+    assert.equal(values[stylesKey], undefined);
     assert.equal(current(), "Bookmark root");
     assert.deepEqual(removedBookmarks, [["bookmark", "500"], ["folder", "4"]]);
     await act(async () => key("Escape"));

@@ -3,10 +3,11 @@ import { createPortal } from "react-dom";
 import { createAutoSave, AutoSave, AutoSaveState } from "../../../../../ui/autosave";
 import { openModal } from "../../../../../ui/modal";
 import { UiContext } from "../../../contexts/ui";
-import { t } from "../../../locales/ui";
+import { iconLabel, t } from "../../../locales/ui";
 import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
+  defaultStyle, folderColors, folderIcons, FolderStyle, setFolderStyle,
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
   OrderMode, PrivateAccessRequired, folderOrder, moveBookmark, pathTo,
   defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
@@ -14,7 +15,7 @@ import {
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
 import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
-import { BookmarkFavicon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
+import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 import { BookmarkSearchPanel, useBookmarkSearchResults } from "./BookmarkSearchPanel";
 import { BookmarkMapHeader } from "./BookmarkMapHeader";
 import { useBookmarkCamera } from "./useBookmarkCamera";
@@ -31,7 +32,12 @@ type PendingLinkOpening = { id: string; backgroundTab: boolean; fromSearch: bool
 type BookmarkCreation = { parent: Bookmark; kind: "bookmark" | "folder" };
 
 type PrivacyDraft = { enabled: boolean; state: AutoSaveState<boolean>; writer: AutoSave<boolean> };
+type StylePatch = Partial<FolderStyle>;
+type StyleDraft = { patch: StylePatch; state: AutoSaveState<StylePatch>; writer: AutoSave<StylePatch> };
+
 type GraphState = {
+  appearance(id: string): FolderStyle;
+  customize(id: string): void;
   privacy: (node: Bookmark) => { enabled: boolean; inherited: boolean; draft?: PrivacyDraft };
   setPrivacy: (id: string, enabled: boolean) => void;
   order: (id: string) => ReturnType<typeof folderOrder>;
@@ -75,6 +81,91 @@ function SaveStatus<T>({ slot }: { slot: { state: AutoSaveState<T>; writer: Auto
     </span>
   );
   return <span role="status">{state.saving ? t("Saving bookmark…") : ""}</span>;
+}
+
+function useFolderStyles(data: BookmarkSnapshot) {
+  const [styleDrafts, setStyleDrafts] = useState<Record<string, StyleDraft>>({});
+  const queues = useRef(new Map<string, { writer: AutoSave<StylePatch>; pending: StylePatch }>());
+  const appearance = (id: string) => ({ ...defaultStyle, ...data.styles.get(id), ...styleDrafts[id]?.patch });
+
+  function createQueue(id: string) {
+    // Only replay unsaved fields. Another tab may have updated a completed field.
+    const queue = {
+      pending: {} as StylePatch,
+      writer: createAutoSave<StylePatch>({
+        write: async patch => {
+          const changes = { ...queue.pending, ...patch };
+          queue.pending = {};
+          try {
+            await setFolderStyle(id, changes);
+          } catch (error) {
+            queue.pending = { ...changes, ...queue.pending };
+            throw error;
+          }
+        },
+        onState: state => setStyleDrafts(current => ({
+          ...current, [id]: { ...current[id], state },
+        })),
+      }),
+    };
+    queues.current.set(id, queue);
+    return queue;
+  }
+
+  const changeStyle = (id: string, patch: StylePatch) => {
+    const queue = queues.current.get(id) ?? createQueue(id);
+    queue.pending = { ...queue.pending, ...patch };
+    setStyleDrafts(current => ({
+      ...current, [id]: { ...current[id], patch: { ...current[id]?.patch, ...patch }, writer: queue.writer },
+    }));
+    void queue.writer.set(queue.pending);
+  };
+
+  useEffect(() => {
+    const settled = Object.keys(styleDrafts).filter(id => !styleDrafts[id].state.saving &&
+      (!styleDrafts[id].state.error || !data.nodes.has(id)));
+    if (!settled.length) return;
+    for (const id of settled) queues.current.delete(id);
+    setStyleDrafts(current => {
+      const remaining = { ...current };
+      for (const id of settled) delete remaining[id];
+      return remaining;
+    });
+  }, [data]);
+  return { styleDrafts, appearance, changeStyle };
+}
+
+function FolderAppearance({ node, value, draft, change, close }: {
+  node: Bookmark; value: FolderStyle; draft?: StyleDraft; change(patch: StylePatch): void; close(): void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const dismiss = useRef(close);
+  dismiss.current = close;
+  const title = useId();
+  useLayoutEffect(() => openModal(dialog.current!, () => dismiss.current(), dialog.current!.querySelector<HTMLInputElement>("input:checked")), []);
+  return <dialog ref={dialog} className="bm-editor bm-folder-appearance ui-confirmation" aria-labelledby={title}>
+    <header>
+      <strong id={title} className="ui-title">{t("Folder appearance")}</strong>
+      <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
+    </header>
+    <div className="bm-folder-sample"><FolderIcon appearance={value} /><span>{bookmarkTitle(node)}</span></div>
+    <fieldset>
+      <legend>{t("Icon")}</legend>
+      {folderIcons.map(icon => <label key={icon} title={iconLabel(icon)}>
+        <input type="radio" name="folderIcon" aria-label={iconLabel(icon)} checked={icon === value.icon} onChange={() => change({ icon })} />
+        <Icon name={icon} size={18} colour={folderColors[value.color]} />
+      </label>)}
+    </fieldset>
+    <fieldset>
+      <legend>{t("Color")}</legend>
+      {(Object.keys(folderColors) as FolderStyle["color"][]).map(color => <label key={color} title={t(color)}>
+        <input type="radio" name="folderColor" aria-label={t(color)} checked={color === value.color} onChange={() => change({ color })} />
+        {folderColors[color] ? <span style={{ backgroundColor: folderColors[color] }} /> : <Icon name="slash" size={17} />}
+      </label>)}
+    </fieldset>
+    {draft && <SaveStatus slot={draft} />}
+    <button type="button" className="ui-button ui-button-secondary" onClick={() => change(defaultStyle)}>{t("Restore defaults")}</button>
+  </dialog>;
 }
 
 function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boolean; onClose(): void }) {
@@ -328,6 +419,9 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
       {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
         <Icon name="edit-2" size={12} />{t("Edit")}
       </button>}
+      {folder && <button type="button" onClick={() => graph.customize(node.id)}>
+        <Icon name="sliders" size={12} />{t("Folder appearance")}
+      </button>}
       {folder && !node.unmodifiable && <>
         <button type="button" onClick={() => graph.add({ parent: node, kind: "bookmark" })}>
           <Icon name="plus" size={12} />{t("Add bookmark")}
@@ -407,7 +501,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
           onMouseDown={preventMiddleAutoScroll}
           onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}
           onFocus={() => graph.focus(node)}>
-          <Icon name="folder" size={15} /><span>{bookmarkTitle(node)}</span>
+          <FolderIcon appearance={graph.appearance(node.id)} /><span>{bookmarkTitle(node)}</span>
           <Icon name="chevron-right" size={13} />
         </button>
         <FolderMenuToggle node={node} graph={graph} />
@@ -437,6 +531,11 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const [expanded, setExpanded] = useState(() => new Set<string>());
   const collapsed = useRef<string>();
   const [hoveredId, setHoveredId] = useState<string>();
+  const [styleId, setStyleId] = useState<string>();
+  const styleNode = styleId ? data.nodes.get(styleId) : undefined;
+  const { styleDrafts, appearance, changeStyle } = useFolderStyles(data);
+  const pendingStyle = Object.keys(styleDrafts).find(id => data.nodes.has(id) &&
+    (styleDrafts[id].state.error || styleDrafts[id].state.saving));
   const [folderMenuId, setFolderMenuId] = useState<string>();
   const [closedLinkMenuId, setClosedLinkMenuId] = useState<string>();
   const [focusTitle, setFocusTitle] = useState<{ text: string; above: boolean }>();
@@ -594,7 +693,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     active, viewport, itemDrag, centerY: size.centerY, marginX, rootScrollTop,
     pointerSensitivity, panningDisabled: Boolean(editorOpen || addTarget),
     onDragStart: () => setHoveredId(undefined),
-    canFollowPointer: event => !editorOpen && !addTarget && !removeNode && !folderOpening
+    canFollowPointer: event => !editorOpen && !addTarget && !styleNode && !removeNode && !folderOpening
       && !redirectInProgress.current && !isAtLastDrop(event),
   });
 
@@ -886,7 +985,19 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       reload();
     });
   };
+  const coloredArms = (parent: Point, children: Point[], visible: Point[]) => visible.map(child => {
+    if (child.node.url !== undefined) return null;
+    const color = folderColors[appearance(child.node.id).color];
+    return color && <path key={child.node.id} className="bm-folder-arm" style={{ stroke: color }}
+      d={wirePath(parent, children, [child], true)} />;
+  });
   const graph: GraphState = {
+    appearance,
+    customize: id => {
+      resetCameraPan();
+      setFolderMenuId(undefined);
+      setStyleId(id);
+    },
     privacy, setPrivacy, activate, canRemove, faviconRevision,
     order: id => folderOrder(data, id),
     setOrder: (id, mode) => organize(() => setFolderOrder(id, mode), id),
@@ -953,6 +1064,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       setClosedLinkMenuId(undefined);
       setQuery(undefined);
       setRemoveNode(undefined);
+      setStyleId(undefined);
       setFolderOpening(undefined);
       return;
     }
@@ -1015,7 +1127,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   }, [active, data]);
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || removeNode || folderOpening || redirectInProgress.current) return;
+    if (event.defaultPrevented || event.isComposing || styleNode || removeNode || folderOpening || redirectInProgress.current) return;
     const key = event.key;
     if (key === "Escape") {
       pendingLinkOpening.current = undefined;
@@ -1101,7 +1213,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
   };
   const { startItemDrag, trackItemDrag, finishItemDrag, cancelItemDrag, suppressItemClick, isAtLastDrop, resetDropPointer } = useBookmarkDrag({
-    active, disabled: () => Boolean(organizationWrite.current || searching || editorOpen || addTarget || removeNode || folderOpening),
+    active, disabled: () => Boolean(organizationWrite.current || searching || editorOpen || addTarget || styleNode || removeNode || folderOpening),
     data, chosen, renderedColumns, visiblePoints, canvas, itemDrag, setDraggedId, setDropTarget, resetCameraPan,
     onDragActivated: () => setFolderMenuId(undefined),
     onHover: setHoveredId,
@@ -1123,7 +1235,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   };
 
   const toggleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (editorOpen || addTarget || removeNode || folderOpening || itemDrag.current?.active) return;
+    if (editorOpen || addTarget || styleNode || removeNode || folderOpening || itemDrag.current?.active) return;
     const trigger = (event.target as Element).closest<HTMLElement>("button[data-bookmark-id], .bm-folder-menu, [data-tools-for]");
     const id = trigger?.dataset.bookmarkId ?? trigger?.dataset.folderMenuFor ?? trigger?.dataset.toolsFor;
     const node = id === undefined ? undefined : data.nodes.get(id);
@@ -1152,7 +1264,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
     if (dragCamera(event)) return;
-    if (event.pointerType !== "mouse" || editorOpen || addTarget || removeNode || folderOpening) {
+    if (event.pointerType !== "mouse" || editorOpen || addTarget || styleNode || removeNode || folderOpening) {
       resetCameraPan();
       return;
     }
@@ -1316,9 +1428,13 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
             <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
               <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
                 {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])} />}
+                {scene.wires[0] && coloredArms(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])}
               </svg>
               {scene.wires.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
-                {scene.wires.slice(1).map(({ parent, children }, index) => <path key={parent.node.id} d={wirePath(parent, children, renderedColumns[index + 1])} />)}
+                {scene.wires.slice(1).map(({ parent, children }, index) => <React.Fragment key={parent.node.id}>
+                  <path d={wirePath(parent, children, renderedColumns[index + 1])} />
+                  {coloredArms(parent, children, renderedColumns[index + 1])}
+                </React.Fragment>)}
               </svg>}
               {trail.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-active-wires" aria-hidden="true">
                 {trail.slice(1).map((id, index) => {
@@ -1362,6 +1478,9 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
         addedItem.current = node.id;
         setAddTarget(undefined);
       }} />}
+      {active && styleNode && <FolderAppearance node={styleNode} value={appearance(styleNode.id)}
+        draft={styleDrafts[styleNode.id]} change={patch => changeStyle(styleNode.id, patch)}
+        close={() => { setStyleId(undefined); focusButton(styleNode.id); }} />}
       {active && removeNode && <RemoveBookmark node={removeNode}
         onCancel={() => {
           setRemoveNode(undefined);
@@ -1382,6 +1501,11 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           setFolderOpening(undefined);
           openFolder(folderOpening);
         }} />}
+      {active && !styleNode && pendingStyle && !notice && !organizing && !organizeFailure && !loadFailed &&
+        <div className="bm-notice ui-notice">
+          <strong>{bookmarkTitle(data.nodes.get(pendingStyle)!)}</strong>
+          <SaveStatus slot={styleDrafts[pendingStyle]} />
+        </div>}
       {organizing && <div className="bm-notice ui-notice" role="status">{t("Saving bookmark order…")}</div>}
       {organizeFailure && <div className="bm-notice ui-notice" role="alert">
         {t("Could not save the bookmark order.")}{" "}
