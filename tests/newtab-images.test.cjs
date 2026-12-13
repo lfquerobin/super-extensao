@@ -153,6 +153,39 @@ test('failed refresh keeps the last cached image, surfaces the error and does no
     await act(async () => { ui.root.render(React.createElement(View)); await tick(); }); assert.equal(requests, 1);
   } finally { await ui.close(); }
 });
+test('legacy developerexcuses settings rotate local notes hourly in both languages without reading the old quote', async () => {
+  const ui = dom();
+  let now = 0;
+  const mocks = {
+    '../../hooks/useTime': { useTime: () => new Date(now) },
+    '../../contexts/error': { usePushError: () => assert.fail },
+  };
+  const f = fixture({ globals: { window: ui.d.window }, mocks });
+  const locale = mocks['../../locales/ui'] = f.load('locales/ui.ts');
+  const { Quotation } = f.load('plugins/local/reading.tsx');
+  async function render(time, language) {
+    now = time;
+    locale.setUiLocale(language);
+    await act(async () => {
+      ui.root.render(React.createElement(Quotation, {
+        data: { category: 'developerexcuses' },
+        cache: { quote: 'Legacy', timestamp: now, author: 'Legacy' },
+        loader: { push: assert.fail, pop: assert.fail }, setCache: assert.fail,
+      }));
+    });
+    return ui.d.window.document.body.textContent;
+  }
+  try {
+    const first = await render(0, 'pt-BR');
+    assert.match(first, /patinho de borracha/);
+    assert.doesNotMatch(first, /Legacy/);
+    assert.equal(await render(3599999, 'pt-BR'), first);
+    assert.match(await render(3600000, 'pt-BR'), /erro de digitação/);
+    assert.match(await render(3600000, 'en'), /fixed the typo/);
+    assert.equal(f.calls.length, 0);
+  } finally { await ui.close(); }
+});
+
 test('a newer quotation wins over a delayed request and a failed refresh leaves the last item visible', async () => {
   const ui = dom(), reports = [], writes = [], pending = [];
   let count = 0;

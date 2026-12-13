@@ -1,5 +1,9 @@
 # Tabliss 2.6.0 na Super Extensão
 
+## Conteúdo local — 1.9.48
+
+Bastidores do código substitui a consulta de Developer Excuses ao Tabliss. A chave `developerexcuses` continua válida nas configurações e nos arquivos importados. A seleção usa a hora absoluta, ignora citações antigas em cache e acompanha o idioma da interface. As citações diárias continuam em They Said So. Também revimos as instruções dos controles, as cores do calendário e a criação dos widgets iniciais.
+
 ## Componentes de conteúdo da Super Extensão — 1.9.47
 
 Os cinco fundos e os quinze widgets de conteúdo passam a componentes próprios, junto ao mapa de favoritos existente. Novas implementações de controles, seletor de fusos, atalhos, camada de fundo e descarte de operações. Preservados os identificadores e formatos de dados. O registro, as dependências de rede, as licenças e os limites da validação estão no [inventário da Nova guia](../docs/newtab-engine.md). Os créditos abaixo registram a história do projeto e das adaptações anteriores. A versão atual também substitui os estilos e a composição visual do editor e dashboard, preservando as sessões e o motor mantidos pelo projeto.

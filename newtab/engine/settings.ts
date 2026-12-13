@@ -69,7 +69,7 @@ export function settings(
     },
     setWidgetDisplay(value: string, display: Partial<WidgetDisplay>) {
       const current = DB.get(db, `widget/${value}`);
-      if (!current) throw Error("Widget not found while");
+      if (!current) throw Error("This widget is no longer available.");
       DB.put(db, `widget/${value}`, {
         ...current,
         display: { ...current.display, ...display },

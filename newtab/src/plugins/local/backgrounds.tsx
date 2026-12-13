@@ -83,7 +83,7 @@ export function PhotoPanel({ cache = [], setCache }: Gallery) {
       {cache.map((photo, i) => <Preview key={i} photo={photo}
         remove={() => setCache([...cache.slice(0, i), ...cache.slice(i + 1)])} />)}
     </div>
-    {cache.some(file => file.size > 2 ** 21) && <UiNote>{t("Large images may affect performance.")}</UiNote>}
-    <UiNote>{t("Images do not sync between devices.")}</UiNote>
+    {cache.some(file => file.size > 2 ** 21) && <UiNote>{t("Large files can slow down this tab.")}</UiNote>}
+    <UiNote>{t("These photos stay on this device.")}</UiNote>
   </UiStack>;
 }

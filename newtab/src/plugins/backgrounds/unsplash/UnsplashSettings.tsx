@@ -19,7 +19,7 @@ export default function PhotoOptions({ data, setData }: Props) {
   const field = all.by;
   return <UiStack>
     <ProviderAccess provider="unsplash" />
-    <UiField>{t("Show a new photo")}
+    <UiField>{t("Photo rotation")}
       <UiSelect value={all.timeout} onChange={e => update({ timeout: Number(e.currentTarget.value) })}>
         {Object.entries(periods).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
       </UiSelect>
@@ -36,7 +36,7 @@ export default function PhotoOptions({ data, setData }: Props) {
     {(field === "search" || field === "collections") && <UiField>
       {t(field === "search" ? "Tags" : "Collection")}
       <UiInput type="text" value={all[field]}
-        placeholder={t(field === "search" ? "Try landscapes or animals..." : "Collection ID number")}
+        placeholder={t(field === "search" ? "Try mountains or birds" : "Collection ID number")}
         onChange={e => update({ [field]: e.currentTarget.value })} />
     </UiField>}
     {field === "search" && <UiCheck>

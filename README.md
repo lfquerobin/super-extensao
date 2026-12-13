@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.9.47.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.9.48.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -203,7 +203,7 @@ npm test
 npm run check:integrity
 ```
 
-`setup:vpn` também fornece o PostCSS usado nos testes da base visual. Para editar e compilar a Sincronização, instale adicionalmente `npm run setup:sync`. A instalação usa apenas o lockfile do módulo. Consulte o [inventário da versão 1.9.47](docs/atualizacoes-origens.md).
+`setup:vpn` também fornece o PostCSS usado nos testes da base visual. Para editar e compilar a Sincronização, instale adicionalmente `npm run setup:sync`. A instalação usa apenas o lockfile do módulo. Consulte o [inventário da versão 1.9.48](docs/atualizacoes-origens.md).
 
 | Alteração | Comando |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Próximos passos da Super Extensão
 
-Referência **1.9.47**, 12/12/2026. A migração dos quatro módulos está registrada no [inventário de origens](docs/atualizacoes-origens.md). Permanecem a validação com serviços reais, a retomada de operações antigas de abas e a revisão linguística e de créditos. Consulte os [resultados e o checklist de validação](docs/validacao.md) antes de iniciar uma nova rodada.
+Referência **1.9.48**, 12/12/2026. A migração dos quatro módulos está registrada no [inventário de origens](docs/atualizacoes-origens.md). Permanecem a validação com serviços reais, a retomada de operações antigas de abas e a revisão linguística e de créditos. Consulte os [resultados e o checklist de validação](docs/validacao.md) antes de iniciar uma nova rodada.
 
 ## Validação em uso real
 

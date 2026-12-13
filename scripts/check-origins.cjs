@@ -26,6 +26,7 @@ function checkOrigins(base = root) {
       if (!/\.(?:[cm]?[jt]sx?|vue|s[ac]ss|css|html)$/.test(file) || file.endsWith(".test.ts")) continue;
       if (product.test(file)) findings.push(file);
       const source = read(file);
+      if (/\bapi\.tabliss\.io\b/i.test(source)) findings.push(file);
       // Check executable references, never free-form text, historical notices or storage keys.
       for (const match of source.matchAll(/(?:\bfrom\s+|\b(?:require|importScripts|import|require\.resolve)\s*\(?\s*|@import\s+|\b(?:src|href)\s*=\s*)["']([^"'\r\n]+)["']/g)) {
         if (product.test(match[1])) findings.push(file+" → "+match[1]);

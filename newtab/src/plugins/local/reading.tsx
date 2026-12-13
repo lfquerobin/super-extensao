@@ -12,7 +12,7 @@ type Passage = API<{ showBookAndAuthor: boolean; centerText: boolean }, Excerpt>
 type Saying = API<{ category?: string }, { quote: string; author?: string; timestamp: number; category?: string }>;
 const subjects = {
   inspire: "Inspiring", management: "Management", sports: "Sports", life: "Life", funny: "Funny",
-  love: "Love", art: "Art", students: "Students", bible: "Bible Verses", developerexcuses: "Developer Excuses",
+  love: "Love", art: "Art", students: "Students", bible: "Bible Verses", developerexcuses: "Notes from the coding desk",
 };
 
 async function read(url: string, signal: AbortSignal) {
@@ -23,13 +23,12 @@ async function read(url: string, signal: AbortSignal) {
 
 async function daily(topic: string, signal: AbortSignal) {
   const bible = topic === "bible";
-  const excuse = topic === "developerexcuses";
-  const endpoint = excuse ? "https://api.tabliss.io/v1/developer-excuses" : bible
+  const endpoint = bible
     ? "https://quotes.rest/bible/vod.json" : "https://quotes.rest/qod.json?category=" + encodeURIComponent(topic);
-  const { contents, data } = await read(endpoint, signal);
+  const { contents } = await read(endpoint, signal);
   const record = contents?.quotes?.[0];
   const author = bible ? contents?.book + " " + contents?.chapter + ":" + contents?.number : record?.author;
-  const raw = excuse ? data : bible ? contents?.verse : record?.quote;
+  const raw = bible ? contents?.verse : record?.quote;
   if (typeof raw !== "string" || !raw.trim()) throw Error("Empty");
   const line = raw.trim().replace(/\s+/g, " ").replace(/\.{3,}/g, "…").replace(/ - /g, "—")
     .replace(/(^|\s)['"]/g, "$1‘").replace(/['"]/g, "’");
@@ -70,14 +69,37 @@ function useReading<T>(api: Pick<API<unknown, T>, "loader" | "setCache">,
   }, [key, query]);
 }
 
+function deskNotes() {
+  return [
+    t("My rubber duck requested a second opinion."),
+    t("I fixed the typo in the wrong branch."),
+    t("The loading bar is waiting for a progress report."),
+    t("The calendar test picked the one month without a 30th."),
+    t("I named the folder temporary three years ago."),
+    t("My coffee finished compiling first."),
+    t("The shortcut took the scenic route."),
+    t("The dark theme hid my last semicolon."),
+    t("I found the missing pixel on the other monitor."),
+    t("The meeting about shorter builds ran long."),
+    t("The undo button asked for a day off."),
+    t("I left a reminder to document the reminder."),
+  ];
+}
+
 export function Quotation(api: Saying) {
   const { data, cache } = api;
   const category = data?.category || "inspire";
   const original = React.useRef(category);
-  const age = useTime("absolute").valueOf() - (cache?.timestamp || 0);
-  const fresh = cache && age < 3600000 && (cache.category ?? original.current) === category;
-  useReading(api, fresh ? null : category, daily);
-  if (!cache) return null;
+  const now = useTime("absolute").valueOf();
+  const local = category === "developerexcuses";
+  const cachedCategory = cache?.category ?? original.current;
+  const fresh = cache && now - cache.timestamp < 3600000 && cachedCategory === category;
+  useReading(api, local || fresh ? null : category, daily);
+  if (local) {
+    const notes = deskNotes();
+    return <div className="Quote"><h4 className="QuoteContent">“{notes[Math.floor(now / 3600000) % notes.length]}”</h4></div>;
+  }
+  if (!cache || cachedCategory === "developerexcuses") return null;
   return <div className="Quote">
     <h4 className="QuoteContent">“{cache.quote}”{cache.author && <sub><br />— {cache.author}</sub>}</h4>
   </div>;
@@ -93,9 +115,9 @@ export function QuotationPanel({ data, setData }: Saying) {
             <UiInput type="radio" name={group} checked={id === (data?.category ?? "inspire")}
               onChange={() => setData({ ...data, category: id })} />{t(name)}
           </UiCheck>)}
-        <p>{t("Powered by")} <a target="_blank" rel="noopener noreferrer"
-          href={i ? "https://www.developerexcuses.com/" : "https://theysaidso.com/"}>
-          {i ? t("Developer Excuses") : "They Said So"}</a></p>
+        {i ? <p>{t("A new line every hour, even offline.")}</p> :
+          <p>{t("Powered by")} <a target="_blank" rel="noopener noreferrer"
+            href="https://theysaidso.com/">They Said So</a></p>}
       </section>)}
   </UiStack>;
 }
@@ -116,6 +138,6 @@ export function BookPanel({ data = { centerText: false, showBookAndAuthor: true 
   return <UiStack>{(["showBookAndAuthor", "centerText"] as const).map(key =>
     <UiCheck key={key}><UiInput type="checkbox" checked={data[key]}
       onChange={e => setData({ ...data, [key]: e.currentTarget.checked })} />
-      {t(key === "centerText" ? "Align text at center" : "Display book and author")}
+      {t(key === "centerText" ? "Center the passage" : "Include the title and author")}
     </UiCheck>)}</UiStack>;
 }

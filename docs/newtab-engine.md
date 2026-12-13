@@ -1,6 +1,6 @@
 # Nova guia da Super Extensão
 
-## Inventário da substituição dos plugins — 1.9.47
+## Inventário dos plugins — 1.9.48
 
 O manifesto abre `newtab/index.html`. O carregador verifica o interruptor antes de executar o código compilado de `src/main.tsx`. O catálogo em `engine/catalog.ts` fornece os IDs e as descrições. A associação efetiva a cada painel e componente está em `src/plugins/bindings.ts`. Os caminhos na tabela partem de `newtab/src/plugins`.
 
@@ -12,7 +12,7 @@ O manifesto abre `newtab/index.html`. O carregador verifica o interruptor antes 
 | `widget/greeting`, `widget/time`, `widget/workHours` | `local/clocks.tsx`, relógios digital e analógico, turnos noturnos e fuso. O seletor usa os fusos de Intl e conserva aliases e offsets já gravados |
 | `widget/github`, `widget/search` | `local/web.tsx` e `local/search.ts`, biblioteca github-calendar e 12 destinos de pesquisa |
 | `widget/ipInfo` | `widgets/ipInfo`, serviço ipwho.is, último resultado em cache |
-| `widget/quote`, `widget/literature-clock` | `local/reading.tsx`, quotes.rest, serviço externo api.tabliss.io para a categoria de desculpas e coleção de literatura de lbngoc no GitHub. Os créditos históricos do relógio literário estão em `widgets/literatureClock/index.ts` |
+| `widget/quote`, `widget/literature-clock` | `local/reading.tsx`, quotes.rest, 12 frases locais de Bastidores do código em português e inglês, com troca a cada hora e coleção de literatura de lbngoc no GitHub. Os créditos históricos do relógio literário estão em `widgets/literatureClock/index.ts` |
 | `widget/links`, `widget/todo` | `widgets/links`, `widgets/todo`, atalhos de teclado e edição de itens |
 | `widget/weather`, `widget/nba` | `widgets/weather`, `widgets/nba` e `widgets/useRemoteCache.ts`, serviços Open-Meteo e nba.rickyg.io |
 | `widget/bookmark-map` | `widgets/bookmarkMap`, implementação já própria, favoritos do navegador e integração opcional com Spotify |

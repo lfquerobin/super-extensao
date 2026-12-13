@@ -2,10 +2,14 @@
 const $ = id => document.getElementById(id);
 const TOGGLES = ["enabled", "clearHistory", "clearCache", "clearCookies", "clearDownloads", "clearFormData", "clearLocalStorage"];
 const DEFAULTS = {...ClearRules.filterDefaults(),enabled:true, clearHistory:true, clearCache:false, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false, excludedSites:[], excludedCacheSites:[], excludedLocalStorageSites:[], paused:false, pauseUntil:null};
+const cleanupFields = TOGGLES.filter(key => key.startsWith("clear"));
+function cleanupPreset(...active) {
+  return Object.fromEntries(cleanupFields.map(key => [key, active.includes(key)]));
+}
 const PRESETS = {
-  safe: {clearHistory:true, clearCache:false, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false},
-  standard: {clearHistory:true, clearCache:true, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false},
-  strong: {clearHistory:true, clearCache:true, clearCookies:true, clearDownloads:true, clearFormData:true, clearLocalStorage:true}
+  safe: cleanupPreset("clearHistory"),
+  standard: cleanupPreset("clearHistory", "clearCache"),
+  strong: cleanupPreset(...cleanupFields)
 };
 const LABELS = {history:SuperI18n.text("histórico"), cache:SuperI18n.text("cache"), cookies:SuperI18n.text("cookies"), downloads:SuperI18n.text("histórico de downloads"), formData:SuperI18n.text("formulários"), localStorage:SuperI18n.text("armazenamento local")};
 let bookmarkImporter;

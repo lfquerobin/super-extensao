@@ -44,12 +44,9 @@ const SuperCleanup = (() => {
   function normalizeManualSettings(snapshot) {
     if (!snapshot || typeof snapshot !== "object") return null;
     return {
-      clearHistory: snapshot.clearHistory === undefined ? true : snapshot.clearHistory === true,
-      clearCache: snapshot.clearCache === true,
-      clearCookies: snapshot.clearCookies === true,
-      clearDownloads: snapshot.clearDownloads === true,
-      clearFormData: snapshot.clearFormData === true,
-      clearLocalStorage: snapshot.clearLocalStorage === true,
+      ...Object.fromEntries(Object.entries(selection).map(([key, fallback]) =>
+        [key, snapshot[key] === undefined ? fallback : snapshot[key] === true]
+      )),
       ...Object.fromEntries(
         Object.values(ClearRules.SITE_FILTERS).flatMap((filter) => [
           ...[filter.excludeKey, filter.includeKey]
@@ -270,15 +267,19 @@ const SuperCleanup = (() => {
       clearedTypeKeys,
     };
 
+    const { firstSuccessfulClearAt, successfulClearCount } = settings;
+    const success = {
+      firstSuccessfulClearAt: firstSuccessfulClearAt || now,
+      lastSuccessfulClearAt: now,
+      successfulClearCount: (successfulClearCount || 0) + 1,
+    };
     await finishCleanupReport(report, reports, {
+      ...success,
       ...(sessionId ? { completedCleanupSession: { id: sessionId, startedAt } } : {}),
       lastClearTime: now,
       lastClearTypeKeys: clearedTypeKeys,
       lastClearTypes: clearedTypes,
       lastClearReason: trigger,
-      firstSuccessfulClearAt: settings.firstSuccessfulClearAt || now,
-      successfulClearCount: (settings.successfulClearCount || 0) + 1,
-      lastSuccessfulClearAt: now,
       lastClearErrorAt: null,
       notifDismissed: null,
       pendingClearNotification: notificationReceipt,
@@ -469,35 +470,32 @@ const SuperCleanup = (() => {
       );
       return true;
     }
-    if (msg.action === "pause") {
-      queueCleanup(() => handlePause(msg.duration))
-        .then(() => sendResponse({ ok: true }))
-        .catch((error) => sendResponse({ ok: false, error: String(error) }));
-      return true;
-    }
-    if (msg.action === "resume") {
-      queueCleanup(handleResume)
-        .then(() => sendResponse({ ok: true }))
-        .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    if (msg.action === "pause" || msg.action === "resume") {
+      const operation = msg.action === "resume" ? handleResume : () => handlePause(msg.duration);
+      queueCleanup(operation).then(
+        () => sendResponse({ ok: true }),
+        reason => sendResponse({ ok: false, error: String(reason) })
+      );
       return true;
     }
     if (msg.action === "clearNow") {
-      let settingsSnapshot;
-      try {
-        settingsSnapshot = normalizeManualSettings(msg.settings);
-      } catch (error) {
-        sendResponse({ ok: false, error: String(error) });
-        return false;
-      }
-      if (!settingsSnapshot) {
-        sendResponse({ ok: false, error: "Missing confirmed settings" });
-        return false;
-      }
-      requestClear("manual", { settingsSnapshot, expectedPlan: msg.expectedPlan })
-        .then((result) => sendResponse({ ok: true, cleared: result.cleared }))
-        .catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
+      void runConfirmedCleanup(msg).then(sendResponse, reason =>
+        sendResponse({ ok: false, error: reason?.message || String(reason) })
+      );
       return true;
     }
+  }
+
+  async function runConfirmedCleanup({ settings, expectedPlan }) {
+    let confirmed;
+    try {
+      confirmed = normalizeManualSettings(settings);
+    } catch (reason) {
+      return { ok: false, error: String(reason) };
+    }
+    if (!confirmed) return { ok: false, error: "Missing confirmed settings" };
+    const { cleared } = await requestClear("manual", { expectedPlan, settingsSnapshot: confirmed });
+    return { ok: true, cleared };
   }
 
   async function setPause(minutes) {

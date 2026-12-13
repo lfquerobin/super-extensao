@@ -1285,9 +1285,9 @@ text.ContributionCalendar-label {
 }
 
 .Dashboard .GitHub svg { filter: none; }
-.GitHubCalendar { --color-calendar-graph-day-bg: #bbb3; --color-calendar-graph-day-L1-bg: #9be9a8;
-  --color-calendar-graph-day-L2-bg: #40c463; --color-calendar-graph-day-L3-bg: #30a14e;
-  --color-calendar-graph-day-L4-bg: #216e39; }
+.GitHubCalendar { --color-calendar-graph-day-bg: #929da93d; --color-calendar-graph-day-L1-bg: #a5efd3;
+  --color-calendar-graph-day-L2-bg: #51c69d; --color-calendar-graph-day-L3-bg: #289470;
+  --color-calendar-graph-day-L4-bg: #126048; }
 .GitHubCalendar .js-calendar-graph-svg ~ div { display: none; }
 .GitHubCalendar text.ContributionCalendar-label { fill: none; }
 .GitHubCalendar .contrib-number { color: inherit; }

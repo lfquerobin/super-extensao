@@ -103,11 +103,8 @@ export default {
       return this.$route.params.accountId;
     },
     loading() {
-      return (
-        !this.$store.state.accounts[this.id] ||
-        !this.$store.state.accounts[this.id].data ||
-        !Object.keys(this.$store.state.accounts[this.id].data).length
-      );
+      const account = this.$store.state.accounts[this.id];
+      return Object.keys(account?.data ?? {}).length === 0;
     },
     localRoot() {
       return this.data ? this.data.localRoot : null;

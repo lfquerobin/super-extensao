@@ -99,7 +99,7 @@ export default function WeatherSettings({ data, setData }: Props) {
           </UiButton>
         )}
       </UiActions>
-      {error && <p role="alert">{t("Unable to find location. Please try again.")}</p>}
+      {error && <p role="alert">{t("No location found. Check the spelling or try another city.")}</p>}
       {placeKey(settings) && (
         <>
           <UiField>
@@ -128,7 +128,7 @@ export default function WeatherSettings({ data, setData }: Props) {
             </UiCheck>
           ))}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-            {t("Weather data by Open-Meteo.com")}
+            {t("Forecast from Open-Meteo.com")}
           </a>
         </>
       )}

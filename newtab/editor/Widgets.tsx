@@ -7,7 +7,7 @@ export default function WidgetList() {
   const { actions, catalog, t, ui } = useEditor();
   const items = useWidgets();
   const choices = catalog.list("widget");
-  const hint = t("Add a new widget");
+  const hint = t("Choose a widget");
   return <section>
     <h2>{t("Widgets")}</h2>
     <ui.UiField>

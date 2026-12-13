@@ -51,7 +51,7 @@ export default function LinksSettings({ data, setData }: Props) {
             checked={state[key]}
             onChange={(e) => setData({ ...state, [key]: e.currentTarget.checked })}
           />
-          {t(key === "visible" ? "Links are always visible" : "Links open in a new tab")}
+          {t(key === "visible" ? "Keep shortcuts visible" : "Open shortcuts in a separate tab")}
         </UiCheck>
       ))}
       {links.map((item, i) => {

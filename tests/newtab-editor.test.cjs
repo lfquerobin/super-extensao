@@ -111,9 +111,9 @@ function fixture() {
   const Editor = load(path.join(root, 'newtab/editor/Editor.tsx')).default;
   let pending = 0, closed = 0; const captured = [];
   function Panel(api) { captured.push(api); React.useEffect(() => { api.loader.push(); return () => api.loader.pop(); }, [api.loader]); return React.createElement('div', { className: 'provider-settings' }, 'provider settings'); }
-  const catalog = load(path.join(root, 'newtab/engine/catalog.ts')).createCatalog(bindings({ dashboardComponent: () => null, settingsComponent: Panel }), text => dbApi.get(db, 'locale') === 'pt-BR' ? ({ Notes: 'Anotações', Background: 'Fundo', Settings: 'Configurações', 'Add a new widget': 'Adicionar widget' }[text] || text) : text);
+  const catalog = load(path.join(root, 'newtab/engine/catalog.ts')).createCatalog(bindings({ dashboardComponent: () => null, settingsComponent: Panel }), text => dbApi.get(db, 'locale') === 'pt-BR' ? ({ Notes: 'Anotações', Background: 'Fundo', Settings: 'Configurações', 'Choose a widget': 'Adicionar widget' }[text] || text) : text);
   const props = { db, cache: cacheDb, catalog,
-    t: text => dbApi.get(db, 'locale') === 'pt-BR' ? ({ Background: 'Fundo', Settings: 'Configurações', 'Add a new widget': 'Adicionar widget' }[text] || text) : text,
+    t: text => dbApi.get(db, 'locale') === 'pt-BR' ? ({ Background: 'Fundo', Settings: 'Configurações', 'Choose a widget': 'Adicionar widget' }[text] || text) : text,
     ui: load(path.join(root, 'newtab/src/ui/index.tsx')),
     toggleSettings: () => closed++, pushLoader: () => pending++, popLoader: () => pending--,
     confirm: async () => false, Logo: () => React.createElement('h1', null, 'Super Extensão'),

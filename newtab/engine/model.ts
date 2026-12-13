@@ -42,24 +42,20 @@ export interface State {
   timeZone: string | null;
 }
 export function defaults(locale: string): State {
+  const initialWidget = (name: string, order: number): WidgetState => ({
+    id: "default-" + name,
+    key: "widget/" + name,
+    order,
+    display: { position: "middleCentre" },
+  });
   return {
     background: {
       id: "default-gradient",
       key: "background/gradient",
       display: { luminosity: -0.2, blur: 0 },
     },
-    "widget/default-time": {
-      id: "default-time",
-      key: "widget/time",
-      order: 0,
-      display: { position: "middleCentre" },
-    },
-    "widget/default-greeting": {
-      id: "default-greeting",
-      key: "widget/greeting",
-      order: 1,
-      display: { position: "middleCentre" },
-    },
+    "widget/default-time": initialWidget("time", 0),
+    "widget/default-greeting": initialWidget("greeting", 1),
     focus: false,
     locale,
     timeZone: null,

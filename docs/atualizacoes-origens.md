@@ -1,5 +1,24 @@
 # Extensões de origem e adaptações
 
+## Comparação de fontes da 1.9.48
+
+A comparação partiu da versão 1.9.47 (`405edff`). A limpeza passou a gerar os perfis e a validar a seleção manual pelas categorias disponíveis. O tratamento de pausa, retomada, confirmação e estatísticas foi revisto. Na sincronização, foram reescritos os controles de pasta, a consulta do estado da conta e a declaração das rotas. Na VPN, os dois registros de usuário compartilham um tipo local. Na Nova guia, revisamos textos e traduções, estilos e padrões iniciais. A categoria Bastidores do código funciona offline e a verificação de integridade rejeita a volta do domínio da API do Tabliss.
+
+### Referências
+
+- [Tabliss 2.6.0](https://github.com/joelshepherd/tabliss/tree/a273d6329cec1f0813e04fde907111e648821946)
+- [Floccus 5.13.0](https://github.com/floccusaddon/floccus/tree/05decdc731415cab2614bf8cf240833b815e7e30)
+- [Proton VPN 1.3.6](https://github.com/ProtonVPN/proton-vpn-browser-extension/tree/71d7d86f164a2ee8e50ce5a389c9e5cbe0fd6883)
+- [Kuuloa, manifesto 2.2.1](https://github.com/kuuloa-llc/auto-clear-history-on-exit/tree/93267c6e0b0cd65491f7d5ecd81f371677065eec). O histórico público consultado começa na 2.2.0. Também comparamos o worker e os catálogos do [commit inicial](https://github.com/lfquerobin/super-extensao/tree/2740496). Essa cópia já podia incluir adaptações. A versão original 2.0.9 permanece sem verificação direta.
+
+### Como repetir
+
+Com as dependências da VPN instaladas, obtenha os ZIPs dos quatro commits acima e gere a referência local com `git archive --format=zip -o work/initial.zip 2740496 background.js _locales`. Execute `node scripts/compare-origins.cjs` seguido dos caminhos dos cinco ZIPs. O script lê os arquivos sem executar os projetos de origem.
+
+Na rodada final, o script leu 544 arquivos locais de texto e também comparou recursos gráficos e fontes por SHA-256. Nenhum arquivo examinado foi idêntico byte a byte. Nas janelas de 48 elementos consecutivos de código normalizado, restaram as listas de endereços de rede local em `vpn/engine/routing.js` e `vpn/runtime/config.ts`, além de importações em `vpn/runtime/state.ts`. A busca textual encontrou apenas três fragmentos de tipos genéricos do TypeScript.
+
+O filtro de frases identifica parte dos textos com quatro ou mais palavras e pelo menos 16 caracteres. A busca de código exclui JSON, ignora espaços, aspas, alguns sinais e comentários e não reconhece equivalência semântica. A seleção exclui testes, dependências, scripts de build, os principais pacotes gerados e itens de referência a partir de 1 MB. Trechos menores, adaptações e materiais fora da amostra podem permanecer. O resultado não comprova autoria exclusiva. Preservamos os avisos, licenças, formatos de dados, identificadores de serviços e créditos históricos.
+
 ## Auditoria da 1.9.47
 
 A referência de comparação é a 1.9.46, commit [31867d1](https://github.com/thequerobin/super-extensao/tree/31867d1). O código, avisos e histórico das incorporações antigas continuam nesse commit. As seções datadas abaixo descrevem a versão indicada em cada título.
@@ -7,7 +26,7 @@ A referência de comparação é a 1.9.46, commit [31867d1](https://github.com/t
 | Caminho a partir do manifesto | Fontes e arquivos instalados | Compatibilidade e créditos |
 | --- | --- | --- |
 | Worker de limpeza | `background.js` carrega o host, `rules.js`, `preferences.js`, `i18n.js` e `cleanup.js`. O popup usa `popup.js` e os editores de `ui/`. `scripts/build-i18n.cjs` combina `_locales/{en,pt_BR}` com `i18n/runtime.js` e o dicionário de literais. | A [limpeza](limpeza-por-site.md) conserva chaves de categorias, listas, datas, pausa, recibos e flags da versão anterior. Saíram as mensagens de avaliações, suporte e publicidade da Kuuloa. A licença da distribuição local histórica 2.0.9 não foi confirmada. |
-| Substituição da Nova guia | `newtab/index.html`, `loader.js`, `main.js`, `main.css` e integração do host. O build parte de `src/main.tsx`, do motor, do editor, do dashboard e dos componentes registrados em `src/plugins/bindings.ts`. | [Inventário dos 21 plugins](newtab-engine.md). Tabliss 2.6.0 foi a referência. Nomes `tabliss/` em dados, exportações e IndexedDB preservam layouts e imagens. A categoria de desculpas do widget de citações consulta um serviço externo em api.tabliss.io. Não é uma fonte de código da compilação. Créditos em [MODIFICATIONS](../newtab/MODIFICATIONS.md) e licença GPL-3.0. |
+| Substituição da Nova guia | `newtab/index.html`, `loader.js`, `main.js`, `main.css` e integração do host. O build parte de `src/main.tsx`, do motor, do editor, do dashboard e dos componentes registrados em `src/plugins/bindings.ts`. | [Inventário dos 21 plugins](newtab-engine.md). Tabliss 2.6.0 foi a referência. Nomes `tabliss/` em dados, exportações e IndexedDB preservam layouts e imagens. A consulta da categoria de desculpas ao Tabliss terminou na 1.9.48. Créditos em [MODIFICATIONS](../newtab/MODIFICATIONS.md) e licença GPL-3.0. |
 | Painel e worker de sincronização | `sync/source/index.js` e `sync/engine/background-entry.js` geram `sync/js/options.js` e `sync/js/background-script.js`. O worker carrega os perfis, agenda as operações e usa o mesmo motor para favoritos e abas. | A árvore versionada do Floccus 5.13.0 foi retirada. A licença MPL-2.0 preservada em `sync/LICENSE.txt` é idêntica à da árvore anterior. A chave de derivação histórica e os formatos de arquivos são necessários para ler os dados. [Contratos, licenças e ressalvas](sync-migration.md). |
 | VPN e página de bloqueio | `vpn/js/service.js` chama o polyfill e o worker de `vpn/runtime/worker.ts`. A interface vem de `vpn/source`, com motor em `vpn/engine`. `vpn-blocked.html` usa `vpn/blocked.js`. As origens de autenticação e o esquema de políticas continuam no manifesto. | Proton identifica o serviço, a autorização e os formatos de conta. Não há servidor de VPN próprio. As bandeiras vêm de flag-icons. Ícones da extensão saem de `icons/super-icon.svg`. [Adaptadores, atribuições e compatibilidade](../vpn/MODIFICATIONS.md), [dependências](vpn-dependencias.md) e licença GPL-3.0. |
 

@@ -57,7 +57,7 @@ const messages = {
   LabelLocaltarget:["Dados deste navegador","Browser data"],
   DescriptionLocaltarget:["Escolha entre uma pasta de favoritos e as abas abertas.","Choose a bookmark folder or your open tabs."],
   LabelLoginFlowError:["Não foi possível autorizar o acesso. Confira as credenciais e tente novamente.","Could not authorize access. Check your credentials and try again."],
-  LabelLogingoogle:["Entrar com o Google","Sign in with Google"],
+  LabelLogingoogle:["Usar minha conta Google","Sign in with Google"],
   DescriptionLogingoogle:["Autorize o acesso ao arquivo de sincronização no Drive.","Allow access to the sync file in Drive."],
   DescriptionLoggedingoogle:["Conta conectada. Entre novamente para renovar o acesso.","Account connected. Sign in again to renew access."],
   DescriptionAuthorizationneeded:["Conecte sua conta antes de sincronizar.","Connect your account before syncing."],

@@ -1,5 +1,11 @@
 # Validação da Super Extensão
 
+## Resultado da 1.9.48
+
+Os builds de Nova guia, sincronização e VPN passaram, assim como a conferência de UI e a integridade dos 68 arquivos. A suíte principal passou em 750 testes, sem omissões, e a Nova guia em 39. O teste da categoria antiga de citações cobre cache anterior, troca de idioma, virada da hora e ausência de requisições. A [comparação de origens](atualizacoes-origens.md) registra versões, método e limites.
+
+No Edge 159.0.4402.55, os três scripts de validação nativa passaram em perfis descartáveis. A rodada incluiu os painéis, 16 widgets, cinco fundos, importação, reinício e atualização desde a 1.9.46. Não foram usadas contas pessoais nem validados serviços reais nesta rodada.
+
 ## Resultado da 1.9.47
 
 A referência de partida foi `31867d1`, versão 1.9.46. Os 685 testes iniciais, a conferência de UI e a integridade passaram. Os builds de Nova guia e VPN encontraram um caminho temporário incompatível com o Webpack no sandbox Windows. O helper `scripts/build-directory.cjs` usa a pasta ignorada `work` quando o caminho contém uma exclamação. Uma rodada concorrente esgotou memória em processos de teste. A validação final separou os builds e manteve dois processos para os testes.

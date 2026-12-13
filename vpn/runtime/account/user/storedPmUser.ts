@@ -1,7 +1,5 @@
-import type {Timed} from '../../tools/storage';
-import {sessionDataStorageType, storage} from '../../tools/storage';
-import type {PmUser, PmUserResult} from './PmUser';
+import { storage, sessionDataStorageType, type AccountSnapshot } from "../../tools/storage";
+import type { PmUser, PmUserResult } from "./PmUser";
 
-export const storedPmUser = storage.item<
-	Partial<Timed<{user: PmUser | PmUserResult}>> & {owner?: string}
->('pmUser', sessionDataStorageType);
+type Snapshot = AccountSnapshot<PmUser | PmUserResult>;
+export const storedPmUser = storage.item<Snapshot>("pmUser", sessionDataStorageType);

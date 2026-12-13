@@ -102,7 +102,7 @@ export const pluginDefinitions: readonly PluginDefinition[] = [
   {
     key: "widget/quote",
     name: "Quotes",
-    description: "Read a daily quotation or an hourly developer excuse.",
+    description: "Choose a daily quote or an offline programming joke every hour.",
   },
   {
     key: "widget/search",

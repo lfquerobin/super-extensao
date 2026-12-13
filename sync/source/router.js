@@ -23,28 +23,13 @@ export const router = createRouter({
   linkActiveClass: "active",
   routes: [
     { path: "/connections", name: routes.CONNECTIONS, component: Connections },
+    { name: routes.OVERVIEW, component: Overview, path: "/" },
+    { name: routes.NEW_ACCOUNT, component: NewAccount, path: "/new" },
+    { name: routes.IMPORTEXPORT, component: ImportExport, path: "/importexport" },
     {
-      path: "/",
-      name: routes.OVERVIEW,
-      component: Overview,
-    },
-
-    {
-      path: "/options/:accountId",
       name: routes.ACCOUNT_OPTIONS,
-      component: () =>
-        import(/* webpackPrefetch: true */ "./views/AccountOptions"),
-    },
-    {
-      path: "/new",
-      name: routes.NEW_ACCOUNT,
-      component: NewAccount,
-    },
-
-    {
-      path: "/importexport",
-      name: routes.IMPORTEXPORT,
-      component: ImportExport,
+      component: () => import(/* webpackPrefetch: true */ "./views/AccountOptions"),
+      path: "/options/:accountId",
     },
   ],
 });

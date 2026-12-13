@@ -8,6 +8,7 @@ export enum Storage {
 }
 export const sessionDataStorageType = Storage.LOCAL;
 export type Timed<T> = T & { time: number };
+export type AccountSnapshot<T> = Partial<Timed<{ user: T }>> & { owner?: string };
 export type CacheWrappedValue<T> = Timed<{ value: T }>;
 export type Fetching = { fetching: number | null };
 export type CacheItem<T extends object> = ReturnType<typeof item<T>>;

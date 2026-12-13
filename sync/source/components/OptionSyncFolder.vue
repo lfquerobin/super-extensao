@@ -2,12 +2,8 @@
 <template>
   <div>
     <div>
-      <div class="text-h6" role="heading" aria-level="3">
-        {{ t("LabelLocaltarget") }}
-      </div>
-      <div class="caption">
-        {{ t("DescriptionLocaltarget") }}
-      </div>
+      <h3 class="text-h6">{{ t("LabelLocaltarget") }}</h3>
+      <p class="caption">{{ t("DescriptionLocaltarget") }}</p>
       <SyncRadioGroup :value="mode" @input="mode = $event" column>
         <SyncRadio value="folder">
           <template #label>
@@ -78,39 +74,27 @@ export default {
   },
   watch: {
     finder(open) { if (!open && this.value === 'tabs') this.mode = 'tabs'; },
-    value(localRoot) {
-      this.selectedLocalRoot = this.value;
-      this.updatePath();
+    value: {
+      immediate: true,
+      handler(root) {
+        this.selectedLocalRoot = root;
+        this.mode = root === "tabs" ? "tabs" : "folder";
+        void this.updatePath(root);
+      },
     },
-    mode() {
-      if (this.mode === "tabs") {
-        this.$emit("input", "tabs");
-      }
-      if (this.mode === "folder" && this.value === "tabs") {
-        void this.onTriggerFinder();
-      }
+    mode(next) {
+      if (next === "tabs" && this.value !== "tabs") this.$emit("input", next);
+      if (next === "folder" && this.value === "tabs") void this.onTriggerFinder();
     },
   },
   beforeUnmount() {this.folderRevision++;},
-  created() {
-    this.updatePath();
-  },
   methods: {
-    async updatePath() {
-      if (this.value === "tabs") {
-        this.mode = "tabs";
-        return;
-      }
-      this.mode = 'folder';
-      const BrowserTree = (await import("../folders"))
-        .default;
-      if (this.value) {
-        this.path =
-          decodeURIComponent(await BrowserTree.getPathFromLocalId(this.value)) +
-          "/";
-      } else {
-        this.path = this.t("LabelSelectfolder");
-      }
+    async updatePath(root) {
+      this.path = this.t("LabelSelectfolder");
+      if (!root || root === "tabs") return;
+      const { default: tree } = await import("../folders");
+      const encoded = await tree.getPathFromLocalId(root);
+      if (encoded && this.value === root) this.path = decodeURIComponent(encoded) + "/";
     },
     async onTriggerFinder() {
       this.selectedLocalRoot = this.value === "tabs" ? "" : this.value;
@@ -129,12 +113,9 @@ export default {
       }
     },
     filterOutBookmarks(children) {
-      return children.filter((item) => {
-        if (item.children) {
-          item.children = this.filterOutBookmarks(item.children);
-        }
-        return !item.url;
-      });
+      return children.filter(node => !node.url).map(node =>
+        node.children ? { ...node, children: this.filterOutBookmarks(node.children) } : node
+      );
     },
     selectFolder(id) {
       if (this.folderLoading || this.folderError || !id) return;
