@@ -1,0 +1,50 @@
+.bm-dialog .bm-library-trigger {
+  position: absolute; bottom: var(--space-3); right: var(--bm-inset); z-index: 5;
+  display: inline-flex; align-items: center; gap: 7px;
+}
+.gh-library {
+  position: fixed; inset: 0; margin: 0 0 0 auto; width: min(430px,100%); height: 100%;
+  max-width: none; max-height: none; box-sizing: border-box; padding: 0; border: none;
+  color: var(--text); background: var(--bg); font: 14px/1.5 var(--ui-font);
+  text-align: left; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.gh-library::backdrop { background: #080b1266; backdrop-filter: blur(4px); }
+.gh-library[data-reading=true] { width: 100%; }
+.gh-library > small { position: absolute; bottom: 6px; left: 10px; }
+.gh-library > [role=alert] { position: fixed; bottom: 10px; right: 10px; }
+.gh-shelf, .gh-shelf form, .gh-shelf label { display: grid; gap: 12px; min-width: 0; }
+.gh-shelf { padding: 24px 22px 40px; grid-template-columns: minmax(0,1fr); }
+.gh-shelf form { background: var(--surface); padding: 16px; border-radius: 14px; }
+.gh-shelf label { gap: 5px; }
+.gh-shelf small, .gh-shelf h4 { color: var(--muted); }
+.gh-shelf h4 { margin: 14px 0 4px; }
+.gh-shelf summary { cursor: pointer; color: var(--accent); }
+.gh-shelf :is(nav,details) button {
+  background: none; color: inherit; border: none; cursor: pointer; text-align: left;
+  padding: 9px; display: block; width: 100%; font: inherit; border-radius: 8px;
+}
+.gh-shelf :is(nav,details) button:hover { background: var(--raised); }
+.gh-shelf .ui-button { white-space: normal; }
+.gh-library :is(header,footer), .gh-options {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between;
+}
+.gh-library header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-reader { height: 100%; display: flex; flex-direction: column; }
+.gh-reader :is(header,footer), .gh-options { padding: 10px clamp(8px,3vw,50px); flex-wrap: wrap; }
+.gh-options { justify-content: center; gap: 18px; }
+.gh-options select { width: auto; }
+.gh-options label { display: grid; }
+.gh-page {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  background: #181a20; color: #e1ded7; user-select: text; padding: 0 6vw;
+}
+.gh-reader[data-theme=light] .gh-page { background: #fff; color: #25262b; }
+.gh-reader[data-theme=sepia] .gh-page { background: #f5ead3; color: #403124; }
+.gh-page article { margin: auto; padding: 3vh 0 10vh; font-family: Georgia, serif; }
+.gh-page article :is(h1,h2,h3,h4) { line-height: 1.3; }
+.gh-page article a { color: inherit; text-decoration: underline; text-underline-offset: .16em; }
+.gh-page img { max-width: 100%; height: auto; }
+.gh-page blockquote { margin-inline: 0; padding-left: 1em; border-left: 3px solid currentColor; }
+.gh-page pre, .gh-page table { display: block; overflow: auto; }
+.gh-page :is(td,th) { padding: .3em .6em; border: 1px solid; }
+.gh-page .footnotes { font-size: .85em; }

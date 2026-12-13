@@ -199,6 +199,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   };
   const source = path.resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap");
   const modules = new Map();
+  const requests = [];
+  const cached = new Map();
+  let offline = false;
   function load(name) {
     const file = path.join(source, name);
     if (modules.has(file)) return modules.get(file);
@@ -208,6 +211,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
     }).outputText, {
       exports, document: doc, URL, navigator: w.navigator, CSS: { escape: value => value }, setTimeout, clearTimeout,
+      window: w, localStorage: w.localStorage, AbortController,
+      caches: { open: async () => ({
+        put: async (url, value) => cached.set(url, value),
+        match: async url => cached.get(url)?.clone(),
+      }) },
+      fetch: async (url, options) => {
+        requests.push({ url, options });
+        if (offline) throw Error("offline");
+        return url.includes("/trees/") ? Response.json({ tree: ["10.md", "2.md", "a.txt"].map((path, i) =>
+          ({ path: "Arc/" + path, type: "blob", sha: String(i).repeat(40) })) }) :
+          new Response("# Chapter\n\nHello[^1]\n\n[^1]: Note\n\n<script>alert(1)</script>");
+      },
       matchMedia: () => ({ matches: reducedMotion }), ResizeObserver: class { observe() {} disconnect() {} },
       requestAnimationFrame(callback) {
         animationFrames.set(++nextFrame, callback);
@@ -215,6 +230,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       },
       cancelAnimationFrame: id => animationFrames.delete(id),
       require(id) {
+        if (id === "markdown-it" || id === "markdown-it-footnote") return require("../newtab/node_modules/" + id);
         if (id in mocks) return mocks[id];
         if (id.endsWith(".css")) return {};
         if (id.startsWith("./")) {
@@ -247,6 +263,46 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, false);
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
+    await act(async () => query(".bm-library-trigger").click());
+    const library = query(".gh-library");
+    const openRepo = async (repo, token) => {
+      await act(async () => {
+        const input = query(".gh-shelf input");
+        input.value = repo;
+        Simulate.change(input);
+      });
+      query(".gh-shelf input[type=password]").value = token;
+      await act(async () => Simulate.submit(query(".gh-shelf form")));
+      await act(async () => query(".gh-shelf nav button").click());
+    };
+    const backToLibrary = () => act(async () => { library.dispatchEvent(new w.Event("cancel", { cancelable: true })); });
+    await openRepo("https://github.com/user/book.git", "test-secret");
+    assert.equal(query(".gh-reader strong").textContent, "2.md");
+    assert.equal(query(".gh-reader article h1").textContent, "Chapter");
+    assert.match(query(".gh-reader .footnotes").textContent, /Note/);
+    assert.equal(query(".gh-reader script"), null);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(({ url, options }) => url.startsWith("https://api.github.com/repos/user/book/git/") &&
+      options.headers.Authorization === "Bearer test-secret"));
+    assert.equal(cached.size, 0);
+    assert.ok(!JSON.stringify(w.localStorage).includes("test-secret"));
+    await act(async () => query(".gh-reader footer button:last-child").click());
+    assert.equal(query(".gh-reader strong").textContent, "10.md");
+    await backToLibrary();
+    await act(async () => query(".gh-shelf > button").click());
+    assert.equal(query(".gh-reader strong").textContent, "10.md");
+    await backToLibrary();
+    await openRepo("user/public", "");
+    assert.equal(requests.at(-1).options.headers.Authorization, undefined);
+    assert.equal(cached.size, 2);
+    await backToLibrary();
+    offline = true;
+    await openRepo("user/public", "");
+    assert.match(query(".gh-reader footer").textContent, /Offline/);
+    await backToLibrary();
+    await backToLibrary();
+    assert.equal(query(".gh-library"), null);
+    assert.equal(query(".bm-dialog").open, true);
     assert.equal(query(".bm-search input"), null);
     const wallpaper = query(".Dashboard > .Background");
     const backgroundEffects = query(".bm-background-effects");

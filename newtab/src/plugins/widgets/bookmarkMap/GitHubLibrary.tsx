@@ -1,0 +1,289 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { UiButton, UiInput, UiSelect } from "../../../ui";
+import { Icon } from "../../../views/shared";
+import { t } from "../../../locales/ui";
+import { chapters, Entry, github, relative, renderChapter, repository } from "./githubRepository";
+import "./GitHubLibrary.css";
+
+type Connection = { repo: string; token: string };
+type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
+const prefix = "bm.github.";
+const defaults = { theme: "dark", size: 20, spacing: 1.8, width: 700 };
+function read<T>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(prefix + key) || "null") ?? fallback; }
+  catch { return fallback; }
+}
+
+function useLibraryStorage() {
+  const pending = useRef(new Map<string, string>());
+  const [status, setStatus] = useState("");
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  function flush() {
+    window.clearTimeout(timer.current);
+    try {
+      pending.current.forEach((value, key) => {
+        localStorage.setItem(prefix + key, value);
+        pending.current.delete(key);
+      });
+      setStatus("ok");
+      timer.current = window.setTimeout(() => setStatus(""), 1400);
+    } catch { setStatus("failed"); }
+  }
+  function save(key: string, value: unknown) {
+    pending.current.set(key, JSON.stringify(value));
+    flush();
+  }
+  return { save, notice: status === "failed" ?
+    <UiButton role="alert" onClick={flush}>{t("Save failed. Retry")}</UiButton> :
+    <small role="status">{status && t("Saved locally")}</small> };
+}
+
+export default function GitHubLibrary() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <UiButton className="bm-library-trigger ui-button-secondary ui-button-compact"
+      aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Icon name="github" size={16} /> GitHub
+    </UiButton>
+    {open && createPortal(<Library close={() => setOpen(false)} />, document.body)}
+  </>;
+}
+
+function Library({ close }: { close(): void }) {
+  const modal = useRef<HTMLDialogElement & { showModal(): void; close(): void }>(null);
+  const password = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState(() => read<string[]>("recent", []));
+  const [input, setInput] = useState(recent[0] || "");
+  const [request, connect] = useState<Connection>();
+  const [book, setBook] = useState<Book>();
+  const [error, setError] = useState("");
+  const [filter, search] = useState("");
+  const [path, select] = useState("");
+  const [favorites, star] = useState<string[]>([]);
+  const [onlyStars, toggle] = useState(false);
+  const storage = useLibraryStorage();
+  const { save, notice } = storage;
+  const list = useMemo(() => chapters(book?.entries || []), [book]);
+  const index = list.findIndex(item => item.path === path);
+  useLayoutEffect(() => {
+    const dialog = modal.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  useEffect(() => {
+    const dialog = modal.current!;
+    const cancel = (event: Event) => {
+      event.preventDefault();
+      if (path) select("");
+      else close();
+    };
+    dialog.addEventListener("cancel", cancel);
+    return () => dialog.removeEventListener("cancel", cancel);
+  }, [path, close]);
+  useEffect(() => {
+    if (!request) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { repo, token } = request;
+    setError("");
+    setBook(undefined);
+    search("");
+    toggle(false);
+    github(repo, token, "", signal).then(async ({ response, offline }) => {
+      const { tree, truncated } = await response.json();
+      if (signal.aborted) return;
+      setBook({ ...request, entries: tree, offline, truncated });
+      star(read(repo + ":stars", []));
+      if (!token) {
+        const updated = [repo, ...recent.filter(item => item !== repo)].slice(0, 8);
+        setRecent(updated);
+        save("recent", updated);
+      }
+      password.current!.value = "";
+    }).catch(reason => {
+      if (!signal.aborted) setError(t("Could not open repository. Check the address, access and connection.") + " " + reason.message);
+    });
+    return () => controller.abort();
+  }, [request]);
+
+  const last = book && read(book.repo + ":last", "");
+  const visible = list.filter(item => (!onlyStars || favorites.includes(item.path)) &&
+    item.path.toLowerCase().includes(filter.trim().toLowerCase()));
+  return <dialog ref={modal} className="gh-library" data-reading={!!path}
+    aria-label={t("GitHub library")}>
+    {book && index >= 0 ? <Reader key={path} {...{ book, list, index, select, close, storage }}
+      favorite={favorites.includes(path)} onStar={() => {
+        const next = favorites.includes(path) ? favorites.filter(p => p !== path) : [...favorites, path];
+        star(next);
+        save(book.repo + ":stars", next);
+      }} /> :
+    <section className="gh-shelf">
+      <header><Icon name="github" size={22} /><strong>{t("GitHub library")}</strong>
+        <UiButton aria-label={t("Close")} onClick={close}><Icon name="x" size={17}/></UiButton></header>
+      <form onSubmit={e => {
+        e.preventDefault();
+        const repo = repository(input);
+        if (repo) connect({ repo, token: password.current!.value.trim() });
+        else setError(t("Enter owner/repository or a GitHub URL."));
+      }}>
+        <label>{t("Repository")}<UiInput required value={input} placeholder="owner/repository"
+          onChange={e => setInput(e.target.value)} /></label>
+        <label>{t("Read-only token for private repositories")}<UiInput type="password" ref={password} autoComplete="off" /></label>
+        <small>{t("Use Contents: read-only. The token is discarded when the library closes. Reading progress and favorites stay on this device.")}</small>
+        <UiButton type="submit">{t("Open repository")}</UiButton>
+      </form>
+      {recent.length > 0 && <details><summary>{t("Recent public repositories")}</summary>
+        {recent.map(repo => <button key={repo} onClick={() => { setInput(repo); connect({ repo, token: "" }); }}>{repo}</button>)}
+      </details>}
+      {error ? <p role="alert">{error}</p> : request && !book && <p role="status">{t("Loading…")}</p>}
+      {book && <>
+        <strong>{book.repo} · {list.length} Markdown {book.offline && " · Offline"}</strong>
+        {book.truncated && <p role="alert">{t("GitHub returned a partial file list.")}</p>}
+        {last && list.some(item => item.path === last) &&
+          <UiButton onClick={() => select(last)}>{t("Resume reading")} · {last}</UiButton>}
+        <header><UiInput aria-label={t("Search chapters")} placeholder={t("Search chapters")} value={filter}
+          onChange={e => search(e.target.value)} />
+          <UiButton aria-pressed={onlyStars} aria-label={t("Favorites")} onClick={() => toggle(!onlyStars)}>{onlyStars ? "★" : "☆"}</UiButton></header>
+        {!visible.length && <p>{t("No matching Markdown files.")}</p>}
+        <nav>{visible.map((item, i) => {
+          const folder = item.path.slice(0, item.path.lastIndexOf("/") + 1);
+          return <React.Fragment key={item.path}>
+            {folder && folder !== visible[i-1]?.path.slice(0, visible[i-1].path.lastIndexOf("/") + 1) && <h4>{folder}</h4>}
+            <button onClick={() => select(item.path)}>{favorites.includes(item.path) && "★ "}{item.path.slice(folder.length)}</button>
+          </React.Fragment>;
+        })}</nav>
+      </>}
+    </section>}
+    {!path && notice}
+  </dialog>;
+}
+
+function Reader({ book, list, index, select, close, favorite, onStar, storage }: {
+  storage: ReturnType<typeof useLibraryStorage>;
+  book: Book; list: Entry[]; index: number; select(path: string): void; close(): void;
+  favorite: boolean; onStar(): void;
+}) {
+  const { repo, token } = book;
+  const { path, sha } = list[index];
+  const area = useRef<HTMLDivElement>(null);
+  const [settings, update] = useState(() => read("style", defaults));
+  const [options, customize] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [state, change] = useState("loading");
+  const { save, notice } = storage;
+  const key = repo + ":position:" + path;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const urls: string[] = [];
+    const view = area.current!;
+    const article = view.querySelector("article")!;
+    change("loading");
+    github(repo, token, sha, signal).then(async ({ response, offline }) => {
+      const source = await response.text();
+      if (signal.aborted) return;
+      article.innerHTML = renderChapter(source);
+      article.querySelectorAll("a").forEach(link => {
+        const href = link.getAttribute("href") || "";
+        if (/^https?:\/\//i.test(href)) {
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          return;
+        }
+        link.onclick = e => {
+          e.preventDefault();
+          if (href.startsWith("#")) {
+            Array.from(article.querySelectorAll("[id]")).find(el => el.id === href.slice(1))?.scrollIntoView();
+          } else {
+            const next = relative(path, href);
+            if (list.some(item => item.path === next)) select(next);
+          }
+        };
+      });
+      article.querySelectorAll<HTMLImageElement>("img").forEach(async img => {
+        const file = img.dataset.file || "";
+        if (/^https:\/\//i.test(file)) {
+          img.referrerPolicy = "no-referrer";
+          img.src = file;
+          return;
+        }
+        const target = book.entries.find(item => item.path === relative(path, file) && item.type === "blob");
+        if (!target) return;
+        try {
+          const result = await github(repo, token, target.sha, signal);
+          const blob = await result.response.blob();
+          if (signal.aborted) return;
+          img.src = URL.createObjectURL(blob);
+          urls.push(img.src);
+        } catch { img.alt ||= t("Image unavailable"); }
+      });
+      const position = read(key, { block: 0, offset: 0, anchor: 0 });
+      let block = article.children[position.block];
+      if (position.anchor && (!block || anchor(block) !== position.anchor)) {
+        block = Array.from(article.children).find(node => anchor(node) === position.anchor) || block;
+      }
+      view.scrollTop = block ? block.getBoundingClientRect().top - view.getBoundingClientRect().top + position.offset : 0;
+      save(repo + ":last", path);
+      change(offline ? "offline" : "ready");
+    }).catch(() => { if (!signal.aborted) change("failed"); });
+    return () => { controller.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
+  }, [attempt]);
+
+  return <section className="gh-reader" data-theme={settings.theme}>
+    <header>
+      <UiButton onClick={() => select("")}>← {t("Library")}</UiButton>
+      <strong title={path}>{path.split("/").pop()}</strong>
+      <UiButton aria-label={t("Favorites")} aria-pressed={favorite} onClick={onStar}>{favorite ? "★" : "☆"}</UiButton>
+      <UiButton aria-label={t("Reading preferences")} aria-expanded={options} onClick={() => customize(!options)}>Aa</UiButton>
+      <UiButton aria-label={t("Close")} onClick={close}><Icon name="x" size={16}/></UiButton>
+    </header>
+    {options && <div className="gh-options">
+      <UiSelect aria-label={t("Theme")} value={settings.theme} onChange={e => {
+        const next = { ...settings, theme: e.target.value };
+        update(next); save("style", next);
+      }}>
+        <option value="dark">{t("Dark theme")}</option><option value="light">{t("Light theme")}</option><option value="sepia">{t("Sepia")}</option>
+      </UiSelect>
+      {([["size", t("Font size"), 14, 36, 1], ["spacing", t("Line spacing"), 1.2, 2.4, .1],
+        ["width", t("Text width"), 460, 1000, 20]] as const).map(([field, label, min, max, step]) =>
+        <label key={field}>{label} · {settings[field]}<UiInput type="range" {...{ min, max, step }} value={settings[field]}
+          onChange={e => {
+            const next = { ...settings, [field]: Number(e.target.value) };
+            update(next); save("style", next);
+          }} /></label>)}
+    </div>}
+    {state === "loading" && <p role="status">{t("Loading…")}</p>}
+    {state === "failed" && <UiButton onClick={() => retry(attempt + 1)}>{t("Chapter unavailable. Retry")}</UiButton>}
+    <div className="gh-page" ref={area} tabIndex={0} onScroll={event => {
+      const view = event.currentTarget;
+      const blocks = view.querySelector("article")!.children;
+      if (!blocks.length) return;
+      const top = view.getBoundingClientRect().top;
+      let low = 0, high = blocks.length;
+      while (low + 1 < high) {
+        const mid = (low + high) >> 1;
+        if (blocks[mid].getBoundingClientRect().top <= top) low = mid;
+        else high = mid;
+      }
+      save(key, { block: low, anchor: anchor(blocks[low]), offset: top - blocks[low].getBoundingClientRect().top });
+    }}>
+      <article style={{ fontSize: settings.size, lineHeight: settings.spacing, maxWidth: settings.width }} />
+    </div>
+    <footer>
+      <UiButton disabled={!index} onClick={() => select(list[index-1].path)}>← {t("Previous")}</UiButton>
+      <span>{index+1} / {list.length} {state === "offline" && "· Offline"}</span>
+      {notice}
+      <UiButton disabled={!list[index+1]} onClick={() => select(list[index+1].path)}>{t("Next")} →</UiButton>
+    </footer>
+  </section>;
+}
+
+// Keep the paragraph identifiable after insertions without storing the translation.
+function anchor(block: Element) {
+  const text = (block.textContent || "").slice(0, 160);
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(31, hash) + text.charCodeAt(i)) | 0;
+  return hash;
+}

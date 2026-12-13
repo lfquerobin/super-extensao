@@ -65,6 +65,14 @@ Ao fechar o mapa, a capa do Spotify desaparece com o desfoque e a opacidade conf
 
 A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar os widgets da Nova guia enquanto o mapa estiver aberto.
 
+#### Biblioteca do GitHub
+
+No canto inferior direito do mapa, clique em **GitHub**. Cole a URL do repositório ou digite `usuário/repositório`. Para um repositório privado, use um token de acesso refinado do GitHub limitado ao repositório escolhido, com **Contents** em modo de leitura. A biblioteca descarta o token ao fechar.
+
+Clique em **Abrir repositório** para consultar a versão atual da branch padrão. A biblioteca agrupa os arquivos Markdown por pasta e ordena os números dos capítulos. No leitor, use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca favoritos. **Esc** volta à lista, onde **Continuar lendo** retoma o último capítulo.
+
+O dispositivo guarda as preferências, os caminhos dos favoritos e a posição de leitura, inclusive para repositórios privados. Somente consultas sem token entram no histórico de repositórios e no cache offline. Para ler sem conexão, abra antes os capítulos públicos desejados. Imagens externas podem exigir conexão.
+
 #### Mini-player do Spotify
 
 Na **1.9.10**, o mini-player fica no canto superior esquerdo da raiz do Mapa de favoritos. Mostra capa, faixa, artista e progresso e permite pausar, retomar e mudar de faixa no dispositivo Spotify ativo.

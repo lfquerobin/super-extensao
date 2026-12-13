@@ -14,6 +14,7 @@ import {
 import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
 import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
+import GitHubLibrary from "./GitHubLibrary";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 import { BookmarkSearchPanel, useBookmarkSearchResults } from "./BookmarkSearchPanel";
 import { BookmarkMapHeader } from "./BookmarkMapHeader";
@@ -1827,6 +1828,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       )}
       {createPortal(
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
+          {active && <GitHubLibrary />}
           <BookmarkMapHeader active={active} dialog={dialog} mapSettingsOpen={mapSettingsOpen}
             mapSettingsButton={mapSettingsButton} onOpenChange={setMapSettingsOpen} close={close}
             sensitivity={{

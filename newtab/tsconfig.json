@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "baseUrl": ".",
+    "paths": { "linkify-it": ["node_modules/@types/linkify-it"] },
     "esModuleInterop": true,
     "jsx": "react",
     "lib": [
