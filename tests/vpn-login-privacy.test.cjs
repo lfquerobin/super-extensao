@@ -105,7 +105,7 @@ test('real fork facade commits through the owned flow and returns only the publi
  '../account/fork/consumeFork':{consumeFork:input=>f.flow.complete(input)},
  '../config':{appId:'ours'},'../tools/triggerPromise':{triggerPromise:p=>p.catch(()=>{})},
  '../account/user/getUser':{getFreshUser:async()=>{refresh++;}},'../log/log':{error:()=>{}},
- '../tools/translate':{c:()=>({t:parts=>parts.join('')})},'../tools/getErrorMessage':{getErrorAsString:e=>e.message},
+ '../tools/translate':{vpnText:key=>key},'../tools/getErrorMessage':{getErrorAsString:e=>e.message},
  };
  const {forkSession}=load('vpn/runtime/messaging/forkSession.ts',mocks);
  const message={extension:'ours',token:'correlation',payload:{state,selector:'selector',persistent:true,keyPassword:'private-password'}};

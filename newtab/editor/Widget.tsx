@@ -1,137 +1,54 @@
-/* SPDX-License-Identifier: GPL-3.0-only
- * Editor adapted from Tabliss 2.6.0, Joël Shepherd and contributors. */
-import { WidgetState } from "../engine/model";
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
-import { useEditor, ToggleSection, PluginSettings } from "./runtime";
+import type { WidgetState, WidgetDisplay } from "../engine/model";
+import { PluginSettings, ToggleSection, useEditor } from "./runtime";
+import SizeAndPosition from "./WidgetDisplay";
 import "./Widget.sass";
-import WidgetDisplay from "./WidgetDisplay";
 
-interface Props {
-  plugin: WidgetState;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  onRemove: () => void;
+const weights = { 100: "Thin", 300: "Light", 400: "Regular", 500: "Medium", 700: "Bold", 900: "Black" };
+
+function Typography({ item }: { item: WidgetState }) {
+  const { t, ui, actions } = useEditor();
+  const { colour, fontFamily, fontWeight } = item.display;
+  const patch = (update: Partial<WidgetDisplay>) => actions.setWidgetDisplay(item.id, update);
+  return <ToggleSection name={t("Font Settings")}>
+    <ui.UiField>{t("Font")}
+      <ui.UiInput type="text" value={fontFamily ?? ""} onChange={e => patch({ fontFamily: e.target.value })} />
+    </ui.UiField>
+    <ui.UiField>{t("Weight")}
+      <ui.UiSelect value={fontWeight ?? ""} onChange={e => patch({ fontWeight: Number(e.target.value) || undefined })}>
+        <option value="">{t("Default")}</option>
+        {Object.entries(weights).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+      </ui.UiSelect>
+    </ui.UiField>
+    <ui.UiField>{t("Colour")}
+      <ui.UiInput type="color" value={colour ?? "#ffffff"} onChange={e => patch({ colour: e.target.value })} />
+    </ui.UiField>
+  </ToggleSection>;
 }
 
-const Widget: React.FC<Props> = ({
-  plugin,
-  onMoveDown,
-  onMoveUp,
-  onRemove,
-}) => {
-  const {
-    t,
-    catalog,
-    Icon,
-    IconButton,
-    actions: { setWidgetDisplay },
-    ui: { UiEditorCard, UiField, UiInput, UiSelect },
-  } = useEditor();
-  const [isOpen, setIsOpen] = React.useState(false);
-  const toggleIsOpen = () => setIsOpen((open) => !open);
-
-  const config = catalog.find(plugin.key);
-  const { description, name, settingsComponent } = config ?? {
-    name: plugin.key,
-    description: t("Unavailable widget"),
-  };
-
-  const setDisplay = setWidgetDisplay.bind(null, plugin.id);
-
-  return (
-    <UiEditorCard
-      title={name}
-      description={!isOpen ? description : undefined}
-      actions={
-        <>
-          <IconButton onClick={onRemove} title={t("Remove widget")}>
-            <Icon name="trash-2" />
-          </IconButton>
-
-          <IconButton
-            onClick={toggleIsOpen}
-            title={t(isOpen ? "Close widget settings" : "Edit widget settings")}
-          >
-            <Icon name="settings" />
-          </IconButton>
-
-          {onMoveDown && (
-            <IconButton onClick={onMoveDown} title={t("Move widget down")}>
-              <Icon name="arrow-down" />
-            </IconButton>
-          )}
-
-          {onMoveUp && (
-            <IconButton onClick={onMoveUp} title={t("Move widget up")}>
-              <Icon name="arrow-up" />
-            </IconButton>
-          )}
-        </>
-      }
-    >
-      {isOpen && (
-        <div>
-          {settingsComponent && (
-            <div className="settings">
-              <PluginSettings item={plugin} />
-            </div>
-          )}
-
-          <ToggleSection name={t("Display Settings")}>
-            <WidgetDisplay display={plugin.display} onChange={setDisplay} />
-          </ToggleSection>
-
-          <ToggleSection name={t("Font Settings")}>
-            <>
-              <UiField>
-                {t("Font")}
-                <UiInput
-                  type="text"
-                  value={plugin.display.fontFamily ?? ""}
-                  onChange={(event) =>
-                    setDisplay({ fontFamily: event.target.value })
-                  }
-                />
-              </UiField>
-
-              <UiField>
-                {t("Weight")}
-                <UiSelect
-                  value={plugin.display.fontWeight ?? ""}
-                  onChange={(event) =>
-                    setDisplay({
-                      fontWeight: event.target.value
-                        ? Number(event.target.value)
-                        : undefined,
-                    })
-                  }
-                >
-                  <option value="">{t("Default")}</option>
-                  <option value="100">{t("Thin")}</option>
-                  <option value="300">{t("Light")}</option>
-                  <option value="400">{t("Regular")}</option>
-                  <option value="500">{t("Medium")}</option>
-                  <option value="700">{t("Bold")}</option>
-                  <option value="900">{t("Black")}</option>
-                </UiSelect>
-              </UiField>
-
-              <UiField>
-                {t("Colour")}
-                <UiInput
-                  type="color"
-                  value={plugin.display.colour ?? "#ffffff"}
-                  onChange={(event) =>
-                    setDisplay({ colour: event.target.value })
-                  }
-                />
-              </UiField>
-            </>
-          </ToggleSection>
-        </div>
-      )}
-    </UiEditorCard>
-  );
-};
-
-export default Widget;
+export default function WidgetCard({ item, index, count }: { item: WidgetState; index: number; count: number }) {
+  const { actions, catalog, IconButton, Icon, ui, t } = useEditor();
+  const [expanded, toggle] = React.useReducer(open => !open, false);
+  const entry = catalog.find(item.key);
+  const controls = [
+    { icon: "trash-2", title: "Remove widget", run: () => actions.removeWidget(item.id) },
+    { icon: "settings", title: expanded ? "Close widget settings" : "Edit widget settings", run: toggle },
+    { icon: "arrow-down", title: "Move widget down", run: () => actions.reorderWidget(index, index + 1), hide: index === count - 1 },
+    { icon: "arrow-up", title: "Move widget up", run: () => actions.reorderWidget(index, index - 1), hide: index === 0 },
+  ];
+  const buttons = controls.filter(control => !control.hide).map(({ icon, title, run }) =>
+    <IconButton key={icon} title={t(title)} onClick={run} aria-expanded={icon === "settings" ? expanded : undefined}>
+      <Icon name={icon} />
+    </IconButton>);
+  return <ui.UiEditorCard title={entry?.name ?? item.key} actions={buttons}
+    description={expanded ? undefined : entry?.description ?? t("Unavailable widget")}>
+    {expanded && <div>
+      {entry?.settingsComponent && <div className="settings"><PluginSettings item={item} /></div>}
+      <ToggleSection name={t("Display Settings")}>
+        <SizeAndPosition display={item.display} onChange={update => actions.setWidgetDisplay(item.id, update)} />
+      </ToggleSection>
+      <Typography item={item} />
+    </div>}
+  </ui.UiEditorCard>;
+}

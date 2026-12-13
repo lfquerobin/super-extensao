@@ -1,41 +1,27 @@
-import { UiCheck, UiField, UiInput } from "../../../ui";
+/* SPDX-License-Identifier: GPL-3.0-only */
+import React from "react";
+import { UiStack, UiField, UiCheck, UiInput } from "../../../ui";
 import { t } from "../../../locales/ui";
-import React, { FC } from "react";
-
 import { Props, defaultData } from "./types";
 
-const IpInfoSettings: FC<Props> = ({ data = defaultData, setData }) => (
-  <div className="IpInfoSettings">
-    <UiCheck>
-      <UiInput
-        type="checkbox"
-        checked={data.displayCity}
-        onChange={() => setData({ ...data, displayCity: !data.displayCity })}
-      />
-      {t("Display City")}</UiCheck>
-
-    <UiCheck>
-      <UiInput
-        type="checkbox"
-        checked={data.displayCountry}
-        onChange={() =>
-          setData({ ...data, displayCountry: !data.displayCountry })
-        }
-      />
-      {t("Display Country")}</UiCheck>
-
-    <UiField>
-      {t("Refresh interval (minutes)")}<UiInput
-        type="number"
-        value={data.refreshInterval}
-        onChange={(event) =>
-          setData({ ...data, refreshInterval: Number(event.target.value) })
-        }
-        min={1}
-        max={60}
-      />
+export default function AddressPanel({ data, setData }: Props) {
+  const prefs = { ...defaultData, ...data };
+  const [minutes, setMinutes] = React.useState(String(prefs.refreshInterval));
+  React.useEffect(() => setMinutes(String(prefs.refreshInterval)), [prefs.refreshInterval]);
+  return <UiStack>
+    {(["displayCity", "displayCountry"] as const).map(key =>
+      <UiCheck key={key}>
+        <UiInput type="checkbox" checked={prefs[key]}
+          onChange={e => setData({ ...prefs, [key]: e.currentTarget.checked })} />
+        {t(key === "displayCity" ? "Display City" : "Display Country")}
+      </UiCheck>)}
+    <UiField>{t("Refresh interval (minutes)")}
+      <UiInput type="number" required min={1} max={60} value={minutes}
+        onBlur={() => setMinutes(String(prefs.refreshInterval))}
+        onChange={({ currentTarget }) => {
+          setMinutes(currentTarget.value);
+          if (currentTarget.validity.valid) setData({ ...prefs, refreshInterval: currentTarget.valueAsNumber });
+        }} />
     </UiField>
-  </div>
-);
-
-export default IpInfoSettings;
+  </UiStack>;
+}

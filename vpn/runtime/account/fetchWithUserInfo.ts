@@ -1,36 +1,16 @@
-import {loadCachedUser} from './user/loadCachedUser';
-import {fetchWithNetZone} from './getLocation';
-import type {ResponseResult} from '../api';
+import { loadCachedUser } from "./user/loadCachedUser";
+import { fetchWithNetZone } from "./getLocation";
+import type { ResponseResult } from "../api";
 
-export const fetchWithUserInfo = async <
-	T,
-	D extends ResponseResult = ResponseResult,
->(
-	url: string,
-	init?: RequestInit,
-	resultBuilder?: (response: Response, data: D) => T,
-): Promise<T> => {
-	const {MaxTier: maxTier, Groups: groups} =
-		(await loadCachedUser())?.user?.VPN || {};
-
-	if (typeof maxTier !== 'number') {
-		throw new Error(`Cannot fetch ${url} while not authenticated`);
-	}
-
-	init ||= {};
-	init.headers ||= {};
-
-	Object.assign(init.headers, {'x-pm-max-tier': `${maxTier}`});
-
-	if (groups) {
-		const groupCount = groups.length;
-		Object.assign(
-			init.headers,
-			groupCount === 1
-				? {'x-pm-single-group': groups.join(',')}
-				: {'x-pm-group-count': groupCount},
-		);
-	}
-
-	return await fetchWithNetZone<T, D>(url, init, resultBuilder);
-};
+export async function fetchWithUserInfo<T, D extends ResponseResult = ResponseResult>(
+  url: string, init?: RequestInit, build?: (response: Response, data: D) => T,
+): Promise<T> {
+  const vpn = (await loadCachedUser())?.user?.VPN;
+  if (!vpn || !Number.isFinite(vpn.MaxTier)) throw new Error("VpnSessionUnavailable");
+  const headers = new Headers(init?.headers);
+  headers.set("x-pm-max-tier", String(vpn.MaxTier));
+  const groups = vpn.Groups;
+  if (groups?.length === 1) headers.set("x-pm-single-group", groups[0]!);
+  else if (groups) headers.set("x-pm-group-count", String(groups.length));
+  return fetchWithNetZone<T,D>(url, { ...init, headers }, build);
+}

@@ -1,4 +1,4 @@
-// Product-facing diagnostics; the compatibility logger remains the data source.
+// Retain historical records for user-requested exports.
 async function downloadSyncLogs({ logger, version, anonymous = false, now = new Date() }) {
   let logs = await logger.getLogs();
   if (anonymous) logs = await logger.anonymizeLogs(logs);

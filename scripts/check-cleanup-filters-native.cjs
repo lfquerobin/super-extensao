@@ -1,3 +1,4 @@
+const waitForBrowser = require("./wait-for-browser.cjs");
 // Destructive API validation only in a disposable profile, on two local fixtures.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');
@@ -24,11 +25,11 @@ async function main(){
   context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:true,
     ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
       '--no-proxy-server','--host-resolver-rules=MAP alpha.test 127.0.0.1,MAP bravo.test 127.0.0.1']});
-  context.on('weberror',event=>errors.push(event.error().message));
+  context.on('weberror',event=>errors.push(event.error().stack || event.error().message));
   let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   const origin=worker.url().replace(/\/background\.js$/,'');await worker.evaluate(()=>SuperModuleHost.ready);
   await worker.evaluate(async domain=>{
-    await chrome.storage.local.set({theme:'dark',enabled:false,clearHistory:false,clearDownloads:false,clearFormData:false,
+    await chrome.storage.local.set({theme:'dark',enabled:false,cleanupNotifications:false,clearHistory:false,clearDownloads:false,clearFormData:false,
       clearCookies:true,clearCache:true,clearLocalStorage:true,excludedSites:[domain],excludedCacheSites:[domain],excludedLocalStorageSites:[domain],
       'superModules:autoplay':false,'superModules:tabs':false,'superModules:sync':false,'superModules:vpn':false,'superModules:newtab':false});
   },domain);
@@ -50,23 +51,34 @@ async function main(){
   for(const editor of editors){
     await page.locator('#tab-'+editor.tab).click();await page.locator('#'+editor.mode).selectOption('include');
     await page.locator('#'+editor.input).fill(domain);await page.locator('#'+editor.form+' [data-domain-add]').click();
-    await page.waitForFunction(async ({key,domain})=>(await chrome.storage.local.get(key))[key]?.includes(domain),{key:editor.key,domain});
+    await waitForBrowser(page, async ({key,domain})=>(await chrome.storage.local.get(key))[key]?.includes(domain),{key:editor.key,domain});
   }
   const review=path.join(root,'work/ui-review');fs.mkdirSync(review,{recursive:true});
   await page.screenshot({path:path.join(review,'cleanup-inclusion-dark.png'),animations:'disabled'});
-  async function clear(){
+  async function clear(target){
+    const before = await worker.evaluate(async()=> (await chrome.storage.local.get({successfulClearCount:0})).successfulClearCount);
     await page.locator('#tab-cleanup').click();await page.locator('#clearNow').click();
     await page.locator('dialog [data-confirm="accept"]').click();
-    await page.waitForFunction(()=>document.getElementById('popupStatus').textContent.includes('Limpeza concluída'));
+    await waitForBrowser(page, async count=>
+      document.getElementById('popupStatus').textContent.includes('Limpeza concluída') &&
+      (await chrome.storage.local.get('successfulClearCount')).successfulClearCount===count+1, before);
+    const receipt = await worker.evaluate(()=>chrome.storage.local.get(['activeCleanupReport','cleanupReports']));
+    assert.equal(receipt.activeCleanupReport,null); assert.equal(receipt.cleanupReports.at(-1).status,'completed');
+    assert.deepEqual(receipt.cleanupReports.at(-1).items.map(item=>item.type).sort(),['cache','cookies','localStorage']);
+    // The storage event can reach a different renderer after the worker's API promise resolves.
+    await target.waitForFunction(()=>localStorage.getItem('cleanup_probe')===null,null,{timeout:5000,polling:50});
   }
-  await clear();
+  await clear(pages[0]);
   const included=await data();assert.deepEqual(included.local,[null,'present']);assert.deepEqual(included.cookies,['bravo.test']);
   const beforeIncluded={...hits};await cacheRead();
   assert.equal(hits['alpha.test'],beforeIncluded['alpha.test']+1);assert.equal(hits['bravo.test'],beforeIncluded['bravo.test']);
   console.log('PASS inclusion clears real cookies/localStorage/cache only for the listed origin');
   await seed();
   for(const editor of editors){await page.locator('#tab-'+editor.tab).click();await page.locator('#'+editor.mode).selectOption('exclude');}
-  await clear();
+  await waitForBrowser(page, async()=>Object.values(await chrome.storage.local.get({
+    cookieCleanupMode:null,cacheCleanupMode:null,localStorageCleanupMode:null
+  })).every(mode=>mode==='exclude'));
+  await clear(pages[1]);
   const excluded=await data();assert.deepEqual(excluded.local,['present',null]);assert.deepEqual(excluded.cookies,['alpha.test']);
   const beforeExcluded={...hits};await cacheRead();
   assert.equal(hits['alpha.test'],beforeExcluded['alpha.test']);assert.equal(hits['bravo.test'],beforeExcluded['bravo.test']+1);
@@ -75,7 +87,7 @@ async function main(){
   for(const editor of editors){
     await page.locator('#tab-'+editor.tab).click();await page.locator('#'+editor.mode).selectOption('include');
     await page.locator('#'+editor.list+' button').click();
-    await page.waitForFunction(async key=>(await chrome.storage.local.get(key))[key]?.length===0,editor.key);
+    await waitForBrowser(page, async key=>(await chrome.storage.local.get(key))[key]?.length===0,editor.key);
   }
   await page.screenshot({path:path.join(review,'cleanup-empty-inclusion-dark.png'),animations:'disabled'});
   const beforeReceipt=await worker.evaluate(()=>chrome.storage.local.get(['lastClearTime','successfulClearCount']));
@@ -95,7 +107,7 @@ async function main(){
   await page.locator('#cacheClearExclusions').click();
   await page.screenshot({path:path.join(review,'cleanup-clear-exclusions-confirm.png'),animations:'disabled'});
   await page.locator('dialog [data-confirm="accept"]').click();
-  await page.waitForFunction(async()=>(await chrome.storage.local.get('excludedCacheSites')).excludedCacheSites?.length===0);
+  await waitForBrowser(page, async()=>(await chrome.storage.local.get('excludedCacheSites')).excludedCacheSites?.length===0);
   const clearedList=await worker.evaluate(()=>chrome.storage.local.get(['excludedSites','excludedCacheSites','excludedLocalStorageSites','includedCacheSites']));
   assert.deepEqual(clearedList.excludedCacheSites,[]);assert.deepEqual(clearedList.excludedSites,[domain]);
   assert.deepEqual(clearedList.excludedLocalStorageSites,[domain]);assert.deepEqual(clearedList.includedCacheSites,['keep-inclusion.example']);

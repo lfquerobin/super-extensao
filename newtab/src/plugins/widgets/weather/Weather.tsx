@@ -1,93 +1,56 @@
-import { t } from "../../../locales/ui";
-import React from "react";
-import { defineMessages } from "react-intl";
-import { useCachedEffect, useFormatMessages, useTime } from "../../../hooks";
-import { HOURS } from "../../../utils";
+import React, { useRef } from "react";
 import { Icon } from "../../../views/shared";
-import { getForecast } from "./api";
-import { findCurrent, weatherCodes } from "./conditions";
-import { defaultData, Props } from "./types";
+import { t } from "../../../locales/ui";
+import { useTime } from "../../../hooks";
+import { useRemoteCache } from "../useRemoteCache";
+import { current, forecast, placeKey, symbol } from "./api";
+import { defaults, Props } from "./types";
 import "./Weather.sass";
 
-const Weather: React.FC<Props> = ({
-  cache,
-  data = defaultData,
-  loader,
-  setCache,
-  setData,
-}) => {
-  const time = useTime("absolute");
-  const translated = useFormatMessages(messages);
-
-  // Cache weather data for 6 hours
-  useCachedEffect(
-    () => {
-      getForecast(data, loader).then(setCache);
-    },
-    cache ? cache.timestamp + 6 * HOURS : 0,
-    [data.latitude, data.latitude, data.units],
+export default function Weather({ data, cache, loader, setData, setCache }: Props) {
+  const settings = { ...defaults, ...data };
+  const place = placeKey(settings);
+  const legacyPlace = useRef(place);
+  const valid = place && (cache?.place ?? legacyPlace.current) === place && Array.isArray(cache?.conditions);
+  const failed = useRemoteCache(
+    place,
+    valid ? cache!.timestamp : 0,
+    21600000,
+    loader,
+    (signal) => forecast(settings, signal),
+    setCache
   );
-
-  const conditions =
-    cache && cache.conditions
-      ? findCurrent(cache.conditions, time.getTime())
-      : null;
-
-  // Blank or loading state
-  if (!conditions) return <div className="Weather">-</div>;
-
+  const now = useTime("absolute").getTime();
+  const reading = valid ? current(cache!.conditions, now) : null;
   return (
     <div className="Weather">
-      <div
-        className="summary"
-        onClick={() => setData({ ...data, showDetails: !data.showDetails })}
-        title={t("Toggle weather details")}
-      >
-        {data.name ? <span>{data.name}</span> : null}
-        <Icon name={weatherCodes[conditions.weatherCode]} />
-        <span className="temperature">
-          {Math.round(conditions.temperature)}˚
-        </span>
-      </div>
-
-      {data.showDetails ? (
-        <div className="details">
-          <dl>
-            <dt>{Math.round(conditions.apparentTemperature)}˚</dt>
-            <dd>{translated.apparent}</dd>
-          </dl>
-          <dl>
-            <dt>{conditions.humidity}%</dt>
-            <dd>{translated.humidity}</dd>
-          </dl>
-        </div>
-      ) : null}
+      {!reading ? (
+        failed ? (
+          t("Data unavailable")
+        ) : (
+          "–"
+        )
+      ) : (
+        <>
+          <button
+            title={t("Toggle weather details")}
+            aria-expanded={settings.showDetails}
+            className="summary"
+            onClick={() => setData({ ...settings, showDetails: !settings.showDetails })}
+          >
+            {settings.name}
+            <Icon name={symbol(reading.weatherCode)} />
+            <span className="temperature">{Math.round(reading.temperature)}°</span>
+          </button>
+          {settings.showDetails && (
+            <div className="details">
+              {t("Feels like")} <strong>{Math.round(reading.apparentTemperature)}°</strong>
+              <br />
+              {t("Humidity")} <strong>{reading.humidity}%</strong>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
-};
-
-// Translation messages
-const messages = defineMessages({
-  high: {
-    id: "plugins.weather.high",
-    description: "High for temperature high",
-    defaultMessage: "High",
-  },
-  low: {
-    id: "plugins.weather.low",
-    description: "Low for temperature low",
-    defaultMessage: "Low",
-  },
-  apparent: {
-    id: "plugins.weather.apparent",
-    description: "Apparent/Feels like tempurature",
-    defaultMessage: "Feels like",
-  },
-  humidity: {
-    id: "plugins.weather.humidity",
-    description: "Humidity",
-    defaultMessage: "Humidity",
-  },
-});
-
-export default Weather;
+}

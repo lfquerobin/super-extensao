@@ -1,10 +1,7 @@
-export class RefreshTokenError {
-	constructor(
-		public readonly message?: string,
-		public readonly logout = true,
-	) {
-		if (!this.message) {
-			this.message = 'Missing refresh token';
-		}
-	}
+export class RefreshTokenError extends Error {
+  readonly logout = true;
+  constructor(reason = "VpnSessionUnavailable") {
+    super(reason);
+    this.name = "RefreshTokenError";
+  }
 }

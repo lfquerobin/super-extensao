@@ -1,8 +1,23 @@
-.TodoList
-    display: inline-block
-    margin: 0.25em 0
+.Todo
+  input, button
+    color: inherit
+    background: transparent
+    border: none
+    font: inherit
+    text-shadow: inherit
+  button
+    cursor: pointer
+    padding: .2em .35em
+  input
+    max-width: min(55vw, 32ch)
+  .TodoList
     max-height: 35vh
-    overflow: hidden
-
-    &:hover
-        overflow-y: auto
+    overflow: auto
+  .TodoItem
+    display: flex
+    align-items: center
+    font-size: .9em
+    button:last-child
+      opacity: 0
+    &:is(:focus-within,:hover) button
+      opacity: 1

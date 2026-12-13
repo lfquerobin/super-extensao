@@ -2,7 +2,7 @@ import {maintainConnectionCredentials} from '../account/credentials/getConnectio
 import {getCurrentState, resumeConnectionAfterIdle, waitForReadyState} from '../state';
 import {updateLocation} from './updateLocation';
 import {updateLogicalLoad} from './updateLogicalLoad';
-import {handleError} from '../tools/sentry';
+import {handleError} from '../tools/failures';
 import {RecoveryLoop} from '../../engine/recovery';
 
 const recoveryAlarm = 'superVpn:recovery';

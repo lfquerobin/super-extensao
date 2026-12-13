@@ -1,4 +1,8 @@
-# Imagens da Nova guia — 1.7.39
+# Imagens da Nova guia
+
+Desde a 1.9.47, o painel de fotos locais fica em `newtab/src/plugins/local/backgrounds.tsx`. Cada prévia e o fundo liberam a URL temporária correspondente ao desmontar ou trocar de arquivo. O painel aceita nova seleção do mesmo arquivo e permite remover uma prévia pelo teclado. Os painéis de GIPHY e Unsplash usam o mesmo armazenamento de chaves do projeto, com controles para fotos anterior, seguinte e pausa no fundo Unsplash. O inventário e os testes mais recentes estão em [Nova guia](newtab-engine.md).
+
+## Histórico — 1.7.39
 
 O editor e as configurações de fundos/widgets usam os componentes React compartilhados em `newtab/src/ui`. A estrutura vem de `ui/catalog.json`, e a aparência de `ui-components.css`. `ProviderAccess` usa os mesmos componentes de campo, descrição, grupo de ações e aviso para Unsplash e GIPHY. A chave e as ações têm espaçamento explícito, inclusive em telas estreitas. Essa mudança preserva o armazenamento e o comportamento dos provedores descritos abaixo.
 

@@ -1,0 +1,542 @@
+// Worker da limpeza. Somente o host decide se os eventos deste módulo estão ativos.
+const SuperCleanup = (() => {
+  "use strict";
+  const local = chrome.storage.local;
+  const categories = {
+    history: "browsingHistory",
+    cache: "cache",
+    cookies: "cookies",
+    downloads: "downloadHistory",
+    formData: "formData",
+    localStorage: "localStorage",
+  };
+  const flag = (type) => "clear" + type[0].toUpperCase() + type.slice(1);
+  const selection = Object.fromEntries(
+    Object.keys(categories).map((type) => [flag(type), type === "history"])
+  );
+  const sessionFields = { pendingSession: null, pendingClear: false, lastExitTime: null };
+  const DEFAULT_SETTINGS = {
+    ...ClearRules.filterDefaults(),
+    ...selection,
+    ...sessionFields,
+    theme: SuperPreferences.theme.defaultValue,
+    enabled: true,
+    paused: false,
+    pauseUntil: null,
+    installDate: null,
+    completedCleanupSession: null,
+    pendingClearNotification: null,
+    lastClearTime: null,
+    lastClearTypes: [],
+    lastClearTypeKeys: [],
+    lastClearErrorAt: null,
+    successfulClearCount: 0,
+    firstSuccessfulClearAt: null,
+    lastSuccessfulClearAt: null,
+  };
+  function getTypeLabels() {
+    return Object.fromEntries(Object.entries(categories).map(([type, key]) => [type, SuperI18n.t(key)]));
+  }
+  let clearQueue = Promise.resolve();
+  let notificationPreferenceQueue = Promise.resolve();
+  const makeUniqueId = (prefix) => prefix + "-" + crypto.randomUUID();
+
+  function normalizeManualSettings(snapshot) {
+    if (!snapshot || typeof snapshot !== "object") return null;
+    return {
+      clearHistory: snapshot.clearHistory === undefined ? true : snapshot.clearHistory === true,
+      clearCache: snapshot.clearCache === true,
+      clearCookies: snapshot.clearCookies === true,
+      clearDownloads: snapshot.clearDownloads === true,
+      clearFormData: snapshot.clearFormData === true,
+      clearLocalStorage: snapshot.clearLocalStorage === true,
+      ...Object.fromEntries(
+        Object.values(ClearRules.SITE_FILTERS).flatMap((filter) => [
+          ...[filter.excludeKey, filter.includeKey]
+            .filter((key) => snapshot[key] !== undefined)
+            .map((key) => [key, ClearRules.normalizeList(snapshot[key])]),
+          ...(snapshot[filter.modeKey] === undefined
+            ? []
+            : [[filter.modeKey, ClearRules.normalizeMode(snapshot[filter.modeKey])]]),
+        ])
+      ),
+    };
+  }
+
+  const CLEANUP_REPORT_LIMIT = 20;
+  const CLEANUP_REPORT_AGE = 7 * 24 * 60 * 60 * 1000;
+  const CLEANUP_REPORT_ALARM = "cleanup-report-expiration";
+
+  function removeLegacyReportFields(report) {
+    if (!Object.hasOwn(report, "protectedServices") && !Object.hasOwn(report, "loginChecks")) return report;
+    const { protectedServices, loginChecks, ...result } = report;
+    return result;
+  }
+
+  function pruneCleanupReports(value) {
+    const cutoff = Date.now() - CLEANUP_REPORT_AGE;
+    return (Array.isArray(value) ? value : [])
+      .filter((report) => typeof report?.id === "string" && report.startedAt > cutoff)
+      .slice(-CLEANUP_REPORT_LIMIT)
+      .map(removeLegacyReportFields);
+  }
+
+  async function scheduleCleanupRetention(reports) {
+    try {
+      if (!reports.length) await chrome.alarms.clear(CLEANUP_REPORT_ALARM);
+      else
+        await chrome.alarms.create(CLEANUP_REPORT_ALARM, {
+          when: Math.min(...reports.map((report) => report.startedAt)) + CLEANUP_REPORT_AGE,
+        });
+    } catch {
+      /* Cleanup and worker startup also prune expired entries. */
+    }
+  }
+
+  async function finishCleanupReport(report, reports, update = {}) {
+    const history = pruneCleanupReports([...reports, report]);
+    await local.set({ cleanupReports: history, activeCleanupReport: null, ...update });
+    await scheduleCleanupRetention(history);
+  }
+
+  async function reconcileCleanupReports() {
+    const { cleanupReports, activeCleanupReport } = await local.get({
+      cleanupReports: [],
+      activeCleanupReport: null,
+    });
+    const history = pruneCleanupReports(cleanupReports);
+    if (activeCleanupReport?.status === "running" && Array.isArray(activeCleanupReport.items)) {
+      const report = {
+        ...activeCleanupReport,
+        status: "unknown",
+        finishedAt: Date.now(),
+        items: activeCleanupReport.items.map((item) =>
+          item.status === "running" ? { ...item, status: "unknown" } : item
+        ),
+      };
+      await finishCleanupReport(report, history);
+      return pruneCleanupReports([...history, report]);
+    }
+    if (
+      !Array.isArray(cleanupReports) ||
+      history.length !== cleanupReports.length ||
+      history.some((report, index) => report !== cleanupReports[index])
+    )
+      await local.set({ cleanupReports: history });
+    await scheduleCleanupRetention(history);
+    return history;
+  }
+
+  async function removeCleanupStep(step) {
+    if (step.type === "cookies") await chrome.browsingData.removeCookies(step.options);
+    else await chrome.browsingData.remove(step.options, { [step.type]: true });
+  }
+
+  function queueCleanup(task) {
+    const operation = clearQueue.then(task);
+    clearQueue = operation.catch(() => {});
+    return operation;
+  }
+
+  function requestClear(trigger, options = {}) {
+    return queueCleanup(async () => {
+      try {
+        return await performClear(trigger, options);
+      } catch (error) {
+        await reconcileCleanupReports().catch(() => {});
+        throw error;
+      }
+    });
+  }
+
+  void SuperModuleHost.ready
+    .then(() => {
+      if (SuperModuleHost.isEnabled("cleanup"))
+        return queueCleanup(async () => {
+          await reconcileCleanupReports();
+          const { paused, pauseUntil } = await local.get({ paused: false, pauseUntil: null });
+          if (!paused || !SuperModuleHost.isEnabled("cleanup")) return;
+          if (pauseUntil && Date.parse(pauseUntil) <= Date.now()) return handleResume();
+          if (Number.isFinite(Date.parse(pauseUntil)) && !(await chrome.alarms.get?.("pause-resume")))
+            await chrome.alarms.create("pause-resume", { when: Date.parse(pauseUntil) });
+          await chrome.action.setBadgeText({ text: "||" });
+          await chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
+        });
+    })
+    .catch((error) => console.warn("Cleanup reports unavailable", error));
+
+  async function performClear(trigger, { settingsSnapshot, expectedPlan, sessionId } = {}) {
+    await SuperModuleHost.ready;
+    const startedAt = Date.now();
+    const skip = { cleared: false, startedAt };
+    if (!SuperModuleHost.isEnabled("cleanup")) return skip;
+    const settings = await local.get(DEFAULT_SETTINGS);
+    if (sessionId && settings.completedCleanupSession?.id === sessionId)
+      return { cleared: true, startedAt: settings.completedCleanupSession.startedAt };
+    if (trigger === "manual") {
+      if (expectedPlan === undefined) Object.assign(settings, normalizeManualSettings(settingsSnapshot));
+    } else {
+      if (!settings.enabled) return skip;
+      if (settings.paused) {
+        if (!(Date.parse(settings.pauseUntil) <= startedAt)) return skip;
+        await handleResume();
+      }
+      if (trigger === "exit" && (await chrome.windows.getAll()).length) return skip;
+    }
+    const targets = Object.keys(categories).filter((type) => settings[flag(type)] === true);
+    if (!targets.length && expectedPlan === undefined) return skip;
+    const reports = await reconcileCleanupReports();
+    const report = {
+      id: makeUniqueId("cleanup"),
+      trigger,
+      startedAt,
+      status: "running",
+      items: targets.map((type) => ({ type, status: "skipped" })),
+    };
+    let steps;
+    try {
+      steps = ClearRules.cleanupSteps(settings);
+      for (const { type } of steps) {
+        const method = type === "cookies" ? "removeCookies" : "remove";
+        if (typeof chrome.browsingData?.[method] !== "function") throw Error("CleanupApiUnavailable");
+      }
+    } catch (error) {
+      report.status = "blocked";
+      report.finishedAt = Date.now();
+      report.items = targets.map((type) => ({ type, status: "blocked" }));
+      await finishCleanupReport(report, reports, { lastClearErrorAt: new Date().toISOString() });
+      throw error;
+    }
+    if (expectedPlan !== undefined && ClearRules.cleanupPlanToken(steps) !== expectedPlan)
+      throw Error("CleanupSettingsChanged");
+    if (!steps.length) return { cleared: false, startedAt };
+
+    const items = new Map(report.items.map((item) => [item.type, item]));
+    for (const step of steps) items.get(step.type).status = "pending";
+    await local.set({ activeCleanupReport: report });
+    if (expectedPlan !== undefined || trigger !== "manual") {
+      const planned = expectedPlan ?? ClearRules.cleanupPlanToken(steps);
+      const latest = await local.get(DEFAULT_SETTINGS);
+      let latestPlan;
+      try {
+        latestPlan = ClearRules.cleanupPlanToken(ClearRules.cleanupSteps(latest));
+      } catch {
+        /* Invalid rules also require a fresh confirmation. */
+      }
+      if (latestPlan !== planned || (trigger !== "manual" && (!latest.enabled || latest.paused))) {
+        await local.set({ activeCleanupReport: null });
+        throw Error("CleanupSettingsChanged");
+      }
+    }
+    if (
+      !SuperModuleHost.isEnabled("cleanup") ||
+      (trigger === "exit" && (await chrome.windows.getAll()).length)
+    ) {
+      await local.set({ activeCleanupReport: null });
+      return skip;
+    }
+    for (const step of steps) {
+      const item = items.get(step.type);
+      item.status = "running";
+      if (step.options.excludeOrigins) item.scope = "exclude";
+      else if (step.options.origins) item.scope = "include";
+      await local.set({ activeCleanupReport: report });
+      try {
+        await removeCleanupStep(step);
+        item.status = "completed";
+      } catch {
+        item.status = "failed";
+      }
+      await local.set({ activeCleanupReport: report });
+    }
+
+    report.finishedAt = Date.now();
+    const now = new Date(report.finishedAt).toISOString();
+    const clearedTypeKeys = report.items
+      .filter((item) => item.status === "completed")
+      .map((item) => item.type);
+    if (clearedTypeKeys.length !== steps.length) {
+      report.status = clearedTypeKeys.length ? "partial" : "failed";
+      await finishCleanupReport(report, reports, { lastClearErrorAt: now });
+      throw Error("CleanupFailed");
+    }
+    report.status = "completed";
+    const clearedTypes = clearedTypeKeys.map((key) => getTypeLabels()[key]);
+
+    const notificationReceipt = {
+      id: makeUniqueId("receipt"),
+      trigger,
+      time: now,
+      clearedTypeKeys,
+    };
+
+    await finishCleanupReport(report, reports, {
+      ...(sessionId ? { completedCleanupSession: { id: sessionId, startedAt } } : {}),
+      lastClearTime: now,
+      lastClearTypeKeys: clearedTypeKeys,
+      lastClearTypes: clearedTypes,
+      lastClearReason: trigger,
+      firstSuccessfulClearAt: settings.firstSuccessfulClearAt || now,
+      successfulClearCount: (settings.successfulClearCount || 0) + 1,
+      lastSuccessfulClearAt: now,
+      lastClearErrorAt: null,
+      notifDismissed: null,
+      pendingClearNotification: notificationReceipt,
+    });
+
+    // A confirmação de gravação do relatório precede a entrega da notificação.
+    // O sistema pode demorar a criar o aviso. A limpeza já foi confirmada.
+    void deliverPendingClearNotification(notificationReceipt);
+    return { cleared: true, startedAt, notificationReceipt };
+  }
+
+  const noticePrefix = "clear-done-";
+  async function deliverPendingClearNotification(receipt, { deferred = false } = {}) {
+    if (typeof receipt?.id !== "string") return false;
+    try {
+      await notificationPreferenceQueue;
+      const preferences = await local.get({ cleanupNotifications: true });
+      if (preferences.cleanupNotifications !== false && SuperModuleHost.isEnabled("cleanup")) {
+        await SuperI18n.ready;
+        const t = SuperI18n.t;
+        const date = new Date(receipt.time ?? receipt.finishedAt ?? Date.now());
+        const time = date.toLocaleString(SuperI18n.locale, { dateStyle: "short", timeStyle: "short" });
+        const labels = getTypeLabels();
+        const keys = receipt.clearedTypeKeys ?? receipt.typeKeys;
+        const names = Array.isArray(keys)
+          ? keys.map((key) => labels[key]).filter(Boolean)
+          : receipt.clearedTypes;
+        const exit = receipt.trigger === "exit";
+        const template = exit
+          ? deferred
+            ? "Deferred"
+            : "Exit"
+          : receipt.trigger === "startup"
+          ? "Recovery"
+          : "";
+        const options = {
+          type: "basic",
+          iconUrl: "icons/icon128.png",
+          priority: exit ? 2 : 1,
+          title: t(exit ? "desktopNotif" + template + "Title" : "desktopNotifTitle"),
+          message: t("desktopNotif" + template + "Body", [time]),
+          buttons: [{ title: t("desktopNotifSettings") }],
+        };
+        if (Array.isArray(names) && names.length)
+          options.contextMessage = t("desktopNotifContext", [names.join(", ")]);
+        await chrome.notifications.create(noticePrefix + receipt.id, options);
+      }
+      await queueCleanup(async () => {
+        const { pendingClearNotification } = await local.get({ pendingClearNotification: null });
+        if (pendingClearNotification?.id === receipt.id)
+          await local.set({ pendingClearNotification: null, lastNotificationErrorAt: null });
+      });
+      return true;
+    } catch {
+      await local.set({ lastNotificationErrorAt: new Date().toISOString() }).catch(() => {});
+      return false;
+    }
+  }
+
+  // A fila de eventos preserva a ordem de abertura e fechamento, inclusive ao criar a janela de ajustes.
+  let events = Promise.resolve();
+  function listen(event, handler) {
+    if (!event) return;
+    SuperModuleHost.listen("cleanup", event, (...args) => {
+      events = events
+        .then(() => {
+          if (SuperModuleHost.isEnabled("cleanup")) return handler(...args);
+        })
+        .catch(async () => {
+          console.warn("Cleanup event failed");
+          if (event === chrome.windows.onRemoved || event === chrome.runtime.onStartup)
+            await local.set({ lastClearErrorAt: new Date().toISOString() }).catch(() => {});
+        });
+      return events;
+    });
+  }
+  async function settingsWindows() {
+    const { settingsWindowIds } = await local.get({ settingsWindowIds: [] });
+    return Array.isArray(settingsWindowIds) ? settingsWindowIds.filter(Number.isInteger) : [];
+  }
+  async function openSettings(id, index = 0) {
+    if (index !== 0 || !id.startsWith(noticePrefix)) return;
+    const popup = await chrome.windows.create({
+      type: "popup",
+      url: chrome.runtime.getURL("popup.html"),
+      focused: true,
+      width: 600,
+      height: 760,
+    });
+    if (Number.isInteger(popup.id))
+      await local.set({ settingsWindowIds: [...(await settingsWindows()), popup.id] });
+    await chrome.notifications.clear(id);
+  }
+  listen(chrome.notifications?.onClicked, openSettings);
+  listen(chrome.notifications?.onButtonClicked, openSettings);
+
+  function pendingId(state) {
+    if (typeof state.pendingSession?.id === "string" && state.pendingSession.id)
+      return state.pendingSession.id;
+    if (state.pendingClear || state.lastExitTime) return "legacy-" + (state.lastExitTime || "pending");
+  }
+  async function startSession() {
+    if (!SuperModuleHost.isEnabled("cleanup")) return;
+    const pendingSession = { id: makeUniqueId("session"), markedAt: Date.now() };
+    await local.set({ ...sessionFields, pendingSession });
+    return pendingSession;
+  }
+  async function clearPendingSession(trigger, session) {
+    const result = await requestClear(trigger, { sessionId: session.id });
+    if (result.cleared && pendingId(await local.get(sessionFields)) === session.id) {
+      await local.set(sessionFields);
+    }
+    return result;
+  }
+  async function handleWindowRemoved(id) {
+    const known = await settingsWindows();
+    const settingsOnly = known.includes(id);
+    if (settingsOnly) await local.set({ settingsWindowIds: known.filter((value) => value !== id) });
+    const state = await local.get({ ...sessionFields, completedCleanupSession: null });
+    if ((await chrome.windows.getAll()).length) return;
+    const current = pendingId(state);
+    if (!current && (settingsOnly || state.completedCleanupSession)) return;
+    const session = current ? { id: current } : await startSession();
+    if (session) await clearPendingSession("exit", session);
+  }
+  async function handleWindowCreated(window) {
+    if (window.type === "popup" && (await settingsWindows()).includes(window.id)) return;
+    await startSession();
+  }
+  async function handleStartup() {
+    const state = await local.get({ ...sessionFields, pendingClearNotification: null });
+    const id = pendingId(state);
+    if (state.pendingClearNotification)
+      await deliverPendingClearNotification(state.pendingClearNotification, { deferred: true });
+    try {
+      if (id) await clearPendingSession("startup", { id });
+    } finally {
+      await startSession();
+    }
+  }
+  listen(chrome.windows.onCreated, handleWindowCreated);
+  listen(chrome.windows.onRemoved, handleWindowRemoved);
+  // Chromium sends one startup per browser process. A second delivery must
+  // never consume the fresh session just armed by the first delivery.
+  let startupHandled = false;
+  listen(chrome.runtime.onStartup, () => {
+    if (startupHandled) return;
+    startupHandled = true;
+    return handleStartup();
+  });
+  listen(chrome.runtime.onInstalled, async () => {
+    const stored = await local.get(Object.keys(DEFAULT_SETTINGS));
+    const missing = Object.entries(DEFAULT_SETTINGS).filter(([key]) => !Object.hasOwn(stored, key));
+    await local.set({
+      ...Object.fromEntries(missing),
+      clearPasswords: false,
+      installDate: stored.installDate || new Date().toISOString(),
+    });
+    if (!pendingId(stored)) await startSession();
+  });
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (sender?.id && sender.id !== chrome.runtime.id) return;
+    if (!["pause", "resume", "clearNow", "setCleanupNotifications"].includes(msg?.action)) return;
+    void SuperModuleHost.ready
+      .then(() => {
+        if (!SuperModuleHost.isEnabled("cleanup")) {
+          sendResponse({ ok: false, error: "ModuleDisabled" });
+          return;
+        }
+        handleCleanupMessage(msg, sender, sendResponse);
+      })
+      .catch(() => sendResponse({ ok: false, error: "ModuleUnavailable" }));
+    return true;
+  });
+  function handleCleanupMessage(msg, sender, sendResponse) {
+    if (msg.action === "setCleanupNotifications") {
+      const value = msg.value;
+      if (typeof value !== "boolean") {
+        sendResponse({ ok: false, error: "Invalid notification preference" });
+        return false;
+      }
+      const write = notificationPreferenceQueue.then(() => local.set({ cleanupNotifications: value }));
+      notificationPreferenceQueue = write.catch(() => {});
+      write.then(
+        () => sendResponse({ ok: true }),
+        () => sendResponse({ ok: false, error: "Notification preference unavailable" })
+      );
+      return true;
+    }
+    if (msg.action === "pause") {
+      queueCleanup(() => handlePause(msg.duration))
+        .then(() => sendResponse({ ok: true }))
+        .catch((error) => sendResponse({ ok: false, error: String(error) }));
+      return true;
+    }
+    if (msg.action === "resume") {
+      queueCleanup(handleResume)
+        .then(() => sendResponse({ ok: true }))
+        .catch((error) => sendResponse({ ok: false, error: String(error) }));
+      return true;
+    }
+    if (msg.action === "clearNow") {
+      let settingsSnapshot;
+      try {
+        settingsSnapshot = normalizeManualSettings(msg.settings);
+      } catch (error) {
+        sendResponse({ ok: false, error: String(error) });
+        return false;
+      }
+      if (!settingsSnapshot) {
+        sendResponse({ ok: false, error: "Missing confirmed settings" });
+        return false;
+      }
+      requestClear("manual", { settingsSnapshot, expectedPlan: msg.expectedPlan })
+        .then((result) => sendResponse({ ok: true, cleared: result.cleared }))
+        .catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
+      return true;
+    }
+  }
+
+  async function setPause(minutes) {
+    const paused = minutes !== null;
+    if (paused && (!Number.isFinite(minutes) || minutes < 0)) throw Error("InvalidPause");
+    const until = minutes > 0 ? new Date(Date.now() + minutes * 60000).toISOString() : null;
+    if (until) await chrome.alarms.create("pause-resume", { when: Date.parse(until) });
+    else await chrome.alarms.clear("pause-resume");
+    await local.set({ paused, pauseUntil: until });
+    await chrome.action.setBadgeText({ text: paused ? "||" : "" });
+    if (paused) await chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
+  }
+  const handleResume = () => setPause(null);
+  const handlePause = (minutes) => setPause(minutes ?? 0);
+
+  SuperModuleHost.listen("cleanup", chrome.alarms.onAlarm, async (alarm) => {
+    if (alarm.name === CLEANUP_REPORT_ALARM) await queueCleanup(reconcileCleanupReports);
+    if (alarm.name === "pause-resume") {
+      await queueCleanup(async () => {
+        const { paused, pauseUntil } = await local.get({ paused: false, pauseUntil: null });
+        if (paused && pauseUntil && Date.parse(pauseUntil) <= Date.now()) await handleResume();
+      });
+    }
+  });
+  SuperModuleHost.onStop("cleanup", async () => {
+    await events;
+    await Promise.all([clearQueue, notificationPreferenceQueue]);
+  });
+  return Object.freeze({
+    requestClear,
+    clearPendingSession,
+    handleStartup,
+    handleWindowCreated,
+    handleWindowRemoved,
+    deliverPendingClearNotification,
+    queueCleanup,
+    reconcileCleanupReports,
+    get clearQueue() {
+      return clearQueue;
+    },
+  });
+})();

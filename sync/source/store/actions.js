@@ -1,71 +1,71 @@
-/* SPDX-License-Identifier: MPL-2.0 */
-// Compatibility boundary for profiles and commands. The worker routes Google
-// Drive bookmark execution to the independent core; other providers stay legacy.
-import { actionsDefinition as engineActions } from "../../../vendor/floccus-source/src/ui/store/actions";
-import Account from "@sync-engine/Account";
-import { serialize, importBatch } from "../backups.cjs";
-import Controller from "@sync-engine/Controller";
-import Logger from "@sync-engine/Logger";
-import { downloadSyncLogs } from "../logs.cjs";
-import { actions, mutations } from "./definitions";
-import { assertSupportedProvider } from "../../providers.cjs";
-export const actionsDefinition = {
-  ...engineActions,
-  async [actions.CREATE_ACCOUNT](context, data) {
-    assertSupportedProvider(data?.type);
-    return engineActions[actions.CREATE_ACCOUNT](context, data);
-  },
-  async [actions.IMPORT_ACCOUNTS](context, accounts) {
-    return importBatch(accounts, data => Account.create(
-      data.type === "google-drive" ? { ...data, refreshToken: null } : data
-    ), () => context.dispatch(actions.LOAD_ACCOUNTS));
-  },
-  async [actions.EXPORT_ACCOUNTS]({ state }, { ids, password }) {
-    const bytes = await serialize(ids.map(id => state.accounts[id].data), password);
-    await Logger.download("super-extensao-sync.json", new Blob([bytes], { type: "application/json" }));
-  },
-  async [actions.STORE_ACCOUNT](context, payload) {
-    assertSupportedProvider(context.state.accounts[payload.id]?.data?.type);
-    assertSupportedProvider(payload.data?.type);
-    return engineActions[actions.STORE_ACCOUNT](context, payload);
-  },
-  async [actions.DOWNLOAD_LOGS](_context, anonymous) {
-    return downloadSyncLogs({ logger: Logger, version: chrome.runtime.getManifest().version, anonymous });
-  },
-  async [actions.RESET_ACCOUNT](context, id) {
-    const response = await chrome.runtime.sendMessage({
-      channel: "super-sync",
-      type: "resetOwnSync",
-      params: [id],
-    });
-    if (response?.error) throw new Error(response.error);
-    return engineActions[actions.RESET_ACCOUNT](context, id);
-  },
-  async [actions.DELETE_ACCOUNT](context, id) {
-    const response = await chrome.runtime.sendMessage({
-      channel: "super-sync",
-      type: "assertOwnSyncIdle",
-      params: [id],
-    });
-    if (response?.error) throw new Error(response.error);
-    const result = await engineActions[actions.DELETE_ACCOUNT](context, id);
-    await chrome.storage.local.remove(`superSync:engine[${id}]`);
-    return result;
-  },
-  async [actions.LOAD_ACCOUNTS](context) {
+import {serialize,importBatch} from "../backups.cjs";
+import {logger} from "../../engine/logger.cjs";
+import {downloadSyncLogs} from "../logs.cjs";
+import {profileStore,normalize} from "../../engine/profiles.cjs";
+import {assertSupportedProvider} from "../../providers.cjs";
+import {send} from "../bridge";
+import folders from "../folders";
+
+const profiles=profileStore(chrome.storage.local);
+const settings=new Set(["url","username","password","refreshToken","label","branch","bookmark_file","bookmark_file_type","localRoot",
+  "strategy","enabled","syncIntervalEnabled","syncInterval","syncOnStartupEnabled","notifyOnly","notificationsEnabled",
+  "allowNetwork","allowRedirects","includeCredentials","nestedSync","ignorePinnedTabs","failsafe","passphrase"]);
+function permissions(options) {
+  return new Promise(resolve=>chrome.permissions.request(options,ok=>resolve(!chrome.runtime.lastError && !!ok)));
+}
+let generation=0;
+export const actionsDefinition={
+  async LOAD_LOCKED({commit}) {commit("SET_LOCKED",!await send("getUnlocked"));},
+  async UNLOCK({commit},password) {await send("unlock",password);commit("SET_LOCKED",false);},
+  async LOAD_ACCOUNTS({commit}) {
+    const request=++generation;
     try {
-      return await engineActions[actions.LOAD_ACCOUNTS](context);
-    } finally {
-      context.commit(mutations.LOADING_END, "accounts");
-    }
+      if (await profiles.lock()) throw Error("SyncProfilesLocked");
+      const entries=await Promise.all(Object.entries(await profiles.read()).map(async([id,raw])=>{
+        const data=normalize(raw);
+        const fullPath=await folders.getPathFromLocalId(data.localRoot);
+        const label=data.label || (data.type==="google-drive"?"Google Drive":data.type)+" · "+data.bookmark_file;
+        return [id,{id,data,label,fullPath}];
+      }));
+      if (request===generation) commit("LOAD_ACCOUNTS",Object.fromEntries(entries));
+    } finally {commit("LOADING_END","accounts");}
   },
-  async [actions.TRIGGER_SYNC](_context, id) {
-    return (await Controller.getSingleton()).syncAccount(id);
+  async CREATE_ACCOUNT({dispatch},data) {
+    const id=await profiles.create(data);
+    await dispatch("LOAD_ACCOUNTS");
+    return id;
   },
-  async [actions.FORCE_SYNC](_context, id) {
-    return (await Controller.getSingleton()).syncAccount(id, null, true);
+  async STORE_ACCOUNT({state,dispatch},{id,data}) {
+    assertSupportedProvider(state.accounts[id]?.data.type);
+    assertSupportedProvider(data.type);
+    await profiles.patch(id,Object.fromEntries(Object.entries(data).filter(([key])=>settings.has(key))));
+    await dispatch("LOAD_ACCOUNTS");
   },
-  async [actions.TRIGGER_SYNC_ALL]() {
-    return (await Controller.getSingleton()).scheduleAll();
+  async DELETE_ACCOUNT({dispatch},id) {
+    await send("assertOwnSyncIdle",id);
+    await profiles.remove(id);
+    await dispatch("LOAD_ACCOUNTS");
   },
+  async RESET_ACCOUNT({dispatch},id) {
+    await send("resetOwnSync",id);
+    await profiles.reset(id);
+    await dispatch("LOAD_ACCOUNTS");
+  },
+  async IMPORT_ACCOUNTS({dispatch},list) {
+    return importBatch(list,async data=>({id:await profiles.create(data.type==="google-drive"?{...data,refreshToken:null}:data)}),
+      ()=>dispatch("LOAD_ACCOUNTS"));
+  },
+  async EXPORT_ACCOUNTS({state},{ids,password}) {
+    const bytes=await serialize(ids.map(id=>state.accounts[id].data),password);
+    return logger.download("super-extensao-sync.json",new Blob([bytes],{type:"application/json"}));
+  },
+  DOWNLOAD_LOGS:(_,anonymous)=>downloadSyncLogs({logger,version:chrome.runtime.getManifest().version,anonymous}),
+  TRIGGER_SYNC:(_,id)=>send("syncAccount",id),
+  TRIGGER_SYNC_UP:(_,id)=>send("syncAccount",id,"overwrite"),
+  TRIGGER_SYNC_DOWN:(_,id)=>send("syncAccount",id,"slave"),
+  FORCE_SYNC:(_,id)=>send("syncAccount",id,null,true),
+  TRIGGER_SYNC_ALL:()=>send("scheduleAll"),
+  CANCEL_SYNC:(_,id)=>send("cancelSync",id,true),
+  REQUEST_NOTIFICATION_PERMISSIONS:()=>permissions({permissions:["notifications"]}),
+  REQUEST_NETWORK_PERMISSIONS:()=>permissions({origins:["https://www.googleapis.com/*","https://oauth2.googleapis.com/*"]}),
 };

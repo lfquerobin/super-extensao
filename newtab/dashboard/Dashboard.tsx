@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Layout adapted from Tabliss 2.6.0, Joël Shepherd and contributors.
+ * Compatible with layouts from Tabliss 2.6.0, Joël Shepherd and contributors.
  * Super Extensão owns dashboard composition and provider instance lifetimes. */
 import React from "react";
 import { ErrorBoundary, FallbackProps } from "react-error-boundary";
@@ -104,51 +104,30 @@ export function PluginProvider({
     </ErrorBoundary>
   );
 }
+function Tile({ item, ports }: { item: WidgetState; ports: DashboardPorts }) {
+  const { colour, fontFamily, fontWeight, fontSize } = item.display;
+  const style: React.CSSProperties = { fontFamily, fontWeight, fontSize: fontSize ?? 24, color: colour };
+  return <div className={fontWeight ? "Widget weight-override" : "Widget"} style={style}>
+    <PluginProvider ports={ports} item={item} />
+  </div>;
+}
+
 export default function Dashboard(ports: DashboardPorts) {
-  const store = React.useMemo(() => dashboardStore(ports.db), [ports.db]);
-  const { background, focus, slots, theme } = React.useSyncExternalStore(
-    store.subscribe,
-    store.read
-  );
+  const source = React.useMemo(() => dashboardStore(ports.db), [ports.db]);
+  const snapshot = React.useSyncExternalStore(source.subscribe, source.read);
   React.useEffect(() => {
-    try {
-      localStorage.setItem("theme", theme);
-    } catch {
-      /* optional initial paint hint */
-    }
-  }, [theme]);
-  const Overlay = ports.Overlay;
-  return (
-    <div className={`Dashboard fullscreen ${theme}`}>
-      <div className="Background fullscreen">
-        <PluginProvider item={background} background ports={ports} />
-      </div>
-      <div className="Widgets fullscreen">
-        <div className="container">
-          {!focus &&
-            [...slots].map(([position, items]) => (
-              <div className={`Slot ${position}`} key={position}>
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`Widget ${
-                      item.display.fontWeight ? "weight-override" : ""
-                    }`}
-                    style={{
-                      color: item.display.colour,
-                      fontFamily: item.display.fontFamily,
-                      fontSize: `${item.display.fontSize ?? 24}px`,
-                      fontWeight: item.display.fontWeight,
-                    }}
-                  >
-                    <PluginProvider item={item} ports={ports} />
-                  </div>
-                ))}
-              </div>
-            ))}
-        </div>
-      </div>
-      <Overlay />
+    try { localStorage.setItem("theme", snapshot.theme); }
+    catch { /* Optional hint for first paint. */ }
+  }, [snapshot.theme]);
+  const groups = snapshot.focus ? null : Array.from(snapshot.slots, ([position, items]) =>
+    <div className={"Slot " + position} key={position}>
+      {items.map(item => <Tile key={item.id} ports={ports} item={item} />)}
+    </div>);
+  return <div className={"Dashboard fullscreen " + snapshot.theme}>
+    <div className="Background fullscreen">
+      <PluginProvider ports={ports} background item={snapshot.background} />
     </div>
-  );
+    <div className="Widgets fullscreen"><div className="container">{groups}</div></div>
+    <ports.Overlay />
+  </div>;
 }

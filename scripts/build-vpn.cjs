@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const os = require("node:os");
+const buildDirectory = require("./build-directory.cjs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
 const { wrapModule } = require("./module-bundle.cjs");
@@ -10,7 +10,7 @@ const vpn = path.join(root, "vpn");
 const dependency = createRequire(path.join(vpn, "package.json"));
 const webpack = dependency("webpack");
 const TerserPlugin = dependency("terser-webpack-plugin");
-const output = fs.mkdtempSync(path.join(os.tmpdir(), "super-vpn-"));
+const output = buildDirectory("vpn");
 const config = {
   mode: "production",
   context: vpn,
@@ -44,7 +44,7 @@ const config = {
   optimization: {
     splitChunks: false,
     runtimeChunk: false,
-    minimizer: [new TerserPlugin({ terserOptions: { format: { comments: false } } })],
+    minimizer: [new TerserPlugin({ parallel: false, terserOptions: { format: { comments: false } } })],
   },
   performance: { hints: false },
 };
@@ -56,6 +56,14 @@ webpack(config, (error, stats) => {
     }
 
     const notices = vpnNotices();
+    const flags = path.join(path.dirname(dependency.resolve("flag-icons")), "../flags/4x3");
+    const destination = path.join(vpn, "img/flags");
+    fs.mkdirSync(destination, { recursive: true });
+    for (const file of fs.readdirSync(flags)) {
+      if (/^[a-z]{2}\.svg$/.test(file)) {
+        fs.copyFileSync(path.join(flags, file), path.join(destination, file));
+      }
+    }
     const assets = [
       [path.join(output, "background.js"), "background.js"],
       [path.join(output, "transmit.js"), "transmit.js"],

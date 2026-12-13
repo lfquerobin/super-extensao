@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), ts = require('typescript');
 const { fingerprint } = require('../sync/engine/crypto.cjs');
 function boot(config = {}) {
-  const calls = [], store = { accountsLocked: null, oauthClients: { googleClientId: 'client' } };
+  const calls = [], store = { 'superSync:accountsLocked': null, 'superSync:oauthClients': { googleClientId: 'client' } };
   const session = config.session || {};
   let clickNotification;
   const account = id => {
     const data = { type: 'google-drive', localRoot: id === 'a' ? '1' : '2', bookmark_file: 'bookmarks.xbel', refreshToken: 'private', strategy: 'default', enabled: true };
-    return { id, data, getData: () => data, async setData(change) { Object.assign(data, change); }, storage: { async getAccountData() { return { ...data }; }, async getMappings() { return { getSnapshot: () => ({ LocalToServer: { folder: {}, bookmark: {} } }) }; }, async getCache() { return {}; } } };
+    return { id, data, getData: () => data, async setData(change) { Object.assign(data, change); }, async latest() { return {...data}; }, async legacy() {return {cache:{},mapping:{}};} };
   };
   const accounts = { a: account('a'), b: account('b') };
   const get = async keys => typeof keys === 'string' ? { [keys]: store[keys] } : { ...keys, ...Object.fromEntries(Object.keys(keys).filter(key => key in store).map(key => [key, store[key]])) };
@@ -27,14 +27,15 @@ function boot(config = {}) {
   };
   const browser = { storage: { local: { get } }, tabs: { getCurrent: async () => ({}) } };
   class Controller {
+    start() {}
     constructor() { this.enabled = true; }
     async syncAccount(id) { calls.push(['legacy', id]); return config.legacyOutcome?.(id); }
     async checkAccount(id) { calls.push(['legacy-check', id]); }
     async scheduleSync(id) { calls.push(['schedule', id]); }
     async scheduleCheck(id) { calls.push(['schedule-check', id]); }
     async cancelSync(id) { calls.push(['legacy-cancel', id]); }
-    async getUnlocked() { return !store.accountsLocked; }
-    async unlock() { store.accountsLocked = null; }
+    async getUnlocked() { return !store['superSync:accountsLocked']; }
+    async unlock() { store['superSync:accountsLocked'] = null; }
     _isRequest(data) { return data?.channel === 'super-sync' && data.type === 'syncAccount'; }
     async onLoad() {}
     async updateStatus() {}
@@ -43,11 +44,10 @@ function boot(config = {}) {
     async onchange() {}
   }
   const dependencies = {
-    '@sync-engine/browser/BrowserController': { default: Controller },
-    '@sync-engine/Account': { default: { get: async id => accounts[id], getAllAccounts: async () => Object.values(accounts) } },
-    '@sync-engine/browser-api': { default: browser },
-    '@sync-engine/Logger': { default: { log(value) { calls.push(['log', value]); } } },
-    '@sync-engine/native/I18n': { i18n: { setLocales() {}, async load() {} } },
+    './controller.cjs':{service:()=>({controller:new Controller(),accounts:{get:async id=>accounts[id],getAllAccounts:async()=>Object.values(accounts)}})},
+    './logger.cjs':{logger:{log(value){calls.push(['log',value]);}}},
+    './tabs.cjs':{createTabResource:()=>({})},
+    '../source/catalog.cjs':{i18n:{setLocales(){},async load(){}}},
     '../source/messages': { uiMessages: { SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
       SyncFailureNoticeTitle: {'pt-BR':'Falha na sincronização'}, SyncFailureNoticeBody: {'pt-BR':'Abra a sincronização.'},
     }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
@@ -98,7 +98,7 @@ test('cancelled syncs do not post a failure notification', async () => {
   await f.controller.syncAccount('a');
   assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 0);
 });
-test('Git and Google Drive bookmarks use the own core while tab profiles keep legacy execution', async () => {
+test('Git, Drive and tabs share the same native execution queue', async () => {
   const f = boot();
   await f.controller.syncAccount('a');
   assert.ok(f.calls.some(([type, id]) => type === 'own' && id === 'a'));
@@ -107,12 +107,12 @@ test('Git and Google Drive bookmarks use the own core while tab profiles keep le
   f.accounts.b.data.type = 'git'; await f.controller.syncAccount('b');
   assert.equal(f.accounts.b.data.syncEngine, 'super-git-v1');
   f.accounts.b.data.localRoot = 'tabs'; await f.controller.syncAccount('b');
-  assert.equal(f.calls.filter(([type]) => type === 'legacy').length, 1);
+  assert.equal(f.calls.filter(([type]) => type === 'own').length, 3);
 });
 test('locked profiles never execute; directional actions reach the same core and conflicts become localized status', async () => {
   const f = boot({ execute: async () => { throw Object.assign(Error('hidden detail'), { code: 'SyncConflict' }); } });
-  f.store.accountsLocked = 'locked'; await f.controller.syncAccount('a'); assert.equal(f.calls.length, 0);
-  f.store.accountsLocked = null; await f.controller.syncAccount('a', 'overwrite');
+  f.store['superSync:accountsLocked'] = 'locked'; await f.controller.syncAccount('a'); assert.equal(f.calls.length, 0);
+  f.store['superSync:accountsLocked'] = null; await f.controller.syncAccount('a', 'overwrite');
   assert.equal(f.calls.find(([type]) => type === 'own')[2], 'overwrite');
   assert.equal(f.accounts.a.data.error, 'Conflito seguro');
   assert.equal(f.accounts.a.data.syncing, false);
@@ -158,13 +158,13 @@ test('canceling a queued run clears its scheduled flag without running it; reset
 });
 test('locking profiles during execution prevents later status writes from restoring plaintext credentials', async () => {
   let f;
-  f = boot({ execute: async () => { f.store.accountsLocked = 'encrypted-lock'; throw Object.assign(Error('locked'), { code: 'SyncProfilesLocked' }); } });
+  f = boot({ execute: async () => { f.store['superSync:accountsLocked'] = 'encrypted-lock'; throw Object.assign(Error('locked'), { code: 'SyncProfilesLocked' }); } });
   await f.controller.syncAccount('a');
   assert.equal(f.accounts.a.syncing, false);
   assert.equal(f.accounts.a.data.errorCount, undefined);
   assert.equal(f.accounts.a.data.lastSync, undefined);
   await f.controller.unlock();
-  assert.equal(f.store.accountsLocked, null);
+  assert.equal(f.store['superSync:accountsLocked'], null);
 });
 
 test('network failures show a localized request stage and sanitized diagnostic categories', async () => {
@@ -195,7 +195,7 @@ test('removed providers never reach either engine or scheduler and preserve cred
   }
   assert.equal(f.calls.filter(([kind, id]) => id === 'b' && ['own', 'legacy', 'legacy-check', 'schedule', 'schedule-check'].includes(kind)).length, 0);
   assert.equal(f.accounts.a.data.scheduled, true);
-  f.store.accountsLocked = 'locked';
+  f.store['superSync:accountsLocked'] = 'locked';
   f.accounts.b.data.enabled = true;
   await f.controller.scheduleSync('b');
   await f.controller.scheduleAll();

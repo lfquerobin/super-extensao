@@ -1,151 +1,101 @@
-/* SPDX-License-Identifier: GPL-3.0-only
- * Editor adapted from Tabliss 2.6.0, Joël Shepherd and contributors. */
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
 import { useEditor } from "./runtime";
-import Background from "./Background";
+import BackgroundOptions from "./Background";
+import WidgetList from "./Widgets";
+import Preferences from "./System";
 import "./Settings.sass";
-import System from "./System";
-import Widgets from "./Widgets";
 
-const Settings: React.FC = () => {
-  const {
-    toggleSettings,
-    confirm,
-    t,
-    Logo,
-    actions: { exportStore, importStore, resetStore },
-    ui: { UiActions, UiButton, UiAsyncState },
-  } = useEditor();
-  const [importError, setImportError] = React.useState("");
-  const [importing, setImporting] = React.useState(false);
-  const importRevision = React.useRef(0),
-    fileInput = React.useRef<HTMLInputElement>();
-  React.useEffect(
-    () => () => {
-      importRevision.current++;
-      fileInput.current?.remove();
-    },
-    []
-  );
+function download(json: string) {
+  const file = new Blob([json], { type: "application/json" });
+  const address = URL.createObjectURL(file);
+  try {
+    const anchor = document.createElement("a");
+    anchor.download = "tabliss.json";
+    anchor.href = address;
+    anchor.click();
+  } finally { URL.revokeObjectURL(address); }
+}
 
-  const handleReset = async () => {
-    const revision = importRevision.current;
-    if (
-      (await confirm(
-        t(
-          "Are you sure you want to delete all of your Tabliss settings? This cannot be undone."
-        )
-      )) &&
-      revision === importRevision.current
-    )
-      resetStore();
-  };
+function DataActions() {
+  const { t, actions, ui, confirm } = useEditor();
+  const [loading, busy] = React.useState(false);
+  const [error, report] = React.useState("");
+  const active = React.useRef<{ picker?: HTMLInputElement }>();
+  function cancel() {
+    active.current?.picker?.remove();
+    active.current = undefined;
+  }
+  React.useEffect(() => cancel, []);
 
-  const handleExport = () => {
-    const json = exportStore();
-    const url = URL.createObjectURL(
-      new Blob([json], { type: "application/json" })
-    );
+  async function reset() {
+    cancel();
+    const task = {};
+    active.current = task;
+    const accepted = await confirm(t("Delete all new tab settings? This action cannot be undone."));
+    if (accepted && active.current === task) actions.resetStore();
+  }
 
-    const a = document.createElement("a");
-    document.body.appendChild(a);
-    a.style.display = "none";
-    a.href = url;
-    a.download = "tabliss.json";
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
-  };
-
-  const handleImport = () => {
-    if (importing) return;
-    const revision = ++importRevision.current;
-    fileInput.current?.remove();
-    const input = document.createElement("input");
-    fileInput.current = input;
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.style.display = "none";
-    input.addEventListener("cancel", () => input.remove(), { once: true });
-    input.addEventListener(
-      "change",
-      async () => {
-        const file = input.files?.[0];
-        input.remove();
-        if (!file || revision !== importRevision.current) return;
-        setImporting(true);
-        setImportError("");
-        try {
-          const contents = await file.text();
-          if (revision !== importRevision.current) return;
-          importStore(JSON.parse(contents));
-        } catch (error) {
-          if (revision === importRevision.current)
-            setImportError(
-              t("Invalid import file: ") +
-                String(error instanceof Error ? error.message : error)
-            );
-        } finally {
-          if (revision === importRevision.current) setImporting(false);
+  function choose() {
+    if (loading) return;
+    cancel();
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = "application/json,.json";
+    picker.hidden = true;
+    active.current = { picker };
+    picker.addEventListener("cancel", () => picker.remove(), { once: true });
+    picker.onchange = async () => {
+      const selected = picker.files?.item?.(0) ?? picker.files?.[0];
+      picker.remove();
+      if (!selected || active.current?.picker !== picker) return;
+      busy(true);
+      report("");
+      try {
+        const parsed = JSON.parse(await selected.text());
+        if (active.current?.picker === picker) actions.importStore(parsed);
+      } catch (reason) {
+        if (active.current?.picker === picker) {
+          const detail = reason instanceof Error ? t(reason.message) : String(reason);
+          report(t("Invalid import file: ") + detail);
         }
-      },
-      { once: true }
-    );
-    document.body.appendChild(input);
-    input.click();
-  };
-
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !document.querySelector("dialog[open]")
-      )
-        toggleSettings();
+      } finally {
+        if (active.current?.picker === picker) busy(false);
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.body.append(picker);
+    picker.click();
+  }
+
+  return <>
+    <ui.UiActions className="settings-data-actions">
+      <ui.UiButton disabled={loading} onClick={choose}>{t("Import")}</ui.UiButton>
+      <ui.UiButton onClick={() => download(actions.exportStore())}>{t("Export")}</ui.UiButton>
+      <ui.UiButton disabled={loading} className="ui-button-danger" onClick={reset}>{t("Reset")}</ui.UiButton>
+    </ui.UiActions>
+    <ui.UiAsyncState kind={error ? "error" : loading ? "loading" : ""} text={error || t("Loading...")}
+      retry={error ? t("Try again") : undefined} onRetry={choose} />
+  </>;
+}
+
+export default function Settings() {
+  const { t, Logo, toggleSettings } = useEditor();
+  React.useEffect(() => {
+    function close(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!document.querySelector("dialog[open]")) toggleSettings();
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
   }, [toggleSettings]);
-
-  return (
-    <div className="Settings">
-      <a onClick={toggleSettings} className="fullscreen" />
-
-      <div className="plane">
-        <Logo />
-
-        <Background />
-
-        <Widgets />
-
-        <System />
-
-        <UiActions className="settings-data-actions">
-          <UiButton disabled={importing} onClick={handleImport}>
-            {t("Import")}
-          </UiButton>
-          <UiButton onClick={handleExport}>{t("Export")}</UiButton>
-          <UiButton
-            className="ui-button-danger"
-            disabled={importing}
-            onClick={handleReset}
-          >
-            {t("Reset")}
-          </UiButton>
-        </UiActions>
-        <UiAsyncState
-          kind={importError ? "error" : importing ? "loading" : ""}
-          text={importError || t("Loading...")}
-          retry={importError ? t("Try again") : ""}
-          onRetry={handleImport}
-        />
-      </div>
-    </div>
-  );
-};
-
-export default React.memo(Settings);
+  return <div className="Settings">
+    <a className="fullscreen" onClick={toggleSettings} aria-label={t("Close")} />
+    <aside className="plane" aria-label={t("Settings")}>
+      <Logo />
+      <BackgroundOptions />
+      <WidgetList />
+      <Preferences />
+      <DataActions />
+    </aside>
+  </div>;
+}

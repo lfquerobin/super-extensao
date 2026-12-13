@@ -6,6 +6,51 @@ const loadTs = require('./helpers/load-ts.cjs');
 const cache = new Map(), core = name => loadTs(path.join(root, 'newtab/engine', name + '.ts'), { crypto: require('node:crypto').webcrypto }, {}, cache);
 const { createCatalog, pluginDefinitions } = core('catalog'), DB = core('database'), { defaults } = core('model'), { editorActions } = core('editor');
 function bindings(value = {}) { return new Map(Array.from(pluginDefinitions, entry => [entry.key, value])); }
+// Synthetic v3 layouts. These test the storage/editor contract independently
+// from remote services and the UI mounted by each individual plugin.
+const legacy = {
+  'background/colour': { colour: '#112233' },
+  'background/gradient': { angle: 70, from: '#112233', to: '#ffffff', type: 'linear-gradient' },
+  'background/image': {}, 'background/giphy': { tag: 'sky', expand: true },
+  'background/unsplash': { paused: true },
+  'widget/bookmark-map': {}, 'widget/css': { input: '.Time {color: red}' },
+  'widget/github': { username: 'test' }, 'widget/greeting': { name: 'Pessoa' },
+  'widget/ipInfo': { refreshInterval: 30 }, 'widget/links': { links: [] },
+  'widget/literature-clock': {}, 'widget/message': { messages: ['One', 'Two'] },
+  'widget/nba': {}, 'widget/notes': { notes: [{ contents: 'First' }, { contents: 'Second' }] },
+  'widget/quote': {}, 'widget/search': {}, 'widget/time': { timeZone: 'America/Sao_Paulo' },
+  'widget/todo': {}, 'widget/weather': {}, 'widget/workHours': { days: [2], startTime: '21:30', endTime: '05:30' },
+};
+for (const { key } of pluginDefinitions.filter(item => !item.webOnly)) {
+  test('v3 editor round trip and removal for ' + key, () => {
+    assert.ok(Object.hasOwn(legacy, key));
+    const widget = key.startsWith('widget/');
+    const slot = widget ? 'widget/old' : 'background';
+    const layout = { ...defaults('en'), version: 3, 'data/old': legacy[key],
+      [slot]: { id: 'old', key, order: 2, display: widget ? { position: 'topLeft' } : { blur: 0, luminosity: 0 } } };
+    const open = input => {
+      const db = DB.init(defaults('en')), cache = DB.init();
+      const actions = editorActions(db, cache, createCatalog(bindings(), x => x));
+      actions.importStore(input);
+      return { db, cache, actions };
+    };
+    const first = open(layout);
+    if (widget) first.actions.setWidgetDisplay('old', { position: 'bottomRight' });
+    else first.actions.setBackgroundDisplay('old', { blur: 7 });
+    const { db, cache, actions } = open(JSON.parse(first.actions.exportStore()));
+    const saved = DB.get(db, slot);
+    assert.equal(saved.key, key);
+    assert.equal(widget ? saved.display.position : saved.display.blur, widget ? 'bottomRight' : 7);
+    assert.deepEqual(JSON.parse(JSON.stringify(DB.get(db, 'data/old'))), legacy[key]);
+    DB.put(cache, 'old', new Blob(['synthetic']));
+    DB.put(cache, 'other', 'keep');
+    if (widget) actions.removeWidget('old');
+    else actions.setBackground('background/colour');
+    assert.equal(DB.get(db, 'data/old'), undefined);
+    assert.equal(DB.get(cache, 'old'), undefined);
+    assert.equal(DB.get(cache, 'other'), 'keep');
+  });
+}
 test('own catalog retains legacy identities, enforces target availability and sorts labels after language changes', () => {
   let translated = false;
   const catalog = createCatalog(bindings({ implementation: true }), text => translated ? ({ Notes: 'AAA', Time: 'ZZZ' }[text] || text) : text);

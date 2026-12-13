@@ -1,5 +1,26 @@
 # Extensões de origem e adaptações
 
+## Auditoria da 1.9.47
+
+A referência de comparação é a 1.9.46, commit [31867d1](https://github.com/thequerobin/super-extensao/tree/31867d1). O código, avisos e histórico das incorporações antigas continuam nesse commit. As seções datadas abaixo descrevem a versão indicada em cada título.
+
+| Caminho a partir do manifesto | Fontes e arquivos instalados | Compatibilidade e créditos |
+| --- | --- | --- |
+| Worker de limpeza | `background.js` carrega o host, `rules.js`, `preferences.js`, `i18n.js` e `cleanup.js`. O popup usa `popup.js` e os editores de `ui/`. `scripts/build-i18n.cjs` combina `_locales/{en,pt_BR}` com `i18n/runtime.js` e o dicionário de literais. | A [limpeza](limpeza-por-site.md) conserva chaves de categorias, listas, datas, pausa, recibos e flags da versão anterior. Saíram as mensagens de avaliações, suporte e publicidade da Kuuloa. A licença da distribuição local histórica 2.0.9 não foi confirmada. |
+| Substituição da Nova guia | `newtab/index.html`, `loader.js`, `main.js`, `main.css` e integração do host. O build parte de `src/main.tsx`, do motor, do editor, do dashboard e dos componentes registrados em `src/plugins/bindings.ts`. | [Inventário dos 21 plugins](newtab-engine.md). Tabliss 2.6.0 foi a referência. Nomes `tabliss/` em dados, exportações e IndexedDB preservam layouts e imagens. A categoria de desculpas do widget de citações consulta um serviço externo em api.tabliss.io. Não é uma fonte de código da compilação. Créditos em [MODIFICATIONS](../newtab/MODIFICATIONS.md) e licença GPL-3.0. |
+| Painel e worker de sincronização | `sync/source/index.js` e `sync/engine/background-entry.js` geram `sync/js/options.js` e `sync/js/background-script.js`. O worker carrega os perfis, agenda as operações e usa o mesmo motor para favoritos e abas. | A árvore versionada do Floccus 5.13.0 foi retirada. A licença MPL-2.0 preservada em `sync/LICENSE.txt` é idêntica à da árvore anterior. A chave de derivação histórica e os formatos de arquivos são necessários para ler os dados. [Contratos, licenças e ressalvas](sync-migration.md). |
+| VPN e página de bloqueio | `vpn/js/service.js` chama o polyfill e o worker de `vpn/runtime/worker.ts`. A interface vem de `vpn/source`, com motor em `vpn/engine`. `vpn-blocked.html` usa `vpn/blocked.js`. As origens de autenticação e o esquema de políticas continuam no manifesto. | Proton identifica o serviço, a autorização e os formatos de conta. Não há servidor de VPN próprio. As bandeiras vêm de flag-icons. Ícones da extensão saem de `icons/super-icon.svg`. [Adaptadores, atribuições e compatibilidade](../vpn/MODIFICATIONS.md), [dependências](vpn-dependencias.md) e licença GPL-3.0. |
+
+Os registros dinâmicos de scripts passam pelo host em `module-host.js`. O autoplay usa `autoplay-main.js` e `autoplay-bridge.js`. A autenticação da VPN usa `vpn-auth-bridge.js` e o relay compilado `vpn/js/transmit.js`. A proteção de abas usa `tab-guard.js` e a página `spare-tab.html`. O popup e os painéis são montados com os templates de `ui/templates` e os scripts de build do projeto.
+
+### Dependências e verificação
+
+O [inventário dos quatro lockfiles](dependencias.tsv) lista pacote, versão, relação, uso e licença declarada. Gere com `node scripts/dependency-inventory.cjs` após instalar as dependências. Inclui pacotes opcionais e de desenvolvimento. No lockfile antigo da Nova guia, o gerador consulta também o manifesto instalado e a licença declarada de fsevents 2.3.2, opcional do macOS. Na raiz, fast-xml-parser (MIT) processa XBEL, jsdom (MIT) simula o DOM, sharp (Apache-2.0) rasteriza os ícones e TypeScript (Apache-2.0) transpila código de testes. As tabelas dos módulos detalham as dependências diretas. O inventário não substitui os avisos de redistribuição.
+
+`npm run check:integrity` examina a versão, arquivos estáticos, imports, referências e dependências travadas. `scripts/check-origins.cjs` procura regressões por nomes de pacotes e caminhos de código. Não identifica por si só a autoria de texto ou de trechos copiados. As pastas ignoradas de dependências de instalações anteriores, inclusive em `vendor`, não são entradas dos builds. O teste de atualização usa `scripts/installed-files.cjs` para montar a extensão sem incluir diretórios de fontes, segredos locais ou pacotes npm.
+
+A investigação de procedência permanece separada dos testes funcionais. Os textos de interface anteriores que continuam em uso, os créditos de terceiros, a apresentação de marcas de provedores e os avisos específicos de dois pacotes Git estão detalhados nos inventários dos módulos. O histórico de licenças não é substituído por uma declaração de autoria exclusiva.
+
 ## Revisão de 10/12/2026 e adaptações na Super Extensão 1.9.7
 
 | Extensão de origem | Referência consultada | Uso nesta versão |

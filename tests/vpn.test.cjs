@@ -206,7 +206,7 @@ test('proxy ownership watcher registers exactly once and reacts when another ext
     '../state': {getCurrentStateIfDefined:()=>({name:'on',proxyEnabled:true}),connectionLifecycle:{guard:()=>()=>true},privacyFault:()=>disconnected.push('network blocked')},
     '../tools/proxy': {hasProxy:async()=>true},
     './connectedServer': { isConnected: async () => true },
-    '../tools/translate': { c: () => ({ t: (parts, ...values) => parts.reduce((text, part, i) => text + part + (values[i] || ''), '') }) },
+    '../tools/translate': {vpnText:key=>key},
   }, { browser: { proxy: { settings: { onChange: { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn) } } } } });
   watcher.initProxySettingsWatcher(); watcher.initProxySettingsWatcher();
   assert.equal(listeners.size, 1);
@@ -265,7 +265,6 @@ test('worker installs its listeners before asynchronous connection restoration s
       getFixedServerConfig: () => ({ rules: { bypassList: [] } }),
       setProxyToWaiterHost: async () => mark('temporary-proxy')(),
     },
-    './tools/sentry': { initSentry: mark('diagnostics') },
     './tools/setupHandleProxyRequest': { setupHandleProxyRequest: mark('requests') },
     './tools/translate': { fetchTranslations: async () => mark('locale')() },
     './tools/triggerPromise': { triggerPromise: promise => pending.push(promise) },
@@ -294,7 +293,7 @@ test('worker installs its listeners before asynchronous connection restoration s
     SuperVpnIndicator: { attach(reader) { indicator = reader; } },
   });
 
-  assert.deepEqual(events.slice(0, 6), ['diagnostics', 'recovery-listener', 'auth', 'messages', 'storage-watch', 'privacy']);
+  assert.deepEqual(events.slice(0, 5), ['recovery-listener', 'auth', 'messages', 'storage-watch', 'privacy']);
   assert.equal(events.includes('temporary-proxy'), false);
   assert.equal(indicator().blocked, true);
   assert.equal(indicator().connectionRevision, 17);

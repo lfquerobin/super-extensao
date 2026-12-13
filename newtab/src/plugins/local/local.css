@@ -1,0 +1,14 @@
+.Image.fullscreen { background: #212121 center / cover no-repeat; }
+.photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
+.photo-preview { display: grid; place-items: center; border-radius: .3em; overflow: hidden; }
+.photo-preview > * { grid-area: 1 / 1; }
+.photo-preview img { width: 100%; }
+.photo-preview button { opacity: 0; }
+.photo-preview:is(:focus-within, :hover) button { opacity: 1; }
+@media (hover: none) { .photo-preview button { opacity: 1; } }
+.Notes [contenteditable] { display: block; white-space: pre-wrap; min-width: 1em; min-height: 1em; }
+.Notes [contenteditable]:empty:not(:focus)::before { content: "✎"; }
+.Time { font-variant-numeric: tabular-nums; }
+.Time hr { border: none; border-block-start: 2px solid currentColor; margin-block: 1rem; }
+.Time.Analogue svg { inline-size: min(10em, 100%); }
+.Time.Analogue { text-align: center; }

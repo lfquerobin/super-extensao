@@ -1,11 +1,6 @@
-import {getCountryAndCoordinates} from '../getLocation';
+import { getCountryAndCoordinates } from "../getLocation";
 
-export const getUserContext = async (tier: number) => {
-	const {country, coordinates} = await getCountryAndCoordinates();
-
-	return {
-		country,
-		location: coordinates,
-		tier,
-	};
-};
+export async function getUserContext(tier:number) {
+  const source = await getCountryAndCoordinates();
+  return { tier, country:source.country, location:source.coordinates };
+}

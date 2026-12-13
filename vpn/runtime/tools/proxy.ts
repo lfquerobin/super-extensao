@@ -19,18 +19,7 @@ import {
 } from "../config";
 import type { ProxyServer, SplitTunnelingConfig } from "../vpn/ConnectionState";
 
-interface PacScript {
-	mode: "pac_script";
-	pacScript: { data: string };
-}
-interface FixedServersProxy {
-	mode: "fixed_servers";
-	rules: {
-		singleProxy: { scheme: "http" | "https"; host: string; port: number };
-		includeOnly?: string[];
-		bypassList: string[];
-	};
-}
+type Fixed = ReturnType<typeof createFixedConfig> & { rules: {includeOnly?:string[]} };
 
 // Browser/auth/WebRTC adapters; the controller owns ordering and confirmation.
 import { chromiumPrediction } from "../../engine/chromium-prediction";
@@ -66,48 +55,30 @@ const getController = () =>
 
 export const invalidateProxyOperations = () => controller?.invalidate();
 export const hasProxy = (): Promise<boolean> => getController().isApplied();
-export const getPacScript = (proxy: FixedServersProxy): PacScript => ({
-	mode: "pac_script",
-	pacScript: createPacScript(proxy, proxyLocalNetworkExclusion).pacScript,
-});
+export function getPacScript(config: Fixed) {
+	return createPacScript(config, proxyLocalNetworkExclusion);
+}
 
-export const getFixedServerConfig = (
-	host: string,
-	port: number,
-	splitTunneling: SplitTunnelingConfig = {},
-): FixedServersProxy => ({
-	...createFixedConfig(host, port, splitTunneling, {
-		scheme,
-		excludeApi: excludeApiFromProxy,
-		apiExclusions: apiDomainsExclusion,
-		localExclusions: proxyLocalNetworkExclusion,
-	}),
-	mode: "fixed_servers",
-});
+export function getFixedServerConfig(host:string, port:number, split:SplitTunnelingConfig = {}):Fixed {
+	return createFixedConfig(host,port,split,{
+		localExclusions:proxyLocalNetworkExclusion,
+		apiExclusions:apiDomainsExclusion,
+		excludeApi:excludeApiFromProxy, scheme,
+	});
+}
 
-export const proxyToServer = async (
-	server: ProxyServer,
-	splitTunneling: SplitTunnelingConfig = {},
-	guard: () => boolean = () => true,
-) => {
-	const config = getFixedServerConfig(
-		server.proxyHost,
-		server.proxyPort,
-		splitTunneling,
-	);
+function policy(server: ProxyServer, split = server.splitTunneling) {
+	const config = getFixedServerConfig(server.proxyHost,server.proxyPort,split);
+	return config.rules.includeOnly ? getPacScript(config) : config;
+}
 
-	return await getController().apply(
-		typeof config.rules.includeOnly === "undefined"
-			? config
-			: getPacScript(config),
-		guard,
-	);
-};
+export function proxyToServer(server: ProxyServer, split:SplitTunnelingConfig, valid:()=>boolean) {
+	return getController().apply(policy(server,split),valid);
+}
 
-export const adoptProxy = (server: ProxyServer, current: () => boolean): Promise<boolean> => {
-	const config = getFixedServerConfig(server.proxyHost, server.proxyPort, server.splitTunneling);
-	return getController().adopt(config.rules.includeOnly === undefined ? config : getPacScript(config), current);
-};
+export function adoptProxy(server:ProxyServer, valid:()=>boolean) {
+	return getController().adopt(policy(server),valid);
+}
 
 export const setProxyToWaiterHost = async (
 	guard: () => boolean = () => true,

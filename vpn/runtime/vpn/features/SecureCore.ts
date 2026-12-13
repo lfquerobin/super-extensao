@@ -1,18 +1,5 @@
-import {secureCoreEnabled} from '../../config';
-import {storedSecureCore} from '../storedSecureCore';
-import {ToggleFeature} from './ToggleFeature';
-import {getFeatureConfig} from './getFeatureConfig';
+import { secureCoreEnabled } from "../../config";
+import { featureEntry } from "../feature-storage";
+import { preference } from "./preference";
 
-export class SecureCore extends ToggleFeature {
-	public static override async create() {
-		return new SecureCore(await getFeatureConfig('secure-core'));
-	}
-
-	override isAvailable() {
-		return secureCoreEnabled;
-	}
-
-	override getCacheItem() {
-		return storedSecureCore;
-	}
-}
+export const SecureCore = preference("secure-core", featureEntry("secure-core"), {value:false}, secureCoreEnabled);

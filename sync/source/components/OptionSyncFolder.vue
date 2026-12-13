@@ -58,7 +58,7 @@
 </template>
 
 <script>
-import { isVivaldi } from "@sync-engine/browser/BrowserDetection";
+import { isVivaldi } from "../folders";
 
 export default {
   emits: ["input"],
@@ -102,7 +102,7 @@ export default {
         return;
       }
       this.mode = 'folder';
-      const BrowserTree = (await import("@sync-engine/browser/BrowserTree"))
+      const BrowserTree = (await import("../folders"))
         .default;
       if (this.value) {
         this.path =
@@ -119,7 +119,7 @@ export default {
       this.folderLoading = true;
       this.folderError = false;
       try {
-        const browser = (await import("@sync-engine/browser-api")).default;
+        const browser = (await import("../bridge")).default;
         const folders = this.filterOutBookmarks((await isVivaldi()) ? await browser.bookmarks.getSubTree("1") : await browser.bookmarks.getTree());
         if (revision === this.folderRevision && this.finder) this.folders = folders;
       } catch {

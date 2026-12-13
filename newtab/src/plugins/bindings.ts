@@ -1,45 +1,25 @@
 /* Super Extensão: implementation adapters; metadata and registration live in newtab/engine/catalog.ts. */
+import { SolidFill, SolidPanel, BlendFill, BlendPanel, LocalPhoto, PhotoPanel } from "./local/backgrounds";
+import { Clock, ClockPanel, ShiftProgress, ShiftPanel, Welcome, NamePanel } from "./local/clocks";
+import { Caption, CaptionPanel, CustomStyle, StylePanel, Scratchpad } from "./local/text";
+import { Activity, AccountPanel, Lookup, LookupPanel } from "./local/web";
+import { BookTime, BookPanel, Quotation, QuotationPanel } from "./local/reading";
 import { Config } from "./types";
-import backgrounds_colour_dashboardComponent from "./backgrounds/colour/Colour";
-import backgrounds_colour_settingsComponent from "./backgrounds/colour/ColourSettings";
 import backgrounds_giphy_dashboardComponent from "./backgrounds/giphy/Giphy";
 import backgrounds_giphy_settingsComponent from "./backgrounds/giphy/GiphySettings";
-import backgrounds_gradient_dashboardComponent from "./backgrounds/gradient/Gradient";
-import backgrounds_gradient_settingsComponent from "./backgrounds/gradient/GradientSettings";
-import backgrounds_image_dashboardComponent from "./backgrounds/image/Image";
-import backgrounds_image_settingsComponent from "./backgrounds/image/ImageSettings";
 import backgrounds_unsplash_dashboardComponent from "./backgrounds/unsplash/Unsplash";
 import backgrounds_unsplash_settingsComponent from "./backgrounds/unsplash/UnsplashSettings";
 import BookmarkMap from "./widgets/bookmarkMap/BookmarkMap";
-import widgets_css_dashboardComponent from "./widgets/css/Css";
-import widgets_css_settingsComponent from "./widgets/css/CssSettings";
-import widgets_github_dashboardComponent from "./widgets/github/GitHub";
-import widgets_github_settingsComponent from "./widgets/github/GitHubSettings";
-import widgets_greeting_dashboardComponent from "./widgets/greeting/Greeting";
-import widgets_greeting_settingsComponent from "./widgets/greeting/GreetingSettings";
 import widgets_ipInfo_dashboardComponent from "./widgets/ipInfo/IpInfo";
 import widgets_ipInfo_settingsComponent from "./widgets/ipInfo/IpInfoSettings";
 import widgets_links_dashboardComponent from "./widgets/links/Links";
 import widgets_links_settingsComponent from "./widgets/links/LinksSettings";
-import widgets_literatureClock_dashboardComponent from "./widgets/literatureClock/LiteratureClock";
-import widgets_literatureClock_settingsComponent from "./widgets/literatureClock/LiteratureClockSettings";
-import widgets_message_dashboardComponent from "./widgets/message/Message";
-import widgets_message_settingsComponent from "./widgets/message/MessageSettings";
 import widgets_nba_dashboardComponent from "./widgets/nba/Nba";
 import widgets_nba_settingsComponent from "./widgets/nba/NbaSettings";
-import { Notes as widgets_notes_dashboardComponent } from "./widgets/notes/Notes";
-import widgets_quote_dashboardComponent from "./widgets/quote/Quote";
-import widgets_quote_settingsComponent from "./widgets/quote/QuoteSettings";
-import widgets_search_dashboardComponent from "./widgets/search/Search";
-import widgets_search_settingsComponent from "./widgets/search/SearchSettings";
-import widgets_time_dashboardComponent from "./widgets/time/Time";
-import widgets_time_settingsComponent from "./widgets/time/TimeSettings";
 import widgets_todo_dashboardComponent from "./widgets/todo/Todo";
 import widgets_todo_settingsComponent from "./widgets/todo/TodoSettings";
 import widgets_weather_dashboardComponent from "./widgets/weather/Weather";
 import widgets_weather_settingsComponent from "./widgets/weather/WeatherSettings";
-import widgets_workHours_dashboardComponent from "./widgets/workHours/WorkHours";
-import widgets_workHours_settingsComponent from "./widgets/workHours/WorkHoursSettings";
 export const bindings = new Map<
   string,
   Pick<Config, "dashboardComponent" | "settingsComponent">
@@ -47,8 +27,8 @@ export const bindings = new Map<
   [
     "background/colour",
     {
-      dashboardComponent: backgrounds_colour_dashboardComponent,
-      settingsComponent: backgrounds_colour_settingsComponent,
+      dashboardComponent: SolidFill,
+      settingsComponent: SolidPanel,
     },
   ],
   [
@@ -61,15 +41,15 @@ export const bindings = new Map<
   [
     "background/gradient",
     {
-      dashboardComponent: backgrounds_gradient_dashboardComponent,
-      settingsComponent: backgrounds_gradient_settingsComponent,
+      dashboardComponent: BlendFill,
+      settingsComponent: BlendPanel,
     },
   ],
   [
     "background/image",
     {
-      dashboardComponent: backgrounds_image_dashboardComponent,
-      settingsComponent: backgrounds_image_settingsComponent,
+      dashboardComponent: LocalPhoto,
+      settingsComponent: PhotoPanel,
     },
   ],
   [
@@ -86,22 +66,22 @@ export const bindings = new Map<
   [
     "widget/css",
     {
-      dashboardComponent: widgets_css_dashboardComponent,
-      settingsComponent: widgets_css_settingsComponent,
+      dashboardComponent: CustomStyle,
+      settingsComponent: StylePanel,
     },
   ],
   [
     "widget/github",
     {
-      dashboardComponent: widgets_github_dashboardComponent,
-      settingsComponent: widgets_github_settingsComponent,
+      dashboardComponent: Activity,
+      settingsComponent: AccountPanel,
     },
   ],
   [
     "widget/greeting",
     {
-      dashboardComponent: widgets_greeting_dashboardComponent,
-      settingsComponent: widgets_greeting_settingsComponent,
+      dashboardComponent: Welcome,
+      settingsComponent: NamePanel,
     },
   ],
   [
@@ -121,15 +101,15 @@ export const bindings = new Map<
   [
     "widget/literature-clock",
     {
-      dashboardComponent: widgets_literatureClock_dashboardComponent,
-      settingsComponent: widgets_literatureClock_settingsComponent,
+      dashboardComponent: BookTime,
+      settingsComponent: BookPanel,
     },
   ],
   [
     "widget/message",
     {
-      dashboardComponent: widgets_message_dashboardComponent,
-      settingsComponent: widgets_message_settingsComponent,
+      dashboardComponent: Caption,
+      settingsComponent: CaptionPanel,
     },
   ],
   [
@@ -139,26 +119,26 @@ export const bindings = new Map<
       settingsComponent: widgets_nba_settingsComponent,
     },
   ],
-  ["widget/notes", { dashboardComponent: widgets_notes_dashboardComponent }],
+  ["widget/notes", { dashboardComponent: Scratchpad }],
   [
     "widget/quote",
     {
-      dashboardComponent: widgets_quote_dashboardComponent,
-      settingsComponent: widgets_quote_settingsComponent,
+      dashboardComponent: Quotation,
+      settingsComponent: QuotationPanel,
     },
   ],
   [
     "widget/search",
     {
-      dashboardComponent: widgets_search_dashboardComponent,
-      settingsComponent: widgets_search_settingsComponent,
+      dashboardComponent: Lookup,
+      settingsComponent: LookupPanel,
     },
   ],
   [
     "widget/time",
     {
-      dashboardComponent: widgets_time_dashboardComponent,
-      settingsComponent: widgets_time_settingsComponent,
+      dashboardComponent: Clock,
+      settingsComponent: ClockPanel,
     },
   ],
   [
@@ -178,8 +158,8 @@ export const bindings = new Map<
   [
     "widget/workHours",
     {
-      dashboardComponent: widgets_workHours_dashboardComponent,
-      settingsComponent: widgets_workHours_settingsComponent,
+      dashboardComponent: ShiftProgress,
+      settingsComponent: ShiftPanel,
     },
   ],
 ]);

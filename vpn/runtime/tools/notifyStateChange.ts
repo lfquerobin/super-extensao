@@ -1,19 +1,8 @@
-import type {ChangeStateMessage} from './broadcastMessage';
-import {broadcastMessage} from './broadcastMessage';
+import { broadcastMessage, type ChangeStateMessage } from "./broadcastMessage";
+import type { ConnectionState } from "../vpn/ConnectionState";
 
-export function notifyStateChange(
-	state: ChangeStateMessage['data']['state'],
-	data: any = {},
-): void {
-	if (data.error instanceof Error) {
-		data.error = {
-			message: data.error.message,
-			stack: data.error.stack,
-		};
-	}
-
-	broadcastMessage('changeState', {
-		state,
-		...data,
-	});
+export function notifyStateChange(state: ChangeStateMessage["data"]["state"], detail: ConnectionState["data"] = {}) {
+  const {server, error} = detail;
+  const message = error instanceof Error ? {message:error.message} : error;
+  broadcastMessage<ChangeStateMessage>("changeState", {state, server, error:message});
 }

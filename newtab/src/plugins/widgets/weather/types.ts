@@ -1,27 +1,20 @@
-import { API } from "../../types";
-import { Conditions } from "./conditions";
-
-export type Coordinates = {
+import type { API } from "../../types";
+export interface Coordinates {
   latitude?: number;
   longitude?: number;
-};
-
-export type Data = Coordinates & {
+}
+export interface Data extends Coordinates {
   name?: string;
   showDetails: boolean;
-  units: "auto" | "si" | "us"; // `auto` has been removed, but may still be present in settings
-};
-
-export type Cache =
-  | {
-      timestamp: number;
-      conditions: Conditions[];
-    }
-  | undefined;
-
+  units: "auto" | "si" | "us";
+}
+export interface Reading {
+  temperature: number;
+  apparentTemperature: number;
+  humidity: number;
+  timestamp: number;
+  weatherCode: number;
+}
+export type Cache = { conditions: Reading[]; timestamp: number; place?: string };
 export type Props = API<Data, Cache>;
-
-export const defaultData: Data = {
-  showDetails: false,
-  units: "si",
-};
+export const defaults: Data = { units: "si", showDetails: false };

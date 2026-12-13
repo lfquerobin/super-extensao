@@ -1,54 +1,100 @@
-import React, { FC } from "react";
+import React, { useState } from "react";
+import { Icon } from "../../../views/shared";
+import { t } from "../../../locales/ui";
+import { useKeyPress } from "../../../hooks";
+import { Props, defaultData, Task, visibleTasks } from "./types";
+import "./TodoList.sass";
 
-import { useKeyPress, useSavedReducer, useToggle } from "../../../hooks";
-import { DownIcon, Icon, UpIcon, ExpandIcon } from "../../../views/shared";
-import { addTodo, removeTodo, toggleTodo, updateTodo } from "./actions";
-import { reducer, State } from "./reducer";
-import TodoList from "./TodoList";
-import { defaultData, Props } from "./types";
-
-const Todo: FC<Props> = ({ data = defaultData, setData }) => {
-  const [showCompleted, toggleShowCompleted] = useToggle();
-  const [showMore, toggleShowMore] = useToggle();
-
-  const setItems = (items: State) => setData({ ...data, items });
-  const dispatch = useSavedReducer(reducer, data.items, setItems);
-
-  const items = data.items.filter((item) => !item.completed || showCompleted);
-  const show = !showMore ? data.show : undefined;
-
-  const keyBind = data.keyBind ?? "T";
+export default function Todo({ data, setData }: Props) {
+  const state = { ...defaultData, ...data };
+  const { items, show, keyBind = "T" } = state;
+  const [completed, toggle] = useState(false);
+  const [all, showAll] = useState(false);
+  const [adding, add] = useState(false);
+  const save = (items: Task[]) => setData({ ...state, items });
   useKeyPress(
-    (event: KeyboardEvent) => {
-      event.preventDefault();
-      dispatch(addTodo());
+    (e) => {
+      if (e.repeat || e.target instanceof HTMLSelectElement) return;
+      e.preventDefault();
+      add(true);
     },
-    [keyBind.toUpperCase(), keyBind.toLowerCase()],
+    [keyBind.toUpperCase(), keyBind.toLowerCase()]
   );
-
+  const list = visibleTasks(items, completed, 0);
   return (
     <div className="Todo">
-      <TodoList
-        items={items}
-        onToggle={(...args) => dispatch(toggleTodo(...args))}
-        onUpdate={(...args) => dispatch(updateTodo(...args))}
-        onRemove={(...args) => dispatch(removeTodo(...args))}
-        show={show}
-      />
-
+      <div className="TodoList">
+        {visibleTasks(list, true, all ? 0 : show).map((item) => {
+          const patch = (change: Partial<Task>) =>
+            save(items.map((entry) => (entry.id === item.id ? { ...entry, ...change } : entry)));
+          const remove = () => save(items.filter((entry) => entry.id !== item.id));
+          return (
+            <div className="TodoItem" key={item.id}>
+              <button
+                title={t("Task completed")}
+                aria-pressed={item.completed}
+                onClick={() => patch({ completed: !item.completed })}
+              >
+                <Icon name={item.completed ? "check-circle" : "circle"} />
+              </button>
+              <input
+                aria-label={t("Task")}
+                defaultValue={item.contents}
+                key={item.contents}
+                style={{ width: Math.max(4, item.contents.length + 1) + "ch" }}
+                onBlur={(e) => {
+                  const contents = e.currentTarget.value;
+                  if (!contents.trim()) remove();
+                  else if (contents !== item.contents) patch({ contents });
+                }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape") e.currentTarget.value = item.contents;
+                  if (["Enter", "Escape"].includes(e.key)) {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              <button title={t("Remove task")} onClick={remove}>
+                <Icon name="x" />
+              </button>
+            </div>
+          );
+        })}
+        {adding && (
+          <input
+            autoFocus
+            aria-label={t("Add task")}
+            onBlur={(e) => {
+              const contents = e.currentTarget.value;
+              if (contents.trim()) save([...items, { id: crypto.randomUUID(), contents, completed: false }]);
+              add(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") e.currentTarget.value = "";
+              if (e.key === "Escape" || e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        )}
+      </div>
       <div>
-        <a onClick={() => dispatch(addTodo())}>
-          <ExpandIcon />
-        </a>{" "}
-        <a onClick={toggleShowCompleted}>
-          <Icon name={showCompleted ? "check-circle" : "circle"} />
-        </a>{" "}
-        {items.length > data.show && (
-          <a onClick={toggleShowMore}>{showMore ? <UpIcon /> : <DownIcon />}</a>
+        <button title={t("Add task")} onClick={() => add(true)}>
+          <Icon name="plus" />
+        </button>
+        <button title={t("Show completed tasks")} aria-pressed={completed} onClick={() => toggle(!completed)}>
+          <Icon name={completed ? "check-circle" : "circle"} />
+        </button>
+        {show > 0 && list.length > show && (
+          <button title={t("Show all tasks")} aria-expanded={all} onClick={() => showAll(!all)}>
+            <Icon name={all ? "chevron-up" : "chevron-down"} />
+          </button>
         )}
       </div>
     </div>
   );
-};
-
-export default Todo;
+}

@@ -174,7 +174,7 @@ function serviceFixture(request) {
   '../../config':{tokenDuration:3600},'../../api':api,
   '../../state':{getCurrentState:()=>state,checkProxyConnection:()=>events.push(['verify-proxy']),disconnect:()=>events.push(['disconnect']),logOut:()=>events.push(['logout']),reportNetworkFailure:()=>events.push(['network']),requestConnectionRecovery:async()=>events.push(['recover'])},
   '../../vpn/initAuthInterceptor':{initAuthInterceptor:()=>events.push(['interceptor'])},'../../tools/getErrorMessage':{getErrorAsString:()=> 'service error'},
-  '../../tools/sentry':{handleError:()=>events.push(['error'])},'../../tools/triggerPromise':{triggerPromise:value=>Promise.resolve(value).catch(()=>{})},
+  '../../tools/failures':{handleError:()=>events.push(['error'])},'../../tools/triggerPromise':{triggerPromise:value=>Promise.resolve(value).catch(()=>{})},
  };
  const filename=path.resolve(__dirname,'../vpn/runtime/account/credentials/credentialStore.ts'),exports={};
  const code=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;

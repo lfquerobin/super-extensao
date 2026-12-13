@@ -2,7 +2,16 @@
 
 Os perfis de favoritos do **Google Drive** e, desde a 1.9.7, do **Git** executam o núcleo de `sync/engine` ao usar **Sincronizar**, as ações direcionais ou o agendamento já configurado. O painel de comparação introduzido em 1.5.19 foi removido. As funções de comparação sem escrita permanecem apenas como diagnóstico interno/testes.
 
-Os perfis de **abas** continuam no Floccus adaptado. Desde a 1.7.36, somente Google Drive e Git estão disponíveis; perfis dos demais serviços ficam desativados e preservados para backup/remoção. Cadastro, autenticação interativa, armazenamento dos perfis e a estrutura de agendamento ainda usam a camada de compatibilidade Floccus. O algoritmo de reconciliação, o transporte Drive, a aplicação local e o diário de execução dos perfis atendidos são próprios.
+Os perfis de **abas** e **favoritos** do Git e do Drive usam a mesma fila e o mesmo diário. Somente esses dois provedores são executáveis. Perfis de serviços retirados ficam desativados e disponíveis para backup ou remoção. O worker e a interface usam apenas a árvore de dependências do pacote de sincronização e a raiz do projeto.
+
+## Migração dos perfis e das abas
+
+O módulo lê diretamente `superSync:accounts` em objeto ou JSON, inclusive registros duplamente serializados. As gravações combinam o estado mais recente com os campos alterados sob o Web Lock da origem da extensão. Os valores de `bookmarks[id].cache` e `bookmarks[id].mappings` alimentam o primeiro plano. O desbloqueio verifica o hash e decifra todos os perfis antes da única gravação que também remove o bloqueio. O literal FLOCCUS é o salt histórico de verificação.
+
+Cada janela corresponde a uma pasta, cada grupo a uma subpasta e cada aba a um item. As chaves locais continuam no formato window-ID, group-ID e ID da aba. O navegador controla os títulos das páginas. Para URL inalterada, o motor mantém o título confirmado e evita recarregar a página. A ordem dentro da janela e dos grupos segue os índices das abas. A ordem das janelas fica no mapeamento, pois o Chromium não oferece ordenação global de janelas.
+
+A leitura omite janelas privadas e a aba de reserva. Com a opção de ignorar abas fixadas, conserva a última versão sincronizada da aba e não escreve nela. Para criar grupos e janelas, usa uma aba temporária identificada por um marcador aleatório registrado no plano antes de abrir a aba. Uma alteração divergente interrompe a execução para evitar aplicar o restante do plano ao destino errado. Alterações compostas interrompidas no meio de chamadas do Chromium e retomada de uma continuação antiga em IndexedDB ainda exigem validação. Os dados antigos não são apagados no carregamento.
+
 
 ## Fluxo
 
@@ -39,7 +48,7 @@ Cada publicação usa como pai o commit lido para montar o plano. O transporte c
 
 O diário registra o identificador do commit antes do push. Se a resposta sumir, a próxima execução reconhece o conteúdo exato ou comprova que o commit consta do histórico lido. Se houver mudanças posteriores e nenhum passo local em dúvida, o diário permite recalcular a partir do último checkpoint. Quando a confirmação não for possível com o histórico disponível e o conteúdo já tiver mudado, o perfil sinaliza conflito de recuperação e conserva os dados e os backups. A leitura para **Verificar alterações** também funciona em branch ainda inexistente.
 
-Os perfis de favoritos com pastas locais sobrepostas seguem a mesma restrição do núcleo do Google Drive. O transporte HTTP de Git e o formato HTML reaproveitam componentes do Floccus. [Mudanças da origem](atualizacoes-origens.md).
+Os perfis de favoritos com pastas locais sobrepostas seguem a mesma restrição do núcleo do Google Drive. O transporte usa isomorphic-git sobre HTTP, com objetos de árvore em memória. Ele altera apenas o caminho configurado. O leitor de HTML Netscape usa eventos do htmlparser2, valida a estrutura e preserva IDs e o marcador highestId. [Mudanças da origem](atualizacoes-origens.md).
 
 ## Formato e concorrência no Drive
 
@@ -80,7 +89,11 @@ Mudar pasta, arquivo ou autorização altera o escopo e impede aplicar uma recup
 | `crypto.cjs` | Envelope criptográfico compatível e identificação do escopo |
 | `local.cjs` | Operações de favoritos e recuperação por checkpoint |
 | `runner.cjs` | Planejamento, backup, execução e confirmação |
-| `background-entry.js` | Compatibilidade de perfis, comandos, agendamento, status e cancelamento |
+| `background-entry.js` | Fila de execução, status e cancelamento |
+| `profiles.cjs`, `controller.cjs`, `schedule.cjs` | Persistência, eventos, mensagens, alarmes e retentativas |
+| `authorize.cjs` | Autorização Google com PKCE S256 e verificação do retorno |
+| `git.js`, `html.cjs` | Git HTTP, leitura e escrita Netscape |
+| `tabs.cjs` | Janelas, grupos, abas protegidas e operações locais |
 
 Na raiz:
 
@@ -99,7 +112,7 @@ npm test
 
 A suíte cobre envio/recebimento, edições concorrentes, movimentação, ordem, exclusões, identidade na migração, arquivos novos, criptografia compatível, dois dispositivos simulados e falhas antes/depois dos checkpoints de armazenamento. O transporte de produção é exercitado contra respostas HTTP simuladas, incluindo precondição rejeitada e limpeza do bloqueio após cancelamento.
 
-Ainda faltam testes com uma conta Google real, interrupção real do worker, volume elevado, restauração por interface, validação do Git em dois perfis de navegador e migração dos perfis de abas. A raiz geral do navegador é suportada: as pastas permanentes são identificadas pelos papéis nativos e mantidas na posição original, com títulos canônicos compatíveis com o motor anterior. Apenas seu conteúdo é modificado. Itens comuns soltos na raiz do arquivo remoto são acomodados em Outros favoritos; a mudança é persistida no XBEL. Pastas permanentes ausentes no remoto são mantidas localmente, e tentativas de aninhá-las são recusadas antes de escrever conteúdo. Favoritos gerenciados por política continuam recusados; para esses casos selecione uma pasta modificável. Os limites de 20 MB, 100 mil nós e profundidade limitada permanecem. A aplicação local privilegia checkpoints por operação; o desempenho de importações grandes precisa ser medido.
+Ainda faltam testes com uma conta Google real, interrupção real do worker, volume elevado, restauração por interface, validação do Git em dois perfis de navegador e migração de sessões de abas em dispositivos reais. A raiz geral do navegador é suportada: as pastas permanentes são identificadas pelos papéis nativos e mantidas na posição original, com títulos canônicos compatíveis com o motor anterior. Apenas seu conteúdo é modificado. Itens comuns soltos na raiz do arquivo remoto são acomodados em Outros favoritos; a mudança é persistida no XBEL. Pastas permanentes ausentes no remoto são mantidas localmente, e tentativas de aninhá-las são recusadas antes de escrever conteúdo. Favoritos gerenciados por política continuam recusados; para esses casos selecione uma pasta modificável. Os limites de 20 MB, 100 mil nós e profundidade limitada permanecem. A aplicação local privilegia checkpoints por operação; o desempenho de importações grandes precisa ser medido.
 
 [Validação pendente](validacao.md) · [Roteiro](../PROXIMOS-PASSOS.md)
 

@@ -1,4 +1,4 @@
-# Interface de sincronização — referência 1.7.39
+# Interface de sincronização
 
 ## Componentização e Vue 3
 
@@ -6,7 +6,7 @@ As telas usam os componentes `Ui*` do catálogo comum para campos nativos, cart�
 
 O registro ocorre em `sync/source/index.js`. Para mudar um controle comum, altere o adaptador ou o catálogo, em vez de replicar a implementação em cada provedor. Na 1.7.39, perfis e conexões adotam gravação automática; backup, autorização e motores mantêm suas fronteiras existentes. [Catálogo, fontes e compilação](ui-components.md).
 
-A aplicação fica em `sync/source`. Os perfis de favoritos do Google Drive e do Git executam o núcleo próprio de `sync/engine` pelo worker. Os perfis de abas usam o Floccus adaptado de `vendor/floccus-source`. O bloco de comparação foi removido em 1.6.0. Cadastro, autenticação interativa e comandos da interface mantêm a camada de compatibilidade.
+A aplicação em `sync/source` utiliza o motor em `sync/engine` para todos os perfis de Git e Google Drive. O controle de abertura, autorização e atualização do perfil usa os mesmos IDs e os mesmos campos dos dados anteriores.
 
 ## Telas
 
@@ -33,13 +33,13 @@ Os novos perfis chegam sem agendamento. Abra cada perfil pelo botão de configur
 
 ## Compatibilidade e origem
 
-Na 1.7.36, `sync/providers.cjs` define Google Drive e Git como os únicos provedores disponíveis. O worker bloqueia sincronização, verificação e agendamento dos demais; ao carregar/desbloquear, desativa seus gatilhos preservando configuração, credenciais e armazenamento. Perfis antigos aparecem desativados, permitem backup e remoção confirmada, mas não edição, autorização ou sincronização. Backups com qualquer serviço removido são recusados por inteiro antes de criar perfis. O campo OAuth Dropbox antigo é preservado no armazenamento, sem exibi-lo. Adaptadores históricos e licenças permanecem na fonte para leitura dos dados antigos.
+Na 1.7.36, `sync/providers.cjs` define Google Drive e Git como os únicos provedores disponíveis. O worker bloqueia sincronização, verificação e agendamento dos demais; ao carregar/desbloquear, desativa seus gatilhos preservando configuração, credenciais e armazenamento. Perfis antigos aparecem desativados, permitem backup e remoção confirmada, mas não edição, autorização ou sincronização. Backups com qualquer serviço removido são recusados por inteiro antes de criar perfis. O campo OAuth Dropbox antigo é preservado no armazenamento, sem exibi-lo. Perfis históricos são lidos como dados. A leitura independe de adaptadores dos serviços removidos.
 
 As chaves `superSync:`, os IDs de perfil, os formatos de importação/exportação, alarmes e mensagens `super-sync` foram mantidos. Atualizar a interface não exige migração nem recriação de perfis. A edição grava automaticamente alterações válidas, sem confirmação por Salvar. A fila serializa as gravações, mantém o último valor e aguarda a conclusão antes de navegar. Falhas mantêm o campo preenchido com opção de nova tentativa. Selecionar uma pasta já aplica seu ID; fechar o diálogo não desfaz a seleção. A senha de criptografia é um campo mascarado com gravação automática, inclusive ao limpá-lo. As telas de perfis e credenciais só montam após consultar o bloqueio do motor.
 
-A interface usa Vue 3 e inclui formulários e fluxos de autenticação adaptados do Floccus, sob MPL-2.0. Não é uma reimplementação integral de todos os componentes. Os créditos, licença e fonte original continuam disponíveis em `sync/LICENSE.txt`, `sync/MODIFICATIONS.md` e `vendor/floccus-source`.
+Os campos de Git e Drive compartilham a tela de opções. Os controles comuns estão em `components/profileControls.js`. O catálogo bilíngue em `catalog.cjs` e as mensagens de produto em `messages.js` atendem inglês e português brasileiro. O login valida origem, caminho e estado da resposta e troca o código de uso único com PKCE S256. O token de acesso permanece na memória durante a consulta do nome do usuário.
 
-`sync/source/store/actions.js` é a fronteira dos comandos com o motor existente. A compilação resolve `@sync-engine` para `vendor/floccus-source/src/lib`. Os componentes de pastas, tradução e autorização ainda usam auxiliares dessa API; a futura troca do motor precisará substituir esses contratos também.
+A integração UI e worker usa `store/actions.js`, `bridge.js` e `engine/controller.cjs`. Os créditos e termos históricos de componentes adaptados do Floccus permanecem em `sync/LICENSE.txt` e `sync/MODIFICATIONS.md`. A tela de cadastro separa os campos compartilhados das credenciais específicas de cada provedor e descarta os segredos ao trocar de serviço. Os cartões calculam o estado do perfil a partir dos registros persistidos, permitem cancelar uma sincronização em curso e solicitam confirmação para aplicar um sentido único. Os dois componentes foram reimplementados para a API atual.
 
 ## Compilar
 
@@ -57,7 +57,7 @@ npm test
 
 `build:sync` gera `sync/js/options.js`, `sync/js/options.css` e os recursos de fonte, copia `sync/source/interface.css` para `sync/theme.css` e recompila `popup-panels.css`. O worker é recompilado separadamente por `npm run build:sync-engine`, a partir de `sync/engine/background-entry.js`. Os arquivos compilados ficam no repositório; instalar a extensão descompactada não exige Node.js.
 
-Para alterar as telas, edite `sync/source`, e não as telas antigas em `vendor/floccus-source/src/ui`. A compilação atual usa `scripts/sync-webpack.cjs`, com dependências próprias em `sync/package.json`; `setup:sync` instala essa árvore e a do motor legado. As configurações webpack em `vendor/floccus-source` são históricas e não fazem parte do pipeline suportado da extensão.
+Para alterar as telas, edite `sync/source`. A configuração em `scripts/sync-webpack.cjs` rejeita a entrada de arquivos do diretório vendor no grafo. O comando `setup:sync` usa o lockfile do próprio pacote.
 
 ## Validação
 

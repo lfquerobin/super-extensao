@@ -1,13 +1,9 @@
-import {timeoutAfter} from '../../tools/delay';
-import {getInfoFromBackground} from '../../tools/getInfoFromBackground';
-import {BackgroundData} from '../../messaging/MessageType';
-import {milliSeconds} from '../../tools/milliSeconds';
-import {InitUserError} from '../../account/InitUserError';
+import { timeoutAfter } from "../../tools/delay";
+import { sendMessageToBackground } from "../../tools/sendMessageToBackground";
+import { BackgroundData } from "../../messaging/MessageType";
+import { InitUserError } from "../InitUserError";
+import type { PmUser } from "./PmUser";
 
-export const getPmUserFromBackground = async (maxMilliSeconds?: number) =>
-	await timeoutAfter(
-		getInfoFromBackground(BackgroundData.PM_USER),
-		maxMilliSeconds ?? milliSeconds.fromSeconds(30),
-		'User loading timed out',
-		InitUserError,
-	);
+export function getPmUserFromBackground(deadline = 30_000) {
+  return timeoutAfter(sendMessageToBackground<PmUser>(BackgroundData.PM_USER), deadline, "VpnWorkerTimedOut", InitUserError);
+}

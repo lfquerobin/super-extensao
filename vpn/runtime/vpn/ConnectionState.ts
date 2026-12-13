@@ -1,82 +1,38 @@
-import type {ProxyInfo} from '../proxy';
-import type {ProxyAuthentication} from './ProxyAuthentication';
-import type {ApiError} from '../api';
-import type {SettingChange} from '../messaging/MessageType';
-import type {Credentials} from '../account/credentials/Credentials';
-import type {SplitTunnelingMode} from './WebsiteFilter';
-import OnAuthRequiredDetails = chrome.webRequest.OnAuthRequiredDetails;
-import OnRequestDetails = browser.proxy._OnRequestDetails;
+import type { ApiError } from "../api";
+import type { Credentials } from "../account/credentials/Credentials";
+import type { SettingChange } from "../messaging/MessageType";
+import type { SplitTunnelingMode } from "./WebsiteFilter";
 
-/* c8 ignore start */
-
-export interface ServerSummary {
-	id: string | number;
-	name: string;
-	entryCountry?: string;
-	exitIp: string;
-	exitCountry: string;
-	exitCity: string | null | undefined;
-	exitEnglishCity: string | null | undefined;
-	secureCore: boolean | undefined;
-}
-
-export interface SplitTunnelingConfig {
-	mode?: SplitTunnelingMode;
-	filteredDomains?: string[];
-}
-
-export interface ProxyServer extends ServerSummary {
-	proxyHost: string;
-	proxyPort: number;
-	splitTunneling?: SplitTunnelingConfig;
-}
-
-export interface StateDefinition {
-	name: string;
-	proxyEnabled?: boolean;
-	init?(oldState?: ConnectionState): void;
-	refreshState?(): void;
-	checkConnectingState?(time: number): void;
-	setCredentials?(credentials: Credentials | undefined): void;
-	connectCurrentServer?(): Promise<boolean>;
-	handleProxyRequest?(
-		requestInfo: OnRequestDetails,
-	): ProxyInfo | Promise<ProxyInfo>;
-	handleProxyAuthentication?(
-		requestInfo: OnAuthRequiredDetails,
-	): Promise<ProxyAuthentication | undefined>;
-	setOption?(type: SettingChange, data: any): void | Promise<void>;
-}
-
-export interface ErrorDump {
-	message: string;
-	stack?: string;
-}
-
-export interface ConnectionState extends StateDefinition {
-	initializedAt: number;
-	data: {
-		error?: ApiError | Error | ErrorDump;
-		server?: ProxyServer;
-		credsTry?: number;
-		credsData?: {
-			Username: string;
-			Password: string;
-		};
-		starting?: boolean;
+export type SplitTunnelingConfig = {mode?: SplitTunnelingMode; filteredDomains?: string[]};
+export type ProxyServer = {
+  id: string | number;
+  name: string;
+  proxyHost: string;
+  proxyPort: number;
+  secureCore?: boolean;
+  entryCountry?: string;
+  exitCountry: string;
+  exitCity?: string | null;
+  exitEnglishCity?: string | null;
+  exitIp: string;
+  splitTunneling?: SplitTunnelingConfig;
+};
+export type ErrorDump = {message:string; stack?:string};
+export interface ConnectionState {
+  initializedAt: number;
+  name: string;
+  proxyEnabled?: boolean;
+  data: {
+    server?: ProxyServer;
     blocked?: boolean;
-	};
-}
-
-export type ConnectionStateSwitch = StateDefinition & Partial<ConnectionState>;
-
-/* c8 ignore stop */
-
-/**
- * Type guard to ensure contextual type compliance while still allowing custom properties and their type inference.
- */
-export function asConnectionStateSwitch<T extends Record<string, any>>(
-	value: T & ConnectionStateSwitch,
-): T & ConnectionStateSwitch {
-	return value;
+    starting?: boolean;
+    error?: ApiError | Error | ErrorDump;
+    credsData?: Pick<Credentials, 'Username' | 'Password'>;
+    credsTry?: number;
+  };
+  setOption?(key: SettingChange, config: SplitTunnelingConfig): Promise<void>;
+  refreshState?(): Promise<void>;
+  checkConnectingState?(time: number): void;
+  connectCurrentServer?(): Promise<boolean>;
+  setCredentials?(credentials?: Credentials): void;
 }

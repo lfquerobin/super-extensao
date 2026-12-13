@@ -1,36 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Layout adapted from Tabliss 2.6.0, Joël Shepherd and contributors.
 .Dashboard
     overflow: hidden
+    --page-ink: #fff
+    --page-paper: #000
+    background-color: var(--page-paper)
+    color: var(--page-ink)
 
-    svg
-        filter: drop-shadow(0 0 0.5rem rgba(0, 0, 0, 0.25))
+    &.light
+        --page-ink: #111
+        --page-paper: #fff
 
-    a
+    :where(a, input)
         color: inherit
 
     input
-        color: inherit
+        border-color: var(--page-ink)
+
         &::placeholder
-            color: inherit
-            opacity: 0.5
+            opacity: .5
+            color: currentColor
 
-    &.light
-        background-color: white
-        color: #111
-        .theme-fill
-            fill: #111
-        .theme-stroke
-            stroke: #111
-        input
-            border-color: #111
+    svg
+        filter: drop-shadow(0 0 .5rem #0004)
 
-    &.dark
-        background-color: black
-        color: white
-        .theme-fill
-            fill: white
-        .theme-stroke
-            stroke: white
-        input
-            border-color: white
+    .theme-fill
+        fill: var(--page-ink)
+
+    .theme-stroke
+        stroke: var(--page-ink)

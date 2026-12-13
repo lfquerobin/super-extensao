@@ -40,9 +40,9 @@ npm run build:vpn-ui
 npm test
 ```
 
-Para reconstruir também o motor, use `npm run build:vpn`. Esse comando preserva `vpn/source`, recompila o worker e os recursos originais, recompila a interface própria e atualiza os estilos compartilhados. `npm run build:sync` continua reconstruindo somente a interface da sincronização e os estilos dos painéis.
+Para reconstruir também o motor, use `npm run build:vpn`. Esse comando recompila o worker, o relay de login e a interface, copia as bandeiras do pacote `flag-icons` e atualiza os estilos compartilhados. `npm run build:sync` continua reconstruindo somente a interface da sincronização e os estilos dos painéis.
 
-A entrada integrada é `vpn/interface.js`; `vpn/interface.html` oferece a mesma interface em página independente. A licença GPL-3.0 e o código-fonte Proton continuam em `vpn/LICENSE`, `vpn/runtime` e nos avisos de integração.
+A entrada integrada é `vpn/interface.js`. A página `vpn/interface.html` oferece a mesma interface independente. A licença GPL-3.0 permanece em `vpn/LICENSE`. Consulte as [origens, adaptações e declarações preservadas](../vpn/MODIFICATIONS.md).
 
 ## Validação
 

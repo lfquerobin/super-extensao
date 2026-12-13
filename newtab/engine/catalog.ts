@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Plugin identities and descriptions retained from Tabliss 2.6.0. */
+ * Plugin identities retained from Tabliss 2.6.0. */
 export interface PluginDefinition {
   key: string;
   name: string;
@@ -18,29 +18,29 @@ export const pluginDefinitions: readonly PluginDefinition[] = [
   {
     key: "background/colour",
     name: "Solid Colour",
-    description: "Add a splash of colour.",
+    description: "Choose one background color.",
   },
   {
     key: "background/giphy",
     name: "GIPHY",
-    description: "Hurt your eyes in every new tab.",
+    description: "Show animated GIFs that match your tags.",
     supportsBackdrop: true,
   },
   {
     key: "background/gradient",
     name: "Colour Gradient",
-    description: "Add more splashes of colour.",
+    description: "Blend two colors at the angle you choose.",
   },
   {
     key: "background/image",
     name: "Upload Images",
-    description: "See your own images.",
+    description: "Rotate through pictures on this device.",
     supportsBackdrop: true,
   },
   {
     key: "background/unsplash",
     name: "Unsplash",
-    description: "Who has time to find their own images.",
+    description: "Find photos by topic, collection or search.",
     supportsBackdrop: true,
   },
   {
@@ -51,83 +51,83 @@ export const pluginDefinitions: readonly PluginDefinition[] = [
   {
     key: "widget/css",
     name: "Custom CSS",
-    description: "Make your new tab more style-ish (advanced users).",
+    description: "Customize dashboard styles with your own CSS.",
   },
   {
     key: "widget/github",
     name: "GitHub Calendar",
-    description: "Get motivated by green squares.",
+    description: "View a GitHub profile’s contribution calendar.",
   },
   {
     key: "widget/greeting",
     name: "Greeting",
-    description: "Be personally greeted all day.",
+    description: "Display a greeting based on the time of day.",
   },
   {
     key: "widget/ipInfo",
     name: "IP Info",
-    description: "Displays data on your IP and location",
+    description: "Check your public IP address, city and country.",
   },
   {
     key: "widget/js",
     name: "Custom JS",
-    description: "Program in your program.",
+    description: "Run JavaScript on the web dashboard.",
     webOnly: true,
   },
   {
     key: "widget/links",
     name: "Quick Links",
-    description: "I heard you like bookmarks.",
+    description: "Open saved addresses with a click or a shortcut.",
   },
   {
     key: "widget/literature-clock",
     name: "Literature Clock",
-    description: "Check the time, with sophistication.",
+    description: "Read a passage that mentions the current time.",
   },
   {
     key: "widget/message",
     name: "Message",
-    description: "Add your own text.",
+    description: "Keep a personal message on your dashboard.",
   },
   {
     key: "widget/nba",
     name: "NBA Scores",
-    description: "Keep up to date with today's NBA games.",
+    description: "Follow the schedule and scores for NBA games.",
   },
   {
     key: "widget/notes",
     name: "Notes",
-    description: "Jot something down.",
+    description: "Write and edit notes directly on the dashboard.",
   },
   {
     key: "widget/quote",
     name: "Quotes",
-    description: "Be inspired (or not, there's categories).",
+    description: "Read a daily quotation or an hourly developer excuse.",
   },
   {
     key: "widget/search",
     name: "Search Box",
-    description: "Move your URL bar.",
+    description: "Search the web or open a website by address.",
   },
   {
     key: "widget/time",
     name: "Time",
-    description: "Be on time.",
+    description: "Add a clock with an optional date and time zone.",
   },
   {
     key: "widget/todo",
     name: "Todos",
-    description: "Add reminders to procrastinate.",
+    description: "Organize tasks and mark them complete.",
   },
   {
     key: "widget/weather",
     name: "Weather",
-    description: "Add a window to see outside.",
+    description: "Check local conditions and the forecast.",
   },
   {
     key: "widget/workHours",
     name: "Work Hours",
-    description: "Count down the working hours.",
+    description: "See how much of your shift has passed.",
   },
 ];
 

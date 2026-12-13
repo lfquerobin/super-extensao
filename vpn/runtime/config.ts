@@ -1,67 +1,31 @@
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore
-import * as baseConfig from '../proton-config';
-
-const accountSuffix = '';
-
-export const appVersion = baseConfig.appVersion;
-export const getFullAppVersion = () => 'browser-vpn@' + appVersion;
-export const appId = baseConfig.appId;
-export const baseDomainURL = baseConfig.baseDomainURL;
-export const accountURL = `${baseDomainURL}/${accountSuffix}`;
-export const manageAccountURL = `${accountURL}vpn/dashboard`;
-export const baseAPIURL = `${baseDomainURL}/api/`;
-export const routes = ['vpn/v1/logicals/lookup/{name}'];
-
-export const hostname = new URL(baseAPIURL).hostname;
-
-export const excludeApiFromProxy = true;
-
-export const sentryDsn = baseConfig.sentry;
-
-export const apiDomainsExclusion = [
-	hostname,
-	...baseConfig.apiDomainsExclusion,
+// Proton account API compatibility. This ID scopes fork messages only.
+export const appId = "jplgfhpmjnbigmhklmmbgecoobifkmpa";
+export const appVersion = "1.3.6";
+export const getFullAppVersion = () => "browser-vpn@" + appVersion;
+export const baseDomainURL = "https://account.proton.me";
+export const baseAPIURL = baseDomainURL + "/api/";
+export const apiDomainsExclusion = [new URL(baseDomainURL).hostname];
+export const routes = ["vpn/v1/logicals/lookup/{name}"];
+export const tokenDuration = 1200;
+export const requestMaxAge = tokenDuration / 4;
+export const incompatibleSoftware = [
+  "ANSES", "Bitdefender", "eblocker.org", "ESET Endpoint Security",
+  "Kaspersky", "McAfee", "opendns.com", "Sophos", "Zscaler",
 ];
 
-export const proxyLocalNetworkExclusion = baseConfig.proxyLocalNetworkExclusion;
+export const scheme = "https";
+export const proxyPort = 4443;
+export const proxySecureCorePort = 443;
+export const proxyHost = null;
+export const singleProxyPort = false;
+export const excludeApiFromProxy = true;
+export const proxyLocalNetworkExclusion = [
+  "localhost", "127.0.0.1", "127.0.0.0/8", "127.0.0.1:80",
+  "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "[::1]", "<local>",
+];
 
-export const signupEnabled = baseConfig.signupEnabled;
-
-export const torEnabled = baseConfig.torEnabled;
-
-export const incompatibleSoftware = baseConfig.incompatibleSoftware;
-
-export const tokenDuration = baseConfig.tokenDuration; // seconds
-
-export const requestMaxAge = Math.floor(tokenDuration / 4); // seconds
-
-export const proxyHost = baseConfig.proxyHost;
-
-export const proxyPort = baseConfig.proxyPort;
-
-export const singleProxyPort = baseConfig.singleProxyPort;
-
-export const proxySecureCorePort = baseConfig.proxySecureCorePort;
-
-export const lastChoicesMemoryLimit = baseConfig.lastChoicesMemoryLimit;
-
-export const telemetryEnabled = false;
-
-export const scheme = baseConfig.scheme as 'http' | 'https';
-
-export const authCheck = false;
-
+export const lastChoicesMemoryLimit = 5;
+export const torEnabled = false;
 export const splitTunnelingEnabled = true;
-
 export const secureCoreEnabled = true;
-
 export const autoConnectEnabled = true;
-
-export const secureCoreQuickButtonEnabled = false;
-
-export const paidOnly = false;
-
-export const debug = false;
-
-export const simplifiedUi = false;

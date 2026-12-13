@@ -1,21 +1,9 @@
-import {handleError} from './sentry';
+import { handleError } from "./failures";
 
-/**
- * This intentionally doesn't return anything as it is supposed to be
- * the last wrapping piece of a promise chain that should not be continued or awaited.
- */
-export const triggerPromise = (actionResult: unknown) => {
-	if (typeof (actionResult as Promise<unknown>)?.then === 'function') {
-		(actionResult as Promise<unknown>).then(() => {
-			/* noop */
-		}, handleError);
-	}
-};
+export function triggerPromise(result: unknown): void {
+  void Promise.resolve(result).catch(handleError);
+}
 
-export const catchPromise = (actionResult: unknown) => {
-	if (typeof (actionResult as Promise<unknown>)?.catch === 'function') {
-		(actionResult as Promise<unknown>).catch(() => {
-			/* noop */
-		});
-	}
-};
+export function catchPromise(result: unknown): void {
+  void Promise.resolve(result).catch(() => undefined);
+}

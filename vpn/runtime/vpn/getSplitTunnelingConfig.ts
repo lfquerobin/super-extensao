@@ -1,31 +1,9 @@
-import {getDomainFilterList} from './getDomainFilterList';
-import type {
-	StoredWebsiteFilterList,
-	SplitTunnelingMode,
-} from './WebsiteFilter';
-import {defaultSplitTunnelingMode} from './SplitTunnelingDomainManager';
+import { getDomainFilterList } from "./getDomainFilterList";
+import { SplitTunnelingMode, type StoredWebsiteFilterList } from "./WebsiteFilter";
 
-export interface SplitTunnelingConfig {
-	mode: SplitTunnelingMode;
-	filteredDomains: string[];
+export function getSplitTunnelingConfig(_tier:number, list: StoredWebsiteFilterList) {
+  const fallback = SplitTunnelingMode.Exclude;
+  const mode = list.enabled === false ? fallback : list.mode || fallback;
+  const sites = list.enabled === false ? [] : list.value.filter(rule => (rule.mode || fallback) === mode);
+  return {mode, filteredDomains:getDomainFilterList(sites)};
 }
-
-export const getSplitTunnelingConfig = (
-	_userTier: number,
-	splitTunneling: StoredWebsiteFilterList,
-): SplitTunnelingConfig =>
-	splitTunneling.enabled !== false
-		? {
-				mode: splitTunneling.mode || defaultSplitTunnelingMode,
-				filteredDomains: getDomainFilterList(
-					splitTunneling.value.filter(
-						(domain) =>
-							(domain.mode || defaultSplitTunnelingMode) ===
-							(splitTunneling.mode || defaultSplitTunnelingMode),
-					),
-				),
-			}
-		: {
-				mode: defaultSplitTunnelingMode,
-				filteredDomains: [],
-			};

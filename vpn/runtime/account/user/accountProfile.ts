@@ -6,7 +6,7 @@ import { getAccessToken } from "../getAccessToken";
 import { refreshToken } from "../refreshToken";
 import { isUnauthorizedError } from "../../api";
 import { getUserBlockingUpdateTTL } from "../../intervals";
-import { handleError } from "../../tools/sentry";
+import { handleError } from "../../tools/failures";
 import { isLoggedIn, logIn } from "../../state";
 
 /** Provider/browser IO only. Cache decisions and login guards live in the core. */

@@ -1,60 +1,25 @@
-import {Storage, storage} from './storage';
-import {appVersion} from '../config';
-import {catchPromise} from './triggerPromise';
-import {milliSeconds} from './milliSeconds';
-import type {ApiError} from '../api';
+import type { ApiError } from "../api";
+import { appVersion } from "../config";
+import { storage } from "./storage";
+import { triggerPromise } from "./triggerPromise";
 
-type UpgradeErrorCachedItem = {
-	version: string;
-	time: number;
-	error: ApiError | undefined;
-};
+type Notice = {version: string; time: number; error: ApiError};
+const record = storage.item<Notice>("upgrade-error");
+let notice: Notice | undefined;
 
-let upgradeError: UpgradeErrorCachedItem | undefined = undefined;
+export function setUpdateError(error: ApiError) {
+  notice = {time: Date.now(), version:appVersion, error};
+  triggerPromise(record.set(notice));
+}
 
-const upgradeErrorCache = storage.item<UpgradeErrorCachedItem>(
-	'upgrade-error',
-	Storage.LOCAL,
-	'error',
-);
-
-export const setUpdateError = (error: ApiError | undefined): void => {
-	upgradeError = {
-		version: appVersion,
-		time: Date.now(),
-		error,
-	};
-
-	if (!error) {
-		catchPromise(upgradeErrorCache.remove());
-
-		return;
-	}
-
-	catchPromise(upgradeErrorCache.set(upgradeError));
-};
-
-export const getUpdateError = async (): Promise<ApiError | undefined> => {
-	if (!upgradeError) {
-		upgradeError = await upgradeErrorCache.get();
-
-		if (!upgradeError) {
-			setUpdateError(undefined);
-		}
-	}
-
-	if (!upgradeError) {
-		return undefined;
-	}
-
-	if (
-		upgradeError.version !== appVersion ||
-		Date.now() - upgradeError.time > milliSeconds.fromHours(2)
-	) {
-		setUpdateError(undefined);
-
-		return undefined;
-	}
-
-	return upgradeError.error;
-};
+export async function getUpdateError() {
+  const stored = notice || await record.get();
+  const active = notice || stored;
+  if (!active) return undefined;
+  if (appVersion !== active.version || !Number.isFinite(active.time) || Date.now() - active.time > 7200000) {
+    notice = undefined;
+    triggerPromise(record.remove());
+    return undefined;
+  }
+  return active.error;
+}

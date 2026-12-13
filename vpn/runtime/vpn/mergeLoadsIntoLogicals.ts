@@ -1,22 +1,15 @@
-import type {Logical, LogicalLoad} from './Logical';
-import type {Coordinates} from '../tools/Coordinates';
-import {calculateLogicalScoreAndUpStatus} from './calculateLogicalScoreAndUpStatus';
+import type { Logical, LogicalLoad } from "./Logical";
+import type { Coordinates } from "../tools/Coordinates";
+import { calculateLogicalScoreAndUpStatus } from "./calculateLogicalScoreAndUpStatus";
 
-export const mergeLoadsIntoLogicals = (
-	logicals: Logical[],
-	loads: LogicalLoad[],
-	userLocation: Partial<Coordinates>,
-	userCountry: string,
-): void => {
-	logicals.forEach((logical) => {
-		const index = logical.StatusReference.Index ?? undefined;
-
-		if (typeof index === 'number' && loads[index]) {
-			calculateLogicalScoreAndUpStatus(
-				Object.assign(logical, loads[index]),
-				userCountry,
-				userLocation,
-			);
-		}
-	});
-};
+export function mergeLoadsIntoLogicals(
+  servers: Logical[], statuses: LogicalLoad[], position: Partial<Coordinates>, country: string,
+) {
+  for (const server of servers) {
+    const index = server.StatusReference?.Index;
+    if (!Number.isInteger(index) || index < 0 || !statuses[index]) continue;
+    const {Load, ServerCapacity, Enabled, Visible, AutoConnectable} = statuses[index];
+    Object.assign(server, {Load, ServerCapacity, Enabled, Visible, AutoConnectable});
+    calculateLogicalScoreAndUpStatus(server, country, position);
+  }
+}

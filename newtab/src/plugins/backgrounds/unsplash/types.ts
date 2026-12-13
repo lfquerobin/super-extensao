@@ -1,38 +1,21 @@
-import { RotatingCache } from "../../../hooks";
-import { API } from "../../types";
-
-type By = "official" | "collections" | "search" | "topics";
+import type { RotatingCache } from "../../../hooks/useCache";
+import type { API } from "../../types";
 
 export interface Data {
-  by: By;
-  collections: string;
-  featured: boolean;
-  paused?: boolean;
-  search: string;
-  topics: string;
+  by: "topics" | "search" | "collections" | "official";
   timeout: number;
+  paused?: boolean;
+  featured: boolean;
+  topics: string;
+  collections: string;
+  search: string;
 }
-
+export const defaultData: Data = {
+  by: "official", topics: "bo8jQKTaE0Y", search: "", collections: "",
+  timeout: 15 * 60, paused: false, featured: false,
+};
 export interface Image {
   src: string;
-  credit: {
-    imageLink: string;
-    location?: string;
-    userName: string;
-    userLink: string;
-  };
+  credit: { userName: string; userLink: string; imageLink: string; location?: string };
 }
-
-type Cache = RotatingCache<Image>;
-
-export type Props = API<Data, Cache>;
-
-export const defaultData: Data = {
-  by: "official",
-  collections: "",
-  featured: false,
-  paused: false,
-  search: "",
-  topics: "bo8jQKTaE0Y",
-  timeout: 900,
-};
+export type Props = API<Data, RotatingCache<Image>>;

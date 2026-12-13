@@ -1,4 +1,24 @@
-# Dependências da VPN — 1.7.17
+# Dependências da VPN
+
+## Árvore da versão 1.9.47
+
+Use `npm run setup:vpn` e `npm run build:vpn` na raiz com Node 24.11 ou posterior. A compilação usa o lockfile de `vpn` e escreve as licenças de produção em `vpn/THIRD-PARTY-NOTICES.txt`. O teste `tests/vpn-dependencies.test.cjs` verifica as dependências de produção, compara as bandeiras com a biblioteca instalada e verifica a ausência do cliente de relatórios nos bundles.
+
+| Pacote | Licença | Uso |
+| --- | --- | --- |
+| countries-and-timezones 3.8.0 | MIT | Identificação aproximada do país pelo fuso do navegador se a API de localização estiver indisponível. Um fuso pode abranger mais de um país. |
+| flag-icons 7.3.2 | MIT | SVGs 4×3 de países e regiões em `vpn/img/flags`, com os caminhos de duas letras já usados pelo painel. |
+| webextension-polyfill 0.12.0 | MPL-2.0 | Compatibilidade das APIs de extensão baseadas em promessas. |
+| @babel/core, @babel/preset-env, webpack, ts-loader | MIT | Transformação e empacotamento de JavaScript e TypeScript. |
+| @types/chrome, @types/firefox-webext-browser, @types/node | MIT | Tipagem das APIs dos navegadores e do ambiente de compilação. |
+| typescript | Apache-2.0 | Verificação de tipos e compilação. |
+| terser, terser-webpack-plugin | BSD-2-Clause e MIT, respectivamente | Minificação do worker, do relay e das interfaces. |
+| postcss, postcss-selector-parser, cssnano | MIT | Processamento de CSS do painel. |
+| ajv, fflate | MIT | Validação de esquemas das ferramentas e tratamento de ZIP no reempacotador. |
+
+As fontes da extensão Proton preservadas ou adaptadas seguem a licença em `vpn/LICENSE`. O histórico abaixo descreve árvores anteriores. Sentry, plural-forms e webext-options-sync já saíram do pacote.
+
+## Auditoria histórica da 1.7.17
 
 Esta auditoria de 12 de novembro de 2026 refere-se à árvore anterior à extração. Desde a 1.7.56, o lockfile e as ferramentas de compilação ficam em `vpn/`. Os módulos de sincronização/nova guia e suas árvores de dependências não foram atualizados nesta etapa.
 

@@ -43,7 +43,7 @@ type ToggleName =
 export function createEngine(initialConnection?: () => Promise<any>) {
   let user: User | undefined;
   let features: AllFeatures;
-  let context: Awaited<ReturnType<typeof getUserContext>>;
+  let context: Awaited<ReturnType<typeof getUserContext>> | undefined;
   let logicals: Logical[] = [];
   let reconnectFastest = false;
   let connected = false;
@@ -63,7 +63,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
     load: logical.Load,
     secureCore: Boolean(logical.Features & 1),
     available:
-      isLogicalUp(logical, context.country, context.location) &&
+      Boolean(context && isLogicalUp(logical, context.country, context.location)) &&
       Boolean(logical.Servers?.some(isServerUp)),
     allowed: logical.Tier <= getUserMaxTier(user),
   });
@@ -254,7 +254,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
           features.splitTunneling.config,
         ),
       });
-      setLastChoice({
+      await setLastChoice({
         connected: true,
         logicalId: logical.ID,
         exitCountry: logical.ExitCountry,
@@ -312,7 +312,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
         throw new Error("This option cannot be changed.");
       await item.feature.getCacheItem().set({ value });
       item.config = { value };
-      if (name === "recents" && !value) forgetLastChoices();
+      if (name === "recents" && !value) await forgetLastChoices();
       return featureSummary();
     },
     async saveSplit(config: StoredWebsiteFilterList) {

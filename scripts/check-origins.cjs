@@ -1,0 +1,46 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const product = /(?:^|\/)(?:kuuloa|auto-clear-history-on-exit|tabliss|floccus|proton-vpn-browser-extension|protonvpn-browser-extension)(?:-source)?(?:\/|$|[.#?@])/i;
+function checkOrigins(base = root) {
+  const findings = [];
+  const read = file => fs.readFileSync(path.join(base,file),"utf8");
+  for (const dir of ["", "sync/", "vpn/", "newtab/"]) {
+    const lock = JSON.parse(read(dir + "package-lock.json"));
+    for (const [key,entry] of Object.entries(lock.packages)) {
+      if (key && [key,entry.name,entry.resolved].some(value=>value && product.test(value))) findings.push(dir+key);
+    }
+    const pkg = JSON.parse(read(dir + "package.json"));
+    for (const [name,value] of Object.entries({...pkg.dependencies,...pkg.devDependencies,...pkg.scripts})) {
+      if (product.test(name)||product.test(value)) findings.push(dir+"package.json "+name);
+    }
+  }
+  function inspect(folder) {
+    for (const entry of fs.readdirSync(path.join(base,folder),{withFileTypes:true})) {
+      const file = folder + entry.name;
+      if (entry.isDirectory()) {
+        if (["node_modules","dist","coverage"].includes(entry.name)) continue;
+        if (folder || ["newtab","sync","vpn","scripts","ui","vendor"].includes(entry.name)) inspect(file+"/");
+        continue;
+      }
+      if (!/\.(?:[cm]?[jt]sx?|vue|s[ac]ss|css|html)$/.test(file) || file.endsWith(".test.ts")) continue;
+      if (product.test(file)) findings.push(file);
+      const source = read(file);
+      // Check executable references, never free-form text, historical notices or storage keys.
+      for (const match of source.matchAll(/(?:\bfrom\s+|\b(?:require|importScripts|import|require\.resolve)\s*\(?\s*|@import\s+|\b(?:src|href)\s*=\s*)["']([^"'\r\n]+)["']/g)) {
+        if (product.test(match[1])) findings.push(file+" → "+match[1]);
+      }
+      if (/vendor[\\/](?:floccus|tabliss|proton|kuuloa)-source/i.test(source)) findings.push(file);
+    }
+  }
+  inspect("");
+  for (const file of ["cleanup.js","_locales/en/messages.json","_locales/pt_BR/messages.json","i18n.js"]) {
+    if (/Auto Clear History|Kuuloa/i.test(read(file))) findings.push(file);
+  }
+  if (findings.length) throw Error("Unexpected extension dependency: "+findings.join(", "));
+}
+if (require.main === module) {
+  checkOrigins();
+  console.log("No imports or packages from upstream extensions");
+}
+module.exports = {checkOrigins,product};

@@ -43,7 +43,7 @@
 </template>
 <script>
 import { createAutoSave } from "../../../ui/autosave.js";
-import browser from "@sync-engine/browser-api";
+import browser from "../bridge";
 export default {
   name: "Connections",
   data() {

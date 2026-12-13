@@ -175,12 +175,11 @@ test('a late unauthorized response reuses the rotated session without refreshing
 function adapterFixture(){
  let state={uid:'A',accessToken:'private-old',refreshToken:'r'},epoch=0,update,onStorage;const data={},calls=[],events=[];
  const area={get(key,done){done({[key]:data[key]});},set(value,done){Object.assign(data,value);done();}};
- const translate=()=>({t:(parts,...args)=>parts.reduce((s,p,i)=>s+p+(args[i]||''),'')});
  const mocks={
   '../engine/http':{HttpTransport,HttpError},'./account/sessionStore':{sessionStore:{capture:()=>epoch}},'./account/readSession':{readSession:async()=>({...state})},
   './account/refreshToken':{refreshToken:async()=>{state={...state,accessToken:'private-new'};return {...state};}},'./account/getAuthHeaders':{getAuthHeaders:(uid,token)=>({'x-pm-uid':uid,Authorization:'Bearer '+token})},
   './account/user/getRegisteredLocale':{getRegisteredLocale:async()=> 'pt-BR'},'./tools/locale':{getLocale:()=> 'en'},'./tools/getBrowserSubType':{getBrowserSubType:async()=> 'chromium'},
-  './config':{baseAPIURL:'https://api.test/api/',getFullAppVersion:()=> 'test-app',routes:[],incompatibleSoftware:['blocker'],apiDomainsExclusion:['api.test']},'./tools/translate':{c:translate},
+  './config':{baseAPIURL:'https://api.test/api/',getFullAppVersion:()=> 'test-app',routes:[],incompatibleSoftware:['blocker'],apiDomainsExclusion:['api.test']},'./tools/translate':{vpnText:key=>key},
  };
  const run=(file,localMocks,globals={})=>{const exports={},filename=path.resolve(__dirname,'../vpn/runtime',file+'.ts');vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,Promise,URL,Headers,Response,...globals,require:id=>{if(!localMocks[id])return require('./helpers/load-ts.cjs')(path.resolve(path.dirname(filename),id+'.ts'),globals);return localMocks[id];}},{filename});return exports;};
  let request=async()=>json({Code:1000,ok:true});
@@ -221,7 +220,7 @@ test('account adapters respect a consumed transport auth retry and refresh an un
    '../../tools/getCacheAge':{getCacheAge:()=>1000000},'../../tools/activity':{getElapsedMillisecondsSinceLastActivity:async()=>0},
    '../../tools/getRuntime':{getRuntime:()=>({sendMessage:async()=>{}})},'../../tools/milliSeconds':{milliSeconds:{fromSeconds:n=>n*1000,fromHours:n=>n*3600000}},
    '../../state':{isLoggedIn:()=>true,logIn:()=>{}},'./getPmUser':{fetchPmUser:async()=>{}},'../../tools/triggerPromise':{triggerPromise:run,catchPromise:run},
-   '../../tools/sentry':{handleError:()=>{}},'./storedUser':{storedUser:{set:async()=>{}}},'./loadCachedUser':{loadCachedUser:async()=>({})},
+   '../../tools/failures':{handleError:()=>{}},'./storedUser':{storedUser:{set:async()=>{}}},'./loadCachedUser':{loadCachedUser:async()=>({})},
    './User':{isUserResult:()=>false},'./PmUser':{isPmUserResult:()=>false},'./storedPmUser':{storedPmUser:{load:async()=>({}),set:async()=>{}}},
    '../../tools/GroupResponder':{GroupResponder:class{handle(fn){return fn();}}},
    '../../intervals':{getIdleThreshold:()=>1e9,getUserBlockingUpdateTTL:()=>0,getUserTTL:()=>100,getPmUserTTL:()=>100},

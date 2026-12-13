@@ -1,4 +1,3 @@
-import {getGlobalBrowser} from './getGlobalBrowser';
+import { getGlobalBrowser } from "./getGlobalBrowser";
 
-export const getRuntime = (): typeof browser.runtime =>
-	getGlobalBrowser().runtime;
+export function getRuntime() { return getGlobalBrowser().runtime; }

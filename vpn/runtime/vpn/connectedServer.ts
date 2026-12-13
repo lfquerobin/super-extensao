@@ -1,10 +1,4 @@
-import type {Timed} from '../tools/storage';
-import {Storage, storage} from '../tools/storage';
-import type {ProxyServer} from './ConnectionState';
+import { Storage, storage, type CacheWrappedValue } from "../tools/storage";
+import type { ProxyServer } from "./ConnectionState";
 
-export const connectedServer = storage.item<
-	Partial<Timed<{value: ProxyServer | undefined}>>
->('connectedServer', Storage.SESSION);
-
-export const isConnected = async () =>
-	!!(await connectedServer.get())?.value?.proxyHost;
+export const connectedServer = storage.item<CacheWrappedValue<ProxyServer | undefined>>("connectedServer",Storage.SESSION);

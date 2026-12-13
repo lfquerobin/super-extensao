@@ -48,7 +48,7 @@ test('ao reativar a limpeza, restaura a pausa ainda válida e descarta a vencida
     const w=worker({paused:true,pauseUntil:new Date(when).toISOString()});
     w.context.chrome.alarms.create=(name,details)=>{if(name==='pause-resume') alarms.push(details.when);};
     await w.context.SuperModuleHost.ready;
-    await vm.runInContext('clearQueue',w.context);
+    await vm.runInContext('SuperCleanup.clearQueue',w.context);
     assert.equal(w.state.paused,active);
     assert.deepEqual(alarms,active?[when]:[]);
   }
@@ -57,7 +57,7 @@ test('notificações de conclusão são opcionais e dispensáveis, inclusive ap�
   const receipt = {id:'one', trigger:'exit', finishedAt:Date.now(), typeKeys:['history']};
   for (const cleanupNotifications of [true, false]) {
     const w = worker({cleanupNotifications, pendingClearNotification:receipt});
-    assert.equal(await vm.runInContext('deliverPendingClearNotification({id:"one", trigger:"exit"}, {deferred:true})', w.context), true);
+    assert.equal(await vm.runInContext('SuperCleanup.deliverPendingClearNotification({id:"one", trigger:"exit"}, {deferred:true})', w.context), true);
     assert.equal(w.state.pendingClearNotification, null);
     assert.equal(w.notifications.length, Number(cleanupNotifications));
     if (cleanupNotifications) assert.notEqual(w.notifications[0].options.requireInteraction, true);
@@ -106,7 +106,7 @@ test('favoritos incluem subpastas opcionalmente e ignoram URLs incompatíveis', 
 test('lista inválida cancela a operação antes de qualquer exclusão', async () => {
   for (const excludedSites of [null, 'example.com', ['*.example.com']]) {
     const w = worker({excludedSites, clearCookies:true});
-    await assert.rejects(vm.runInContext('requestClear("exit")', w.context));
+    await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")', w.context));
     assert.equal(w.calls.length, 0);
     assert.ok(w.state.lastClearErrorAt);
     assert.equal(w.state.lastClearTime, undefined);
@@ -115,7 +115,7 @@ test('lista inválida cancela a operação antes de qualquer exclusão', async (
 test('automação desativada, pausada ou com janela reaberta não exclui dados', async () => {
   for (const settings of [{enabled:false}, {paused:true}, {paused:true,pauseUntil:new Date(Date.now()+60000).toISOString()}, {windows:[{id:1}]}]) {
     const w = worker(settings);
-    const result = await vm.runInContext('requestClear("exit")', w.context);
+    const result = await vm.runInContext('SuperCleanup.requestClear("exit")', w.context);
     assert.equal(result.cleared, false); assert.equal(w.calls.length, 0);
   }
 });
@@ -128,10 +128,10 @@ test('limpeza manual funciona durante pausa e usa as exceções confirmadas', as
 });
 test('falha parcial preserva sessão pendente e não registra sucesso; próxima abertura tenta de novo', async () => {
   const w = worker({clearCookies:true, pendingSession:{id:'old',markedAt:1}, failCookies:true});
-  await assert.rejects(vm.runInContext('clearPendingSession("exit", {id:"old", markedAt:1})', w.context));
+  await assert.rejects(vm.runInContext('SuperCleanup.clearPendingSession("exit", {id:"old", markedAt:1})', w.context));
   assert.equal(w.state.pendingSession.id, 'old'); assert.equal(w.state.lastClearTime, undefined);
   w.state.failCookies = false;
-  await vm.runInContext('handleStartup()', w.context);
+  await vm.runInContext('SuperCleanup.handleStartup()', w.context);
   assert.equal(w.state.lastClearReason, 'startup'); assert.ok(w.state.lastClearTime);
   assert.notEqual(w.state.pendingSession.id, 'old');
 });
@@ -191,7 +191,7 @@ test('cache e armazenamento local recebem listas independentes sem restringir hi
 test('novas listas inválidas cancelam toda a limpeza antes da primeira remoção', async () => {
   for (const key of ['excludedCacheSites','excludedLocalStorageSites']) for (const value of [null,'example.com',['*.example.com']]) {
     const w=worker({[key]:value, clearCache:true,clearLocalStorage:true});
-    await assert.rejects(vm.runInContext('requestClear("exit")',w.context));assert.equal(w.calls.length,0);
+    await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context));assert.equal(w.calls.length,0);
   }
 });
 test('snapshot manual aplica as novas exceções e preserva listas armazenadas quando omitidas', async () => {
@@ -232,10 +232,10 @@ test('inclusão vazia nunca vira limpeza global, para nenhum dos três tipos',()
 test('inclusão vazia não registra limpeza concluída e tipos ignorados não aparecem no relatório',async()=>{
   const w=worker({clearHistory:false,clearCookies:true,clearCache:true,clearLocalStorage:true,
     cookieCleanupMode:'include',cacheCleanupMode:'include',localStorageCleanupMode:'include'});
-  const skipped=await vm.runInContext('requestClear("exit")',w.context);
+  const skipped=await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
   assert.equal(skipped.cleared,false);assert.equal(w.calls.length,0);assert.equal(w.state.lastClearTime,undefined);
   w.state.clearHistory=true;
-  const result=await vm.runInContext('requestClear("exit")',w.context);
+  const result=await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
   assert.equal(result.cleared,true);assert.deepEqual(plain(w.state.lastClearTypeKeys),['history']);
   assert.deepEqual(plain(w.calls),[{method:'remove',options:{since:0},data:{history:true}}]);
 });
@@ -244,7 +244,7 @@ test('modo corrompido e listas de inclusão inválidas interrompem antes da prim
   for(const invalid of [{cookieCleanupMode:null},{cacheCleanupMode:'all'},{localStorageCleanupMode:true},
     {includedSites:['*.example.com']},{includedCacheSites:null},{includedLocalStorageSites:'example.com'}]) {
     const w=worker({...invalid,clearHistory:true});
-    await assert.rejects(vm.runInContext('requestClear("exit")',w.context));
+    await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context));
     assert.equal(w.calls.length,0);assert.ok(w.state.lastClearErrorAt);
   }
 });
@@ -266,7 +266,7 @@ test('popup antigo que omite o modo não amplia uma inclusão já armazenada',as
 
 test('relatório registra sucesso e falha por tipo sem guardar endereços ou mensagens da API', async () => {
   const w = worker({clearCookies: true, excludedSites: ['private.example'], failCookies: true});
-  await assert.rejects(vm.runInContext('requestClear("exit")', w.context), /CleanupFailed/);
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")', w.context), /CleanupFailed/);
   const [report] = w.state.cleanupReports;
   assert.equal(report.status, 'partial');
   assert.deepEqual(plain(report.items), [
@@ -283,7 +283,7 @@ test('worker recupera relatório interrompido e descarta relatórios antigos sem
     activeCleanupReport: {id: 'interrupted', status: 'running', startedAt: Date.now(),
       items: [{type: 'history', status: 'completed'}, {type: 'cache', status: 'running'}, {type: 'cookies', status: 'pending'}]}
   });
-  await vm.runInContext('queueCleanup(reconcileCleanupReports)', w.context);
+  await vm.runInContext('SuperCleanup.queueCleanup(SuperCleanup.reconcileCleanupReports)', w.context);
   const [report] = w.state.cleanupReports;
   assert.equal(w.state.cleanupReports.length, 1);
   assert.equal(report.status, 'unknown');
@@ -293,12 +293,12 @@ test('worker recupera relatório interrompido e descarta relatórios antigos sem
 
 test('comprovante anterior independe do relatório mais recente e impede repetir uma sessão concluída', async () => {
   const w = worker({clearCookies: true, pendingSession: {id: 'old', markedAt: 1}});
-  await vm.runInContext('requestClear("exit", {sessionId: "old"})', w.context);
+  await vm.runInContext('SuperCleanup.requestClear("exit", {sessionId: "old"})', w.context);
   assert.equal(w.state.completedCleanupSession.id, 'old');
-  await vm.runInContext('requestClear("manual")', w.context);
+  await vm.runInContext('SuperCleanup.requestClear("manual")', w.context);
   assert.equal(w.state.cleanupReports.at(-1).trigger, 'manual');
   w.calls.length = 0;
-  await vm.runInContext('handleStartup()', w.context);
+  await vm.runInContext('SuperCleanup.handleStartup()', w.context);
   assert.equal(w.calls.length, 0);
   assert.notEqual(w.state.pendingSession.id, 'old');
 });
@@ -320,8 +320,92 @@ test('migração remove dados da verificação de login e preserva o relatório 
   const receipt = {id: 'session', clearedAt: Date.now()};
   const w = worker({cleanupReports: [{...report, protectedServices: ['gmail'], loginChecks: {gmail: 'kept'}}],
     excludedSites: ['google.com'], completedCleanupSession: receipt});
-  await vm.runInContext('queueCleanup(reconcileCleanupReports)', w.context);
+  await vm.runInContext('SuperCleanup.queueCleanup(SuperCleanup.reconcileCleanupReports)', w.context);
   assert.deepEqual(JSON.parse(JSON.stringify(w.state.cleanupReports)), [report]);
   assert.deepEqual(w.state.excludedSites, ['google.com']);
   assert.deepEqual(w.state.completedCleanupSession, receipt);
+});
+
+test('saídas duplicadas, inclusive após reinício do worker, só consomem uma sessão', async () => {
+  const w = worker({pendingSession:{id:'session-1946',markedAt:12}});
+  await w.context.SuperModuleHost.ready;
+  await Promise.all([1, 2].map(() => vm.runInContext('SuperCleanup.handleWindowRemoved(8)', w.context)));
+  assert.equal(w.calls.length, 1);
+  const restarted = worker(plain(w.state));
+  await restarted.context.SuperModuleHost.ready;
+  await vm.runInContext('SuperCleanup.handleWindowRemoved(8)', restarted.context);
+  assert.equal(restarted.calls.length, 0);
+  await vm.runInContext('SuperCleanup.handleWindowCreated({id:9,type:"normal"})', restarted.context);
+  await vm.runInContext('SuperCleanup.handleWindowRemoved(9)', restarted.context);
+  assert.equal(restarted.calls.length, 1);
+});
+
+test('sem a API de cookies não inicia nem a etapa global do plano', async () => {
+  const w = worker({clearCookies:true, excludedSites:['sub.example.org']});
+  delete w.context.chrome.browsingData.removeCookies;
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")', w.context));
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.state.cleanupReports.at(-1).status, 'blocked');
+});
+
+test('falha de notificação conserva recibo, e a retomada usa o idioma atual', async () => {
+  const w = worker({pendingClear:true,lastExitTime:123});
+  w.context.chrome.notifications.create = async () => {throw Error('missing permission');};
+  await vm.runInContext('SuperCleanup.handleStartup()', w.context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.state.successfulClearCount, 1);
+  assert.ok(w.state.pendingClearNotification.id);
+  const again = worker({...plain(w.state),pendingSession:null});
+  await vm.runInContext('SuperCleanup.handleStartup()', again.context);
+  assert.equal(again.notifications.length, 1);
+  assert.equal(again.state.pendingClearNotification, null);
+  assert.equal(again.calls.length, 0);
+});
+
+test('mudança do filtro automático durante a preparação bloqueia a remoção', async () => {
+  const w = worker({clearCookies:true}, update=>{
+    if (update.activeCleanupReport) w.state.excludedSites=['changed.example'];
+  });
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")', w.context), /CleanupSettingsChanged/);
+  assert.equal(w.calls.length,0);
+  assert.equal(w.state.activeCleanupReport,null);
+});
+
+test('duas entregas de startup não consomem a sessão nova', async () => {
+  const w=worker({pendingSession:{id:'before',markedAt:10}});
+  await w.context.SuperModuleHost.ready;
+  w.listeners.startup();
+  w.listeners.startup();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(w.calls.length,1);
+  assert.equal(w.state.completedCleanupSession.id,'before');
+  assert.ok(w.state.pendingSession.id);
+  assert.notEqual(w.state.pendingSession.id,'before');
+});
+
+test('atualização preserva os dados da sessão anterior e preferências válidas', async () => {
+  const w=worker({pendingSession:{id:'before',markedAt:10},enabled:false,clearHistory:false,excludedSites:['kept.example']});
+  await w.context.SuperModuleHost.ready;
+  w.listeners.installed({reason:'update'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(w.state.pendingSession.id,'before');
+  assert.equal(w.state.enabled,false);
+  assert.equal(w.state.clearHistory,false);
+  assert.deepEqual(w.state.excludedSites,['kept.example']);
+  assert.equal(w.calls.length,0);
+});
+
+test('aviso pendente não atrasa a limpeza nem confirma o recibo seguinte', async () => {
+  const w=worker();
+  let unblock, started;
+  const ready=new Promise(resolve=>{started=resolve});
+  const waiting=new Promise(resolve=>{unblock=resolve});
+  w.context.chrome.notifications.create = async () => {started();await waiting};
+  const result=vm.runInContext('SuperCleanup.requestClear("manual")', w.context);
+  await ready;
+  assert.equal((await result).cleared,true);
+  w.state.pendingClearNotification={id:'next'};
+  unblock();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(w.state.pendingClearNotification.id,'next');
 });

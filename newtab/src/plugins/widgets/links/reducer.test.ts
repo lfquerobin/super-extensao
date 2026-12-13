@@ -1,74 +1,25 @@
-import { addLink, removeLink, updateLink, reorderLink } from "./actions";
-import { reducer } from "./reducer";
+import { destination, move } from "./types";
 
-describe("links/reducer()", () => {
-  it("should add new links", () => {
-    expect(reducer([], addLink())).toEqual([{ url: "https://" }]);
-    expect(
-      reducer([{ url: "https://tabliss.io/" }], { type: "ADD_LINK" }),
-    ).toEqual([{ url: "https://tabliss.io/" }, { url: "https://" }]);
+describe("editing old quick links", () => {
+  const links = [
+    { name: "First", url: "https://one.test", icon: "_favicon" },
+    { name: "Second", url: "https://two.test", icon: "home" },
+    { name: "Third", url: "https://three.test" },
+  ];
+  test("reordering is reversible and leaves labels, icons and source untouched", () => {
+    const copy = JSON.stringify(links);
+    const reordered = move(links, 0, 2);
+    expect(reordered.map(item => item.name)).toEqual(["Second", "Third", "First"]);
+    expect(move(reordered, 2, 0)).toEqual(links);
+    expect(JSON.stringify(links)).toBe(copy);
   });
-
-  it("should remove links", () => {
-    expect(
-      reducer(
-        [
-          { url: "https://tabliss.io/" },
-          { url: "https://tabliss.io/about.html" },
-        ],
-        removeLink(0),
-      ),
-    ).toEqual([{ url: "https://tabliss.io/about.html" }]);
+  test.each([[-1, 0], [0, 5]])("out of range move %i to %i is ignored", (from, to) => {
+    expect(move(links, from, to)).toBe(links);
   });
-
-  it("should update links", () => {
-    expect(
-      reducer(
-        [
-          { url: "https://tabliss.io/" },
-          { url: "https://tabliss.io/about.html" },
-        ],
-        updateLink(0, { name: "Tabliss", url: "https://tabliss.io/" }),
-      ),
-    ).toEqual([
-      { name: "Tabliss", url: "https://tabliss.io/" },
-      { url: "https://tabliss.io/about.html" },
-    ]);
+  test.each(["https://example.test/", "mailto:test@example.test", "chrome://settings/"])("accepts %s", value => {
+    expect(destination(value)?.href).toBe(value);
   });
-
-  it("should reorder links", () => {
-    expect(
-      reducer(
-        [
-          { url: "https://tabliss.io/" },
-          { url: "https://tabliss.io/about.html" },
-          { url: "https://tabliss.io/support.html" },
-        ],
-        reorderLink(1, 0),
-      ),
-    ).toEqual([
-      { url: "https://tabliss.io/about.html" },
-      { url: "https://tabliss.io/" },
-      { url: "https://tabliss.io/support.html" },
-    ]);
-
-    expect(
-      reducer(
-        [
-          { url: "https://tabliss.io/" },
-          { url: "https://tabliss.io/about.html" },
-          { url: "https://tabliss.io/support.html" },
-        ],
-        reorderLink(1, 2),
-      ),
-    ).toEqual([
-      { url: "https://tabliss.io/" },
-      { url: "https://tabliss.io/support.html" },
-      { url: "https://tabliss.io/about.html" },
-    ]);
-  });
-
-  it("should throw on unknown action", () => {
-    expect(() => reducer([], { type: "UNKNOWN" } as any)).toThrow();
+  test.each(["", "javascript:void(0)", "data:text/plain,example"])("rejects %s", value => {
+    expect(destination(value)).toBeNull();
   });
 });

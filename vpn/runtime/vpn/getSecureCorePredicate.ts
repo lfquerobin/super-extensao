@@ -1,7 +1,7 @@
-import type {Logical} from './Logical';
-import {Feature} from './Feature';
+import type { Logical } from "./Logical";
+import { Feature } from "./Feature";
 
-export const getSecureCorePredicate =
-	(userTier: number, secureCore: {value: boolean}) => (logical: Logical) =>
-		((logical.Features & Feature.SECURE_CORE) !== 0) ===
-		(userTier > 0 && secureCore.value);
+export function getSecureCorePredicate(tier: number, policy: {value: boolean}) {
+  const secure = tier > 0 && policy.value;
+  return (server: Logical) => Boolean(server.Features & Feature.SECURE_CORE) === secure;
+}

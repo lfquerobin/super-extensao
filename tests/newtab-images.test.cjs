@@ -153,6 +153,73 @@ test('failed refresh keeps the last cached image, surfaces the error and does no
     await act(async () => { ui.root.render(React.createElement(View)); await tick(); }); assert.equal(requests, 1);
   } finally { await ui.close(); }
 });
+test('a newer quotation wins over a delayed request and a failed refresh leaves the last item visible', async () => {
+  const ui = dom(), reports = [], writes = [], pending = [];
+  let count = 0;
+  const f = fixture({
+    globals: { window: ui.d.window },
+    mocks: {
+      '../../hooks/useTime': { useTime: () => new Date(1700000000000) },
+      '../../contexts/error': { usePushError: () => value => reports.push(value.message) },
+    },
+    fetch: () => new Promise(resolve => pending.push(resolve)),
+  });
+  const { Quotation } = f.load('plugins/local/reading.tsx');
+  const render = category => act(async () => {
+    ui.root.render(React.createElement(Quotation, {
+      loader: { push() { count++; }, pop() { count--; } },
+      cache: { quote: 'Existing', timestamp: 0 }, data: { category }, setCache: value => writes.push(value),
+    }));
+    await tick();
+  });
+  const reply = (i, quote) => act(async () => {
+    pending[i](new Response(JSON.stringify({ contents: { quotes: [{ quote }] } })));
+    await tick();
+  });
+  try {
+    await render('sports'); await render('life');
+    assert.equal(f.calls[0][1].signal.aborted, true);
+    await reply(1, 'Current'); await reply(0, 'Expired');
+    assert.deepEqual(writes.map(entry => entry.quote), ['Current.']);
+    await render('funny'); await reply(2, '');
+    assert.equal(count, 0);
+    assert.equal(reports.length, 1);
+    assert.equal(writes.length, 1);
+    assert.match(ui.d.window.document.body.textContent, /Existing/);
+  } finally { await ui.close(); }
+});
+test('editing a note keeps unrecognized fields and the additional notes from an old backup', async () => {
+  const ui = dom(), saved = [];
+  const f = fixture({ mocks: { 'react-dom': require('../newtab/node_modules/react-dom') } });
+  const { Scratchpad } = f.load('plugins/local/text.tsx');
+  const data = { extra: 4, notes: [{ contents: 'First', tag: 'old' }, { contents: 'Second' }] };
+  try {
+    await act(async () => ui.root.render(React.createElement(Scratchpad, { data, setData: value => saved.push(value) })));
+    const input = ui.d.window.document.querySelector('[role=textbox]');
+    assert.equal(input.innerText, 'First');
+    input.innerText = 'Edited';
+    await act(async () => Simulate.input(input));
+    assert.deepEqual(JSON.parse(JSON.stringify(saved)), [{ extra: 4, notes: [{ contents: 'Edited', tag: 'old' }, { contents: 'Second' }] }]);
+    assert.equal(data.notes[0].contents, 'First');
+  } finally { await ui.close(); }
+});
+test('preview object URLs survive strict remounts and every allocation is revoked once', async () => {
+  const ui = dom(), active = new Set();
+  let allocated = 0;
+  const f = fixture({ globals: { URL: {
+    createObjectURL() { const id = String(++allocated); active.add(id); return id; },
+    revokeObjectURL(id) { assert.equal(active.delete(id), true); },
+  } } });
+  const { useObjectUrl } = f.load('hooks/useObjectUrl.ts');
+  function Preview({ file }) { return React.createElement('p', null, useObjectUrl(file)); }
+  try {
+    for (const file of [new Blob(['first']), new Blob(['second'])]) {
+      await act(async () => ui.root.render(React.createElement(React.StrictMode, null, React.createElement(Preview, { file }))));
+      assert.deepEqual([...active], [ui.d.window.document.querySelector('p').textContent]);
+    }
+  } finally { await ui.close(); }
+  assert.equal(active.size, 0);
+});
 test('small image batches keep a valid cursor and stale configuration responses are discarded', async () => {
   const ui = dom(), f = fixture(), { useRotatingCache } = f.load('hooks/useCache.ts');
   let resolveOld, latest, config = 'a';

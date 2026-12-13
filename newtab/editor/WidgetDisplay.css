@@ -1,5 +1,9 @@
-/* SPDX-License-Identifier: GPL-3.0-only; adapted from Tabliss 2.6.0 */
+/* SPDX-License-Identifier: GPL-3.0-only */
 .WidgetDisplay {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: minmax(94px, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
 }
+.WidgetDisplay input[type=range] { max-width: 100%; }
+@media (max-width: 330px) { .WidgetDisplay { grid-template-columns: 1fr; } }

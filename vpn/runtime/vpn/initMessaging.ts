@@ -1,119 +1,73 @@
 import { isAccountUrl } from "../../engine/login";
-import { routeMessage } from "../messaging/messaging";
-import { RefreshTokenError } from "../account/RefreshTokenError";
-import { logOut } from "../state";
 import { createSession } from "../account/createSession";
-import { BackgroundAction } from "../messaging/MessageType";
-import type { ForkMessage, MessageBase } from "../messaging/Message";
+import { RefreshTokenError } from "../account/RefreshTokenError";
 import { forkSession } from "../messaging/forkSession";
-import { executeOnTab } from "../tools/executeOnTab";
-import { getPartnerById } from "../account/partner/partners";
-import { delay } from "../tools/delay";
+import { routeMessage } from "../messaging/messaging";
+import { BackgroundAction } from "../messaging/MessageType";
+import { logOut } from "../state";
 import { getRuntime } from "../tools/getRuntime";
 import { handleAccountFork } from "./handleAccountFork";
-import Tab = browser.tabs.Tab;
 
-type WorkerExternalMessage = MessageBase &
-	(
-		| {
-				type: undefined;
-		  }
-		| ForkMessage
-	);
+type Sender = browser.runtime.MessageSender;
+type Command = Parameters<typeof routeMessage>[0] & {channel?:string; respondTo?:string};
 
-const getMessageResponse = async (message: any) => {
-	try {
-		const result = await routeMessage(message);
-		return { received: true, success: !result?.error, result };
-	} catch (error) {
-		if (error instanceof RefreshTokenError) {
-			logOut(false);
-			await createSession();
-		}
-		return failedResponse(error);
-	}
-};
+function failed(reason:unknown) {
+  const error = reason instanceof Error ? {...reason, message:reason.message} : reason;
+  return {received:true,success:false,result:{error}};
+}
 
-const failedResponse = (error: unknown) => ({
-	received: true,
-	success: false,
-	result: {
-		error:
-			error instanceof Error ? { ...error, message: error.message } : error,
-	},
-});
+async function dispatch(command:Command) {
+  try {
+    const result = await routeMessage(command);
+    const error = result && typeof result === "object" && "error" in result && result.error;
+    return {received:true, success:!error, result};
+  } catch (reason) {
+    if (reason instanceof RefreshTokenError) {
+      logOut(false);
+      await createSession();
+    }
+    return failed(reason);
+  }
+}
 
-export const initMessaging = () => {
-	const runtime = getRuntime();
+async function external(command:Command, sender:Sender) {
+  if (command?.type !== BackgroundAction.FORK || !isAccountUrl(sender.url || sender.tab?.url))
+    return undefined;
+  const reply = await forkSession(command);
+  const tabId = sender.tab?.id;
+  if (reply?.partnerId === "4" && tabId !== undefined) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (isAccountUrl(tab?.url))
+      await chrome.tabs.update(tabId,{url:"https://vivaldi.com/protonvpn/welcome/"}).catch(() => undefined);
+  }
+  return reply;
+}
 
-	const receiveMessage = (message: any, sender: browser.runtime.MessageSender, sendResponse: (response: any) => void) => {
-		if (message?.channel !== "super-vpn" || message.respondTo === "none")
-			return undefined;
-		const senderUrl = sender.url || sender.tab?.url || "";
-		const fromAccount = isAccountUrl(senderUrl);
-		const internal = senderUrl.startsWith(runtime.getURL(""));
-		if (message.type === BackgroundAction.FORK ? !fromAccount : !internal)
-			return undefined;
-		if (message.type === BackgroundAction.FORK) {
-			void handleAccountFork(message).then(sendResponse, () =>
-				sendResponse({
-					handled: true,
-					response: {
-						type: "error",
-						payload: { message: "VpnOperationPending" },
-					},
-				}),
-			);
-		} else {
-			void getMessageResponse(message).then(sendResponse, (error) =>
-				sendResponse(failedResponse(error)),
-			);
-		}
+export function initMessaging() {
+  const runtime = getRuntime();
+  function receive(command:Command, sender:Sender, reply:(result:unknown)=>void) {
+    if (command?.channel !== "super-vpn" || command.respondTo === "none") return undefined;
+    const source = sender.url || sender.tab?.url || "";
+    if (command.type === BackgroundAction.FORK) {
+      if (!isAccountUrl(source)) return undefined;
+      const denied = {handled:true, response:{type:"error",payload:{message:"VpnOperationPending"}}};
+      void handleAccountFork(command).then(reply, () => reply(denied));
+    } else {
+      if (!source.startsWith(runtime.getURL(""))) return undefined;
+      void dispatch(command).then(reply, reason => reply(failed(reason)));
+    }
+    return true;
+  }
 
-		return true;
-	};
-
-  if ((globalThis as any).SuperModuleHost) (globalThis as any).SuperModuleHost.message('vpn', receiveMessage);
-  else runtime?.onMessage.addListener(receiveMessage);
-
-	/**
-	 * Consumes a session fork request and sends response
-	 * to sender (account app) - to see full data flow :
-	 * `applications/account/src/app/content/PublicApp.tsx`
-	 */
-	const receiveExternal = async (request: WorkerExternalMessage, sender: browser.runtime.MessageSender) => {
-			if (
-				request.type === BackgroundAction.FORK &&
-				isAccountUrl(sender.url || sender.tab?.url)
-			) {
-				const response = await forkSession(request);
-
-				const welcomePage = response?.partnerId
-					? getPartnerById(response.partnerId)?.welcomePage
-					: undefined;
-
-				if (welcomePage) {
-					await executeOnTab(
-						(sender.tab as Tab).id as number,
-						() => ({
-							func(welcomePage: string) {
-								location.href = welcomePage;
-							},
-							args: [welcomePage] as [string],
-						}),
-						() => `location.href = ${JSON.stringify(welcomePage)};`,
-					);
-					// Wait a bit to let the page load
-					// But in case it's too slow, we'll still show the Proton success
-					// So to let user know they can start using the extension
-					await delay(500);
-				}
-
-				return response;
-			}
-
-			return;
-		};
-  if ((globalThis as any).SuperModuleHost) (globalThis as any).SuperModuleHost.external(receiveExternal);
-  else runtime?.onMessageExternal.addListener(receiveExternal);
-};
+  const host = (globalThis as typeof globalThis & {SuperModuleHost?: {
+    message(name:string, callback:typeof receive):void;
+    external(callback:typeof external):void;
+  }}).SuperModuleHost;
+  if (host) {
+    host.message("vpn",receive);
+    host.external(external);
+  } else {
+    runtime.onMessage.addListener(receive);
+    runtime.onMessageExternal.addListener(external);
+  }
+}

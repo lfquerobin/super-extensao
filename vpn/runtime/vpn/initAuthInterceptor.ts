@@ -1,79 +1,43 @@
-import {clearPending} from '../tools/proxyAuth';
-import {authHandler} from './authHandler';
-import {getCurrentState} from '../state';
-import {getCredentials} from '../account/credentials/getConnectionCredentials';
-import {triggerPromise} from '../tools/triggerPromise';
-import {watchWithSentry} from '../tools/sentry';
-import {hasRefreshToken} from '../account/refreshToken';
+import { authHandler } from "./authHandler";
+import { clearPending, clearRequests } from "../tools/proxyAuth";
+import { getCurrentStateIfDefined } from "../state";
+import { getCredentials } from "../account/credentials/getConnectionCredentials";
+import { hasRefreshToken } from "../account/refreshToken";
+import { triggerPromise } from "../tools/triggerPromise";
 
-const keepCredentialsReady = () =>
-	watchWithSentry((): undefined => {
-		if (getCurrentState()?.proxyEnabled) {
-			triggerPromise(getCredentials());
-		}
+let generation = 0;
+const filter = {urls:["<all_urls>"]};
 
-		return undefined; // not BlockingResponse
-	});
+function prepare(): undefined {
+  if (getCurrentStateIfDefined()?.proxyEnabled) triggerPromise(getCredentials());
+  return undefined;
+}
 
-let listenerGeneration = 0;
+export function clearAuthInterceptor() {
+  ++generation;
+  clearRequests();
+  const events = chrome.webRequest;
+  events?.onCompleted?.removeListener(clearPending);
+  events?.onErrorOccurred?.removeListener(clearPending);
+  events?.onBeforeRequest?.removeListener(prepare);
+}
 
-export const clearAuthInterceptor = () => {
-	listenerGeneration++;
-	const webRequest = (browser as any as typeof chrome).webRequest;
-
-	if (!webRequest) {
-		return;
-	}
-
-	webRequest.onBeforeRequest?.removeListener(keepCredentialsReady);
-	webRequest.onCompleted?.removeListener(clearPending);
-	webRequest.onErrorOccurred?.removeListener(clearPending);
-};
-
-const initAuthInterceptorListeners = (webRequest: typeof chrome.webRequest) => {
-	const allUrls = {
-		urls: ['<all_urls>'],
-	};
-
-	clearAuthInterceptor();
-
-	webRequest.onBeforeRequest?.addListener(keepCredentialsReady, allUrls);
-
-  if ((globalThis as any).SuperModuleHost) (globalThis as any).SuperModuleHost.auth(authHandler);
-	else if (!webRequest.onAuthRequired?.hasListener(authHandler)) {
-		try {
-			webRequest.onAuthRequired?.addListener(authHandler, allUrls, [
-				'asyncBlocking',
-				'extraHeaders',
-			]);
-		} catch {
-			webRequest.onAuthRequired?.addListener(authHandler, allUrls, [
-				'asyncBlocking',
-			]);
-		}
-	}
-
-	webRequest.onCompleted?.addListener(clearPending, allUrls);
-	webRequest.onErrorOccurred?.addListener(clearPending, allUrls);
-};
-
-export const initAuthInterceptor = () => {
-	const webRequest = (browser as any as typeof chrome).webRequest;
-
-	if (!webRequest) {
-		return;
-	}
-
-	initAuthInterceptorListeners(webRequest);
-
-	const generation = listenerGeneration;
-	hasRefreshToken()
-		.then((valid) => {
-			if (!valid && generation === listenerGeneration) {
-				clearAuthInterceptor();
-			}
-		})
-		.catch(() => {
-			if (generation === listenerGeneration) clearAuthInterceptor();
-		});
-};
+export function initAuthInterceptor() {
+  const events = chrome.webRequest;
+  if (!events) return;
+  const host = (globalThis as typeof globalThis & {SuperModuleHost?: {auth(fn: typeof authHandler):void}}).SuperModuleHost;
+  // Keep the authentication callback registered during cold startup even if
+  // there is no session. Only the credential prefetch listeners are transient.
+  if (host) host.auth(authHandler);
+  else if (!events.onAuthRequired.hasListener(authHandler)) {
+    events.onAuthRequired.addListener(authHandler, filter, ["asyncBlocking"]);
+  }
+  const revision = ++generation;
+  if (!events.onBeforeRequest.hasListener(prepare)) events.onBeforeRequest.addListener(prepare,filter);
+  for (const event of [events.onCompleted, events.onErrorOccurred]) {
+    if (!event.hasListener(clearPending)) event.addListener(clearPending,filter);
+  }
+  void hasRefreshToken().catch(() => false).then(available => {
+    if (revision === generation && !available) clearAuthInterceptor();
+  });
+}

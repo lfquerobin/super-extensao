@@ -1,49 +1,33 @@
-import { ProviderStatus, useProviderRevision } from "../shared/ProviderAccess";
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
 import { useObjectUrl } from "../../../hooks";
 import Backdrop from "../../../views/shared/Backdrop";
+import { ProviderStatus, useProviderRevision } from "../shared/ProviderAccess";
 import { getGif } from "./api";
-import Credit from "./Credit";
-import "./Giphy.sass";
-import { defaultData, Props } from "./types";
+import { Props, defaultData } from "./types";
+import "../shared/online.css";
 
-const Giphy: React.FC<Props> = ({
-  cache,
-  data = defaultData,
-  setCache,
-  loader,
-}) => {
-  const [gif, setGif] = React.useState(cache);
-  const [error, setError] = React.useState<unknown>(null);
-  const [retry, setRetry] = React.useState(0);
+export default function Animation({ data, cache, setCache, loader }: Props) {
+  const { tag, nsfw, expand } = { ...defaultData, ...data };
   const revision = useProviderRevision();
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  const [failure, fail] = React.useState<unknown>();
+  const src = useObjectUrl(cache?.data);
   React.useEffect(() => {
-    const config = { tag: data.tag, nsfw: data.nsfw };
-    let active = true;
-    setError(null);
-    getGif(config, loader).then(next => {
-      if (active) { setCache(next); setGif(next); }
-    }).catch(error => { if (active) setError(error); });
-    return () => { active = false; };
-  }, [data.tag, data.nsfw, revision, retry]);
-
-  const url = useObjectUrl(gif && gif.data);
-
-  if (!gif || !url) return <ProviderStatus error={error} retry={() => setRetry(value => value + 1)} />;
-
-  return (
-    <div className="Giphy fullscreen">
-      <Backdrop
-        className="gif fullscreen"
-        style={{
-          backgroundImage: `url(${url})`,
-          backgroundSize: data.expand ? "cover" : undefined,
-        }}
-      />
-      <Credit link={gif.link} />
-      <ProviderStatus error={error} retry={() => setRetry(value => value + 1)} />
-    </div>
-  );
-};
-
-export default Giphy;
+    let current = true;
+    fail(null);
+    getGif({ tag, nsfw }, loader).then(gif => {
+      if (current) setCache(gif);
+    }, reason => {
+      if (current) fail(reason);
+    });
+    return () => { current = false; };
+  }, [tag, nsfw, attempt, revision]);
+  return <div className="Giphy fullscreen">
+    {src && <Backdrop className="gif fullscreen"
+      style={{ backgroundImage: "url(" + src + ")", backgroundSize: expand ? "cover" : "auto" }} />}
+    {src && <div className="credit"><a href={cache?.link || "https://giphy.com/"}
+      target="_blank" rel="noopener noreferrer">Powered by GIPHY</a></div>}
+    <ProviderStatus error={failure} retry={retry} />
+  </div>;
+}

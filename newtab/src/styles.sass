@@ -1,67 +1,43 @@
-*
+// SPDX-License-Identifier: GPL-3.0-only
+*, *::before, *::after
     box-sizing: border-box
 
-html, body
-    font-family: -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif
-    font-size: 14px
-    line-height: 1.25
-    color: #5a636a
-
-// Handle init background color, before settings are loaded
-// Fallback to system theme
 html
-    background-color: black
-@media (prefers-color-scheme: light)
-    html
-        background-color: white
-// The new tab sets the initial theme before the dashboard loads.
-html.theme-light
-    background-color: white
-html.theme-dark
-    background-color: black
+    color-scheme: light dark
+    background: var(--bg, #121015)
+    color: var(--text, #5a636a)
+    font: 14px/1.25 system-ui, "Segoe UI", sans-serif
+
+body
+    font: inherit
 
 a
-    color: #3498db
-    cursor: pointer
     text-decoration: none
+    color: var(--accent)
+    cursor: pointer
 
-    &:hover
-        text-decoration: underline
+a:hover
+    text-decoration: underline
 
-h1
-    font-size: 4em
-    margin-bottom: 0
-
-h2
-    font-size: 2em
-
-h3
-    font-size: 1.5em
-
-h4
-    font-size: 1.25em
+@each $level, $scale in (1: 4, 2: 2, 3: 1.5, 4: 1.25, 5: 1)
+    h#{$level}
+        font-size: $scale * 1em
 
 h5
-    font-size: 1em
     margin: 0
 
 i
-    font-family: Arial, sans-serif
     line-height: 1
     vertical-align: middle
+    font-family: Arial, sans-serif
 
-    svg
-        height: 1em
-        width: auto
-        overflow: visible !important
-
-.text
-    &--grey
-        color: #bdc3c7
+i > svg
+    block-size: 1em
+    inline-size: auto
+    overflow: visible !important
 
 .fullscreen
     position: absolute
-    top: 0
-    left: 0
-    width: 100%
-    height: 100%
+    inset: 0
+    inline-size: 100%
+    block-size: 100%

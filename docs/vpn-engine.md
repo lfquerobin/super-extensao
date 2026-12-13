@@ -1,4 +1,10 @@
-# Motor da VPN — referência 1.7.56
+# Motor da VPN
+
+## Atualização na 1.9.47
+
+O fluxo de login usa o relay de conta e o estado mantido pelo worker. A renovação preserva os metadados e descarta falhas de sessões substituídas. A fila de preferências em `runtime/tools/storage.ts` serializa acessos de escrita à mesma chave no mesmo contexto. O esquema de administração aceita a política anterior e a nova chave. A VPN usa o cliente HTTP de `engine/http.ts`, consulta as versões do catálogo em `runtime/vpn/requestCatalog.ts` e rejeita arquivos de status truncados. O histórico mantém os registros anteriores e aguarda a persistência. O pacote deixou de incluir Sentry e a telemetria. Consulte o [inventário de procedência](../vpn/MODIFICATIONS.md) e as [dependências](vpn-dependencias.md).
+
+## Histórico da extração até 1.7.56
 
 Revisado em 18 de novembro de 2026. A Super Extensão controla as regras, as gravações do proxy, a máquina de estados, a restauração, a invalidação de operações, os despertares de recuperação e a persistência/renovação de tokens por módulos próprios em `vpn/engine`. O serviço continua sendo Proton. WebRTC e a coordenação do login foram extraídos na 1.7.12; consulta/cache de conta, política de plano e resolução de configurações passam ao núcleo próprio na 1.7.25. A página oficial, os cabeçalhos/formatos/endpoints e utilitários de compatibilidade continuam em adaptadores. A partir da 1.7.56, o pacote em `vpn/` controla a compilação Chromium e o ponto de entrada `vpn/runtime/worker.ts` registra a recuperação, a autorização e a proteção. Os adaptadores de protocolo incorporados mantêm a licença GPL-3.0.
 
@@ -15,11 +21,11 @@ Revisado em 18 de novembro de 2026. A Super Extensão controla as regras, as gra
 | Transporte HTTP | `vpn/engine/http.ts` + `httpClient.ts` adaptador | Deadline, abort, JSON/binário, erros, cooldown e auth retry próprios |
 | Login | `vpn/engine/login.ts` + `account/loginFlow.ts` adaptador | Estado forte/temporário, consumo único durável e commit por geração próprios; página e troca do fork usam contrato Proton |
 | Credenciais temporárias | `vpn/engine/credentials.ts` + `credential-data.ts` | Cache e pedidos agrupados por UID/geração, validade, renovação e cancelamento próprios; adaptador fornece o endpoint |
-| Autenticação do proxy | `vpn/authHandler.ts` adaptado | Somente desafio de proxy do host e porta atuais; uma resposta por desafio; revalida estado após obter credenciais |
+| Autenticação do proxy | `vpn/authHandler.ts` e `tools/proxyAuth.ts` | Cada desafio recebe uma resposta. O worker revalida host, porta e estado depois de obter as credenciais. |
 | WebRTC | `vpn/engine/webrtc.ts` + `chromium-privacy.ts` | Fila e política próprias, confirmação de propriedade/valor; leituras/escritas/clear regulares observam erros nativos |
 | Catálogo e seleção | `vpn/engine/catalog.ts` + `selection.ts`, `vpn/serverCatalog.ts` como adaptador | Cache com identidade de conta, TTL, refresh agrupado, ranking estável e escolha manual/automática próprios; endpoints v1/v2 e decodificação de status preservados no adaptador |
 | Conta e plano | `vpn/engine/account.ts` + `account/user/accountProfile.ts`, `getUser.ts` e `getPmUser.ts` como adaptadores | Consulta agrupada, cache, atualização em segundo plano, limite de atualização forçada, restrições Free/pago, reautenticação e descarte de respostas antigas próprios |
-| Configurações de recursos | `vpn/engine/features.ts` + `vpn/features/getFeatureConfig.ts` e `FeatureWrapper.ts` como adaptadores | Precedência entre política do dispositivo, preferência do usuário e padrão; leitura de política agrupada e falha recuperável, sem transformar erro de leitura em permissão |
+| Configurações de recursos | `vpn/engine/features.ts`, `vpn/features/getFeatureConfig.ts` e `vpn/features/preference.ts` | Resolve política do dispositivo, preferência do usuário e padrão. Falhas na consulta de políticas preservam as restrições até uma nova tentativa. |
 
 Os caminhos que não começam com `vpn/engine` são relativos a `vpn/runtime/`. A interface própria permanece em `vpn/source`.
 

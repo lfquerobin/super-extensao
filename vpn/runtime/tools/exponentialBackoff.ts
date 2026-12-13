@@ -1,70 +1,42 @@
-import {Storage, storage} from './storage';
-import {triggerPromise} from './triggerPromise';
-import {clamp} from './math';
+import { storage } from "./storage";
+import { triggerPromise } from "./triggerPromise";
 
-interface Backoff {
-	increment: number;
-	expiration: number;
-	forget: number;
+type Window = {increment:number; expiration:number; forget:number};
+const keyFor = (action:string) => "backoff-" + action;
+const pending = new Map<string, Promise<void>>();
+
+async function active(key:string) {
+  const record = await storage.getItem<Window>(key);
+  if (record && record.forget >= Date.now()) return record;
+  if (record) await storage.removeItem(key);
+  return undefined;
 }
 
-const BACKOFF_KEY_PREFIX = 'backoff-';
+export async function isSuspended(action:string) {
+  const key = keyFor(action);
+  await pending.get(key);
+  const record = await active(key);
+  return !!record && record.expiration >= Date.now();
+}
 
-const getBackoffKey = (key: string): string => BACKOFF_KEY_PREFIX + key;
-
-const getBackoff = (key: string): Promise<Backoff | undefined> =>
-	storage.getItem<Backoff>(getBackoffKey(key), undefined, Storage.LOCAL);
-
-export const liftBackoff = (key: string): void => {
-	triggerPromise(storage.removeItem(getBackoffKey(key), Storage.LOCAL));
-};
-
-export const isSuspended = async (key: string): Promise<boolean> => {
-	const backoff = await getBackoff(key);
-
-	if (!backoff) {
-		return false;
-	}
-
-	if (Date.now() > backoff.forget) {
-		liftBackoff(key);
-
-		return false;
-	}
-
-	return Date.now() <= backoff.expiration;
-};
-
-const getExpiration = (millisecondDelay: number, increment: number): number =>
-	Date.now() +
-	1000 * Math.min(300, Math.pow(millisecondDelay / 1_000, (1 + increment) / 2));
-
-const getForget = (millisecondDelay: number, increment: number): number =>
-	Date.now() +
-	20000 +
-	1000 *
-		clamp(15, Math.pow(millisecondDelay / 1_000, (2 + increment) / 2), 600);
-
-export const suspend = (
-	key: string,
-	millisecondDelay: number = 5_000,
-): void => {
-	triggerPromise(
-		(async () => {
-			const backoff = await getBackoff(key);
-			const increment = (backoff?.increment || 0) + 1;
-			const expiration = getExpiration(millisecondDelay, increment);
-			const forget = getForget(millisecondDelay, increment);
-
-			await storage.setItem(
-				'backoff-' + key,
-				{
-					increment,
-					expiration,
-					forget,
-				},
-				Storage.LOCAL,
-			);
-		})(),
-	);
-};
+export function suspend(action:string, delay = 5000) {
+  const key = keyFor(action);
+  const update = async () => {
+    const saved = await active(key);
+    const increment = (saved?.increment ?? 0) + 1;
+    const base = delay / 1000;
+    const seconds = base ** ((increment + 1) / 2);
+    const memory = seconds * Math.sqrt(base);
+    const now = Date.now();
+    await storage.setItem(key, {
+      increment,
+      expiration: now + Math.min(seconds, 300) * 1000,
+      forget: now + 20000 + Math.min(600, Math.max(15, memory)) * 1000,
+    });
+  };
+  const tail = (pending.get(key) ?? Promise.resolve()).then(update,update);
+  pending.set(key,tail);
+  const release = () => { if (pending.get(key) === tail) pending.delete(key); };
+  tail.then(release,release);
+  triggerPromise(tail);
+}

@@ -1,95 +1,71 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import React from "react";
+import { useRotatingCache } from "../../../hooks/useCache";
+import { t } from "../../../locales/ui";
+import Backdrop from "../../../views/shared/Backdrop";
+import { Icon, IconButton } from "../../../views/shared/icons";
 import { useProviderImage } from "../shared/useProviderImage";
 import { ProviderStatus, useProviderRevision } from "../shared/ProviderAccess";
-import React from "react";
-import { useRotatingCache } from "../../../hooks";
-import Backdrop from "../../../views/shared/Backdrop";
 import { buildLink, fetchImages } from "./api";
-import { defaultData, Props, Image as UnsplashImage } from "./types";
-import "./Unsplash.sass";
-import UnsplashCredit from "./UnsplashCredit";
+import { Image, Props, defaultData } from "./types";
+import "../shared/online.css";
 
-const Unsplash: React.FC<Props> = ({
-  cache,
-  data = defaultData,
-  loader,
-  setCache,
-  setData,
-}) => {
-  const [error, setError] = React.useState<unknown>(null);
-  const [retry, setRetry] = React.useState(0);
+function referral(link: string) {
+  return link + (link.includes("?") ? "&" : "?") + "utm_source=Start&utm_medium=referral&utm_campaign=api-credit";
+}
+
+export default function Photos({ data, cache, loader, setCache, setData }: Props) {
+  const prefs = { ...defaultData, ...data };
+  const { by, collections, featured, search, topics, timeout, paused } = prefs;
+  const gallery = cache && Array.isArray(cache.items) ? cache : undefined;
   const revision = useProviderRevision();
-  // If legacy cache design, clear and let the new cache take over
-  // Unfortunately, without the image src being stored, I cannot migrate the old cache
-  if (cache && "now" in cache) {
-    cache = undefined;
-  }
-
-  // Migrate old pause setting
+  const [failure, fail] = React.useState<unknown>();
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  const [visible, show] = React.useState<Image>();
   React.useEffect(() => {
-    if (data.timeout === Number.MAX_SAFE_INTEGER) {
-      setData({
-        ...data,
-        paused: true,
-        timeout: defaultData.timeout,
-      });
-    }
-  }, []);
+    if (timeout === Number.MAX_SAFE_INTEGER)
+      setData({ ...prefs, paused: true, timeout: defaultData.timeout });
+  }, [timeout]);
+  const candidate = useRotatingCache(async () => {
+    loader.push();
+    fail(null);
+    try { return await fetchImages(prefs); }
+    finally { loader.pop(); }
+  }, { cache: gallery, setCache }, paused ? Infinity : timeout * 1000,
+  [by, collections, featured, search, topics, revision, attempt], fail);
+  const next = candidate ? buildLink(candidate.src) : null;
+  const ready = useProviderImage(next, loader, fail, revision + ":" + attempt);
+  React.useEffect(() => {
+    if (ready && ready === next) show(candidate);
+  }, [candidate, next, ready]);
 
-  // Get current item from rotating cache
-  const item = useRotatingCache(
-    () => {
-      setError(null);
-      loader.push();
-      return fetchImages(data).finally(() => loader.pop());
-    },
-    { cache, setCache },
-    data.paused ? Number.MAX_SAFE_INTEGER : data.timeout * 1000,
-    [data.by, data.collections, data.featured, data.search, data.topics, revision, retry],
-    setError,
-  );
-
-  const source = item ? buildLink(item.src) : null;
-  const url = useProviderImage(source, loader, setError, `${revision}:${retry}`);
-  const [displayed, setDisplayed] = React.useState<UnsplashImage>();
-  React.useEffect(() => { if (url && item && url === source) setDisplayed(item); }, [url, item]);
-
-  const go = (amount: number) =>
-    cache && cache.items[cache.cursor + amount]
-      ? () =>
-          setCache({
-            ...cache!,
-            cursor: cache!.cursor + amount,
-            rotated: Date.now(),
-          })
-      : null;
-
-  const handlePause = () => {
-    setData({
-      ...data,
-      paused: !data.paused,
-    });
-  };
-
-  return (
-    <div className="Unsplash fullscreen">
-      <Backdrop
-        className="image fullscreen"
-        ready={url !== null}
-        style={{ backgroundImage: url ? `url(${url})` : undefined }}
-      />
-
-      <ProviderStatus error={error} retry={() => setRetry(value => value + 1)} />
-      {displayed && url ? (
-        <UnsplashCredit
-          credit={displayed.credit}
-          paused={data.paused ?? false}
-          onPause={handlePause}
-          onPrev={go(-1)}
-          onNext={go(1)}
-        />
-      ) : null}
-    </div>
-  );
-};
-
-export default Unsplash;
+  function move(step: number) {
+    if (!gallery) return;
+    const cursor = gallery.cursor + step;
+    if (gallery.items[cursor]) setCache({ ...gallery, cursor, rotated: Date.now() });
+  }
+  const credit = visible?.credit;
+  const controls = [
+    { label: "Previous photo", icon: "arrow-left", run: () => move(-1), enabled: gallery && gallery.cursor > 0 },
+    { label: paused ? "Resume photos" : "Pause photos", icon: paused ? "play" : "pause",
+      run: () => setData({ ...prefs, paused: !paused }), enabled: true },
+    { label: "Next photo", icon: "arrow-right", run: () => move(1), enabled: gallery && gallery.cursor < gallery.items.length - 1 },
+  ];
+  return <div className="Unsplash fullscreen">
+    <Backdrop className="image fullscreen" ready={!!ready}
+      style={{ backgroundImage: ready ? "url(" + ready + ")" : undefined }} />
+    <ProviderStatus error={failure} retry={retry} />
+    {credit && <div className="credit">
+      <div className="photo">
+        <a href={referral(credit.imageLink)} rel="noopener noreferrer">{t("Photo")}</a>,{" "}
+        <a href={referral(credit.userLink)} rel="noopener noreferrer">{credit.userName}</a>,{" "}
+        <a href={referral("https://unsplash.com/")} rel="noopener noreferrer">Unsplash</a>
+      </div>
+      <div className="controls">{controls.map(({ label, icon, enabled, run }) =>
+        <IconButton key={icon} disabled={!enabled} title={t(label)} aria-label={t(label)} onClick={run}>
+          <Icon name={icon} />
+        </IconButton>)}</div>
+      <div className="location">{credit.location}</div>
+    </div>}
+  </div>;
+}

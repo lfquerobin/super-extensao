@@ -1,0 +1,8 @@
+.Quote { overflow-y: auto; max-block-size: 33vh; }
+.Quote .QuoteContent { line-height: 1.25; }
+.Quote sub { bottom: 0; }
+.LiteratureClock blockquote { max-inline-size: 50vw; text-align: justify; line-height: 1.6; }
+.LiteratureClock strong { font-size: 1.5em; }
+.LiteratureClock span { opacity: .9; }
+.LiteratureClock cite { display: block; font: inherit; font-size: .7em; text-align: end; margin-inline-end: 2rem; }
+.LiteratureClock.center :is(blockquote, cite) { text-align: center; }

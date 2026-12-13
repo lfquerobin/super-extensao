@@ -26,7 +26,7 @@ import {
 } from "../../state";
 import { initAuthInterceptor } from "../../vpn/initAuthInterceptor";
 import { getErrorAsString } from "../../tools/getErrorMessage";
-import { handleError } from "../../tools/sentry";
+import { handleError } from "../../tools/failures";
 import { triggerPromise } from "../../tools/triggerPromise";
 
 export const credentialManager: CredentialManager<Credentials> =

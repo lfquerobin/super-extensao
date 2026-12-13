@@ -1,10 +1,7 @@
-/* SPDX-License-Identifier: GPL-3.0-only; adapted from Tabliss 2.6.0 */
+/* SPDX-License-Identifier: GPL-3.0-only */
 .PositionInput .grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px;
 }
-
-.PositionInput .grid .button--icon {
-  margin: 1px;
-}
+.Settings .PositionInput .button--icon { min-height: 28px; padding: 6px; }

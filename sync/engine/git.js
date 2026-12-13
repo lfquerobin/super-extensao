@@ -1,83 +1,106 @@
-import GitAdapter from "@sync-engine/adapters/Git";
-import Html, { parseByString } from "@sync-engine/serializers/Html";
-import { Bookmark, Folder, ItemLocation } from "@sync-engine/Tree";
-import { RemoteFileChangedError, MissingPermissionsError } from "../../vendor/floccus-source/src/errors/Error";
-import { LIMITS, fail, normalizeUrl, parseXbel, serializeXbel } from "./tree.cjs";
+const git = require("isomorphic-git");
+const {request} = require("isomorphic-git/http/web");
+const FS = require("@isomorphic-git/lightning-fs");
+const {fail, LIMITS, parseXbel, serializeXbel} = require("./tree.cjs");
+const {parseHtml, serializeHtml} = require("./html.cjs");
 
-function parseHtml(content) {
-  if (!/^\s*<!DOCTYPE NETSCAPE-Bookmark-file-1>/i.test(content))
-    fail("SyncInvalidFile");
-  if (new TextEncoder().encode(content).length > LIMITS.bytes)
-    fail("SyncFileTooLarge");
-  let count = 0;
-  function convert(items, depth) {
-    if (depth > LIMITS.depth) fail("SyncTreeTooLarge");
-    return items.map(item => {
-      if (++count > LIMITS.nodes) fail("SyncTreeTooLarge");
-      const data = { id: item.id, title: item.title };
-      return item instanceof Folder
-        ? { ...data, kind: "folder", children: convert(item.children, depth + 1) }
-        : { ...data, kind: "bookmark", url: normalizeUrl(item.url) };
-    });
-  }
-  try {
-    return {
-      kind: "folder",
-      title: "",
-      children: convert(parseByString(content), 1),
-      highestId: Number(content.match(/<!---?\s*highestId\s*:\s*(\d+)\s*:/)?.[1] || 0),
-    };
-  } catch (error) {
-    if (error.code) throw error;
-    fail("SyncInvalidFile");
-  }
+// No checkout. Only tree objects along the bookmark path change, so ignored
+// files, executable bits, symlinks elsewhere and unrelated folders survive.
+function temporaryFs() {
+  const files = new Map();
+  let root;
+  return new FS("super-sync-"+crypto.randomUUID(), {db:{
+    loadSuperblock:()=>root, saveSuperblock:value=>{root=value;},
+    readFile:id=>files.get(id), writeFile:(id,data)=>files.set(id,data),
+    unlink:id=>files.delete(id), close(){},
+  }});
 }
-
-function serializeHtml(tree, highestId) {
-  function convert(item) {
-    const data = { id: item.id, title: item.title, location: ItemLocation.SERVER };
-    return item.kind === "folder"
-      ? new Folder({ ...data, children: item.children.map(convert) })
-      : new Bookmark({ ...data, url: item.url });
-  }
-  return '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n' +
-    `<!--- highestId :${highestId}: for Floccus bookmark sync browser extension -->\n` +
-    Html.serialize(convert(tree));
-}
-
-export function createGitClient(profile, signal) {
-  const config = { ...GitAdapter.getDefaultValues(), ...profile };
-  const id = config.bookmark_file;
-  if (typeof id !== "string" || id.split("/").some(part => !part || /^(?:\.{1,2}|\.git)$/i.test(part) || part.includes("\\")))
+function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
+  const {url,branch="main",bookmark_file:id="bookmarks.xbel",bookmark_file_type:format="xbel"} = profile;
+  if (typeof id!=="string" || id.split("/").some(s=>!s || /^(?:\.{1,2}|\.git)$/i.test(s) || /[\\\0]/.test(s)))
     fail("SyncGitInvalidPath");
-  if (config.bookmark_file_type !== "xbel" && config.bookmark_file_type !== "html")
-    fail("SyncInvalidFile");
-  const adapter = new GitAdapter(config);
-
-  async function request(task) {
+  if (!["html","xbel"].includes(format)) fail("SyncInvalidFile");
+  const address = new URL(url);
+  if (!["https:","http:"].includes(address.protocol) || address.username || address.password) fail("SyncGitInvalidPath");
+  const path = id.split("/"), ref="refs/heads/"+branch;
+  const repo = {dir:"/sync",fs:null};
+  let revision, parents;
+  const network = {
+    url, onAuth:()=>({username:profile.username,password:profile.password}),
+    http:{request:args=>{
+      if (new URL(args.url).origin!==address.origin) fail("SyncGitPermissions");
+      const timeout=AbortSignal.timeout(60000);
+      return request({...args,signal:signal?AbortSignal.any([signal,timeout]):timeout,
+        fetchOptions:{redirect:profile.allowRedirects?"follow":"error",cache:"no-store",credentials:profile.includeCredentials?"include":"omit"}});
+    }},
+  };
+  async function run(task) {
     if (signal?.aborted) fail("SyncCancelled");
     try {
+      if (!await api.permissions.contains({origins:[address.origin+"/*"]})) fail("SyncGitPermissions");
+      if (!repo.fs) {
+        repo.fs=filesystem();
+        await git.init({...repo,defaultBranch:branch});
+        await git.addRemote({...repo,url,remote:"origin"});
+      }
       return await task();
-    } catch (error) {
-      if (error instanceof RemoteFileChangedError) fail("SyncGitRevisionChanged");
-      if (error instanceof MissingPermissionsError) fail("SyncGitPermissions");
+    } catch(error) {
+      if (signal?.aborted) fail("SyncCancelled");
       if (error.code?.startsWith?.("Sync")) throw error;
+      if (error.code==="PushRejectedError" ||
+          error.code==="GitPushError" && /stale|non-fast-forward|cannot lock ref|failed to update ref|fetch first/i.test(error.message))
+        fail("SyncGitRevisionChanged");
       fail("SyncGitRequestFailed");
     }
   }
-  const html = config.bookmark_file_type === "html";
+  async function read() {
+    const refs=await git.listServerRefs({...network,prefix:ref,protocolVersion:1});
+    const head=refs.find(row=>row.ref===ref)?.oid || null;
+    if (head && revision!==head) {
+      const result=await git.fetch({...repo,...network,ref,remoteRef:ref,singleBranch:true,depth:10,tags:false});
+      if (result.fetchHead!==head) fail("SyncGitRevisionChanged");
+    }
+    let oid=head;
+    const levels=[];
+    for (const [index,part] of path.entries()) {
+      const tree=oid?(await git.readTree({...repo,oid})).tree:[];
+      levels.push(tree);
+      const entry=tree.find(row=>row.path===part);
+      if (entry && (index===path.length-1 ? !["100644","100755"].includes(entry.mode) : entry.type!=="tree")) fail("SyncGitInvalidPath");
+      oid=entry?.oid;
+    }
+    revision=head;
+    parents=levels;
+    if (!oid) return {exists:false,revision};
+    const {blob}=await git.readBlob({...repo,oid});
+    if (blob.byteLength>LIMITS.bytes) fail("SyncFileTooLarge");
+    return {exists:true,id,revision,content:new TextDecoder("utf-8",{fatal:true}).decode(blob)};
+  }
+  async function write(file,payload,record) {
+    if (!parents || file.revision!==revision) fail("SyncGitRevisionChanged");
+    let oid=await git.writeBlob({...repo,blob:new TextEncoder().encode(payload)});
+    for (let i=path.length-1;i>=0;--i) {
+      const name=path[i], entries=parents[i], current=entries.find(row=>row.path===name);
+      const replacement={path:name,oid,...(i===path.length-1 ? {type:"blob",mode:current?.mode || "100644"} : {type:"tree",mode:"040000"})};
+      oid=await git.writeTree({...repo,tree:[...entries.filter(row=>row.path!==name),replacement]});
+    }
+    const commit=await git.commit({...repo,ref,tree:oid,parent:revision?[revision]:[],noUpdateBranch:true,
+      author:{name:"Super Extensão",email:"sync@extension.invalid"},message:"Sincronizar favoritos"});
+    await record(commit);
+    const result=await git.push({...repo,...network,ref:commit,remoteRef:ref,onPrePush:({remoteRef})=>{
+      if (remoteRef.oid!==(revision || "0".repeat(40))) fail("SyncGitRevisionChanged");
+      return true;
+    }});
+    if (result.error) fail("SyncGitRequestFailed");
+    parents=null;
+  }
   return {
-    parse: html ? parseHtml : parseXbel,
-    serialize: html ? serializeHtml : serializeXbel,
-    async read() {
-      const { content, revision } = await request(() => adapter.readSnapshot());
-      return content === null ? { exists: false, revision } : { exists: true, id, content, revision };
-    },
-    async generateId() { return id; },
-    write(file, payload, _name, _id, record) {
-      return request(() => adapter.writeSnapshot(file.revision, payload, record));
-    },
-    contains: oid => request(() => adapter.snapshotContains(oid)),
-    close: () => adapter.cleanupIndexedDB(),
+    parse:format==="html"?parseHtml:parseXbel,serialize:format==="html"?serializeHtml:serializeXbel,
+    generateId:async()=>id, read:()=>run(read),
+    write:(file,payload,_name,_id,record)=>run(()=>write(file,payload,record)),
+    contains:async ancestor=>!!revision && (revision===ancestor ||
+      await git.isDescendent({...repo,oid:revision,ancestor}).catch(()=>false)),
+    close(){ repo.fs=null; parents=null; revision=undefined; },
   };
 }
+module.exports={createGitClient};

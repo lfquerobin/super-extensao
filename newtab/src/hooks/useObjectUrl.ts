@@ -1,30 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+/* SPDX-License-Identifier: GPL-3.0-only */
+import { useLayoutEffect, useState } from "react";
 
-export function useObjectUrl(data?: Blob) {
-  // Separating these allows clean up + eagerly calculating the first one
-  const url = useMemo(() => (data ? URL.createObjectURL(data) : null), [data]);
-
-  useEffect(() => {
-    const prev = url;
-    return () => {
-      if (prev) URL.revokeObjectURL(prev);
-    };
-  }, [url]);
-
-  return url;
-}
-
-export function useObjectUrls(data: Blob[]) {
-  const [urls, setUrls] = useState<string[]>([]);
-
-  useEffect(() => {
-    setUrls(data.map(URL.createObjectURL));
-
-    return () => {
-      urls.map(URL.revokeObjectURL);
-      setUrls([]);
-    };
-  }, [data]);
-
-  return urls;
+// Allocate only for committed renders. Each cleanup owns exactly one URL,
+// including when React runs the mount effects a second time in StrictMode.
+export function useObjectUrl(blob?: Blob) {
+  const [source, setSource] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!blob) {
+      setSource(null);
+      return;
+    }
+    const resource = URL.createObjectURL(blob);
+    setSource(resource);
+    return () => URL.revokeObjectURL(resource);
+  }, [blob]);
+  return source;
 }

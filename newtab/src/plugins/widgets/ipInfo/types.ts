@@ -1,31 +1,10 @@
+import type { API } from "../../types";
 import { t } from "../../../locales/ui";
-import { API } from "../../types";
-
-type Data = {
-  ip: string;
-  city: string;
-  country: string;
-  displayCity: boolean;
-  displayCountry: boolean;
-  refreshInterval: number;
-};
-
-export type IpData = {
-  ip: string;
-  city: string;
-  country: string;
-  timestamp: number;
-};
-
-type Cache = IpData;
-
-export type Props = API<Data, Cache>;
-
-export const defaultData: Data = {
-  ip: t("Fetching IP data..."),
-  city: "",
-  country: "",
-  displayCity: true,
-  displayCountry: true,
-  refreshInterval: 5,
+interface Location { city: string; country: string; ip: string }
+export type IpData = Location & { timestamp: number };
+type Preferences = Location & { refreshInterval: number; displayCountry: boolean; displayCity: boolean };
+export type Props = API<Preferences, IpData>;
+export const defaultData: Preferences = {
+  refreshInterval: 5, displayCity: true, displayCountry: true, city: "", country: "",
+  get ip() { return t("Fetching IP data..."); },
 };

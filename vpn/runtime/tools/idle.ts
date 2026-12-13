@@ -1,9 +1,7 @@
-type IdleState = browser.idle.IdleState;
+let last: browser.idle.IdleState = "active";
 
-let idle: IdleState = 'active';
-
-export const isIdle = () => idle !== 'active';
-
-export const setCurrentIdleState = (newState: IdleState): void => {
-	idle = newState;
-};
+export function setCurrentIdleState(state: browser.idle.IdleState) {
+  const changed = last !== state;
+  last = state;
+  return changed;
+}

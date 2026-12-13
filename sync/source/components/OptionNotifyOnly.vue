@@ -1,63 +1,18 @@
-<!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
-  <div>
-    <div class="text-h6" role="heading" aria-level="3">
-      {{ t("LabelNotifyonly") }}
-    </div>
-    <div class="caption">
-      {{ t("DescriptionNotifyonly") }}
-    </div>
-    <SyncSwitch
-      :input-value="notifyOnly"
-      :aria-label="t('LabelNotifyonly')"
-      :label="t('LabelNotifyonly')"
-      dense
-      class="mt-0 pt-0"
-      @change="$emit('update:notifyOnly', $event)"
-    />
-    <template v-if="notifyOnly">
-      <div class="caption">
-        {{ t("DescriptionNotifyonlynotifications") }}
-      </div>
-      <SyncSwitch
-        :input-value="notificationsEnabled"
-        :aria-label="t('LabelNotifyonlynotifications')"
-        :label="t('LabelNotifyonlynotifications')"
-        dense
-        class="mt-0 pt-0"
-        @change="onToggleNotifications"
-      />
-    </template>
-  </div>
+  <section class="mb-4">
+    <SyncSwitch :label="t('LabelNotifyonly')" :input-value="notifyOnly" @change="$emit('update:notifyOnly',$event)" />
+    <p class="caption">{{t("DescriptionNotifyonly")}}</p>
+    <SyncSwitch v-if="notifyOnly" :label="t('LabelNotifyonlynotifications')" :input-value="notificationsEnabled" @change="changeAlerts" />
+  </section>
 </template>
-
 <script>
-import { actions } from "../store/definitions";
-
 export default {
-  emits: ["update:notificationsEnabled", "update:notifyOnly"],
-  name: "OptionNotifyOnly",
-  props: {
-    notifyOnly: {
-      type: Boolean,
-      default: false,
-    },
-    notificationsEnabled: {
-      type: Boolean,
-      default: false,
-    },
-  },
-  methods: {
-    async onToggleNotifications(enabled) {
-      if (!enabled) {
-        this.$emit("update:notificationsEnabled", false);
-        return;
-      }
-      // Has to be requested right from the user's click
-      const granted = await this.$store.dispatch(
-        actions.REQUEST_NOTIFICATION_PERMISSIONS
-      );
-      this.$emit("update:notificationsEnabled", granted);
+  name:"OptionNotifyOnly",props:{notifyOnly:Boolean,notificationsEnabled:Boolean},
+  emits:["update:notifyOnly","update:notificationsEnabled"],
+  methods:{
+    async changeAlerts(enabled) {
+      const allowed=enabled && await this.$store.dispatch("REQUEST_NOTIFICATION_PERMISSIONS");
+      this.$emit("update:notificationsEnabled",!!allowed);
     },
   },
 };

@@ -1,4 +1,2 @@
-// Enforced for marked modules by scripts/vpn-context-loader.cjs.
-export const isInBackground = () =>
-	typeof window === 'undefined' ||
-	window.location.href.includes('_generated_background_page.html');
+// Chromium MV3 service workers have no Document.
+export function isInBackground() { return typeof document === "undefined"; }

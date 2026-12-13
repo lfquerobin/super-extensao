@@ -1,50 +1,29 @@
-import { consumeFork } from "../account/fork/consumeFork";
 import { forkPayload } from "../../engine/login";
-import { appId } from "../config";
-import { triggerPromise } from "../tools/triggerPromise";
+import { consumeFork } from "../account/fork/consumeFork";
 import { getFreshUser } from "../account/user/getUser";
-import { error } from "../log/log";
-import { c } from "../tools/translate";
+import { appId } from "../config";
+import { vpnText } from "../tools/translate";
+import { triggerPromise } from "../tools/triggerPromise";
 import type { ForkResponse } from "./ForkResponse";
-import { getErrorAsString } from "../tools/getErrorMessage";
 
-export const forkSession = async (
-	message: any,
-): Promise<ForkResponse | undefined> => {
-	if (!message || typeof message !== "object") {
-		return;
-	}
-
-	const input = forkPayload(message, appId);
-	const token =
-		typeof message.token === "string" && message.token.length <= 4096
-			? message.token
-			: undefined;
-	const baseResponse = token ? { token } : {};
-	if (!input) return { ...baseResponse, type: "error" };
-	try {
-		const { session } = await consumeFork(input);
-
-		triggerPromise(getFreshUser());
-
-		return {
-			...baseResponse,
-			type: "success",
-			partnerId: session.partnerId,
-			payload: {
-				title: c("Info").t`You're signed in`,
-				message: c("Info").t`Open the Proton VPN browser extension to continue`,
-			},
-		};
-	} catch (e) {
-		error(e);
-
-		const message = getErrorAsString(e);
-
-		return {
-			...baseResponse,
-			type: "error",
-			...(message ? { payload: { message } } : {}),
-		};
-	}
-};
+// The account page needs its correlation ID. Neither session data nor service
+// failures belong in the reply sent back across the extension boundary.
+export async function forkSession(request: unknown): Promise<ForkResponse | undefined> {
+  if (typeof request !== "object" || !request) return undefined;
+  const correlation = (request as {token?:unknown}).token;
+  const reply: ForkResponse = {type:"error"};
+  if (typeof correlation === "string" && correlation.length > 0 && correlation.length <= 4096)
+    reply.token = correlation;
+  const payload = forkPayload(request, appId);
+  if (!payload) return reply;
+  try {
+    const result = await consumeFork(payload);
+    reply.type = "success";
+    reply.partnerId = result.session.partnerId;
+    reply.payload = {title:vpnText("signedIn"),message:vpnText("continue")};
+    triggerPromise(getFreshUser());
+  } catch {
+    reply.payload = {message:vpnText("failure")};
+  }
+  return reply;
+}

@@ -1,10 +1,3 @@
-import type {Coordinates} from '../../tools/Coordinates';
+import type { Coordinates } from "../../tools/Coordinates";
 
-/**
- * Info about the user/device needed to select the correct servers.
- */
-export type UserContext = {
-	country: string;
-	location?: Partial<Coordinates>;
-	tier: number;
-};
+export type UserContext = {tier:number; country:string; location?:Partial<Coordinates>};

@@ -1,17 +1,11 @@
-/* c8 ignore start */
+import type { SessionRecord } from "../../engine/session";
 
-export interface Session {
-	uid?: string;
-	selectorTime?: number;
-	selector?: string;
-	tabOpened?: boolean;
-	code?: string;
-	refreshToken?: string;
-	redirectURI?: string;
-	accessToken?: string;
-	persistent?: boolean;
-	expiresAt?: number;
-	partnerId?: string;
-}
-
-/* c8 ignore stop */
+export type Session = SessionRecord & {
+  selectorTime?: number;
+  selector?: string;
+  tabOpened?: boolean;
+  code?: string;
+  redirectURI?: string;
+  persistent?: boolean;
+  partnerId?: string;
+};

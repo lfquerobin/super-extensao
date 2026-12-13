@@ -23,8 +23,6 @@
  *   drive-letter paths, so this is not expected to be a practical issue.
  */
 
-/*! Capacitor: https://capacitorjs.com/ - MIT License */
-
 /*! crc32.js (C) 2014-present SheetJS -- http://sheetjs.com */
 
 /*! ieee754. BSD-3-Clause License. Feross Aboukhadijeh <https://feross.org/opensource> */

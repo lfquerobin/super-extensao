@@ -165,6 +165,8 @@ async function apply({
   const check = () => {
     if (signal?.aborted) fail("SyncCancelled");
   };
+  bookmarks.beginPlan?.(journal,save);
+  let attempted=false;
   while (true) {
     check();
     const current = await read(bookmarks, journal.root, settingsStorage);
@@ -214,15 +216,18 @@ async function apply({
         }
       }
       if (!same(current, journal.expectedLocal)) fail("SyncRecoveryConflict");
+      if (attempted) fail("SyncLocalWriteFailed");
       // The API call never committed; retry the already-persisted operation.
     } else {
       if (!same(current, journal.expectedLocal)) fail("SyncLocalTreeChanged");
+      attempted=false;
       const op = nextOperation(journal, current, settingsStorage);
       if (!op) return journal.mapping;
       journal.pending = op;
       await save(journal);
     }
     check();
+    attempted=true;
     await validate();
     try {
       const op = journal.pending;

@@ -6,7 +6,6 @@ import { mergeLoadsIntoLogicals } from "./mergeLoadsIntoLogicals";
 import type { Logical } from "./Logical";
 import type { Coordinates } from "../tools/Coordinates";
 import { triggerPromise } from "../tools/triggerPromise";
-import { type CacheWrappedValue, Storage, storage } from "../tools/storage";
 import type { BroadcastMessage } from "../tools/broadcastMessage";
 import { fetchWithUserInfo } from "../account/fetchWithUserInfo";
 import { getLogicalCheckUpRefreshInterval } from "../intervals";
@@ -16,112 +15,54 @@ import { calculateLogicalScoreAndUpStatus } from "./calculateLogicalScoreAndUpSt
 import { calculateLogicalUp } from "./calculateLogicalUp";
 import { useLogicalsV2 } from "./useLogicalsV2";
 
-export const lookups = storage.item<CacheWrappedValue<Record<string, number>>>(
-	"lookups",
-	Storage.LOCAL,
-);
+export type BroadcastLogicals = BroadcastMessage<"logicalUpdate", Logical[]>;
+export const loadLoads = () => serverCatalog.get(true);
+export const forgetLogicals = () => triggerPromise(serverCatalog.forget());
 
-export const lookupsNotFound = storage.item<
-	CacheWrappedValue<Record<string, number>>
->("lookups-not-found", Storage.LOCAL);
-
-const map = new Map<string, Logical>();
-
-export const recordLogicalInMap = (logical: Logical) => {
-	map.set(String(logical.ID), logical);
-};
-
-export const forgetLogicals = () => {
-	map.clear();
-	triggerPromise(serverCatalog.forget());
-};
-
-export interface BroadcastLogicals extends BroadcastMessage<"logicalUpdate"> {
-	data: Logical[];
+export async function getSortedLogicals() {
+  const supported = (await serverCatalog.get()).filter(isLogicalConnectable);
+  return sortCatalog(supported);
 }
-
-export const loadLoads = (): Promise<Logical[]> => serverCatalog.get(true);
-
-export const getSortedLogicals = async (): Promise<Logical[]> => {
-	const logicals = sortCatalog((await serverCatalog.get()).filter(isLogicalConnectable));
-	map.clear();
-	logicals.forEach(recordLogicalInMap);
-	return logicals;
-};
 
 export async function getDisplayLogicals(force: boolean, onUnavailable?: () => void) {
-	const catalog = await serverCatalog.forDisplay(force, onUnavailable);
-	const value = catalog.value.filter(isLogicalConnectable);
-	const refresh = catalog.refresh;
-	return {
-		value,
-		refresh: refresh && (async () => {
-			const updated = await refresh();
-			return updated === catalog.value ? value : updated.filter(isLogicalConnectable);
-		}),
-	};
+  const {value:original,refresh} = await serverCatalog.forDisplay(force, onUnavailable);
+  const value = original.filter(isLogicalConnectable);
+  if (!refresh) return {value, refresh:undefined};
+  return {value, async refresh() {
+    const latest = await refresh();
+    return original === latest ? value : latest.filter(isLogicalConnectable);
+  }};
 }
 
-export const getLogicalById = (id: Logical["ID"]): Logical | undefined =>
-	map.get(String(id));
+export function isLogicalUp(node:Logical, country:string, coordinates?: Partial<Coordinates>) {
+  if (node._up === undefined) {
+    if (node.StatusReference && node.ServerCapacity !== undefined)
+      calculateLogicalScoreAndUpStatus(node, country, coordinates);
+    else calculateLogicalUp(node);
+  }
+  return Boolean(node._up);
+}
 
-const isLogicalV2WithServerCapacity = (logical: Logical) =>
-	"StatusReference" in logical && "ServerCapacity" in logical;
-
-export const isLogicalUp = (
-	logical: Logical,
-	userCountry: string,
-	userLocation?: Partial<Coordinates>,
-): boolean => {
-	if (typeof logical._up === "undefined") {
-		const updateUp = isLogicalV2WithServerCapacity(logical)
-			? (logical: Logical) =>
-					calculateLogicalScoreAndUpStatus(logical, userCountry, userLocation) // for logicals v2
-			: calculateLogicalUp; // for logicals v1
-
-		updateUp(logical);
-	}
-
-	return logical._up as boolean;
-};
-
-/**
- * Check from recent API data if a logical is still good to stay connected on it.
- */
-export const shouldStayOnLogical = async (
-	id: Logical["ID"],
-	country: string,
-	coordinates: Partial<Coordinates>,
-): Promise<boolean> => {
-	const useV2 = await useLogicalsV2();
-
-	if (useV2) {
-		const cache = await logicalServers.get();
-		const loadAge = Date.now() - (cache?.lastLoadUpdate ?? 0);
-
-		if (loadAge <= getLogicalCheckUpRefreshInterval()) {
-			const logical = cache?.value?.find((l) => String(l.ID) === String(id));
-
-			if (logical) {
-				return serverHealth(logical) !== "down";
-			}
-		}
-	}
-
-	const version = useV2 ? 2 : 1;
-	const encodedId = encodeURIComponent(id);
-	const { LogicalServers: logicals, StatusID: statusId } =
-		await fetchWithUserInfo<{
-			LogicalServers: Logical[];
-			StatusID?: string;
-		}>(`vpn/v${version}/logicals?ID[]=${encodedId}&IncludeID[]=${encodedId}`);
-
-	// v2 logical metadata does not contain health flags until its status data is
-	// merged. Do not run the v1 Status test on that incomplete response.
-	if (useV2 && statusId) {
-		const { loads } = await getLoads(statusId);
-		mergeLoadsIntoLogicals(logicals, loads, coordinates, country);
-	}
-	const logical = logicals.find((item) => String(item.ID) === String(id));
-	return serverHealth(logical) !== "down";
-};
+export async function shouldStayOnLogical(id: Logical["ID"], country:string, coords:Partial<Coordinates>) {
+  const binary = await useLogicalsV2();
+  const matches = (item:Logical) => String(item.ID) === String(id);
+  if (binary) {
+    const cached = await logicalServers.get();
+    if (cached?.lastLoadUpdate && Date.now() - cached.lastLoadUpdate <= getLogicalCheckUpRefreshInterval()) {
+      const node = cached.value.find(matches);
+      if (node) return serverHealth(node) !== "down";
+    }
+  }
+  const key = encodeURIComponent(id);
+  const endpoint = binary ? "vpn/v2/logicals" : "vpn/v1/logicals";
+  const response = await fetchWithUserInfo<{LogicalServers:Logical[]; StatusID?:string}>(
+    endpoint + "?ID[]=" + key + "&IncludeID[]=" + key,
+  );
+  const nodes = response.LogicalServers;
+  if (binary && response.StatusID) {
+    const {loads} = await getLoads(response.StatusID);
+    mergeLoadsIntoLogicals(nodes, loads, coords, country);
+  }
+  // Missing status records carry no evidence of an outage.
+  return serverHealth(nodes.find(matches)) !== "down";
+}

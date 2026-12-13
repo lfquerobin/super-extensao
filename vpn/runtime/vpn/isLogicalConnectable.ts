@@ -1,19 +1,8 @@
-import {torEnabled} from '../config';
-import {Feature} from './Feature';
-import type {Logical} from './Logical';
+import type { Logical } from "./Logical";
+import { Feature } from "./Feature";
+import { torEnabled } from "../config";
 
-/** Remove when/if TOR/B2B will be supported */
-const getUnsupportedFeatures = () =>
-	(torEnabled ? 0 : Feature.TOR) | Feature.RESTRICTED;
-
-/** Only servers up to tier 2 support HTTP proxy */
-const isLogicalAuthorized = (logical: Logical) => {
-	return logical.Tier <= ((global as any).logicalMaxTier || 2);
-};
-
-const isLogicalSupported = (logical: Logical) => {
-	return (logical.Features & getUnsupportedFeatures()) === 0;
-};
-
-export const isLogicalConnectable = (logical: Logical) =>
-	isLogicalAuthorized(logical) && isLogicalSupported(logical);
+export function isLogicalConnectable(server: Logical) {
+  const unsupported = Feature.RESTRICTED | (torEnabled ? 0 : Feature.TOR);
+  return server.Tier <= 2 && !(server.Features & unsupported);
+}

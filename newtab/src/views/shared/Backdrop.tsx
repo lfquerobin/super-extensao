@@ -1,52 +1,20 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
-import { db } from "../../db/state";
 import { useValue } from "../../lib/db/react";
+import { db } from "../../db/state";
 
-type Props = React.HTMLAttributes<HTMLDivElement> & {
-  ready?: boolean;
-};
-
-const Backdrop: React.FC<Props> = ({
-  children,
-  ready = true,
-  style = {},
-  ...rest
-}) => {
-  // Lag one frame behind to show the animation
-  const [show, setShow] = React.useState(false);
-  React.useEffect(() => {
-    setShow(ready);
-  }, [ready]);
-
-  const focus = useValue(db, "focus");
-  // TODO: Consider passing display in via prop
-  const background = useValue(db, "background");
-  const { blur, luminosity = 0 } = background.display;
-
-  style = { ...style };
-
-  if (blur && !focus) {
-    style["filter"] = `blur(${blur}px)`;
-    style["transform"] = `scale(${blur / 500 + 1})`;
-  }
-
-  if (luminosity && !focus) {
-    style["opacity"] = 1 - Math.abs(luminosity);
-  }
-
-  return (
-    <div
-      className="fullscreen"
-      style={{
-        opacity: show ? 1 : 0,
-        transition: "opacity 150ms ease-in-out",
-      }}
-    >
-      <div style={style} {...rest}>
-        {children}
-      </div>
-    </div>
-  );
-};
-
-export default Backdrop;
+type Layer = React.HTMLAttributes<HTMLDivElement> & { ready?: boolean };
+export default function Backdrop({ ready = true, style, ...content }: Layer) {
+  const [visible, setVisible] = React.useState(false);
+  const { display } = useValue(db, "background");
+  const focused = useValue(db, "focus");
+  React.useEffect(() => setVisible(ready), [ready]);
+  const radius = focused ? 0 : display.blur;
+  const shade = focused ? 0 : Math.abs(display.luminosity || 0);
+  const effects: React.CSSProperties = radius
+    ? { filter: "blur(" + radius + "px)", transform: "scale(" + (1 + radius / 500) + ")" }
+    : {};
+  return <div className="fullscreen" style={{ opacity: Number(visible), transition: "opacity 150ms ease-in-out" }}>
+    <div {...content} style={{ ...style, ...effects, opacity: shade ? 1 - shade : style?.opacity }} />
+  </div>;
+}

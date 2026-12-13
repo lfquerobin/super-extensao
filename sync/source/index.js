@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 import {read} from "../../modules.js";
 import { createApp } from "vue";
-import capacitor from "./plugins/capacitor";
 import App from "./App";
 import { router } from "./router";
 import store from "./store";
 import i18nPlugin, { setupDirection } from "./plugins/i18n";
-import { i18n } from "@sync-engine/native/I18n";
+import { i18n } from "./catalog.cjs";
 import "@mdi/font/css/materialdesignicons.css";
 import { installUi } from "../../ui/vue";
 import { installEngineUi } from "./components/ui/engine";
@@ -21,7 +20,7 @@ async function mountSync() {
   setupDirection();
   const app = createApp(App);
   app.use(installUi); app.use(installEngineUi);
-  app.mixin(i18nPlugin); app.mixin(capacitor);
+  app.mixin(i18nPlugin);
   app.use(store); app.use(router);
   await router.isReady();
   window.superSyncApp = app.mount(mount);

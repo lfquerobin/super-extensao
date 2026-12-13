@@ -1,111 +1,47 @@
-import { UiCheck, UiField, UiInput, UiSelect } from "../../../ui";
-import { ProviderAccess } from "../shared/ProviderAccess";
-import { t } from "../../../locales/ui";
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
-import { DebounceInput } from "../../shared";
+import { UiCheck, UiStack, UiField, UiInput, UiSelect } from "../../../ui";
+import { t } from "../../../locales/ui";
+import { ProviderAccess } from "../shared/ProviderAccess";
+import { Props, Data, defaultData } from "./types";
 import topics from "./topics.json";
-import { defaultData, Props } from "./types";
 
-const UnsplashSettings: React.FC<Props> = ({ data = defaultData, setData }) => (
-  <div className="UnsplashSettings">
+const periods = { 0: "Every new tab", 300: "Every 5 minutes", 900: "Every 15 minutes",
+  3600: "Every hour", 86400: "Every day", 604800: "Every week" };
+const sources: Record<Data["by"], string> = {
+  official: "Official Collection", topics: "Topic", search: "Search", collections: "Collection",
+};
+
+export default function PhotoOptions({ data, setData }: Props) {
+  const all = { ...defaultData, ...data };
+  const update = (patch: Partial<Data>) => setData({ ...all, ...patch });
+  const group = React.useId();
+  const field = all.by;
+  return <UiStack>
     <ProviderAccess provider="unsplash" />
-    <UiField>
-      {t("Show a new photo")}<UiSelect
-        value={data.timeout}
-        onChange={(event) =>
-          setData({ ...data, timeout: Number(event.target.value) })
-        }
-      >
-        <option value="0">{t("Every new tab")}</option>
-        <option value="300">{t("Every 5 minutes")}</option>
-        <option value="900">{t("Every 15 minutes")}</option>
-        <option value="3600">{t("Every hour")}</option>
-        <option value="86400">{t("Every day")}</option>
-        <option value="604800">{t("Every week")}</option>
+    <UiField>{t("Show a new photo")}
+      <UiSelect value={all.timeout} onChange={e => update({ timeout: Number(e.currentTarget.value) })}>
+        {Object.entries(periods).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
       </UiSelect>
     </UiField>
-
-    <UiCheck>
-      <UiInput
-        type="radio"
-        checked={data.by === "official"}
-        onChange={() => setData({ ...data, by: "official" })}
-      />{" "}
-      {t("Official Collection")}</UiCheck>
-
-    <UiCheck>
-      <UiInput
-        type="radio"
-        checked={data.by === "topics"}
-        onChange={() => setData({ ...data, by: "topics" })}
-      />{" "}
-      {t("Topic")}</UiCheck>
-
-    <UiCheck>
-      <UiInput
-        type="radio"
-        checked={data.by === "search"}
-        onChange={() => setData({ ...data, by: "search" })}
-      />{" "}
-      {t("Search")}</UiCheck>
-
-    <UiCheck>
-      <UiInput
-        type="radio"
-        checked={data.by === "collections"}
-        onChange={() => setData({ ...data, by: "collections" })}
-      />{" "}
-      {t("Collection")}</UiCheck>
-
-    {data.by === "topics" && (
-      <UiField>
-        {t("Topic")}<UiSelect
-          value={data.topics}
-          onChange={(event) => setData({ ...data, topics: event.target.value })}
-        >
-          {topics.map((topic) => (
-            <option key={topic.id} value={topic.id}>
-              {t(topic.title)}
-            </option>
-          ))}
-        </UiSelect>
-      </UiField>
-    )}
-
-    {data.by === "search" && (
-      <>
-        <UiField>
-          {t("Tags")}<DebounceInput
-            type="text"
-            value={data.search}
-            placeholder={t("Try landscapes or animals...")}
-            onChange={(value) => setData({ ...data, search: value })}
-            wait={500}
-          />
-        </UiField>
-
-        <UiCheck>
-          <UiInput
-            type="checkbox"
-            checked={data.featured}
-            onChange={(event) => setData({ ...data, featured: !data.featured })}
-          />{" "}
-          {t("Only featured images")}</UiCheck>
-      </>
-    )}
-
-    {data.by === "collections" && (
-      <UiField>
-        {t("Collection")}<DebounceInput
-          type="text"
-          value={data.collections}
-          placeholder={t("Collection ID number")}
-          onChange={(value) => setData({ ...data, collections: value })}
-          wait={500}
-        />
-      </UiField>
-    )}
-  </div>
-);
-
-export default UnsplashSettings;
+    {(Object.keys(sources) as Data["by"][]).map(by => <UiCheck key={by}>
+      <UiInput name={group} type="radio" checked={by === field} onChange={() => update({ by })} />
+      {t(sources[by])}
+    </UiCheck>)}
+    {field === "topics" && <UiField>{t("Topic")}
+      <UiSelect value={all.topics} onChange={e => update({ topics: e.currentTarget.value })}>
+        {topics.map(({ id, title }) => <option value={id} key={id}>{t(title)}</option>)}
+      </UiSelect>
+    </UiField>}
+    {(field === "search" || field === "collections") && <UiField>
+      {t(field === "search" ? "Tags" : "Collection")}
+      <UiInput type="text" value={all[field]}
+        placeholder={t(field === "search" ? "Try landscapes or animals..." : "Collection ID number")}
+        onChange={e => update({ [field]: e.currentTarget.value })} />
+    </UiField>}
+    {field === "search" && <UiCheck>
+      <UiInput type="checkbox" checked={all.featured} onChange={e => update({ featured: e.currentTarget.checked })} />
+      {t("Only featured images")}
+    </UiCheck>}
+  </UiStack>;
+}

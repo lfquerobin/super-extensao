@@ -9,8 +9,7 @@ import { getLogicalsTTL, getLogicalsBlockingUpdateTTL } from "../intervals";
 import { logicalServers } from "./logicalServers";
 import type { Logical } from "./Logical";
 import { useLogicalsV2 } from "./useLogicalsV2";
-import { fetchLogicalsV1 } from "./fetchLogicalsV1";
-import { fetchLogicalsV2 } from "./fetchLogicalsV2";
+import { requestCatalog } from "./requestCatalog";
 import { refreshLogicalLoadsV1 } from "./refreshLogicalLoadsV1";
 import { refreshLogicalLoadsV2 } from "./refreshLogicalLoadsV2";
 import { getLoadsMaxAge } from "./getLoadsMaxAge";
@@ -89,9 +88,7 @@ export const serverCatalog = new ServerCatalog<Logical>({
 	remove: () => logicalServers.remove(),
 	async fetch(cache) {
 		const ids = await lookupIds();
-		return (await useLogicalsV2())
-			? fetchLogicalsV2(cache, ids)
-			: fetchLogicalsV1(cache, ids);
+		return requestCatalog(await useLogicalsV2(), cache, ids);
 	},
 	async refresh(cache) {
 		return (await useLogicalsV2())

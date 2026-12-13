@@ -22,62 +22,35 @@
   <UiButton v-if="!loading && !supported" @click="onDeleteUnsupported">{{ t("LabelRemoveaccount") }}</UiButton>
   <SyncForm v-if="!loading && supported" class="mt-3 mb-3">
     <SyncSwitch v-if="data.localRoot === 'tabs'" :label="t('SyncIgnorePinnedTabs')" :input-value="data.ignorePinnedTabs === true" @change="data.ignorePinnedTabs = $event" />
-    <OptionsGit
-      v-if="data.type === 'git'"
-      v-bind="data"
-      @update:url="data.url = $event"
-      @update:username="data.username = $event"
-      @update:password="data.password = $event"
-      @update:branch="data.branch = $event"
-      @update:includeCredentials="data.includeCredentials = $event"
-      @update:serverRoot="data.serverRoot = $event"
-      @update:localRoot="data.localRoot = $event"
-      @update:allowNetwork="data.allowNetwork = $event"
-      @update:syncInterval="data.syncInterval = $event"
-      @update:strategy="data.strategy = $event"
-      @update:bookmark_file="data.bookmark_file = $event"
-      @update:nestedSync="data.nestedSync = $event"
-      @update:failsafe="data.failsafe = $event"
-      @update:allowRedirects="data.allowRedirects = $event"
-      @update:bookmark_file_type="data.bookmark_file_type = $event"
-      @update:enabled="data.enabled = $event"
-      @update:label="data.label = $event"
-      @update:syncIntervalEnabled="data.syncIntervalEnabled = $event"
-      @update:syncOnStartupEnabled="data.syncOnStartupEnabled = $event"
-      @update:notifyOnly="data.notifyOnly = $event"
-      @update:notificationsEnabled="data.notificationsEnabled = $event"
-      @update:refreshToken="data.refreshToken = $event"
-      @reset="onReset"
-      @delete="onDelete"
-    />
-    <OptionsGoogleDrive
-      v-if="data.type === 'google-drive'"
-      v-bind="data"
-      @update:url="data.url = $event"
-      @update:username="data.username = $event"
-      @update:password="data.password = $event"
-      @update:branch="data.branch = $event"
-      @update:includeCredentials="data.includeCredentials = $event"
-      @update:serverRoot="data.serverRoot = $event"
-      @update:localRoot="data.localRoot = $event"
-      @update:allowNetwork="data.allowNetwork = $event"
-      @update:syncInterval="data.syncInterval = $event"
-      @update:strategy="data.strategy = $event"
-      @update:bookmark_file="data.bookmark_file = $event"
-      @update:nestedSync="data.nestedSync = $event"
-      @update:failsafe="data.failsafe = $event"
-      @update:allowRedirects="data.allowRedirects = $event"
-      @update:bookmark_file_type="data.bookmark_file_type = $event"
-      @update:enabled="data.enabled = $event"
-      @update:label="data.label = $event"
-      @update:syncIntervalEnabled="data.syncIntervalEnabled = $event"
-      @update:syncOnStartupEnabled="data.syncOnStartupEnabled = $event"
-      @update:notifyOnly="data.notifyOnly = $event"
-      @update:notificationsEnabled="data.notificationsEnabled = $event"
-      @update:refreshToken="data.refreshToken = $event"
-      @reset="onReset"
-      @delete="onDelete"
-    />
+    <SyncTextField :value="data.label" :label="t('LabelAccountlabel')" :hint="t('DescriptionAccountlabel')" @input="data.label=$event" />
+    <SyncCard v-for="section in sections" :key="section.id" class="mb-4">
+      <SyncCardTitle :id="section.id" role="heading" aria-level="2">
+        <SyncIcon aria-hidden="true">{{section.icon}}</SyncIcon> {{t(section.title)}}
+      </SyncCardTitle>
+      <SyncCardBody>
+        <component v-if="section.id==='server'" :is="data.type==='git'?'OptionsGit':'OptionsGoogleDrive'" :profile="data" />
+        <OptionSyncFolder v-if="section.id==='folder'" :value="data.localRoot" @input="data.localRoot=$event" />
+        <template v-if="section.id==='sync'">
+          <template v-for="[field,component] in schedule" :key="field">
+            <component v-if="field!=='syncInterval' || data.syncIntervalEnabled" :is="component" :value="data[field]" @input="data[field]=$event" />
+          </template>
+          <OptionNotifyOnly v-model:notify-only="data.notifyOnly" v-model:notifications-enabled="data.notificationsEnabled" />
+        </template>
+        <template v-if="section.id==='danger'">
+          <OptionFailsafe :value="data.failsafe" @input="data.failsafe=$event" />
+          <p class="caption">{{t('DescriptionDownloadlogs')}}</p>
+          <UiActions>
+            <UiButton @click="$store.dispatch('DOWNLOAD_LOGS',true)">{{t('LabelDownloadanonymizedlogs')}}</UiButton>
+            <UiButton @click="$store.dispatch('DOWNLOAD_LOGS',false)">{{t('LabelDownloadfulllogs')}}</UiButton>
+          </UiActions>
+          <p class="caption">{{t('DescriptionResetcache')}}</p>
+          <UiActions>
+            <UiButton @click="onReset">{{t('LabelResetCache')}}</UiButton>
+            <UiButton @click="onDeleteUnsupported">{{t('LabelRemoveaccount')}}</UiButton>
+          </UiActions>
+        </template>
+      </SyncCardBody>
+    </SyncCard>
   </SyncForm>
   <UiAsyncState v-if="supported" :kind="saving ? 'loading' : error ? 'error' : saved ? 'success' : ''"
     :text="saving ? t('UiWorking') : error || (saved ? t('UiSaved') : '')"
@@ -88,20 +61,34 @@
 import { createAutoSave } from "../../../ui/autosave.js";
 import { isSupportedProvider } from "../../providers.cjs";
 import { confirmAction } from "../../../ui/confirmation.js";
-import PathHelper from "@sync-engine/PathHelper";
-import BrowserTree from "@sync-engine/browser/BrowserTree";
+import { PathHelper } from "../folders";
+import BrowserTree from "../folders";
 import { actions } from "../store/definitions";
 import OptionsGoogleDrive from "../components/OptionsGoogleDrive";
 import OptionsGit from "../components/OptionsGit.vue";
 
+import OptionSyncFolder from "../components/OptionSyncFolder";
+import OptionNotifyOnly from "../components/OptionNotifyOnly";
+import {OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,OptionNestedSync} from "../components/profileControls";
 export default {
   name: "AccountOptions",
   components: {
-    OptionsGit,
+    OptionsGit,OptionSyncFolder,OptionNotifyOnly,OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,OptionNestedSync,
     OptionsGoogleDrive,
   },
   data() {
     return {
+      sections:[
+        {id:"server",title:"LabelOptionsServerDetails",icon:"mdi-account-box"},
+        {id:"folder",title:"LabelOptionsFolderMapping",icon:"mdi-folder-outline"},
+        {id:"sync",title:"LabelOptionsSyncBehavior",icon:"mdi-sync-circle"},
+        {id:"danger",title:"LabelOptionsDangerous",icon:"mdi-alert-circle"},
+      ],
+      schedule:[
+        ["enabled","OptionAutoSync"],["syncOnStartupEnabled","OptionSyncOnStartup"],
+        ["syncIntervalEnabled","OptionSyncIntervalEnabled"],["syncInterval","OptionSyncInterval"],
+        ["strategy","OptionSyncStrategy"],["nestedSync","OptionNestedSync"],
+      ],
       folderName: "",
       data: {},
       savedData: false,

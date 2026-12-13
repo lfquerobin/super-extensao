@@ -1,64 +1,23 @@
-export const setJitterTimeout = <TArgs extends any[]>(
-	milliSeconds: number,
-	jitterMilliSeconds: number,
-	callback: (...args: TArgs) => void,
-	...args: TArgs
-): NodeJS.Timeout => {
-	if (jitterMilliSeconds) {
-		milliSeconds += Math.round(jitterMilliSeconds * (Math.random() * 2 - 1));
-	}
+export const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-	return setTimeout(callback, milliSeconds, ...args);
-};
+export async function timeoutAfter<T>(
+  task: Promise<T>, ms: number, message: string, Failure: new (message: string) => Error,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Failure(message)), ms);
+  });
+  try {
+    return await Promise.race([task, expiry]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-export const delay = (milliSeconds: number, jitterMilliSeconds = 0) =>
-	new Promise<void>((resolve) => {
-		setJitterTimeout(milliSeconds, jitterMilliSeconds, resolve);
-	});
-
-export const timeoutAfter = <T>(
-	promise: Promise<T>,
-	maxMilliSeconds: number,
-	message?: string,
-	errorType: new (...args: any[]) => any = Error,
-) =>
-	new Promise<T>((resolve, reject) => {
-		let timedOut = false;
-		const timeout = setTimeout(() => {
-			timedOut = true;
-			reject(new errorType(message || 'Timeout'));
-		}, maxMilliSeconds);
-
-		promise
-			.then((result) => {
-				if (!timedOut) {
-					resolve(result);
-					clearTimeout(timeout);
-				}
-			})
-			.catch(reject);
-	});
-
-export const setJitterInterval = <TArgs extends any[]>(
-	milliSeconds: number,
-	jitterMilliSeconds: number,
-	callback: (...args: TArgs) => void,
-	...args: TArgs
-) => {
-	let timeout: NodeJS.Timeout | undefined = undefined;
-
-	const run = () => {
-		timeout = setJitterTimeout(milliSeconds, jitterMilliSeconds, () => {
-			callback(...args);
-			run();
-		});
-	};
-
-	run();
-
-	return {
-		clear(): void {
-			clearTimeout(timeout);
-		},
-	};
-};
+export function setJitterInterval(period: number, radius: number, run: () => void) {
+  function schedule() {
+    const offset = Math.round((2 * Math.random() - 1) * radius);
+    setTimeout(() => { schedule(); run(); }, period + offset);
+  }
+  schedule();
+}

@@ -1,13 +1,6 @@
-/* c8 ignore start */
-
-export interface ForkResponse {
-	token?: string;
-	type: 'error' | 'success';
-	partnerId?: string;
-	payload?: {
-		title?: string;
-		message?: string;
-	};
-}
-
-/* c8 ignore stop */
+export type ForkResponse = {
+  type:"success" | "error";
+  token?:string;
+  payload?: {message?:string; title?:string};
+  partnerId?:string;
+};

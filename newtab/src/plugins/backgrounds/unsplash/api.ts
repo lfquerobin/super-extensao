@@ -1,86 +1,66 @@
-import { Data, Image } from "./types";
-import { readProviderKey, request, json, httpsUrl, ProviderError } from "../shared/provider";
+/* SPDX-License-Identifier: GPL-3.0-only */
+import type { Data, Image } from "./types";
+import { httpsUrl, json, readProviderKey, request, ProviderError } from "../shared/provider";
 
-export const officialCollection = 1053828;
+type Filters = Omit<Data, "timeout" | "paused">;
 
-type Config = Pick<
-  Data,
-  "by" | "collections" | "featured" | "search" | "topics"
->;
+function criteria(filter: Filters) {
+  const url = new URL("https://api.unsplash.com/photos/random");
+  const fields = url.searchParams;
+  fields.set("count", "10");
+  if (filter.by === "topics" || filter.by === "search") {
+    fields.set("orientation", "landscape");
+    if (filter.by === "topics") fields.set("topics", filter.topics);
+    else {
+      if (filter.search) fields.set("query", filter.search);
+      if (filter.featured) fields.set("featured", "true");
+    }
+  } else fields.set("collections", filter.by === "collections" ? filter.collections : "1053828");
+  return url.href;
+}
 
-export const fetchImages = async ({
-  by,
-  collections,
-  topics,
-  featured,
-  search,
-}: Config): Promise<Image[]> => {
-  const url = "https://api.unsplash.com/photos/random";
-  const params = new URLSearchParams();
-  const headers = new Headers({ Authorization: `Client-ID ${await readProviderKey("unsplash")}` });
+interface Source {
+  urls?: { raw?: string };
+  links?: { html?: string };
+  user?: { name?: string; links?: { html?: string } };
+  location?: { title?: string; name?: string };
+}
 
-  params.set("count", "10");
+function photo(source: Source): Image {
+  const person = source?.user;
+  if (!person || typeof person.name !== "string") throw new ProviderError("response");
+  const place = source.location;
+  return {
+    src: httpsUrl(source.urls?.raw),
+    credit: {
+      userName: person.name,
+      userLink: httpsUrl(person.links?.html),
+      imageLink: httpsUrl(source.links?.html),
+      location: [place?.name, place?.title].find(value => typeof value === "string"),
+    },
+  };
+}
 
-  switch (by) {
-    case "collections":
-      params.set("collections", collections);
-      break;
+export async function fetchImages(filter: Filters): Promise<Image[]> {
+  const key = await readProviderKey("unsplash");
+  const headers = new Headers();
+  headers.set("Authorization", "Client-ID " + key);
+  const result = await request(criteria(filter), json, { headers, cache: "no-cache", redirect: "error" });
+  if (!Array.isArray(result)) throw new ProviderError("response");
+  if (!result.length) throw new ProviderError("empty");
+  return result.map(photo);
+}
 
-    case "topics":
-      params.set("topics", topics);
-      params.set("orientation", "landscape");
-      break;
+export function calculateWidth(screenWidth = 1920, pixelRatio = 1) {
+  // Cache the same resource for neighboring screen sizes.
+  const steps = Math.ceil(screenWidth * pixelRatio / 240);
+  return 240 * Math.min(16, Math.max(8, steps));
+}
 
-    case "search":
-      params.set("orientation", "landscape");
-      if (featured) params.set("featured", "true");
-      if (search) params.set("query", search);
-      break;
-
-    default:
-      params.set("collections", String(officialCollection));
-  }
-
-  const body = await request(`${url}?${params}`, json, { headers, cache: "no-cache", redirect: "error" });
-  if (!Array.isArray(body)) throw new ProviderError("response");
-  if (!body.length) throw new ProviderError("empty");
-  return body.map((item: any) => {
-    if (!item || typeof item.user?.name !== "string") throw new ProviderError("response");
-    return {
-      src: httpsUrl(item.urls?.raw),
-      credit: {
-        imageLink: httpsUrl(item.links?.html),
-        location: typeof item.location?.name === "string" ? item.location.name
-          : typeof item.location?.title === "string" ? item.location.title : undefined,
-        userName: item.user.name,
-        userLink: httpsUrl(item.user.links?.html),
-      },
-    };
-  });
-};
-
-/**
- * Build image link from raw
- * TODO: allow quality to be adjustable, possibly in combination with size
- */
-export const buildLink = (src: string): string => {
-  const url = new URL(src);
-  url.searchParams.set("q", "85");
-  url.searchParams.set(
-    "w",
-    String(calculateWidth(window.innerWidth, window.devicePixelRatio)),
-  );
-  return String(url);
-};
-
-/**
- * Calculate width to fetch image, tuned for Unsplash cache performance.
- */
-export function calculateWidth(screenWidth = 1920, pixelRatio = 1): number {
-  // Consider a minimum resolution too
-  screenWidth = screenWidth * pixelRatio; // Find true resolution
-  screenWidth = Math.max(screenWidth, 1920); // Lower limit at 1920
-  screenWidth = Math.min(screenWidth, 3840); // Upper limit at 4K
-  screenWidth = Math.ceil(screenWidth / 240) * 240; // Snap up to nearest 240px for improved caching
-  return screenWidth;
+export function buildLink(raw: string) {
+  const resource = new URL(httpsUrl(raw));
+  const size = calculateWidth(window.innerWidth, window.devicePixelRatio);
+  resource.searchParams.set("w", size.toString());
+  resource.searchParams.set("q", "85");
+  return resource.href;
 }

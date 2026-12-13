@@ -1,43 +1,24 @@
-import {
-	privacyFault,
-	getCurrentStateIfDefined,
-	connectionLifecycle,
-} from "../state";
+import { connectionLifecycle, getCurrentStateIfDefined, privacyFault } from "../state";
 import { hasProxy } from "../tools/proxy";
-import OnChangeDetails = browser.types._OnChangeDetails;
 
-const proxySettingsWatcher = async (event: OnChangeDetails) => {
-	const state = getCurrentStateIfDefined();
-	if (state?.name !== "on") return;
-	if (event.levelOfControl !== "controlled_by_this_extension") {
-		privacyFault();
-		return;
-	}
-	if (!state.proxyEnabled) return; // Our pending write is not confirmed yet.
-	const current = connectionLifecycle.guard();
-	try {
-		if (!(await hasProxy()) && current()) privacyFault();
-	} catch {
-		if (current()) privacyFault();
-	}
-};
+let watching = false;
+async function inspect(change: {levelOfControl?:string}) {
+  const snapshot = getCurrentStateIfDefined();
+  if (snapshot?.name !== "on") return;
+  if (change.levelOfControl !== "controlled_by_this_extension") return privacyFault();
+  if (!snapshot.proxyEnabled) return;
+  const valid = connectionLifecycle.guard();
+  const applied = await hasProxy().catch(() => false);
+  if (valid() && !applied) privacyFault();
+}
 
-let proxySettingsWatcherInitialized = false;
+export function initProxySettingsWatcher() {
+  if (watching || !browser.proxy?.settings?.onChange) return;
+  browser.proxy.settings.onChange.addListener(inspect);
+  watching = true;
+}
 
-export const removeProxySettingsWatcher = () => {
-	if (!proxySettingsWatcherInitialized || !browser.proxy) {
-		return;
-	}
-
-	proxySettingsWatcherInitialized = false;
-	browser.proxy.settings.onChange.removeListener(proxySettingsWatcher);
-};
-
-export const initProxySettingsWatcher = (): void => {
-	if (proxySettingsWatcherInitialized || !browser.proxy) {
-		return;
-	}
-
-	proxySettingsWatcherInitialized = true;
-	browser.proxy.settings.onChange.addListener(proxySettingsWatcher);
-};
+export function removeProxySettingsWatcher() {
+  if (watching) browser.proxy?.settings?.onChange?.removeListener(inspect);
+  watching = false;
+}

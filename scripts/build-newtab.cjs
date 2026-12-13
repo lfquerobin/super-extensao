@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const os = require("node:os");
+const buildDirectory = require("./build-directory.cjs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
 
@@ -11,7 +11,7 @@ const dotenv = dependency("dotenv");
 
 dotenv.config({ path: path.join(newtab, ".env") });
 
-const output = fs.mkdtempSync(path.join(os.tmpdir(), "super-newtab-"));
+const output = buildDirectory("newtab");
 const config = {
   context: newtab,
   mode: "production",

@@ -1,22 +1,5 @@
-import {autoConnectEnabled} from '../../config';
-import {storedAutoConnect} from '../storedAutoConnect';
-import {ToggleFeature} from './ToggleFeature';
-import {getFeatureConfig} from './getFeatureConfig';
+import { autoConnectEnabled } from "../../config";
+import { featureEntry } from "../feature-storage";
+import { preference } from "./preference";
 
-export class AutoConnect extends ToggleFeature {
-	public static override async create() {
-		return new AutoConnect(await getFeatureConfig('auto-connect'));
-	}
-
-	override isAvailable() {
-		return autoConnectEnabled;
-	}
-
-	override getDefault() {
-		return {value: this.isAvailable()};
-	}
-
-	getCacheItem() {
-		return storedAutoConnect;
-	}
-}
+export const AutoConnect = preference("auto-connect", featureEntry("auto-connect"), {value:autoConnectEnabled}, autoConnectEnabled);

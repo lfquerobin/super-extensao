@@ -1,14 +1,8 @@
-import { API } from "../../types";
-
-type Data = {
+import type { API } from "../../types";
+interface SearchPreferences {
   searchEngine: string;
-  suggestionsEngine?: string;
   suggestionsQuantity: number;
-};
-
-export type Props = API<Data>;
-
-export const defaultData: Data = {
-  searchEngine: "google",
-  suggestionsQuantity: 4,
-};
+  suggestionsEngine?: string;
+}
+export const defaultData: SearchPreferences = { suggestionsQuantity: 4, searchEngine: "google" };
+export type Props = API<SearchPreferences>;

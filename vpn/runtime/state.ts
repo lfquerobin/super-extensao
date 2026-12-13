@@ -9,9 +9,6 @@ import { chromiumPrivacy } from "../engine/chromium-privacy";
 import { WebRTCState } from "./webrtc/state";
 import { emitPrivacyWarning } from "./notifications/privacyWarning";
 import { assertServerAccess } from "./vpn/assertServerAccess";
-// TODO: Remove this when VPNBEX-238 is done.
-/* eslint-disable @typescript-eslint/no-use-before-define */
-("use background");
 import type {
 	ConnectionState,
 	ErrorDump,
@@ -22,21 +19,16 @@ import {
 	type ApiError,
 	fetchApi,
 	isNetworkError,
-	isExcludedFromProxy,
-	isIncludedIntoProxy,
 } from "./api";
-import type { ProxyInfo } from "./proxy";
 import { forgetCredentials } from "./account/credentials/removeCredentials";
 import {
 	cancelNextCredentialFetch,
 	getCredentials,
-	getSynchronousCredentials,
 	loadCachedCredentials,
 	loadCredentials,
 } from "./account/credentials/getConnectionCredentials";
 import type { Credentials } from "./account/credentials/Credentials";
 import { getCountryAndCoordinates } from "./account/getLocation";
-import { setButton } from "./tools/browserAction";
 import {
 	adoptProxy,
 	clearProxy,
@@ -53,18 +45,12 @@ import {
 } from "../engine/state";
 import { connectionView } from "../engine/presentation";
 import {
-	authCheck,
-	excludeApiFromProxy,
 	proxyHost,
-	proxyLocalNetworkExclusion,
 	proxyPort,
 	proxySecureCorePort,
-	scheme,
 	singleProxyPort,
 } from "./config";
-import type { WithIdentifiableRequest } from "./tools/proxyAuth";
 import { isPending, markAsPending } from "./tools/proxyAuth";
-import type { ProxyAuthentication } from "./vpn/ProxyAuthentication";
 import type { Logical } from "./vpn/Logical";
 import {
 	forgetLogicals,
@@ -72,7 +58,7 @@ import {
 	isLogicalUp,
 	shouldStayOnLogical,
 } from "./vpn/getLogicals";
-import { c } from "./tools/translate";
+import { vpnText } from "./tools/translate";
 import { Feature } from "./vpn/Feature";
 import { SplitTunneling } from "./vpn/features/SplitTunneling";
 import { SecureCore } from "./vpn/features/SecureCore";
@@ -93,139 +79,19 @@ import { connectedServer } from "./vpn/connectedServer";
 import type { Server } from "./vpn/Server";
 import { SettingChange } from "./messaging/MessageType";
 import { getSplitTunnelingConfig } from "./vpn/getSplitTunnelingConfig";
-import { bind, info as info_, warn as warn_ } from "./log/log";
-import { getBasicAuth } from "./vpn/getBasicAuth";
 import { pickServerInLogical } from "./vpn/pickServerInLogical";
 import { getSecureCorePredicate } from "./vpn/getSecureCorePredicate";
 import {
 	getActivityCheckInterval,
 	getLogicalCheckUpRefreshInterval,
 } from "./intervals";
-import { delay } from "./tools/delay";
-import { handleError } from "./tools/sentry";
+import { handleError } from "./tools/failures";
 import { updateLastActivityTime } from "./tools/activity";
 import { mayReplaceCredentials } from "./account/credentials/mayReplaceCredentials";
-import { forgetClientConfig } from "./account/user/clientconfig/forgetClientConfig";
-
-import {
-	setReviewInfoStateLastSeenConnected,
-	setReviewInfoStateOnFailedConnection,
-} from "./vpn/reviewInfo";
-import { getBypassList } from "./vpn/getBypassList";
-import { getIncludeOnlyList } from "./vpn/getIncludeOnlyList";
-import OnAuthRequiredDetails = chrome.webRequest.OnAuthRequiredDetails;
-import OnRequestDetails = browser.proxy._OnRequestDetails;
 
 // The adapter supplies Proton protocol, authentication and server-selection ports.
 // All connection intent, transitions, startup and recovery live in vpn/engine/state.
 let currentState: ConnectionState;
-const warn = bind(warn_, "[state-adapter]");
-const info = bind(info_, "[state-adapter]");
-const protocolHandlers = {
-	handleProxyRequest(
-		requestDetails: OnRequestDetails,
-	): ProxyInfo | Promise<ProxyInfo> {
-		const current = connectionLifecycle.guard();
-		// This is only to avoid proxy for localhost, but we might actually want to access the API via the proxy in normal cases
-		// We should extend this to prevent proxying for LAN addresses
-		const splitTunneling = currentState?.data?.server?.splitTunneling;
-		const bypassList = [
-			...proxyLocalNetworkExclusion,
-			...getBypassList(splitTunneling),
-		];
-
-		if (isExcludedFromProxy(requestDetails, excludeApiFromProxy, bypassList)) {
-			return { type: "direct" };
-		}
-
-		const includeOnly = getIncludeOnlyList(splitTunneling);
-
-		if (
-			!isIncludedIntoProxy(requestDetails, excludeApiFromProxy, includeOnly)
-		) {
-			return { type: "direct" };
-		}
-
-		const formatOutput = (newCredentials: Credentials | undefined) => {
-			if (!current()) return { type: "direct" } as ProxyInfo;
-			const config = {
-				type: scheme,
-				host: currentState?.data?.server?.proxyHost,
-				port: currentState?.data?.server?.proxyPort,
-				...getAuthCredentials(newCredentials, requestDetails)?.authCredentials,
-			} as ProxyInfo;
-
-			if (config.username && config.password) {
-				config.proxyAuthorizationHeader = getBasicAuth(
-					config.username,
-					config.password,
-				);
-			}
-
-			return config;
-		};
-		const cachedCredentials = getSynchronousCredentials();
-
-		if (cachedCredentials) {
-			return formatOutput(cachedCredentials);
-		}
-
-		const tryCredentials = (retry: number): Promise<ProxyInfo> =>
-			getCredentials(true).then((credentials) => {
-				if (credentials) {
-					return formatOutput(credentials);
-				}
-
-				return readSession().then((session) => {
-					if (!current()) return { type: "direct" } as ProxyInfo;
-					if (retry > 0) {
-						return delay(400).then(() => tryCredentials(retry - 1));
-					}
-
-					if (session?.uid) {
-						disconnect(new Error(c("Error").t`Server not found`));
-					} else {
-						logOut(true);
-					}
-
-					return { type: "direct" };
-				});
-			});
-
-		return tryCredentials(3);
-	},
-
-	async handleProxyAuthentication(
-		requestDetails: OnAuthRequiredDetails,
-	): Promise<ProxyAuthentication | undefined> {
-		const state = currentState;
-		if (this !== state) return undefined;
-		if (requestDetails.isProxy) {
-			if (isPending(requestDetails)) {
-				return { cancel: true };
-			}
-
-			const host = requestDetails.challenger.host;
-
-			if (
-				host === state.data.server?.proxyHost &&
-				requestDetails.challenger.port === state.data.server.proxyPort
-			) {
-				const credentials = await getCredentials();
-				if (state !== currentState) return { cancel: true };
-
-				return (
-					(credentials && getAuthCredentials(credentials, requestDetails)) || {
-						cancel: true,
-					}
-				);
-			}
-		}
-
-		return undefined;
-	},
-};
-
 function present(
 	phase: ConnectionPhase,
 	state: MachineState<ProxyServer>,
@@ -254,14 +120,6 @@ function present(
 					});
 			})
 			.catch(() => {});
-	if (phase === "logged-out") setButton("loggedOut");
-	else if (phase === "disconnected" || phase === "blocked")
-		setButton(error ? "error" : "off", error && getErrorAsString(error));
-	else if ((error as ApiError)?.Warning) setButton("warning");
-	else if (phase === "connected")
-		setButton("on", `${c("Label").t`Protected`} - ${server?.name || ""}`);
-	else
-		setButton("connecting", c("Status").t`Connecting to ${server?.name || ""}`);
 }
 
 async function probeServer(
@@ -404,20 +262,18 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 		httpStatus: -1,
 		Code: -1,
 		Warning: true,
-		Error: c("Error").t`Network is unreachable`,
+		Error: vpnText("offline"),
 	}),
 	error: (code) =>
 		new Error(
 			code === "missing-server"
-				? c("Error").t`Server not found`
+				? vpnText("noServer")
 				: code === "timeout"
 					? "VpnConnectionTimedOut"
-					: c("Error")
-							.t`Not able to control the browser network settings, possibly a permission is missing`,
+					: vpnText("permissions"),
 		),
 	changed(state) {
 		currentState = Object.assign(state, {
-			...protocolHandlers,
 			refreshState: () =>
 				machine.peek() === state ? machine.refresh() : Promise.resolve(),
 			connectCurrentServer: () =>
@@ -441,23 +297,21 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 	},
 	present,
 	connected(server, notify) {
-		setReviewInfoStateLastSeenConnected();
 		if (notify) {
 			const name = server.name,
 				city = server.exitCity;
 			emitNotification(
 				"connected-server",
 				city
-					? c("Info").t`Connected to ${name} in ${city}`
-					: c("Info").t`Connected to ${name}`,
+					? vpnText("connected", name + " (" + city + ")")
+					: vpnText("connected", name),
 			);
 		}
 	},
 	disconnected(error) {
-		if (error) setReviewInfoStateOnFailedConnection();
 		emitNotification(
 			"connected-server",
-			error ? getErrorAsString(error) : c("Info").t`Disconnected`,
+			error ? getErrorAsString(error) : vpnText("disconnected"),
 		);
 	},
 	failed: (error) => handleError(error),
@@ -466,54 +320,13 @@ export const connectionLifecycle = machine.lifecycle;
 export const isProxyKnownHost = (host: string): boolean =>
 	currentState?.name === "on" && host === currentState.data.server?.proxyHost;
 
-export function getAuthCredentials(
-	credentials: Credentials | undefined,
-	requestDetails?: WithIdentifiableRequest,
-): ProxyAuthentication | undefined {
-	if (currentState?.name !== "on") return undefined;
-	const data = currentState.data;
-
-	if (
-		credentials &&
-		(data.credsData?.Username !== credentials.Username ||
-			data.credsData?.Password !== credentials.Password)
-	) {
-		Object.assign(data, {
-			credsTry: 0,
-			credsData: credentials,
-		});
-	}
-
-	if (data.credsData) {
-		if (!authCheck) {
-			return {
-				authCredentials: {
-					username: data.credsData.Username,
-					password: data.credsData.Password,
-				},
-			};
-		}
-
-		data.credsTry = (data.credsTry || 0) + 1;
-		// Do not try more than 10 times
-
-		if (data.credsTry < 10) {
-			if (requestDetails) {
-				markAsPending(requestDetails);
-			}
-
-			return {
-				authCredentials: {
-					username: data.credsData.Username,
-					password: data.credsData.Password,
-				},
-			};
-		}
-
-		warn(data.credsTry + " consecutive failures");
-	}
-
-	return undefined;
+export function getAuthCredentials(secret: Credentials, request: chrome.webRequest.OnAuthRequiredDetails) {
+	const server = currentState?.data.server;
+	if (!request.isProxy || !server || !isProxyKnownHost(request.challenger.host) ||
+		request.challenger.port !== server.proxyPort || isPending(request) ||
+		!secret.Username || !secret.Password) return undefined;
+	markAsPending(request);
+	return {authCredentials: {username: secret.Username, password: secret.Password}};
 }
 
 export function logIn(): void {
@@ -531,8 +344,9 @@ export function logOut(deleteSession: boolean) {
 	forgetUser();
 	forgetCredentials();
 	forgetLogicals();
-	forgetLastChoice();
-	forgetClientConfig();
+	triggerPromise(forgetLastChoice());
+	// Retire the obsolete per-account policy alongside the old session.
+	triggerPromise(storage.removeItem("client-config"));
 	triggerPromise(
 		previousSession.then((session) => {
 			if (deleteSession && session?.uid)
@@ -541,8 +355,7 @@ export function logOut(deleteSession: boolean) {
 		}),
 	);
 
-	emitNotification("logged-out", c("Info").t`Logged out`);
-	info("Logged out");
+	emitNotification("logged-out", vpnText("signedOut"));
 }
 
 export function disconnect(
@@ -642,80 +455,42 @@ export async function connectLogical(
 	await connect({server: proxyServerFor(logical, server, splitTunneling)});
 }
 
-function proxyServerFor(logical: Logical, server: Server, splitTunneling?: SplitTunnelingConfig): ProxyServer {
-	const secureCoreLogical = (logical.Features & Feature.SECURE_CORE) !== 0;
-	const label = server.Label || "";
-	return {
-		id: logical.ID,
-		name: logical.Name,
-		exitIp: server.ExitIP,
-		entryCountry: logical.EntryCountry,
-		exitCountry: logical.ExitCountry,
-		exitCity: logical.Translations?.City || logical.City,
-		exitEnglishCity: logical.City,
-		secureCore: secureCoreLogical,
-		proxyHost: proxyHost || server.Domain,
-		proxyPort: secureCoreLogical
-			? proxySecureCorePort || proxyPort
-			: proxyPort +
-				(!singleProxyPort && /^\d+$/.test(label) ? parseInt(label, 10) : 0),
-		splitTunneling,
-	};
+
+function proxyServerFor(node: Logical, endpoint: Server, splitTunneling?: SplitTunnelingConfig): ProxyServer {
+  const secureCore = Boolean(node.Features & Feature.SECURE_CORE);
+  const offset = !singleProxyPort && /^\d+$/.test(endpoint.Label || "") ? Number(endpoint.Label) : 0;
+  const port = secureCore ? proxySecureCorePort || proxyPort : proxyPort + offset;
+  return {
+    proxyHost: proxyHost || endpoint.Domain, proxyPort:port, secureCore, splitTunneling,
+    exitIp:endpoint.ExitIP, exitEnglishCity:node.City,
+    exitCity:node.Translations?.City || node.City,
+    entryCountry:node.EntryCountry, exitCountry:node.ExitCountry,
+    name:node.Name, id:node.ID,
+  };
 }
 
 export async function checkAutoConnect(): Promise<void> {
-  if ((globalThis as any).SuperModuleHost && !(globalThis as any).SuperModuleHost.isEnabled('vpn')) return;
-	const current = connectionLifecycle.guard();
-	const user = await getUser();
-	if (!current()) return;
-
-	if (!user) {
-		return;
-	}
-
-	const [
-		initialChoice,
-		logicals,
-		autoConnect,
-		splitTunneling,
-		secureCore,
-		{ country, coordinates },
-	] = await Promise.all([
-		getLastChoice(),
-		getSortedLogicals(),
-		AutoConnect.create().then((feature) => feature.getConfig()),
-		SplitTunneling.create().then((feature) => feature.getConfig()),
-		SecureCore.create().then((feature) => feature.getConfig()),
-		getCountryAndCoordinates(),
-	]);
-
-	if (!current()) return;
-	if (initialChoice?.connected && autoConnect?.value) {
-		// Quit auto-connect if there is no session
-		if (!(await readSession())?.uid || !current()) {
-			return;
-		}
-
-		const userTier = getUserMaxTier(user);
-		const userContext = { country, location: coordinates, tier: userTier };
-		const logical = restoreChoice(
-			logicals.filter(getSecureCorePredicate(userTier, secureCore)),
-			initialChoice,
-			userContext.tier,
-			(item) => isLogicalUp(item, country, coordinates),
-		);
-		if (logical) {
-			const server = pickServerInLogical(logical);
-
-			if (server?.Domain) {
-				await connectLogical(
-					logical,
-					server,
-					getSplitTunnelingConfig(userTier, splitTunneling),
-				);
-			}
-		}
-	}
+  const host = (globalThis as any).SuperModuleHost;
+  if (host && !host.isEnabled("vpn")) return;
+  const valid = connectionLifecycle.guard();
+  const user = await getUser();
+  if (!valid() || !user) return;
+  const [choice, preference] = await Promise.all([
+    getLastChoice(), AutoConnect.create().then(setting => setting.getConfig()),
+  ]);
+  if (!valid() || !choice?.connected || !preference.value) return;
+  const [list, core, rules, position] = await Promise.all([
+    getSortedLogicals(), SecureCore.create().then(setting => setting.getConfig()),
+    SplitTunneling.create().then(setting => setting.getConfig()), getCountryAndCoordinates(),
+  ]);
+  if (!valid() || !(await readSession()).uid || !valid()) return;
+  const tier = getUserMaxTier(user);
+  const eligible = list.filter(getSecureCorePredicate(tier, core));
+  const node = restoreChoice(eligible, choice, tier,
+    item => isLogicalUp(item, position.country, position.coordinates));
+  if (!node) return;
+  const endpoint = pickServerInLogical(node);
+  if (endpoint?.Domain) await connectLogical(node, endpoint, getSplitTunnelingConfig(tier, rules));
 }
 
 /** Live presentation state; reading it never reconnects or reloads the server list. */

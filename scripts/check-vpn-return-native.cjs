@@ -20,6 +20,7 @@ let server, browserControl;
 for (const file of [
   "vpn-blocked.html",
   "vpn-blocked.css",
+  "icons/icon32.png", "icons/super-icon.svg",
   "ui-theme.css",
   "ui-components.css",
   "preferences.js",
@@ -66,7 +67,7 @@ fs.writeFileSync(
   path.join(extension, "worker.js"),
   "const modules={" +
     factories +
-    '},cache={};function require(id){if(id.endsWith("/storedSplitTunneling"))return {storedSplitTunneling:{get:async()=>undefined}};id=id.includes("guard-routing")?"guardRouting":id.includes("network-guard")?"guard":id;if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}globalThis.safety=require("native").networkGuard;chrome.runtime.onMessage.addListener((message,sender,reply)=>{if(message.channel!=="super-vpn"||message.type!=="protectionStatus")return;void safety.status().then(state=>reply({received:true,result:{status:state.blocked?"blocked":state.armed?"connected":"released",retryAvailable:false}}));return true;});',
+    '},cache={};function require(id){if(id.endsWith("/feature-storage"))return {featureEntry:()=>({get:async()=>undefined})};id=id.includes("guard-routing")?"guardRouting":id.includes("network-guard")?"guard":id;if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}globalThis.safety=require("native").networkGuard;chrome.runtime.onMessage.addListener((message,sender,reply)=>{if(message.channel!=="super-vpn"||message.type!=="protectionStatus")return;void safety.status().then(state=>reply({received:true,result:{status:state.blocked?"blocked":state.armed?"connected":"released",retryAvailable:false}}));return true;});',
 );
 const proc = spawn(
   process.env.CHROMIUM_PATH ||
@@ -311,10 +312,10 @@ async function evaluate(call, expression) {
       !path.basename(target).startsWith("super-return-native-")
     )
       throw Error("Unexpected temporary path");
-    fs.rmSync(target, {
+    await fs.promises.rm(target, {
       recursive: true,
       force: true,
-      maxRetries: 5,
-      retryDelay: 200,
+      maxRetries: 10,
+      retryDelay: 250,
     });
   });

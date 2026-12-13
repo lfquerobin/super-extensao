@@ -1,125 +1,66 @@
-import { t } from "../locales/ui";
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
-import { defineMessages, useIntl } from "react-intl";
-import { usePushError } from "../api";
+import { useIntl } from "react-intl";
+import { t } from "../locales/ui";
 import { UiContext } from "../contexts/ui";
+import { usePushError } from "../contexts/error";
+import { dbStorage, cacheStorage } from "../db/state";
 import { migrate } from "../db/migrate";
-import { cacheStorage, dbStorage } from "../db/state";
-import { Stream } from "../lib";
+import { subscribe } from "../../engine/events";
 import { BookmarkMapProvider } from "../plugins/widgets/bookmarkMap/BookmarkMap";
 import { Dashboard } from "./dashboard";
 import { Settings } from "./settings";
 import Errors from "./shared/Errors";
 import StoreError from "./shared/StoreError";
 
-const messages = defineMessages({
-  pageTitle: {
-    id: "app.pageTitle",
-    description: "Title in the browser tab.",
-    defaultMessage: "New Tab",
-  },
-});
-
-const App: React.FC = () => {
-  // Set page title
-  const intl = useIntl();
+function useStartup() {
+  const report = usePushError();
+  const [ready, show] = React.useState(false);
+  const [issue, warn] = React.useState(false);
   React.useEffect(() => {
-    document.title = intl.formatMessage(messages.pageTitle);
-  }, [intl]);
-
-  // Wait for storage to be ready before displaying
-  const [ready, setReady] = React.useState(false);
-  const [error, setError] = React.useState(false);
-
-  const pushError = usePushError();
-  React.useEffect(() => {
-    let disposed = false;
-    const handleError =
-      (message: string, showError: boolean) => (error: Error) => {
-        if (disposed) return;
-        pushError({ message });
-        console.error(error);
-        console.error(t("Caused by:"), error.cause);
-        if (showError) setError(true);
-      };
-    const subscriptions = Promise.all([
-      // Config database
-      dbStorage
-        .then((errors) =>
-          Stream.subscribe(
-            errors,
-            handleError(
-              t(
-                "Cannot save your settings. You may have hit the maximum storage capacity.",
-              ),
-              true,
-            ),
-          ),
-        )
-        .catch(
-          handleError(
-            t(
-              "Cannot open settings storage. Your settings cannot be loaded or saved.",
-            ),
-            true,
-          ),
-        ),
-      // Cache database
-      cacheStorage
-        .then((errors) =>
-          Stream.subscribe(
-            errors,
-            handleError(
-              t("Cannot save cache. Start up performance may be degraded."),
-              false,
-            ),
-          ),
-        )
-        .catch(
-          handleError(
-            t("Cannot open cache. Start up performance may be degraded."),
-            false,
-          ),
-        ),
-    ]);
-
-    // Storage is ready
-    subscriptions
-      .then(async () => {
-        if (disposed) return;
-        await migrate();
-        if (!disposed) setReady(true);
-      })
-      .catch(
-        handleError(
-          t(
-            "Cannot open settings storage. Your settings cannot be loaded or saved.",
-          ),
-          true,
-        ),
-      );
-
+    const cleanup: (() => void)[] = [];
+    let live = true;
+    function notify(text: string, critical: boolean) {
+      if (!live) return;
+      report({ message: t(text) });
+      if (critical) warn(true);
+    }
+    async function start() {
+      // A missing cache still permits a layout without local images.
+      const [settings, images] = await Promise.allSettled([dbStorage, cacheStorage]);
+      if (!live) return;
+      if (settings.status === "rejected") {
+        notify("Could not open the new tab settings.", true);
+        return;
+      }
+      cleanup.push(subscribe(settings.value, () => notify("Changes could not be stored. Check available space.", true)));
+      if (images.status === "fulfilled") {
+        cleanup.push(subscribe(images.value, () => notify("Could not update local images or widget data.", false)));
+      } else notify("Local images and cached widgets are unavailable.", false);
+      await migrate();
+      if (live) show(true);
+    }
+    start().catch(() => notify("Could not open the new tab settings.", true));
     return () => {
-      disposed = true;
-      subscriptions.then(([dbSub, cacheSub]) => {
-        if (dbSub) dbSub();
-        if (cacheSub) cacheSub();
-      });
+      live = false;
+      cleanup.forEach(stop => stop());
     };
-  }, [pushError]);
+  }, [report]);
+  return { ready, issue, dismiss: () => warn(false) };
+}
 
+export default function NewTab() {
+  const { formatMessage } = useIntl();
   const { errors, settings, toggleErrors } = React.useContext(UiContext);
-
-  return (
-    <>
-      {ready && <BookmarkMapProvider>
-        <Dashboard />
-        {settings && <Settings />}
-      </BookmarkMapProvider>}
-      {errors ? <Errors onClose={toggleErrors} /> : null}
-      {error ? <StoreError onClose={() => setError(false)} /> : null}
-    </>
-  );
-};
-
-export default App;
+  const startup = useStartup();
+  React.useEffect(() => {
+    document.title = formatMessage({ id: "app.pageTitle" });
+  }, [formatMessage]);
+  return <>
+    {startup.ready && <BookmarkMapProvider>
+      <Dashboard />
+      {settings && <Settings />}
+    </BookmarkMapProvider>}
+    {startup.issue ? <StoreError onClose={startup.dismiss} /> : errors && <Errors onClose={toggleErrors} />}
+  </>;
+}

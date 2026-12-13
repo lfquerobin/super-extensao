@@ -1,6 +1,29 @@
 # Validação da Super Extensão
 
-## Resultado atual
+## Resultado da 1.9.47
+
+A referência de partida foi `31867d1`, versão 1.9.46. Os 685 testes iniciais, a conferência de UI e a integridade passaram. Os builds de Nova guia e VPN encontraram um caminho temporário incompatível com o Webpack no sandbox Windows. O helper `scripts/build-directory.cjs` usa a pasta ignorada `work` quando o caminho contém uma exclamação. Uma rodada concorrente esgotou memória em processos de teste. A validação final separou os builds e manteve dois processos para os testes.
+
+Foram instalados os quatro lockfiles com `npm ci --ignore-scripts` em uma cópia de trabalho sem `vendor` e sem os bundles de entrada da validação. Foram executados `build:ui`, `build:i18n`, `build:newtab`, `build:sync`, `build:sync-engine` e `build:vpn`. A cada revisão de fonte foi refeito o build correspondente. Os arquivos gerados vieram dessa cópia. Na raiz, `npm test` passou em 749 testes sem falhas ou omissões, `npm test --prefix newtab` passou em 39 testes de cinco suítes, `check:ui` passou e `check:integrity` conferiu 68 arquivos e a verificação de origens. Consulte o [inventário](atualizacoes-origens.md).
+
+### Edge 159.0.4402.55 no Windows
+
+Use Node 24, Playwright disponível em `NODE_PATH` e o executável em `CHROMIUM_PATH`. Os runners abaixo ficam em `scripts/` e criam perfis descartáveis. Foram usados apenas dados sintéticos, com servidores de teste ou rede bloqueada conforme o cenário.
+
+| Runner | Resultado observado |
+| --- | --- |
+| `check-extension-native.cjs` | Instalação limpa, worker, popup, Git e Drive, painel VPN desconectado, proxy sem controle indevido, fuso inválido e editor passaram. |
+| `check-upgrade-native.cjs` | A instalação 1.9.46 obtida do Git foi substituída no mesmo caminho e perfil. ID da extensão, preferências, listas, perfil desativado, mapeamentos e links permaneceram. Uma tarefa antiga foi editada, persistida e relida. Requer o commit de referência no histórico local. |
+| `check-cleanup-filters-native.cjs` | Duas origens HTTP locais, inclusão, exclusão, lista vazia e confirmação da remoção de exceções passaram. Após leituras prematuras na primeira rodada, o teste aguarda a gravação do modo, o contador da operação e a propagação do resultado para a página. As verificações de cookies, cache, armazenamento e origem protegida foram mantidas. Duas repetições seguidas passaram. |
+| `check-modules-native.cjs` | Desligar e reativar módulos, autoplay, aba de reserva, liberação do proxy e manutenção das preferências passaram. |
+| `check-newtab-native.cjs` | Os 21 plugins ativos abriram offline. Também passaram imagens locais, duas abas, troca de idioma, edição por teclado, exportação, rejeição de formato futuro, importação e reinício. O mapa tem cobertura adicional na suíte da raiz. |
+| `check-vpn-native.cjs`, `check-vpn-auth-native.cjs`, `check-vpn-return-native.cjs` | Passaram 10 cenários de proteção e proxy, quatro verificações de desafio 407 e cinco de retorno. A página de erro após falha do proxy e a simulação de troca de controle usam abas separadas para evitar colisão de navegações. Zero requisições diretas antes da liberação no cenário de bloqueio. |
+
+### Limites da evidência
+
+Os testes de Git usam também um repositório descartável por HTTP local. Drive, autenticação e a conta Proton usam respostas simuladas. Os resultados não certificam ausência de vazamentos em uma VPN real, nem cobrem todas as políticas empresariais, interrupções de agrupamento de abas, continuações históricas em IndexedDB, todas as configurações de provedores online ou revisão por falantes nativos. A leitura de formatos antigos e a validação no Edge abrangem os exemplos documentados. Não foram usados perfis pessoais.
+
+## Histórico da 1.9.41
 
 Na **1.9.41**, as duas execuções da suíte passaram com 685 testes cada. A verificação da interface e a de integridade também passaram. O limite de dois processos reduziu a pressão de memória observada no teste do Mapa de favoritos. A causa da falha de alocação continua sem confirmação.
 
@@ -238,7 +261,7 @@ Use perfis de teste e favoritos fictícios. Repita os cenários afetados por cad
 - [ ] Conferir o conteúdo criptografado após sincronizar um perfil com senha.
 - [ ] Fechar o popup durante a execução e depois interromper o worker; conferir retomada sem criar cópias repetidas.
 - [ ] Inspecionar backup, diário e logs sem publicar favoritos pessoais ou credenciais.
-- [ ] Confirmar que perfis de abas continuam no Floccus adaptado e que provedores desativados não iniciam sincronizações.
+- [ ] Confirmar em outra máquina que o motor de abas preserva grupos ao reiniciar e que provedores desativados não iniciam sincronizações.
 
 ### Git
 

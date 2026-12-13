@@ -1,21 +1,9 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+import React from "react";
 import { UiButton } from "../../../ui";
-import React, { FC } from "react";
 
-interface Props extends React.AriaAttributes {
-  children: React.ReactNode;
-  onClick: () => void;
-  primary?: boolean;
-  title?: string;
+type Action = React.ComponentProps<typeof UiButton> & { primary?: boolean };
+export default function IconButton({ primary, className, ...action }: Action) {
+  const classes = ["ui-button-icon", "button--icon", primary && "button--primary", className].filter(Boolean);
+  return <UiButton aria-label={action.title} {...action} className={classes.join(" ")} />;
 }
-
-const IconButton: FC<Props> = ({ children, primary, ...props }) => (
-  <UiButton
-    className={`ui-button-icon button--icon ${primary ? "button--primary" : ""}`}
-    aria-label={props.title}
-    {...props}
-  >
-    {children}
-  </UiButton>
-);
-
-export default IconButton;

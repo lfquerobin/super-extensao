@@ -10,12 +10,10 @@ import {
 } from "./state";
 import { nativeStorage } from "./tools/nativeStorage";
 import { getFixedServerConfig } from "./tools/proxy";
-import { initSentry } from "./tools/sentry";
 import { setupHandleProxyRequest } from "./tools/setupHandleProxyRequest";
 import { fetchTranslations } from "./tools/translate";
 import { triggerPromise } from "./tools/triggerPromise";
 import { initAuthInterceptor } from "./vpn/initAuthInterceptor";
-import { initFocusWatcher } from "./vpn/initFocusWatcher";
 import { initIdleWatcher } from "./vpn/initIdleWatcher";
 import { initMessaging } from "./vpn/initMessaging";
 import { initPrivacyWatchers } from "./vpn/initPrivacyWatchers";
@@ -48,7 +46,6 @@ function startVpnWorker(host: WorkerHost): void {
 		await nativeStorage.remove("local", "superVpn:loginFlow");
 	});
 
-	initSentry();
 	initStateRecovery();
 	initAuthInterceptor();
 	initMessaging();
@@ -57,7 +54,6 @@ function startVpnWorker(host: WorkerHost): void {
 	triggerPromise(initState());
 	setupHandleProxyRequest();
 	triggerPromise(fetchTranslations());
-	initFocusWatcher();
 	initProxySettingsWatcher();
 	initIdleWatcher();
 

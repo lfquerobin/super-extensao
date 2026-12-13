@@ -27,12 +27,45 @@ test('invalid ZIP input exits nonzero and preserves an existing destination',()=
 test('oversized ZIP metadata is rejected before decompression and invalid timestamps do not replace the source',()=>temporary(dir=>{
  const source=path.join(dir,'source.zip'),bytes=Buffer.from(zipSync({'small.txt':strToU8('small')}));const central=bytes.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));bytes.writeUInt32LE(257*1024*1024,central+24);fs.writeFileSync(source,bytes);assert.throws(()=>repack(source,source,mtime),/limite/);assert.deepEqual(fs.readFileSync(source),bytes);assert.throws(()=>repack(source,source,NaN),/Data inválida/);
 }));
-test('updated real Sentry client remains disabled and has no reporting destination',async()=>{
- const load=require('./helpers/load-ts.cjs');const {initSentry}=load(path.join(provider,'runtime/tools/sentry.ts'),{}, {
-  '@sentry/browser':dependency('@sentry/browser'),'../config':{getFullAppVersion:()=> 'test',hostname:'extension.local'},'../tools/storage':{storage:{item:()=>({})}},'../tools/getErrorMessage':{getErrorAsString:e=>String(e)},'../tools/milliSeconds':{milliSeconds:{fromMinutes:n=>n*60000}},'../vpn/features/CrashReports':{CrashReports:{create:async()=>({getConfig:async()=>({value:false})})}},
- });
- const client=initSentry().getClient(),options=client.getOptions();assert.equal(options.enabled,false);assert.equal(options.dsn,undefined);assert.equal(options.sendClientReports,false);assert.ok(!options.integrations.some(i=>['Breadcrumbs','GlobalHandlers','BrowserApiErrors'].includes(i.name)));await client.close(10);
+
+test('local failure reporting keeps no payload and has no external client',()=>{
+ const warnings=[];
+ const {handleError}=require('./helpers/load-ts.cjs')(path.join(provider,'runtime/tools/failures.ts'),{console:{warn:value=>warnings.push(value)}});
+ handleError({message:'private-token',uid:'private-account'});
+ handleError(new Error('private-url'));
+ assert.deepEqual(warnings,['[Super VPN] VpnBackgroundOperationFailed']);
+ const packages=JSON.parse(fs.readFileSync(path.join(provider,'package-lock.json'),'utf8')).packages;
+ assert.deepEqual(Object.keys(packages).filter(name=>name&&!packages[name].dev),['node_modules/countries-and-timezones','node_modules/flag-icons','node_modules/webextension-polyfill']);
+ for(const name of ['js/background.js','interface.js','js/transmit.js'])
+  assert.doesNotMatch(fs.readFileSync(path.join(provider,name),'utf8'),/sentry|captureException|reports\.proton\.me/i);
+});
+test('every country flag is reproduced from the licensed general-purpose library',()=>{
+ const folder=path.join(provider,'img/flags');
+ const flags=fs.readdirSync(folder);
+ assert.ok(flags.length>=250);
+ for(const name of flags) {
+  assert.match(name,/^[a-z]{2}\.svg$/);
+  const svg=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
+  assert.equal(svg(path.join(folder,name)),svg(path.join(provider,'node_modules/flag-icons/flags/4x3',name)),name);
+ }
+});
+test('VPN sources import only local product modules and declared libraries',()=>{
+ const ts=require('typescript');
+ for(const folder of ['runtime','source','engine']) {
+  const dir=path.join(provider,folder);
+  for(const item of fs.readdirSync(dir,{recursive:true}).filter(file=>/\.[jt]s$/.test(file))) {
+   const file=path.join(dir,item);
+   const {importedFiles}=ts.preProcessFile(fs.readFileSync(file,'utf8'),true,true);
+   for(const {fileName:id} of importedFiles) {
+    if(id==='countries-and-timezones') continue;
+    assert.match(id,/^(?:\.{1,2}|@vpn-engine)\//,item);
+    const target=id.startsWith('@vpn-engine/') ? path.resolve(provider,'runtime',id.slice(12)) : path.resolve(path.dirname(file),id);
+    const relative=path.relative(root,target).split(path.sep).join('/');
+    assert.match(relative,/^(?:vpn\/(?:runtime|source|engine)\/|ui\/|modules\.js$)/,item+' imports '+id);
+   }
+  }
+ }
 });
 test('production package license texts and exact sources are delivered reproducibly with the VPN',()=>{
- const {vpnNotices}=require('../scripts/vpn-licenses.cjs');const generated=vpnNotices();assert.equal(fs.readFileSync(path.join(root,'vpn/THIRD-PARTY-NOTICES.txt'),'utf8'),generated);assert.match(generated,/@sentry\/browser@10\.78\.0/);assert.match(generated,/Mozilla Public License/);assert.match(generated,/Permission is hereby granted/);assert.match(generated,/registry\.npmjs\.org/);
+ const {vpnNotices}=require('../scripts/vpn-licenses.cjs');const generated=vpnNotices();assert.equal(fs.readFileSync(path.join(root,'vpn/THIRD-PARTY-NOTICES.txt'),'utf8'),generated);assert.match(generated,/Mozilla Public License/);assert.match(generated,/registry\.npmjs\.org/);
 });

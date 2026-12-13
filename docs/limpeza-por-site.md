@@ -1,4 +1,14 @@
-# Limpeza por site — 1.7.42
+# Limpeza por site
+
+## Ciclo do worker na 1.9.47
+
+O manifesto carrega `background.js`, que delega os eventos a `cleanup.js`. A fila de janelas inclui as abertas pela notificação e conserva seus IDs. O comprovante de sessão impede outra execução em caso de fechamento duplicado, mesmo após reiniciar o worker. Na atualização, somente padrões ausentes são preenchidos. As chaves antigas `pendingClear` e `lastExitTime` continuam legíveis.
+
+A rotina consulta `rules.js` e confere as APIs de todas as categorias antes da primeira chamada. Uma mudança no plano automático entre a preparação e o início da remoção exige nova avaliação. Uma falha após o início pode deixar o relatório parcial. Nesse caso, os tipos concluídos constam do relatório, e o filtro com falha nunca é retirado para tentar uma operação global. O recibo de notificação é gravado com o resultado. O aviso do sistema pode terminar depois de o popup confirmar a limpeza. O reconhecimento de um aviso antigo passa pela mesma fila de gravação e não apaga um recibo mais recente.
+
+Os testes em `tests/cleanup.test.cjs` usam estados sintéticos. O runner `scripts/check-cleanup-filters-native.cjs` também confere a conclusão do relatório e a propagação do resultado ao processo de cada página.
+
+## Controles introduzidos na 1.7.42
 
 Em Cookies, Cache e Arm. Local, **Modo da lista** oferece:
 

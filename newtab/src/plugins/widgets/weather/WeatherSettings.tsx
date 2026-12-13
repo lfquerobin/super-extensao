@@ -1,69 +1,137 @@
-import { UiCheck, UiField, UiInput } from "../../../ui";
+import React, { useEffect, useState, useRef } from "react";
 import { t } from "../../../locales/ui";
-import React, { FC } from "react";
-import LocationInput from "./LocationInput";
-import { defaultData, Props } from "./types";
-
-const WeatherSettings: FC<Props> = ({ data = defaultData, setData }) => (
-  <div className="WeatherSettings">
-    <LocationInput
-      latitude={data.latitude}
-      longitude={data.longitude}
-      onChange={(location) => setData({ ...data, ...location })}
-    />
-
-    {data.latitude && data.latitude ? (
-      <>
-        <UiField>
-          {t("Name")}<UiInput
-            type="text"
-            value={data.name || ""}
-            placeholder={t("Optional name")}
-            onChange={(event) =>
-              setData({ ...data, name: event.target.value || undefined })
-            }
-          />
-        </UiField>
-
-        <hr />
-
-        <UiCheck>
-          <UiInput
-            type="checkbox"
-            checked={data.showDetails}
-            onChange={() =>
-              setData({ ...data, showDetails: !data.showDetails })
-            }
-          />{" "}
-          {t("Show extended details")}</UiCheck>
-
-        <UiCheck>
-          <UiInput
-            type="radio"
-            checked={data.units === "si"}
-            onChange={() => setData({ ...data, units: "si" })}
-          />{" "}
-          {t("Metric units")}</UiCheck>
-
-        <UiCheck>
-          <UiInput
-            type="radio"
-            checked={data.units === "us"}
-            onChange={() => setData({ ...data, units: "us" })}
-          />{" "}
-          {t("Imperial units")}</UiCheck>
-
-        <p>
-          <a
-            href="https://open-meteo.com/"
-            rel="noopener noreferrer"
-            target="_blank"
+import { UiButton, UiCheck, UiInput, UiField, UiActions } from "../../../ui";
+import { findPlace, placeKey } from "./api";
+import { Props, defaults } from "./types";
+export default function WeatherSettings({ data, setData }: Props) {
+  const settings = { ...defaults, ...data };
+  const [manual, mode] = useState(!!placeKey(settings));
+  const [query, edit] = useState("");
+  const [error, fail] = useState(false);
+  const active = useRef<AbortController>();
+  const latest = useRef(settings);
+  latest.current = settings;
+  function cancel() {
+    active.current?.abort();
+  }
+  useEffect(() => cancel, []);
+  async function locate(city: string) {
+    fail(false);
+    cancel();
+    const token = new AbortController();
+    active.current = token;
+    try {
+      const position = await findPlace(city, token.signal);
+      if (!token.signal.aborted) {
+        setData({ ...latest.current, ...position, name: city || undefined });
+        mode(true);
+      }
+    } catch {
+      if (!token.signal.aborted) fail(true);
+    }
+  }
+  return (
+    <div className="WeatherSettings">
+      {manual ? (
+        <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          {(["latitude", "longitude"] as const).map((field) => {
+            const limit = field === "latitude" ? 90 : 180;
+            return (
+              <UiField key={field}>
+                {t(field === "latitude" ? "Latitude" : "Longitude")}
+                <UiInput
+                  type="number"
+                  min={-limit}
+                  max={limit}
+                  step="any"
+                  defaultValue={settings[field]}
+                  onChange={(e) => {
+                    cancel();
+                    const value = e.currentTarget.valueAsNumber;
+                    if (Number.isFinite(value) && Math.abs(value) <= limit)
+                      setData({ ...settings, [field]: value });
+                  }}
+                />
+              </UiField>
+            );
+          })}
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (query.trim()) void locate(query.trim());
+          }}
+        >
+          <UiField>
+            {t("City or location")}
+            <UiInput
+              value={query}
+              onChange={(e) => {
+                cancel();
+                edit(e.currentTarget.value);
+              }}
+            />
+          </UiField>
+          <UiButton type="submit" disabled={!query.trim()}>
+            {t("Search for city")}
+          </UiButton>
+        </form>
+      )}
+      <UiActions>
+        <UiButton
+          onClick={() => {
+            cancel();
+            fail(false);
+            mode(!manual);
+          }}
+        >
+          {t(manual ? "Search for city" : "Enter coordinates")}
+        </UiButton>
+        {navigator.geolocation && (
+          <UiButton
+            onClick={() => {
+              mode(false);
+              void locate("");
+            }}
           >
-            {t("Weather data by Open-Meteo.com")}</a>
-        </p>
-      </>
-    ) : null}
-  </div>
-);
-
-export default WeatherSettings;
+            {t("Use current location")}
+          </UiButton>
+        )}
+      </UiActions>
+      {error && <p role="alert">{t("Unable to find location. Please try again.")}</p>}
+      {placeKey(settings) && (
+        <>
+          <UiField>
+            {t("Name")}
+            <UiInput
+              value={settings.name ?? ""}
+              onChange={(e) => setData({ ...settings, name: e.currentTarget.value })}
+            />
+          </UiField>
+          <UiCheck>
+            <UiInput
+              type="checkbox"
+              checked={settings.showDetails}
+              onChange={(e) => setData({ ...settings, showDetails: e.currentTarget.checked })}
+            />
+            {t("Show extended details")}
+          </UiCheck>
+          {(["si", "us"] as const).map((units) => (
+            <UiCheck key={units}>
+              <UiInput
+                type="radio"
+                checked={units === "us" ? settings.units === "us" : settings.units !== "us"}
+                onChange={() => setData({ ...settings, units })}
+              />
+              {t(units === "si" ? "Metric units" : "Imperial units")}
+            </UiCheck>
+          ))}
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+            {t("Weather data by Open-Meteo.com")}
+          </a>
+        </>
+      )}
+    </div>
+  );
+}

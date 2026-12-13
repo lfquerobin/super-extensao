@@ -1,23 +1,20 @@
 .nba-container
   max-height: 45vh
-  overflow: hidden
-  &:hover
-      overflow-y: auto
+  overflow-y: auto
   .nba-game
+    margin-block: 1em
     display: grid
-    grid-template-columns: 25% 50% 25%
-    grid-template-rows: auto auto auto
+    grid-template-columns: 1fr 1fr
+    min-width: 12em
     text-align: center
-    width: 12em
-    margin: 1.5em auto
-    .period
-      grid-column: 1 / 4
-    .teams
-      text-align-last: justify
-    .score
-      grid-column: 2
-      text-align-last: justify
-    .icon
-      height: 1.5em
-      width: 1.5em
-
+  .period
+    grid-column: 1 / -1
+    font-size: .85em
+  .teams
+    display: grid
+    justify-items: center
+    gap: .25em
+    padding: .4em
+  .icon
+    width: 1.5em
+    height: 1.5em

@@ -1,16 +1,7 @@
-const authPending = new Set<string | number>();
-
-export interface WithIdentifiableRequest {
-	requestId: string | number;
-}
-
-export const clearPending = ({requestId}: WithIdentifiableRequest): void => {
-	authPending.delete(requestId);
-};
-
-export const markAsPending = ({requestId}: WithIdentifiableRequest) => {
-	authPending.add(requestId);
-};
-
-export const isPending = ({requestId}: WithIdentifiableRequest): boolean =>
-	authPending.has(requestId);
+// Requests are released on completion or network error.
+const answered = new Set<string>();
+type Request = Pick<chrome.webRequest.OnAuthRequiredDetails,"requestId">;
+export function clearPending(request: Request) { answered.delete(request.requestId); }
+export function markAsPending(request: Request) { if (request.requestId) answered.add(request.requestId); }
+export function isPending(request: Request) { return answered.has(request.requestId); }
+export function clearRequests() { answered.clear(); }

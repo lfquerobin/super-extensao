@@ -1,17 +1,8 @@
-import { API } from "../../types";
-
-export type Data = {
-  angle: number;
+export interface Data {
+  type: "linear-gradient" | "radial-gradient";
   from: string;
   to: string;
-  type: "linear-gradient" | "radial-gradient";
-};
-
-export type Props = API<Data>;
-
-export const defaultData: Data = {
-  angle: 0,
-  from: "#121015",
-  to: "#121015",
-  type: "linear-gradient",
-};
+  angle: number;
+}
+const surface = "#121015";
+export const defaultData: Data = { type: "linear-gradient", from: surface, to: surface, angle: 0 };

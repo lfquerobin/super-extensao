@@ -1,5 +1,9 @@
 # Tabliss 2.6.0 na Super Extensão
 
+## Componentes de conteúdo da Super Extensão — 1.9.47
+
+Os cinco fundos e os quinze widgets de conteúdo passam a componentes próprios, junto ao mapa de favoritos existente. Novas implementações de controles, seletor de fusos, atalhos, camada de fundo e descarte de operações. Preservados os identificadores e formatos de dados. O registro, as dependências de rede, as licenças e os limites da validação estão no [inventário da Nova guia](../docs/newtab-engine.md). Os créditos abaixo registram a história do projeto e das adaptações anteriores. A versão atual também substitui os estilos e a composição visual do editor e dashboard, preservando as sessões e o motor mantidos pelo projeto.
+
 ## Extração final — Super Extensão 1.7.55
 
 A Nova guia usa o código e o lockfile deste diretório, com inicialização Chromium e build mantidos pela Super Extensão. Os widgets, fundos e componentes adaptados preservam a atribuição do Tabliss 2.6.0 e os avisos GPL-3.0. Os namespaces de armazenamento, o cache, os IDs dos plugins e os formatos de configuração foram preservados.

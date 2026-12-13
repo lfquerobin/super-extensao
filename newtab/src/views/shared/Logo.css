@@ -1,8 +1,2 @@
-.Logo {
-  margin: 0;
-  text-align: center;
-}
-
-.Logo svg {
-  fill: var(--accent);
-}
+.Settings .Logo { display: flex; align-items: center; margin: 0; }
+.Settings .brand-mark { object-fit: contain; }

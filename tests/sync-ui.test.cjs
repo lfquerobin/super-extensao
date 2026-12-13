@@ -355,6 +355,39 @@ test("existing profiles autosave edits, backup selects profiles and directional 
     ui.close();
   }
 });
+test("wizard discards credentials on provider change and validates destinations before advancing", async t => {
+  const ui = await boot();
+  t.after(() => ui.close());
+  await ui.route("/new");
+  const wizard = ui.component("NewAccount");
+  wizard.choose("git");
+  await wizard.advance();
+  await wizard.advance();
+  await tick();
+  assert.equal(wizard.currentStep, 2);
+  wizard.server = "ftp://example.test/";
+  await wizard.advance();
+  assert.equal(wizard.currentStep, 2);
+  wizard.server = "https://example.test/repo.git";
+  wizard.password = "local-only";
+  await wizard.advance();
+  await tick();
+  assert.equal(wizard.currentStep, 3);
+  wizard.localRoot = "tabs";
+  wizard.bookmark_file = "../unexpected.xbel";
+  await wizard.advance();
+  assert.equal(wizard.currentStep, 3);
+  wizard.bookmark_file = "bookmarks.xbel";
+  await wizard.advance();
+  await tick();
+  assert.equal(wizard.currentStep, 4);
+  assert.ok(ui.w.document.querySelector(".sync-wizard input[type=range]"));
+  for (let step=0;step<4;step++) wizard.back();
+  wizard.choose("google-drive");
+  assert.equal(wizard.password, "");
+  assert.equal(ui.local["superSync:accounts"], undefined);
+  assert.deepEqual(ui.warnings, []);
+});
 test("Git wizard creates an engine-compatible profile", async () => {
   const ui = await boot();
   try {

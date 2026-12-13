@@ -1,0 +1,1028 @@
+Pacote do projeto	Dependência	Versão	Relação	Uso	Licença declarada
+.	@asamuzakjp/css-color	3.2.0	Transitiva	Compilação e testes	MIT
+.	@csstools/color-helpers	5.1.0	Transitiva	Compilação e testes	MIT-0
+.	@csstools/css-calc	2.1.4	Transitiva	Compilação e testes	MIT
+.	@csstools/css-color-parser	3.1.0	Transitiva	Compilação e testes	MIT
+.	@csstools/css-parser-algorithms	3.0.5	Transitiva	Compilação e testes	MIT
+.	@csstools/css-tokenizer	3.0.4	Transitiva	Compilação e testes	MIT
+.	@emnapi/runtime	1.11.3	Transitiva	Compilação e testes	MIT
+.	@img/colour	1.1.0	Transitiva	Compilação e testes	MIT
+.	@img/sharp-darwin-arm64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-darwin-x64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-freebsd-wasm32	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-libvips-darwin-arm64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-darwin-x64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linux-arm	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linux-arm64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linux-ppc64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linux-riscv64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linux-s390x	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linux-x64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linuxmusl-arm64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-libvips-linuxmusl-x64	1.3.4	Transitiva	Compilação e testes	LGPL-3.0-or-later
+.	@img/sharp-linux-arm	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linux-arm64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linux-ppc64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linux-riscv64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linux-s390x	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linux-x64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linuxmusl-arm64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-linuxmusl-x64	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-wasm32	0.35.5	Transitiva	Compilação e testes	Apache-2.0 AND LGPL-3.0-or-later AND MIT
+.	@img/sharp-webcontainers-wasm32	0.35.5	Transitiva	Compilação e testes	Apache-2.0
+.	@img/sharp-win32-arm64	0.35.5	Transitiva	Compilação e testes	Apache-2.0 AND LGPL-3.0-or-later
+.	@img/sharp-win32-ia32	0.35.5	Transitiva	Compilação e testes	Apache-2.0 AND LGPL-3.0-or-later
+.	@img/sharp-win32-x64	0.35.5	Transitiva	Compilação e testes	Apache-2.0 AND LGPL-3.0-or-later
+.	@nodable/entities	3.1.0	Transitiva	Produção	MIT
+.	agent-base	7.1.4	Transitiva	Compilação e testes	MIT
+.	anynum	1.0.1	Transitiva	Produção	MIT
+.	cssstyle	4.6.0	Transitiva	Compilação e testes	MIT
+.	data-urls	5.0.0	Transitiva	Compilação e testes	MIT
+.	debug	4.4.3	Transitiva	Compilação e testes	MIT
+.	decimal.js	10.6.0	Transitiva	Compilação e testes	MIT
+.	detect-libc	2.1.2	Transitiva	Compilação e testes	Apache-2.0
+.	entities	6.0.1	Transitiva	Compilação e testes	BSD-2-Clause
+.	fast-xml-builder	1.3.2	Transitiva	Produção	MIT
+.	fast-xml-parser	5.12.1	Direta	Produção	MIT
+.	html-encoding-sniffer	4.0.0	Transitiva	Compilação e testes	MIT
+.	http-proxy-agent	7.0.2	Transitiva	Compilação e testes	MIT
+.	https-proxy-agent	7.0.6	Transitiva	Compilação e testes	MIT
+.	iconv-lite	0.6.3	Transitiva	Compilação e testes	MIT
+.	is-potential-custom-element-name	1.0.1	Transitiva	Compilação e testes	MIT
+.	is-unsafe	2.0.3	Transitiva	Produção	MIT
+.	jsdom	26.1.0	Direta	Compilação e testes	MIT
+.	lru-cache	10.4.3	Transitiva	Compilação e testes	ISC
+.	ms	2.1.3	Transitiva	Compilação e testes	MIT
+.	nwsapi	2.2.28	Transitiva	Compilação e testes	MIT
+.	parse5	7.3.0	Transitiva	Compilação e testes	MIT
+.	path-expression-matcher	1.6.2	Transitiva	Produção	MIT
+.	punycode	2.3.1	Transitiva	Compilação e testes	MIT
+.	rrweb-cssom	0.8.0	Transitiva	Compilação e testes	MIT
+.	safer-buffer	2.1.2	Transitiva	Compilação e testes	MIT
+.	saxes	6.0.0	Transitiva	Compilação e testes	ISC
+.	semver	7.8.6	Transitiva	Compilação e testes	ISC
+.	sharp	0.35.5	Direta	Compilação e testes	Apache-2.0
+.	strnum	2.5.1	Transitiva	Produção	MIT
+.	symbol-tree	3.2.4	Transitiva	Compilação e testes	MIT
+.	tldts	6.1.86	Transitiva	Compilação e testes	MIT
+.	tldts-core	6.1.86	Transitiva	Compilação e testes	MIT
+.	tough-cookie	5.1.2	Transitiva	Compilação e testes	BSD-3-Clause
+.	tr46	5.1.1	Transitiva	Compilação e testes	MIT
+.	tslib	2.9.1	Transitiva	Compilação e testes	0BSD
+.	typescript	6.0.3	Direta	Compilação e testes	Apache-2.0
+.	w3c-xmlserializer	5.0.0	Transitiva	Compilação e testes	MIT
+.	webidl-conversions	7.0.0	Transitiva	Compilação e testes	BSD-2-Clause
+.	whatwg-encoding	3.1.1	Transitiva	Compilação e testes	MIT
+.	whatwg-mimetype	4.0.0	Transitiva	Compilação e testes	MIT
+.	whatwg-url	14.2.0	Transitiva	Compilação e testes	MIT
+.	ws	8.22.2	Transitiva	Compilação e testes	MIT
+.	xml-name-validator	5.0.0	Transitiva	Compilação e testes	Apache-2.0
+.	xml-naming	0.3.0	Transitiva	Produção	MIT
+.	xmlchars	2.2.0	Transitiva	Compilação e testes	MIT
+newtab	@ampproject/remapping	2.1.2	Transitiva	Compilação e testes	Apache-2.0
+newtab	@babel/code-frame	7.29.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/compat-data	7.17.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/core	7.17.9	Transitiva	Compilação e testes	MIT
+newtab	semver	6.3.0	Transitiva	Compilação e testes	ISC
+newtab	@babel/generator	7.29.14	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-compilation-targets	7.17.7	Transitiva	Compilação e testes	MIT
+newtab	semver	6.3.0	Transitiva	Compilação e testes	ISC
+newtab	@babel/helper-environment-visitor	7.16.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-globals	7.29.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-module-imports	7.16.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-module-transforms	7.17.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-plugin-utils	7.16.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-simple-access	7.17.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-split-export-declaration	7.16.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-string-parser	7.29.14	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-validator-identifier	7.29.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helper-validator-option	7.16.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/helpers	7.17.9	Transitiva	Compilação e testes	MIT
+newtab	@babel/parser	7.29.14	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-async-generators	7.8.4	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-bigint	7.8.3	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-class-properties	7.12.13	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-import-meta	7.10.4	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-json-strings	7.8.3	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-logical-assignment-operators	7.10.4	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-nullish-coalescing-operator	7.8.3	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-numeric-separator	7.10.4	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-object-rest-spread	7.8.3	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-optional-catch-binding	7.8.3	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-optional-chaining	7.8.3	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-top-level-await	7.14.5	Transitiva	Compilação e testes	MIT
+newtab	@babel/plugin-syntax-typescript	7.16.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/runtime	7.29.14	Transitiva	Produção	MIT
+newtab	@babel/template	7.29.7	Transitiva	Compilação e testes	MIT
+newtab	@babel/traverse	7.29.14	Transitiva	Compilação e testes	MIT
+newtab	@babel/types	7.29.14	Transitiva	Compilação e testes	MIT
+newtab	@bcoe/v8-coverage	0.2.3	Transitiva	Compilação e testes	MIT
+newtab	@formatjs/ecma402-abstract	1.11.4	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@formatjs/fast-memoize	1.2.1	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@formatjs/icu-messageformat-parser	2.0.19	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@formatjs/icu-skeleton-parser	1.3.6	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@formatjs/intl	2.2.0	Transitiva	Produção	MIT
+newtab	@formatjs/intl-displaynames	5.4.3	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@formatjs/intl-listformat	6.5.3	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@formatjs/intl-localematcher	0.2.25	Transitiva	Produção	MIT
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	@istanbuljs/load-nyc-config	1.1.0	Transitiva	Compilação e testes	ISC
+newtab	@istanbuljs/schema	0.1.3	Transitiva	Compilação e testes	MIT
+newtab	@jest/console	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	@jest/core	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	rimraf	3.0.2	Transitiva	Compilação e testes	ISC
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	@jest/environment	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jest/fake-timers	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jest/globals	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jest/reporters	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	@jest/source-map	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jest/test-result	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jest/test-sequencer	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jest/transform	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	@jest/types	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	@jridgewell/gen-mapping	0.3.13	Transitiva	Compilação e testes	MIT
+newtab	@jridgewell/resolve-uri	3.1.3	Transitiva	Compilação e testes	MIT
+newtab	@jridgewell/source-map	0.3.11	Transitiva	Compilação e testes	MIT
+newtab	@jridgewell/sourcemap-codec	1.6.0	Transitiva	Compilação e testes	MIT
+newtab	@jridgewell/trace-mapping	0.3.31	Transitiva	Compilação e testes	MIT
+newtab	@sinonjs/commons	1.8.3	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	@sinonjs/fake-timers	8.1.0	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	@tootallnate/once	1.1.2	Transitiva	Compilação e testes	MIT
+newtab	@types/babel__core	7.1.19	Transitiva	Compilação e testes	MIT
+newtab	@types/babel__generator	7.6.4	Transitiva	Compilação e testes	MIT
+newtab	@types/babel__template	7.4.1	Transitiva	Compilação e testes	MIT
+newtab	@types/babel__traverse	7.17.0	Transitiva	Compilação e testes	MIT
+newtab	@types/estree	1.0.10	Transitiva	Compilação e testes	MIT
+newtab	@types/graceful-fs	4.1.5	Transitiva	Compilação e testes	MIT
+newtab	@types/hoist-non-react-statics	3.3.1	Transitiva	Produção	MIT
+newtab	@types/istanbul-lib-coverage	2.0.4	Transitiva	Compilação e testes	MIT
+newtab	@types/istanbul-lib-report	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	@types/istanbul-reports	3.0.1	Transitiva	Compilação e testes	MIT
+newtab	@types/jest	27.4.1	Direta	Compilação e testes	MIT
+newtab	@types/json-schema	7.0.15	Transitiva	Compilação e testes	MIT
+newtab	@types/node	17.0.25	Transitiva	Compilação e testes	MIT
+newtab	@types/prettier	2.6.0	Transitiva	Compilação e testes	MIT
+newtab	@types/prop-types	15.7.5	Transitiva	Produção	MIT
+newtab	@types/react	18.0.6	Direta	Produção	MIT
+newtab	@types/react-dom	18.0.2	Direta	Compilação e testes	MIT
+newtab	@types/scheduler	0.16.2	Transitiva	Produção	MIT
+newtab	@types/stack-utils	2.0.1	Transitiva	Compilação e testes	MIT
+newtab	@types/webextension-polyfill	0.8.3	Direta	Compilação e testes	MIT
+newtab	@types/yargs	16.0.4	Transitiva	Compilação e testes	MIT
+newtab	@types/yargs-parser	21.0.0	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/ast	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/floating-point-hex-parser	1.13.2	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/helper-api-error	1.13.2	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/helper-buffer	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/helper-numbers	1.13.2	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/helper-wasm-bytecode	1.13.2	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/helper-wasm-section	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/ieee754	1.13.2	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/leb128	1.13.2	Transitiva	Compilação e testes	Apache-2.0
+newtab	@webassemblyjs/utf8	1.13.2	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/wasm-edit	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/wasm-gen	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/wasm-opt	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/wasm-parser	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@webassemblyjs/wast-printer	1.14.1	Transitiva	Compilação e testes	MIT
+newtab	@xtuc/ieee754	1.2.0	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	@xtuc/long	4.2.2	Transitiva	Compilação e testes	Apache-2.0
+newtab	abab	2.0.6	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	acorn	8.19.0	Transitiva	Compilação e testes	MIT
+newtab	acorn-globals	6.0.0	Transitiva	Compilação e testes	MIT
+newtab	acorn	7.4.1	Transitiva	Compilação e testes	MIT
+newtab	acorn-walk	7.2.0	Transitiva	Compilação e testes	MIT
+newtab	add-subtract-date	1.0.15	Transitiva	Produção	MIT
+newtab	agent-base	6.0.2	Transitiva	Compilação e testes	MIT
+newtab	ajv-formats	3.0.1	Transitiva	Compilação e testes	MIT
+newtab	ajv	8.20.0	Transitiva	Compilação e testes	MIT
+newtab	json-schema-traverse	1.0.0	Transitiva	Compilação e testes	MIT
+newtab	ansi-escapes	4.3.2	Transitiva	Compilação e testes	MIT
+newtab	ansi-regex	5.0.1	Transitiva	Compilação e testes	MIT
+newtab	ansi-styles	4.3.0	Transitiva	Compilação e testes	MIT
+newtab	anymatch	3.1.2	Transitiva	Compilação e testes	ISC
+newtab	argparse	1.0.10	Transitiva	Compilação e testes	MIT
+newtab	asynckit	0.4.0	Transitiva	Compilação e testes	MIT
+newtab	babel-jest	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	babel-plugin-istanbul	6.1.1	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	babel-plugin-jest-hoist	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	babel-preset-current-node-syntax	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	babel-preset-jest	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	balanced-match	1.0.2	Transitiva	Compilação e testes	MIT
+newtab	baseline-browser-mapping	2.11.37	Transitiva	Compilação e testes	Apache-2.0
+newtab	binary-extensions	2.2.0	Transitiva	Compilação e testes	MIT
+newtab	brace-expansion	1.1.11	Transitiva	Compilação e testes	MIT
+newtab	braces	3.0.2	Transitiva	Compilação e testes	MIT
+newtab	browser-process-hrtime	1.0.0	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	browserslist	4.29.5	Transitiva	Compilação e testes	MIT
+newtab	bser	2.1.1	Transitiva	Compilação e testes	Apache-2.0
+newtab	buffer-from	1.1.2	Transitiva	Compilação e testes	MIT
+newtab	call-bind-apply-helpers	1.0.2	Transitiva	Compilação e testes	MIT
+newtab	callsites	3.1.0	Transitiva	Compilação e testes	MIT
+newtab	camelcase	5.3.1	Transitiva	Compilação e testes	MIT
+newtab	caniuse-lite	1.0.30001826	Transitiva	Compilação e testes	CC-BY-4.0
+newtab	chalk	4.1.2	Transitiva	Compilação e testes	MIT
+newtab	char-regex	1.0.2	Transitiva	Compilação e testes	MIT
+newtab	chokidar	3.5.3	Transitiva	Compilação e testes	MIT
+newtab	glob-parent	5.1.2	Transitiva	Compilação e testes	ISC
+newtab	chrome-trace-event	1.0.3	Transitiva	Compilação e testes	MIT
+newtab	ci-info	3.3.0	Transitiva	Compilação e testes	MIT
+newtab	cjs-module-lexer	1.2.2	Transitiva	Compilação e testes	MIT
+newtab	classnames	2.3.1	Transitiva	Produção	MIT
+newtab	cliui	7.0.4	Transitiva	Compilação e testes	ISC
+newtab	co	4.6.0	Transitiva	Compilação e testes	MIT
+newtab	collect-v8-coverage	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	color-convert	2.0.1	Transitiva	Compilação e testes	MIT
+newtab	color-name	1.1.4	Transitiva	Compilação e testes	MIT
+newtab	combined-stream	1.0.8	Transitiva	Compilação e testes	MIT
+newtab	concat-map	0.0.1	Transitiva	Compilação e testes	MIT
+newtab	convert-source-map	1.8.0	Transitiva	Compilação e testes	MIT
+newtab	core-js	3.22.2	Direta	Produção	MIT
+newtab	cross-spawn	7.0.3	Transitiva	Compilação e testes	MIT
+newtab	css-loader	6.7.1	Direta	Compilação e testes	MIT
+newtab	cssesc	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	cssom	0.4.4	Transitiva	Compilação e testes	MIT
+newtab	cssstyle	2.3.0	Transitiva	Compilação e testes	MIT
+newtab	cssom	0.3.8	Transitiva	Compilação e testes	MIT
+newtab	csstype	3.0.11	Transitiva	Produção	MIT
+newtab	data-urls	2.0.0	Transitiva	Compilação e testes	MIT
+newtab	date-fns	2.28.0	Direta	Produção	MIT
+newtab	date-fns-tz	1.3.3	Direta	Produção	MIT
+newtab	days	1.1.1	Transitiva	Produção	MIT
+newtab	debug	4.3.4	Transitiva	Compilação e testes	MIT
+newtab	decimal.js	10.3.1	Transitiva	Compilação e testes	MIT
+newtab	dedent	0.7.0	Transitiva	Compilação e testes	MIT
+newtab	deep-is	0.1.4	Transitiva	Compilação e testes	MIT
+newtab	deepmerge	4.2.2	Transitiva	Compilação e testes	MIT
+newtab	delayed-stream	1.0.0	Transitiva	Compilação e testes	MIT
+newtab	detect-newline	3.1.0	Transitiva	Compilação e testes	MIT
+newtab	diff-sequences	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	domexception	2.0.1	Transitiva	Compilação e testes	MIT
+newtab	webidl-conversions	5.0.0	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	dotenv	16.0.0	Direta	Compilação e testes	BSD-2-Clause
+newtab	dunder-proto	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	electron-to-chromium	1.5.486	Transitiva	Compilação e testes	ISC
+newtab	elly	1.1.11	Transitiva	Produção	MIT
+newtab	emittery	0.8.1	Transitiva	Compilação e testes	MIT
+newtab	emoji-regex	8.0.0	Transitiva	Compilação e testes	MIT
+newtab	enhanced-resolve	5.27.0	Transitiva	Compilação e testes	MIT
+newtab	error-ex	1.3.2	Transitiva	Compilação e testes	MIT
+newtab	es-define-property	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	es-errors	1.3.0	Transitiva	Compilação e testes	MIT
+newtab	es-module-lexer	2.3.2	Transitiva	Compilação e testes	MIT
+newtab	es-object-atoms	1.1.2	Transitiva	Compilação e testes	MIT
+newtab	es-set-tostringtag	2.1.0	Transitiva	Compilação e testes	MIT
+newtab	escalade	3.2.0	Transitiva	Compilação e testes	MIT
+newtab	escape-string-regexp	2.0.0	Transitiva	Compilação e testes	MIT
+newtab	escodegen	2.0.0	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	esprima	4.0.1	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	estraverse	5.3.0	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	esutils	2.0.3	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	events	3.3.0	Transitiva	Compilação e testes	MIT
+newtab	execa	5.1.1	Transitiva	Compilação e testes	MIT
+newtab	exit	0.1.2	Transitiva	Compilação e testes	MIT
+newtab	expect	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	fake-indexeddb	6.2.5	Direta	Compilação e testes	Apache-2.0
+newtab	fast-deep-equal	3.1.3	Transitiva	Compilação e testes	MIT
+newtab	fast-json-stable-stringify	2.1.0	Transitiva	Compilação e testes	MIT
+newtab	fast-levenshtein	2.0.6	Transitiva	Compilação e testes	MIT
+newtab	fast-uri	3.1.9	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	fb-watchman	2.0.1	Transitiva	Compilação e testes	Apache-2.0
+newtab	feather-icons	4.29.0	Direta	Produção	MIT
+newtab	fill-range	7.0.1	Transitiva	Compilação e testes	MIT
+newtab	fillo	1.0.13	Transitiva	Produção	MIT
+newtab	find-up	4.1.0	Transitiva	Compilação e testes	MIT
+newtab	form-data	3.0.5	Transitiva	Compilação e testes	MIT
+newtab	formatoid	1.2.4	Transitiva	Produção	MIT
+newtab	fs.realpath	1.0.0	Transitiva	Compilação e testes	ISC
+newtab	fsevents	2.3.2	Transitiva	Compilação e testes	MIT
+newtab	function-bind	1.1.2	Transitiva	Compilação e testes	MIT
+newtab	gensync	1.0.0-beta.2	Transitiva	Compilação e testes	MIT
+newtab	get-caller-file	2.0.5	Transitiva	Compilação e testes	ISC
+newtab	get-intrinsic	1.3.0	Transitiva	Compilação e testes	MIT
+newtab	get-package-type	0.1.0	Transitiva	Compilação e testes	MIT
+newtab	get-proto	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	get-stream	6.0.1	Transitiva	Compilação e testes	MIT
+newtab	github-calendar	2.2.9	Direta	Produção	MIT
+newtab	github-calendar-legend	1.0.11	Transitiva	Produção	MIT
+newtab	github-calendar-parser	1.2.1	Transitiva	Produção	MIT
+newtab	glob	7.2.0	Transitiva	Compilação e testes	ISC
+newtab	gopd	1.2.0	Transitiva	Compilação e testes	MIT
+newtab	graceful-fs	4.2.12	Transitiva	Compilação e testes	BlueOak-1.0.0
+newtab	has	1.0.3	Transitiva	Compilação e testes	MIT
+newtab	has-flag	4.0.0	Transitiva	Compilação e testes	MIT
+newtab	has-symbols	1.1.0	Transitiva	Compilação e testes	MIT
+newtab	has-tostringtag	1.0.2	Transitiva	Compilação e testes	MIT
+newtab	hasown	2.0.4	Transitiva	Compilação e testes	MIT
+newtab	hoist-non-react-statics	3.3.2	Transitiva	Produção	BSD-3-Clause
+newtab	react-is	16.13.1	Transitiva	Produção	MIT
+newtab	html-encoding-sniffer	2.0.1	Transitiva	Compilação e testes	MIT
+newtab	html-escaper	2.0.2	Transitiva	Compilação e testes	MIT
+newtab	http-proxy-agent	4.0.1	Transitiva	Compilação e testes	MIT
+newtab	https-proxy-agent	5.0.1	Transitiva	Compilação e testes	MIT
+newtab	human-signals	2.1.0	Transitiva	Compilação e testes	Apache-2.0
+newtab	icss-utils	5.1.0	Transitiva	Compilação e testes	ISC
+newtab	immutable	4.3.9	Transitiva	Compilação e testes	MIT
+newtab	import-local	3.1.0	Transitiva	Compilação e testes	MIT
+newtab	imurmurhash	0.1.4	Transitiva	Compilação e testes	MIT
+newtab	inflight	1.0.6	Transitiva	Compilação e testes	ISC
+newtab	inherits	2.0.4	Transitiva	Compilação e testes	ISC
+newtab	intl-messageformat	9.12.0	Transitiva	Produção	BSD-3-Clause
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	is-arrayish	0.2.1	Transitiva	Compilação e testes	MIT
+newtab	is-binary-path	2.1.0	Transitiva	Compilação e testes	MIT
+newtab	is-core-module	2.9.0	Transitiva	Compilação e testes	MIT
+newtab	is-extglob	2.1.1	Transitiva	Compilação e testes	MIT
+newtab	is-fullwidth-code-point	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	is-generator-fn	2.1.0	Transitiva	Compilação e testes	MIT
+newtab	is-glob	4.0.3	Transitiva	Compilação e testes	MIT
+newtab	is-number	7.0.0	Transitiva	Compilação e testes	MIT
+newtab	is-potential-custom-element-name	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	is-stream	2.0.1	Transitiva	Compilação e testes	MIT
+newtab	is-typedarray	1.0.0	Transitiva	Compilação e testes	MIT
+newtab	isexe	2.0.0	Transitiva	Compilação e testes	ISC
+newtab	istanbul-lib-coverage	3.2.0	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	istanbul-lib-instrument	5.2.0	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	semver	6.3.0	Transitiva	Compilação e testes	ISC
+newtab	istanbul-lib-report	3.0.0	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	istanbul-lib-source-maps	4.0.1	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	istanbul-reports	3.1.4	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	iterate-object	1.3.4	Transitiva	Produção	MIT
+newtab	jest	27.5.1	Direta	Compilação e testes	MIT
+newtab	jest-changed-files	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-circus	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	jest-cli	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-config	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	jest-diff	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-docblock	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-each	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-environment-jsdom	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-environment-node	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-get-type	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-haste-map	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-jasmine2	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-leak-detector	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-matcher-utils	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-message-util	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	jest-mock	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-pnp-resolver	1.2.2	Transitiva	Compilação e testes	MIT
+newtab	jest-regex-util	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-resolve	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-resolve-dependencies	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	jest-runner	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-runtime	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	slash	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	jest-serializer	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-snapshot	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-util	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-validate	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	camelcase	6.3.0	Transitiva	Compilação e testes	MIT
+newtab	jest-watcher	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	jest-worker	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	supports-color	8.1.1	Transitiva	Compilação e testes	MIT
+newtab	js-tokens	4.0.0	Transitiva	Produção	MIT
+newtab	js-yaml	3.14.1	Transitiva	Compilação e testes	MIT
+newtab	jsdom	16.7.0	Transitiva	Compilação e testes	MIT
+newtab	jsesc	3.1.0	Transitiva	Compilação e testes	MIT
+newtab	json-parse-even-better-errors	2.3.1	Transitiva	Compilação e testes	MIT
+newtab	json5	2.2.1	Transitiva	Compilação e testes	MIT
+newtab	kleur	3.0.3	Transitiva	Compilação e testes	MIT
+newtab	klona	2.0.5	Transitiva	Compilação e testes	MIT
+newtab	leven	3.1.0	Transitiva	Compilação e testes	MIT
+newtab	levn	0.3.0	Transitiva	Compilação e testes	MIT
+newtab	lines-and-columns	1.2.4	Transitiva	Compilação e testes	MIT
+newtab	locate-path	5.0.0	Transitiva	Compilação e testes	MIT
+newtab	lodash	4.17.21	Transitiva	Compilação e testes	MIT
+newtab	loose-envify	1.4.0	Transitiva	Produção	MIT
+newtab	lru-cache	6.0.0	Transitiva	Compilação e testes	ISC
+newtab	make-dir	3.1.0	Transitiva	Compilação e testes	MIT
+newtab	semver	6.3.0	Transitiva	Compilação e testes	ISC
+newtab	makeerror	1.0.12	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	math-intrinsics	1.1.0	Transitiva	Compilação e testes	MIT
+newtab	merge-stream	2.0.0	Transitiva	Compilação e testes	MIT
+newtab	micromatch	4.0.5	Transitiva	Compilação e testes	MIT
+newtab	mime-db	1.52.0	Transitiva	Compilação e testes	MIT
+newtab	mime-types	2.1.35	Transitiva	Compilação e testes	MIT
+newtab	mimic-fn	2.1.0	Transitiva	Compilação e testes	MIT
+newtab	mini-css-extract-plugin	2.6.0	Direta	Compilação e testes	MIT
+newtab	minimatch	3.1.2	Transitiva	Compilação e testes	ISC
+newtab	minimizer-webpack-plugin	5.14.0	Transitiva	Compilação e testes	MIT
+newtab	months	1.2.0	Transitiva	Produção	MIT
+newtab	ms	2.1.2	Transitiva	Compilação e testes	MIT
+newtab	nanoid	3.3.20	Transitiva	Compilação e testes	MIT
+newtab	natural-compare	1.4.0	Transitiva	Compilação e testes	MIT
+newtab	neo-async	2.6.2	Transitiva	Compilação e testes	MIT
+newtab	node-int64	0.4.0	Transitiva	Compilação e testes	MIT
+newtab	node-releases	2.0.64	Transitiva	Compilação e testes	MIT
+newtab	normalize-path	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	normalize.css	8.0.1	Direta	Produção	MIT
+newtab	npm-run-path	4.0.1	Transitiva	Compilação e testes	MIT
+newtab	nwsapi	2.2.0	Transitiva	Compilação e testes	MIT
+newtab	once	1.4.0	Transitiva	Compilação e testes	ISC
+newtab	onetime	5.1.2	Transitiva	Compilação e testes	MIT
+newtab	optionator	0.8.3	Transitiva	Compilação e testes	MIT
+newtab	p-limit	2.3.0	Transitiva	Compilação e testes	MIT
+newtab	p-locate	4.1.0	Transitiva	Compilação e testes	MIT
+newtab	p-try	2.2.0	Transitiva	Compilação e testes	MIT
+newtab	parse-it	1.0.10	Transitiva	Produção	MIT
+newtab	parse-json	5.2.0	Transitiva	Compilação e testes	MIT
+newtab	parse5	6.0.1	Transitiva	Compilação e testes	MIT
+newtab	path-exists	4.0.0	Transitiva	Compilação e testes	MIT
+newtab	path-is-absolute	1.0.1	Transitiva	Compilação e testes	MIT
+newtab	path-key	3.1.1	Transitiva	Compilação e testes	MIT
+newtab	path-parse	1.0.7	Transitiva	Compilação e testes	MIT
+newtab	picocolors	1.1.1	Transitiva	Compilação e testes	ISC
+newtab	picomatch	2.3.1	Transitiva	Compilação e testes	MIT
+newtab	pirates	4.0.5	Transitiva	Compilação e testes	MIT
+newtab	pkg-dir	4.2.0	Transitiva	Compilação e testes	MIT
+newtab	postcss	8.4.12	Transitiva	Compilação e testes	MIT
+newtab	postcss-modules-extract-imports	3.0.0	Transitiva	Compilação e testes	ISC
+newtab	postcss-modules-local-by-default	4.0.0	Transitiva	Compilação e testes	MIT
+newtab	postcss-modules-scope	3.0.0	Transitiva	Compilação e testes	ISC
+newtab	postcss-modules-values	4.0.0	Transitiva	Compilação e testes	ISC
+newtab	postcss-selector-parser	6.0.10	Transitiva	Compilação e testes	MIT
+newtab	postcss-value-parser	4.2.0	Transitiva	Compilação e testes	MIT
+newtab	prelude-ls	1.1.2	Transitiva	Compilação e testes	MIT
+newtab	pretty-format	27.5.1	Transitiva	Compilação e testes	MIT
+newtab	ansi-styles	5.2.0	Transitiva	Compilação e testes	MIT
+newtab	prompts	2.4.2	Transitiva	Compilação e testes	MIT
+newtab	psl	1.8.0	Transitiva	Compilação e testes	MIT
+newtab	punycode	2.1.1	Transitiva	Compilação e testes	MIT
+newtab	react	18.0.0	Direta	Produção	MIT
+newtab	react-dom	18.0.0	Direta	Produção	MIT
+newtab	react-error-boundary	3.1.4	Direta	Produção	MIT
+newtab	react-intl	5.25.0	Direta	Produção	BSD-3-Clause
+newtab	tslib	2.4.0	Transitiva	Produção	0BSD
+newtab	react-is	17.0.2	Transitiva	Compilação e testes	MIT
+newtab	readdirp	3.6.0	Transitiva	Compilação e testes	MIT
+newtab	regex-escape	3.4.10	Transitiva	Produção	MIT
+newtab	require-directory	2.1.1	Transitiva	Compilação e testes	MIT
+newtab	require-from-string	2.0.2	Transitiva	Compilação e testes	MIT
+newtab	resolve	1.22.0	Transitiva	Compilação e testes	MIT
+newtab	resolve-cwd	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	resolve-from	5.0.0	Transitiva	Compilação e testes	MIT
+newtab	resolve.exports	1.1.0	Transitiva	Compilação e testes	MIT
+newtab	safe-buffer	5.1.2	Transitiva	Compilação e testes	MIT
+newtab	safer-buffer	2.1.2	Transitiva	Compilação e testes	MIT
+newtab	sass	1.77.8	Direta	Compilação e testes	MIT
+newtab	sass-loader	12.6.0	Direta	Compilação e testes	MIT
+newtab	saxes	5.0.1	Transitiva	Compilação e testes	ISC
+newtab	scheduler	0.21.0	Transitiva	Produção	MIT
+newtab	schema-utils	4.8.3	Transitiva	Compilação e testes	MIT
+newtab	ajv	8.20.0	Transitiva	Compilação e testes	MIT
+newtab	ajv-keywords	5.1.0	Transitiva	Compilação e testes	MIT
+newtab	json-schema-traverse	1.0.0	Transitiva	Compilação e testes	MIT
+newtab	semver	7.3.7	Transitiva	Compilação e testes	ISC
+newtab	shebang-command	2.0.0	Transitiva	Compilação e testes	MIT
+newtab	shebang-regex	3.0.0	Transitiva	Compilação e testes	MIT
+newtab	signal-exit	3.0.7	Transitiva	Compilação e testes	ISC
+newtab	sisteransi	1.0.5	Transitiva	Compilação e testes	MIT
+newtab	sliced	1.0.1	Transitiva	Produção	MIT
+newtab	source-map	0.6.1	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	source-map-js	1.0.2	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	source-map-support	0.5.21	Transitiva	Compilação e testes	MIT
+newtab	sprintf-js	1.0.3	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	stack-utils	2.0.5	Transitiva	Compilação e testes	MIT
+newtab	string-length	4.0.2	Transitiva	Compilação e testes	MIT
+newtab	string-width	4.2.3	Transitiva	Compilação e testes	MIT
+newtab	strip-ansi	6.0.1	Transitiva	Compilação e testes	MIT
+newtab	strip-bom	4.0.0	Transitiva	Compilação e testes	MIT
+newtab	strip-final-newline	2.0.0	Transitiva	Compilação e testes	MIT
+newtab	strip-json-comments	3.1.1	Transitiva	Compilação e testes	MIT
+newtab	supports-color	7.2.0	Transitiva	Compilação e testes	MIT
+newtab	supports-hyperlinks	2.2.0	Transitiva	Compilação e testes	MIT
+newtab	supports-preserve-symlinks-flag	1.0.0	Transitiva	Compilação e testes	MIT
+newtab	symbol-tree	3.2.4	Transitiva	Compilação e testes	MIT
+newtab	tapable	2.3.4	Transitiva	Compilação e testes	MIT
+newtab	terminal-link	2.1.1	Transitiva	Compilação e testes	MIT
+newtab	terser	5.51.2	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	commander	2.20.3	Transitiva	Compilação e testes	MIT
+newtab	test-exclude	6.0.0	Transitiva	Compilação e testes	ISC
+newtab	throat	6.0.1	Transitiva	Compilação e testes	MIT
+newtab	tlds	1.231.0	Direta	Produção	MIT
+newtab	tmpl	1.0.5	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	to-regex-range	5.0.1	Transitiva	Compilação e testes	MIT
+newtab	tough-cookie	4.0.0	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	tr46	2.1.0	Transitiva	Compilação e testes	MIT
+newtab	ts-loader	9.2.8	Direta	Compilação e testes	MIT
+newtab	type-check	0.3.2	Transitiva	Compilação e testes	MIT
+newtab	type-detect	4.0.8	Transitiva	Compilação e testes	MIT
+newtab	type-fest	0.21.3	Transitiva	Compilação e testes	(MIT OR CC0-1.0)
+newtab	typedarray-to-buffer	3.1.5	Transitiva	Compilação e testes	MIT
+newtab	typescript	4.6.3	Direta	Produção	Apache-2.0
+newtab	universalify	0.1.2	Transitiva	Compilação e testes	MIT
+newtab	update-browserslist-db	1.3.4	Transitiva	Compilação e testes	MIT
+newtab	util-deprecate	1.0.2	Transitiva	Compilação e testes	MIT
+newtab	v8-to-istanbul	8.1.1	Transitiva	Compilação e testes	ISC
+newtab	source-map	0.7.3	Transitiva	Compilação e testes	BSD-3-Clause
+newtab	w3c-hr-time	1.0.2	Transitiva	Compilação e testes	MIT
+newtab	w3c-xmlserializer	2.0.0	Transitiva	Compilação e testes	MIT
+newtab	walker	1.0.8	Transitiva	Compilação e testes	Apache-2.0
+newtab	watchpack	2.6.4	Transitiva	Compilação e testes	MIT
+newtab	webextension-polyfill	0.9.0	Direta	Produção	MPL-2.0
+newtab	webidl-conversions	6.1.0	Transitiva	Compilação e testes	BSD-2-Clause
+newtab	webpack	5.112.2	Direta	Compilação e testes	MIT
+newtab	webpack-sources	3.7.0	Transitiva	Compilação e testes	MIT
+newtab	mime-db	1.54.0	Transitiva	Compilação e testes	MIT
+newtab	whatwg-encoding	1.0.5	Transitiva	Compilação e testes	MIT
+newtab	iconv-lite	0.4.24	Transitiva	Compilação e testes	MIT
+newtab	whatwg-mimetype	2.3.0	Transitiva	Compilação e testes	MIT
+newtab	whatwg-url	8.7.0	Transitiva	Compilação e testes	MIT
+newtab	which	2.0.2	Transitiva	Compilação e testes	ISC
+newtab	word-wrap	1.2.3	Transitiva	Compilação e testes	MIT
+newtab	wrap-ansi	7.0.0	Transitiva	Compilação e testes	MIT
+newtab	wrappy	1.0.2	Transitiva	Compilação e testes	ISC
+newtab	write-file-atomic	3.0.3	Transitiva	Compilação e testes	ISC
+newtab	ws	7.5.7	Transitiva	Compilação e testes	MIT
+newtab	xml-name-validator	3.0.0	Transitiva	Compilação e testes	Apache-2.0
+newtab	xmlchars	2.2.0	Transitiva	Compilação e testes	MIT
+newtab	y18n	5.0.8	Transitiva	Compilação e testes	ISC
+newtab	yallist	4.0.0	Transitiva	Compilação e testes	ISC
+newtab	yargs	16.2.0	Transitiva	Compilação e testes	MIT
+newtab	yargs-parser	20.2.9	Transitiva	Compilação e testes	ISC
+sync	@babel/helper-string-parser	7.29.14	Transitiva	Produção	MIT
+sync	@babel/helper-validator-identifier	7.29.7	Transitiva	Produção	MIT
+sync	@babel/parser	7.29.14	Transitiva	Produção	MIT
+sync	@babel/types	7.29.14	Transitiva	Produção	MIT
+sync	@discoveryjs/json-ext	0.6.3	Transitiva	Compilação e testes	MIT
+sync	@isomorphic-git/idb-keyval	3.3.2	Transitiva	Produção	Apache-2.0
+sync	@isomorphic-git/lightning-fs	4.10.3	Direta	Produção	MIT
+sync	@jridgewell/gen-mapping	0.3.13	Transitiva	Compilação e testes	MIT
+sync	@jridgewell/resolve-uri	3.1.3	Transitiva	Compilação e testes	MIT
+sync	@jridgewell/source-map	0.3.11	Transitiva	Compilação e testes	MIT
+sync	@jridgewell/sourcemap-codec	1.6.0	Transitiva	Produção	MIT
+sync	@jridgewell/trace-mapping	0.3.31	Transitiva	Compilação e testes	MIT
+sync	@mdi/font	7.4.47	Direta	Fonte	Apache-2.0
+sync	@types/estree	1.0.10	Transitiva	Compilação e testes	MIT
+sync	@types/json-schema	7.0.15	Transitiva	Compilação e testes	MIT
+sync	@types/node	26.6.6	Transitiva	Compilação e testes	MIT
+sync	@vue/compiler-core	3.5.45	Transitiva	Produção	MIT
+sync	@vue/compiler-dom	3.5.45	Transitiva	Produção	MIT
+sync	@vue/compiler-sfc	3.5.45	Direta	Produção	MIT
+sync	@vue/compiler-ssr	3.5.45	Transitiva	Produção	MIT
+sync	@vue/devtools-api	6.6.4	Transitiva	Produção	MIT
+sync	@vue/reactivity	3.5.45	Transitiva	Produção	MIT
+sync	@vue/runtime-core	3.5.45	Transitiva	Produção	MIT
+sync	@vue/runtime-dom	3.5.45	Transitiva	Produção	MIT
+sync	@vue/server-renderer	3.5.45	Transitiva	Produção	MIT
+sync	@vue/shared	3.5.45	Transitiva	Produção	MIT
+sync	@webassemblyjs/ast	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/floating-point-hex-parser	1.13.2	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/helper-api-error	1.13.2	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/helper-buffer	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/helper-numbers	1.13.2	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/helper-wasm-bytecode	1.13.2	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/helper-wasm-section	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/ieee754	1.13.2	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/leb128	1.13.2	Transitiva	Compilação e testes	Apache-2.0
+sync	@webassemblyjs/utf8	1.13.2	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/wasm-edit	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/wasm-gen	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/wasm-opt	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/wasm-parser	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webassemblyjs/wast-printer	1.14.1	Transitiva	Compilação e testes	MIT
+sync	@webpack-cli/configtest	3.0.1	Transitiva	Compilação e testes	MIT
+sync	@webpack-cli/info	3.0.1	Transitiva	Compilação e testes	MIT
+sync	@webpack-cli/serve	3.0.1	Transitiva	Compilação e testes	MIT
+sync	@xtuc/ieee754	1.2.0	Transitiva	Compilação e testes	BSD-3-Clause
+sync	@xtuc/long	4.2.2	Transitiva	Compilação e testes	Apache-2.0
+sync	abort-controller	3.0.0	Transitiva	Produção	MIT
+sync	acorn	8.19.0	Transitiva	Compilação e testes	MIT
+sync	ajv	8.20.0	Transitiva	Compilação e testes	MIT
+sync	ajv-formats	3.0.1	Transitiva	Compilação e testes	MIT
+sync	ajv-keywords	5.1.0	Transitiva	Compilação e testes	MIT
+sync	ansi-styles	4.3.0	Transitiva	Compilação e testes	MIT
+sync	async-lock	1.5.0	Transitiva	Produção	MIT
+sync	available-typed-arrays	1.0.7	Transitiva	Produção	MIT
+sync	base64-js	1.5.1	Transitiva	Produção	MIT
+sync	baseline-browser-mapping	2.11.37	Transitiva	Compilação e testes	Apache-2.0
+sync	browserslist	4.29.5	Transitiva	Compilação e testes	MIT
+sync	buffer	6.0.3	Direta	Produção	MIT
+sync	buffer-from	1.1.2	Transitiva	Compilação e testes	MIT
+sync	call-bind	1.0.9	Transitiva	Produção	MIT
+sync	call-bind-apply-helpers	1.0.2	Transitiva	Produção	MIT
+sync	call-bound	1.0.4	Transitiva	Produção	MIT
+sync	caniuse-lite	1.0.30001826	Transitiva	Compilação e testes	CC-BY-4.0
+sync	chalk	4.1.2	Transitiva	Compilação e testes	MIT
+sync	chrome-trace-event	1.0.4	Transitiva	Compilação e testes	MIT
+sync	clean-git-ref	2.0.1	Transitiva	Produção	Apache-2.0
+sync	clone-deep	4.0.1	Transitiva	Compilação e testes	MIT
+sync	color-convert	2.0.1	Transitiva	Compilação e testes	MIT
+sync	color-name	1.1.4	Transitiva	Compilação e testes	MIT
+sync	colorette	2.0.20	Transitiva	Compilação e testes	MIT
+sync	commander	2.20.3	Transitiva	Compilação e testes	MIT
+sync	crc-32	1.2.2	Transitiva	Produção	Apache-2.0
+sync	cross-spawn	7.0.6	Transitiva	Compilação e testes	MIT
+sync	css-loader	7.1.5	Direta	Compilação e testes	MIT
+sync	csstype	3.2.3	Transitiva	Produção	MIT
+sync	decompress-response	6.0.0	Transitiva	Produção	MIT
+sync	define-data-property	1.1.4	Transitiva	Produção	MIT
+sync	diff3	0.0.3	Transitiva	Produção	MIT
+sync	dom-serializer	2.0.0	Transitiva	Produção	MIT
+sync	entities	4.5.0	Transitiva	Produção	BSD-2-Clause
+sync	domelementtype	2.3.0	Transitiva	Produção	BSD-2-Clause
+sync	domhandler	5.0.3	Transitiva	Produção	BSD-2-Clause
+sync	domutils	3.2.2	Transitiva	Produção	BSD-2-Clause
+sync	dunder-proto	1.0.1	Transitiva	Produção	MIT
+sync	electron-to-chromium	1.5.486	Transitiva	Compilação e testes	ISC
+sync	enhanced-resolve	5.27.0	Transitiva	Compilação e testes	MIT
+sync	entities	7.0.1	Transitiva	Produção	BSD-2-Clause
+sync	envinfo	7.21.0	Transitiva	Compilação e testes	MIT
+sync	es-define-property	1.0.1	Transitiva	Produção	MIT
+sync	es-errors	1.3.0	Transitiva	Produção	MIT
+sync	es-module-lexer	2.3.2	Transitiva	Compilação e testes	MIT
+sync	es-object-atoms	1.1.2	Transitiva	Produção	MIT
+sync	escalade	3.2.0	Transitiva	Compilação e testes	MIT
+sync	estree-walker	2.0.2	Transitiva	Produção	MIT
+sync	event-target-shim	5.0.1	Transitiva	Produção	MIT
+sync	events	3.3.0	Transitiva	Produção	MIT
+sync	fast-deep-equal	3.1.3	Transitiva	Compilação e testes	MIT
+sync	fast-text-encoding	1.0.6	Transitiva	Produção	Apache-2.0
+sync	fast-uri	3.1.9	Transitiva	Compilação e testes	BSD-3-Clause
+sync	fastest-levenshtein	1.0.16	Transitiva	Compilação e testes	MIT
+sync	find-up	4.1.0	Transitiva	Compilação e testes	MIT
+sync	flat	5.0.2	Transitiva	Compilação e testes	BSD-3-Clause
+sync	for-each	0.3.5	Transitiva	Produção	MIT
+sync	function-bind	1.1.2	Transitiva	Produção	MIT
+sync	get-intrinsic	1.3.0	Transitiva	Produção	MIT
+sync	get-proto	1.0.1	Transitiva	Produção	MIT
+sync	gopd	1.2.0	Transitiva	Produção	MIT
+sync	graceful-fs	4.2.12	Transitiva	Compilação e testes	BlueOak-1.0.0
+sync	has-flag	4.0.0	Transitiva	Compilação e testes	MIT
+sync	has-property-descriptors	1.0.2	Transitiva	Produção	MIT
+sync	has-symbols	1.1.0	Transitiva	Produção	MIT
+sync	has-tostringtag	1.0.2	Transitiva	Produção	MIT
+sync	hash-sum	2.0.0	Transitiva	Compilação e testes	MIT
+sync	hasown	2.0.4	Transitiva	Produção	MIT
+sync	htmlparser2	10.1.0	Direta	Produção	MIT
+sync	humanize-duration	3.35.0	Direta	Produção	Unlicense
+sync	icss-utils	5.1.0	Transitiva	Compilação e testes	ISC
+sync	ieee754	1.2.1	Transitiva	Produção	BSD-3-Clause
+sync	ignore	5.3.2	Transitiva	Produção	MIT
+sync	import-local	3.2.0	Transitiva	Compilação e testes	MIT
+sync	inherits	2.0.4	Transitiva	Produção	ISC
+sync	interpret	3.1.1	Transitiva	Compilação e testes	MIT
+sync	is-callable	1.2.7	Transitiva	Produção	MIT
+sync	is-core-module	2.18.0	Transitiva	Compilação e testes	MIT
+sync	is-plain-object	2.0.4	Transitiva	Compilação e testes	MIT
+sync	is-typed-array	1.1.15	Transitiva	Produção	MIT
+sync	isarray	2.0.5	Transitiva	Produção	MIT
+sync	isexe	2.0.0	Transitiva	Compilação e testes	ISC
+sync	isobject	3.0.1	Transitiva	Compilação e testes	MIT
+sync	isomorphic-git	1.42.6	Direta	Produção	MIT
+sync	isomorphic-textencoder	1.0.1	Transitiva	Produção	MIT
+sync	jest-worker	27.5.1	Transitiva	Compilação e testes	MIT
+sync	supports-color	8.1.1	Transitiva	Compilação e testes	MIT
+sync	json-schema-traverse	1.0.0	Transitiva	Compilação e testes	MIT
+sync	just-debounce-it	3.2.0	Transitiva	Produção	MIT
+sync	just-once	2.2.0	Transitiva	Produção	MIT
+sync	kind-of	6.0.3	Transitiva	Compilação e testes	MIT
+sync	locate-path	5.0.0	Transitiva	Compilação e testes	MIT
+sync	magic-string	0.30.21	Transitiva	Produção	MIT
+sync	math-intrinsics	1.1.0	Transitiva	Produção	MIT
+sync	merge-stream	2.0.0	Transitiva	Compilação e testes	MIT
+sync	mime-db	1.54.0	Transitiva	Compilação e testes	MIT
+sync	mimic-response	3.1.0	Transitiva	Produção	MIT
+sync	mini-css-extract-plugin	2.10.2	Direta	Compilação e testes	MIT
+sync	minimist	1.2.8	Transitiva	Produção	MIT
+sync	minimisted	2.0.1	Transitiva	Produção	MIT
+sync	minimizer-webpack-plugin	5.14.0	Transitiva	Compilação e testes	MIT
+sync	nanoid	3.3.20	Transitiva	Produção	MIT
+sync	node-releases	2.0.64	Transitiva	Compilação e testes	MIT
+sync	once	1.4.0	Transitiva	Produção	ISC
+sync	p-limit	2.3.0	Transitiva	Compilação e testes	MIT
+sync	p-locate	4.1.0	Transitiva	Compilação e testes	MIT
+sync	p-try	2.2.0	Transitiva	Compilação e testes	MIT
+sync	pako	1.0.11	Transitiva	Produção	(MIT AND Zlib)
+sync	path-exists	4.0.0	Transitiva	Compilação e testes	MIT
+sync	path-key	3.1.1	Transitiva	Compilação e testes	MIT
+sync	path-parse	1.0.7	Transitiva	Compilação e testes	MIT
+sync	picocolors	1.1.1	Transitiva	Produção	ISC
+sync	pify	4.0.1	Transitiva	Produção	MIT
+sync	pkg-dir	4.2.0	Transitiva	Compilação e testes	MIT
+sync	possible-typed-array-names	1.1.0	Transitiva	Produção	MIT
+sync	postcss	8.5.33	Transitiva	Produção	MIT
+sync	postcss-modules-extract-imports	3.1.0	Transitiva	Compilação e testes	ISC
+sync	postcss-modules-local-by-default	4.2.0	Transitiva	Compilação e testes	MIT
+sync	postcss-modules-scope	3.2.1	Transitiva	Compilação e testes	ISC
+sync	postcss-modules-values	4.0.0	Transitiva	Compilação e testes	ISC
+sync	postcss-selector-parser	7.2.1	Transitiva	Compilação e testes	MIT
+sync	postcss-value-parser	4.2.0	Transitiva	Compilação e testes	MIT
+sync	process	0.11.10	Direta	Produção	MIT
+sync	readable-stream	4.8.0	Transitiva	Produção	MIT
+sync	rechoir	0.8.0	Transitiva	Compilação e testes	MIT
+sync	require-from-string	2.0.2	Transitiva	Compilação e testes	MIT
+sync	resolve	1.22.14	Transitiva	Compilação e testes	MIT
+sync	resolve-cwd	3.0.0	Transitiva	Compilação e testes	MIT
+sync	resolve-from	5.0.0	Transitiva	Compilação e testes	MIT
+sync	safe-buffer	5.2.1	Transitiva	Produção	MIT
+sync	schema-utils	4.8.3	Transitiva	Compilação e testes	MIT
+sync	semver	7.8.6	Transitiva	Compilação e testes	ISC
+sync	set-function-length	1.2.2	Transitiva	Produção	MIT
+sync	sha.js	2.4.12	Transitiva	Produção	(MIT AND BSD-3-Clause)
+sync	shallow-clone	3.0.1	Transitiva	Compilação e testes	MIT
+sync	shebang-command	2.0.0	Transitiva	Compilação e testes	MIT
+sync	shebang-regex	3.0.0	Transitiva	Compilação e testes	MIT
+sync	simple-concat	1.0.1	Transitiva	Produção	MIT
+sync	simple-get	4.0.1	Transitiva	Produção	MIT
+sync	source-map-js	1.2.2	Transitiva	Produção	BSD-3-Clause
+sync	source-map-support	0.5.21	Transitiva	Compilação e testes	MIT
+sync	source-map	0.6.1	Transitiva	Compilação e testes	BSD-3-Clause
+sync	stream-browserify	3.0.0	Direta	Produção	MIT
+sync	readable-stream	3.6.2	Transitiva	Produção	MIT
+sync	string_decoder	1.4.0	Transitiva	Produção	MIT
+sync	supports-color	7.2.0	Transitiva	Compilação e testes	MIT
+sync	supports-preserve-symlinks-flag	1.0.0	Transitiva	Compilação e testes	MIT
+sync	tapable	2.3.4	Transitiva	Compilação e testes	MIT
+sync	terser	5.51.2	Transitiva	Compilação e testes	BSD-2-Clause
+sync	to-buffer	1.2.2	Transitiva	Produção	MIT
+sync	typed-array-buffer	1.0.3	Transitiva	Produção	MIT
+sync	undici-types	8.9.0	Transitiva	Compilação e testes	MIT
+sync	update-browserslist-db	1.3.4	Transitiva	Compilação e testes	MIT
+sync	util-deprecate	1.0.2	Transitiva	Produção	MIT
+sync	vue	3.5.45	Direta	Produção	MIT
+sync	vue-loader	17.4.2	Direta	Compilação e testes	MIT
+sync	vue-router	4.6.5	Direta	Produção	MIT
+sync	watchpack	2.6.4	Transitiva	Compilação e testes	MIT
+sync	webpack	5.112.2	Direta	Compilação e testes	MIT
+sync	webpack-cli	6.0.1	Direta	Compilação e testes	MIT
+sync	commander	12.1.0	Transitiva	Compilação e testes	MIT
+sync	webpack-merge	6.0.1	Transitiva	Compilação e testes	MIT
+sync	webpack-sources	3.7.0	Transitiva	Compilação e testes	MIT
+sync	which	2.0.2	Transitiva	Compilação e testes	ISC
+sync	which-typed-array	1.1.24	Transitiva	Produção	MIT
+sync	wildcard	2.0.1	Transitiva	Compilação e testes	MIT
+sync	wrappy	1.0.2	Transitiva	Produção	ISC
+vpn	@babel/code-frame	8.0.6	Transitiva	Compilação e testes	MIT
+vpn	@babel/compat-data	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/core	8.1.2	Direta	Compilação e testes	MIT
+vpn	@babel/generator	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-annotate-as-pure	8.0.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-compilation-targets	8.0.7	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-create-class-features-plugin	8.0.10	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-create-regexp-features-plugin	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-define-polyfill-provider	1.0.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-globals	8.0.6	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-member-expression-to-functions	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-module-imports	8.0.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-module-transforms	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-optimise-call-expression	8.0.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-plugin-utils	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-remap-async-to-generator	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-replace-supers	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-skip-transparent-expression-wrappers	8.1.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-string-parser	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-validator-identifier	8.0.6	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-validator-option	8.0.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helper-wrap-function	8.0.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/helpers	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/parser	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-bugfix-firefox-class-in-computed-class-key	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-bugfix-safari-class-field-initializer-scope	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-bugfix-safari-id-destructuring-collision-in-function-expression	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-bugfix-safari-rest-destructuring-rhs-array	8.0.6	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-bugfix-v8-spread-parameters-in-optional-chaining	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-bugfix-v8-static-class-fields-redefine-readonly	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-arrow-functions	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-async-generator-functions	8.0.6	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-async-to-generator	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-block-scoped-functions	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-block-scoping	8.0.10	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-class-properties	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-class-static-block	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-classes	8.1.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-computed-properties	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-destructuring	8.0.5	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-dotall-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-duplicate-keys	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-duplicate-named-capturing-groups-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-dynamic-import	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-explicit-resource-management	8.0.5	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-exponentiation-operator	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-export-namespace-from	8.1.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-for-of	8.0.7	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-function-name	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-json-strings	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-literals	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-logical-assignment-operators	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-member-expression-literals	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-modules-amd	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-modules-commonjs	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-modules-systemjs	8.1.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-modules-umd	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-named-capturing-groups-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-new-target	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-nullish-coalescing-operator	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-numeric-separator	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-object-rest-spread	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-object-super	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-optional-catch-binding	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-optional-chaining	8.0.5	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-parameters	8.0.5	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-private-methods	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-private-property-in-object	8.0.5	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-property-literals	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-regenerator	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-regexp-modifiers	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-reserved-words	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-shorthand-properties	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-spread	8.0.8	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-sticky-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-template-literals	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-typeof-symbol	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-unicode-escapes	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-unicode-property-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-unicode-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/plugin-transform-unicode-sets-regex	8.0.1	Transitiva	Compilação e testes	MIT
+vpn	@babel/preset-env	8.0.7	Direta	Compilação e testes	MIT
+vpn	@babel/preset-modules	0.2.0	Transitiva	Compilação e testes	MIT
+vpn	@babel/template	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/traverse	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@babel/types	8.1.2	Transitiva	Compilação e testes	MIT
+vpn	@colordx/core	5.8.0	Transitiva	Compilação e testes	MIT
+vpn	@jridgewell/gen-mapping	0.4.0-beta.0	Transitiva	Compilação e testes	MIT
+vpn	@jridgewell/resolve-uri	3.1.2	Transitiva	Compilação e testes	MIT
+vpn	@jridgewell/source-map	0.3.11	Transitiva	Compilação e testes	MIT
+vpn	@jridgewell/gen-mapping	0.3.13	Transitiva	Compilação e testes	MIT
+vpn	@jridgewell/sourcemap-codec	1.6.0	Transitiva	Compilação e testes	MIT
+vpn	@jridgewell/trace-mapping	0.3.31	Transitiva	Compilação e testes	MIT
+vpn	@types/chrome	0.2.9	Direta	Compilação e testes	MIT
+vpn	@types/estree	1.0.10	Transitiva	Compilação e testes	MIT
+vpn	@types/filesystem	0.0.36	Transitiva	Compilação e testes	MIT
+vpn	@types/filewriter	0.0.33	Transitiva	Compilação e testes	MIT
+vpn	@types/firefox-webext-browser	143.0.1	Direta	Compilação e testes	MIT
+vpn	@types/gensync	1.0.5	Transitiva	Compilação e testes	MIT
+vpn	@types/har-format	1.2.16	Transitiva	Compilação e testes	MIT
+vpn	@types/jsesc	2.5.1	Transitiva	Compilação e testes	MIT
+vpn	@types/json-schema	7.0.15	Transitiva	Compilação e testes	MIT
+vpn	@types/node	25.9.9	Direta	Compilação e testes	MIT
+vpn	@webassemblyjs/ast	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/floating-point-hex-parser	1.13.2	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/helper-api-error	1.13.2	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/helper-buffer	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/helper-numbers	1.13.2	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/helper-wasm-bytecode	1.13.2	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/helper-wasm-section	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/ieee754	1.13.2	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/leb128	1.13.2	Transitiva	Compilação e testes	Apache-2.0
+vpn	@webassemblyjs/utf8	1.13.2	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/wasm-edit	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/wasm-gen	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/wasm-opt	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/wasm-parser	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@webassemblyjs/wast-printer	1.14.1	Transitiva	Compilação e testes	MIT
+vpn	@xtuc/ieee754	1.2.0	Transitiva	Compilação e testes	BSD-3-Clause
+vpn	@xtuc/long	4.2.2	Transitiva	Compilação e testes	Apache-2.0
+vpn	acorn	8.19.0	Transitiva	Compilação e testes	MIT
+vpn	ajv	8.20.0	Direta	Compilação e testes	MIT
+vpn	ajv-formats	3.0.1	Transitiva	Compilação e testes	MIT
+vpn	ajv-keywords	5.1.0	Transitiva	Compilação e testes	MIT
+vpn	ansi-styles	4.3.0	Transitiva	Compilação e testes	MIT
+vpn	babel-plugin-polyfill-corejs3	1.0.0	Transitiva	Compilação e testes	MIT
+vpn	baseline-browser-mapping	2.11.36	Transitiva	Compilação e testes	Apache-2.0
+vpn	boolbase	1.0.0	Transitiva	Compilação e testes	ISC
+vpn	browserslist	4.29.5	Transitiva	Compilação e testes	MIT
+vpn	buffer-from	1.1.2	Transitiva	Compilação e testes	MIT
+vpn	caniuse-api	3.0.0	Transitiva	Compilação e testes	MIT
+vpn	caniuse-lite	1.0.30001826	Transitiva	Compilação e testes	CC-BY-4.0
+vpn	chalk	4.1.2	Transitiva	Compilação e testes	MIT
+vpn	chrome-trace-event	1.0.4	Transitiva	Compilação e testes	MIT
+vpn	color-convert	2.0.1	Transitiva	Compilação e testes	MIT
+vpn	color-name	1.1.4	Transitiva	Compilação e testes	MIT
+vpn	commander	2.20.3	Transitiva	Compilação e testes	MIT
+vpn	convert-source-map	2.0.0	Transitiva	Compilação e testes	MIT
+vpn	core-js-compat	3.51.0	Transitiva	Compilação e testes	MIT
+vpn	countries-and-timezones	3.8.0	Direta	Produção	MIT
+vpn	css-declaration-sorter	7.4.0	Transitiva	Compilação e testes	ISC
+vpn	css-tree	3.2.1	Transitiva	Compilação e testes	MIT
+vpn	cssesc	3.0.0	Transitiva	Compilação e testes	MIT
+vpn	cssnano	7.1.9	Direta	Compilação e testes	MIT
+vpn	cssnano-preset-default	7.0.17	Transitiva	Compilação e testes	MIT
+vpn	cssnano-utils	5.0.3	Transitiva	Compilação e testes	MIT
+vpn	csso	5.0.5	Transitiva	Compilação e testes	MIT
+vpn	css-tree	2.2.1	Transitiva	Compilação e testes	MIT
+vpn	mdn-data	2.0.28	Transitiva	Compilação e testes	CC0-1.0
+vpn	dom-serializer	2.0.0	Transitiva	Compilação e testes	MIT
+vpn	entities	4.5.0	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	domelementtype	2.3.0	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	domhandler	5.0.3	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	domutils	3.2.2	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	electron-to-chromium	1.5.483	Transitiva	Compilação e testes	ISC
+vpn	empathic	2.1.0	Transitiva	Compilação e testes	MIT
+vpn	enhanced-resolve	5.27.0	Transitiva	Compilação e testes	MIT
+vpn	es-module-lexer	2.3.2	Transitiva	Compilação e testes	MIT
+vpn	escalade	3.2.0	Transitiva	Compilação e testes	MIT
+vpn	esutils	2.0.3	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	events	3.3.0	Transitiva	Compilação e testes	MIT
+vpn	fast-deep-equal	3.1.3	Transitiva	Compilação e testes	MIT
+vpn	fast-uri	3.1.9	Transitiva	Compilação e testes	BSD-3-Clause
+vpn	fflate	0.8.3	Direta	Compilação e testes	MIT
+vpn	flag-icons	7.3.2	Direta	Produção	MIT
+vpn	flru	1.0.2	Transitiva	Compilação e testes	MIT
+vpn	gensync	1.0.0-beta.2	Transitiva	Compilação e testes	MIT
+vpn	graceful-fs	4.2.12	Transitiva	Compilação e testes	BlueOak-1.0.0
+vpn	has-flag	4.0.0	Transitiva	Compilação e testes	MIT
+vpn	import-meta-resolve	4.2.0	Transitiva	Compilação e testes	MIT
+vpn	js-tokens	10.0.0	Transitiva	Compilação e testes	MIT
+vpn	jsesc	3.1.0	Transitiva	Compilação e testes	MIT
+vpn	json-schema-traverse	1.0.0	Transitiva	Compilação e testes	MIT
+vpn	json5	2.2.3	Transitiva	Compilação e testes	MIT
+vpn	lilconfig	3.1.5	Transitiva	Compilação e testes	MIT
+vpn	lodash.debounce	4.0.8	Transitiva	Compilação e testes	MIT
+vpn	lodash.memoize	4.1.2	Transitiva	Compilação e testes	MIT
+vpn	lodash.uniq	4.5.0	Transitiva	Compilação e testes	MIT
+vpn	mdn-data	2.27.1	Transitiva	Compilação e testes	CC0-1.0
+vpn	merge-stream	2.0.0	Transitiva	Compilação e testes	MIT
+vpn	mime-db	1.54.0	Transitiva	Compilação e testes	MIT
+vpn	minimizer-webpack-plugin	5.14.0	Transitiva	Compilação e testes	MIT
+vpn	jest-worker	27.5.1	Transitiva	Compilação e testes	MIT
+vpn	supports-color	8.1.1	Transitiva	Compilação e testes	MIT
+vpn	nanoid	3.3.20	Transitiva	Compilação e testes	MIT
+vpn	node-releases	2.0.63	Transitiva	Compilação e testes	MIT
+vpn	nth-check	2.1.1	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	obug	3.0.0	Transitiva	Compilação e testes	MIT
+vpn	picocolors	1.1.1	Transitiva	Compilação e testes	ISC
+vpn	picomatch	4.0.7	Transitiva	Compilação e testes	MIT
+vpn	postcss	8.5.32	Direta	Compilação e testes	MIT
+vpn	postcss-calc	10.1.1	Transitiva	Compilação e testes	MIT
+vpn	postcss-colormin	7.0.10	Transitiva	Compilação e testes	MIT
+vpn	postcss-convert-values	7.0.12	Transitiva	Compilação e testes	MIT
+vpn	postcss-discard-comments	7.0.8	Transitiva	Compilação e testes	MIT
+vpn	postcss-discard-duplicates	7.0.4	Transitiva	Compilação e testes	MIT
+vpn	postcss-discard-empty	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-discard-overridden	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-merge-longhand	7.0.7	Transitiva	Compilação e testes	MIT
+vpn	postcss-merge-rules	7.0.11	Transitiva	Compilação e testes	MIT
+vpn	postcss-minify-font-values	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-minify-gradients	7.0.5	Transitiva	Compilação e testes	MIT
+vpn	postcss-minify-params	7.0.9	Transitiva	Compilação e testes	MIT
+vpn	postcss-minify-selectors	7.1.2	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-charset	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-display-values	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-positions	7.0.4	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-repeat-style	7.0.4	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-string	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-timing-functions	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-unicode	7.0.9	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-url	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-normalize-whitespace	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-ordered-values	7.0.4	Transitiva	Compilação e testes	MIT
+vpn	postcss-reduce-initial	7.0.9	Transitiva	Compilação e testes	MIT
+vpn	postcss-reduce-transforms	7.0.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-selector-parser	7.2.1	Direta	Compilação e testes	MIT
+vpn	postcss-svgo	7.1.3	Transitiva	Compilação e testes	MIT
+vpn	postcss-unique-selectors	7.0.7	Transitiva	Compilação e testes	MIT
+vpn	postcss-value-parser	4.2.0	Transitiva	Compilação e testes	MIT
+vpn	regenerate	1.5.0	Transitiva	Compilação e testes	MIT
+vpn	regenerate-unicode-properties	10.3.0	Transitiva	Compilação e testes	MIT
+vpn	regexpu-core	6.5.4	Transitiva	Compilação e testes	MIT
+vpn	regjsgen	0.8.0	Transitiva	Compilação e testes	MIT
+vpn	regjsparser	0.14.1	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	require-from-string	2.0.2	Transitiva	Compilação e testes	MIT
+vpn	sax	1.6.1	Transitiva	Compilação e testes	BlueOak-1.0.0
+vpn	schema-utils	4.8.3	Transitiva	Compilação e testes	MIT
+vpn	source-map	0.6.1	Transitiva	Compilação e testes	BSD-3-Clause
+vpn	source-map-js	1.2.2	Transitiva	Compilação e testes	BSD-3-Clause
+vpn	source-map-support	0.5.21	Transitiva	Compilação e testes	MIT
+vpn	stylehacks	7.0.11	Transitiva	Compilação e testes	MIT
+vpn	supports-color	7.2.0	Transitiva	Compilação e testes	MIT
+vpn	svgo	4.1.0	Transitiva	Compilação e testes	MIT
+vpn	commander	11.1.0	Transitiva	Compilação e testes	MIT
+vpn	css-select	6.0.0	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	css-what	7.0.0	Transitiva	Compilação e testes	BSD-2-Clause
+vpn	tapable	2.3.3	Transitiva	Compilação e testes	MIT
+vpn	terser	5.51.2	Direta	Compilação e testes	BSD-2-Clause
+vpn	terser-webpack-plugin	5.6.1	Direta	Compilação e testes	MIT
+vpn	jest-worker	27.5.1	Transitiva	Compilação e testes	MIT
+vpn	supports-color	8.1.1	Transitiva	Compilação e testes	MIT
+vpn	ts-loader	9.6.2	Direta	Compilação e testes	MIT
+vpn	source-map	0.7.6	Transitiva	Compilação e testes	BSD-3-Clause
+vpn	typescript	6.0.3	Direta	Compilação e testes	Apache-2.0
+vpn	undici-types	7.24.6	Transitiva	Compilação e testes	MIT
+vpn	unicode-canonical-property-names-ecmascript	2.0.1	Transitiva	Compilação e testes	MIT
+vpn	unicode-match-property-ecmascript	2.0.0	Transitiva	Compilação e testes	MIT
+vpn	unicode-match-property-value-ecmascript	2.2.1	Transitiva	Compilação e testes	MIT
+vpn	unicode-property-aliases-ecmascript	2.2.0	Transitiva	Compilação e testes	MIT
+vpn	update-browserslist-db	1.3.4	Transitiva	Compilação e testes	MIT
+vpn	util-deprecate	1.0.2	Transitiva	Compilação e testes	MIT
+vpn	verkit	0.5.0	Transitiva	Compilação e testes	MIT
+vpn	webextension-polyfill	0.12.0	Direta	Produção	MPL-2.0
+vpn	webpack	5.112.2	Direta	Compilação e testes	MIT
+vpn	webpack-sources	3.7.0	Transitiva	Compilação e testes	MIT
+vpn	watchpack	2.6.4	Transitiva	Compilação e testes	MIT

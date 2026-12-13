@@ -89,7 +89,7 @@
 </template>
 
 <script>
-import PathHelper from "@sync-engine/PathHelper";
+import { PathHelper } from "../folders";
 import { readFile } from "../backups.cjs";
 
 export default {

@@ -1,65 +1,34 @@
-import { t } from "../../../locales/ui";
 import React from "react";
-import { db } from "../../../db/state";
-import { useCachedEffect } from "../../../hooks";
 import { useValue } from "../../../lib/db/react";
-import { MINUTES } from "../../../utils";
-import { getCurrentGames } from "./api";
-import { getPeriod } from "./getPeriod";
+import { db } from "../../../db/state";
+import { t } from "../../../locales/ui";
+import { useRemoteCache } from "../useRemoteCache";
+import { periodText, schedule, valid } from "./api";
+import { Props } from "./types";
 import "./Nba.sass";
-import { defaultData, Props } from "./types";
 
-const EXPIRE_IN = 1 * MINUTES;
-
-const Nba: React.FC<Props> = ({
-  cache,
-  data = defaultData,
-  setCache,
-  loader,
-}) => {
-  const timeZone = useValue(db, "timeZone");
-
-  useCachedEffect(
-    () => {
-      getCurrentGames(loader).then(setCache);
-    },
-    cache ? cache.timestamp + EXPIRE_IN : 0,
-    [],
-  );
-
-  if (!cache || cache.games.length < 1) {
-    return <div>{t("No games today")}</div>;
-  }
-
+export default function Nba({ data, cache, setCache, loader }: Props) {
+  const zone = useValue(db, "timeZone");
+  const games = Array.isArray(cache?.games) ? cache!.games.filter(valid) : [];
+  const failed = useRemoteCache("nba", cache?.timestamp ?? 0, 60000, loader, schedule, setCache);
   return (
     <div className="nba-container">
-      {cache.games.map((game) => (
-        <div key={game.gameId} className="nba-game">
-          <div className="period">{getPeriod(game, timeZone)}</div>
-          <div>
-            {data.displayLogo ? (
-              <img className="icon" src={game.hTeam.logo} />
-            ) : null}
-          </div>
-          <span className="teams">
-            {game.hTeam.triCode} - {game.vTeam.triCode}
-          </span>
-          <div>
-            {data.displayLogo ? (
-              <img className="icon" src={game.vTeam.logo} />
-            ) : null}
-          </div>
-          <div className="score">
-            {game.period.current ? (
-              <span>
-                {game.hTeam.score} {game.vTeam.score}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      ))}
+      {!games.length
+        ? t(failed ? "Data unavailable" : cache ? "No games today" : "Loading...")
+        : games.map((game) => (
+            <section className="nba-game" key={game.gameId}>
+              <div className="period">{periodText(game, zone)}</div>
+              {[game.hTeam, game.vTeam].map((team) => (
+                <div className="teams" key={team.triCode} title={team.fullName}>
+                  {data?.displayLogo && team.logo?.startsWith("https://") && (
+                    <img referrerPolicy="no-referrer" alt="" className="icon" src={team.logo} />
+                  )}
+                  <span>{team.triCode}</span>
+                  {!!game.period.current && <strong className="score">{String(team.score)}</strong>}
+                </div>
+              ))}
+            </section>
+          ))}
     </div>
   );
-};
-
-export default Nba;
+}

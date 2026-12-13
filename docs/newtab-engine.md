@@ -1,4 +1,48 @@
-# Nova guia independente — versão 1.7.55
+# Nova guia da Super Extensão
+
+## Inventário da substituição dos plugins — 1.9.47
+
+O manifesto abre `newtab/index.html`. O carregador verifica o interruptor antes de executar o código compilado de `src/main.tsx`. O catálogo em `engine/catalog.ts` fornece os IDs e as descrições. A associação efetiva a cada painel e componente está em `src/plugins/bindings.ts`. Os caminhos na tabela partem de `newtab/src/plugins`.
+
+| IDs no armazenamento | Implementação e dependências |
+| --- | --- |
+| `background/colour`, `background/gradient`, `background/image` | `local/backgrounds.tsx`, fotos locais em IndexedDB e URLs de objeto com descarte no desmonte |
+| `background/giphy`, `background/unsplash` | `backgrounds/giphy`, `backgrounds/unsplash`, `backgrounds/shared`, serviços externos via HTTPS, chaves somente locais |
+| `widget/css`, `widget/message`, `widget/notes` | `local/text.tsx`, estilo em portal React, edição de texto sem apagar entradas antigas adicionais |
+| `widget/greeting`, `widget/time`, `widget/workHours` | `local/clocks.tsx`, relógios digital e analógico, turnos noturnos e fuso. O seletor usa os fusos de Intl e conserva aliases e offsets já gravados |
+| `widget/github`, `widget/search` | `local/web.tsx` e `local/search.ts`, biblioteca github-calendar e 12 destinos de pesquisa |
+| `widget/ipInfo` | `widgets/ipInfo`, serviço ipwho.is, último resultado em cache |
+| `widget/quote`, `widget/literature-clock` | `local/reading.tsx`, quotes.rest, serviço externo api.tabliss.io para a categoria de desculpas e coleção de literatura de lbngoc no GitHub. Os créditos históricos do relógio literário estão em `widgets/literatureClock/index.ts` |
+| `widget/links`, `widget/todo` | `widgets/links`, `widgets/todo`, atalhos de teclado e edição de itens |
+| `widget/weather`, `widget/nba` | `widgets/weather`, `widgets/nba` e `widgets/useRemoteCache.ts`, serviços Open-Meteo e nba.rickyg.io |
+| `widget/bookmark-map` | `widgets/bookmarkMap`, implementação já própria, favoritos do navegador e integração opcional com Spotify |
+
+O ID `widget/js` é histórico e exclusivo da web. Não há implementação desse plugin no bundle Chromium. Os arquivos `index.ts` de compatibilidade reexportam as entradas do registro. As chaves `tabliss/config`, `tabliss/cache`, o banco antigo `tabliss` e o nome de exportação `tabliss.json` mantêm compatibilidade. O endpoint de desculpas é uma dependência de rede do widget de citações. A indisponibilidade dele não impede a compilação ou a abertura do painel.
+
+### Bibliotecas e procedência
+
+Licenças conforme os manifestos dos pacotes instalados. As versões e relações transitivas estão em `newtab/package-lock.json`. O build produz avisos em `newtab/main.js.LICENSE.txt`.
+
+| Finalidade | Pacotes e licenças |
+| --- | --- |
+| Interface e isolamento de falhas | react, react-dom, react-error-boundary, normalize.css e feather-icons (MIT). Ícones vetoriais do pacote Feather, marca do projeto e fontes do sistema |
+| Datas e internacionalização | date-fns e date-fns-tz (MIT), react-intl (BSD-3-Clause) |
+| Plataforma, busca e calendário | webextension-polyfill (MPL-2.0), core-js, tlds e github-calendar (MIT) |
+| Tipagem e testes | typescript e fake-indexeddb (Apache-2.0), jest, @types/jest, @types/react, @types/react-dom e @types/webextension-polyfill (MIT) |
+| Compilação | webpack, ts-loader, css-loader, mini-css-extract-plugin, sass e sass-loader (MIT), dotenv (BSD-2-Clause) |
+
+O editor e dashboard preservam o núcleo de sessões, os créditos históricos e os avisos GPL. Foram substituídos a composição visual, os estilos, a interface de importação e exportação, os controles de fontes e posições, os contextos de relógio, estado e mensagens e a ligação React ao banco. A lista de assuntos do Unsplash conserva os IDs do serviço e usa 25 rótulos novos em português e inglês. Os catálogos ativos de mensagens em `src/locales/lang` são específicos da Nova guia. Os textos anteriores de catálogo em `src/locales/ui-pt-BR.json`, os termos das categorias do serviço e os requisitos de apresentação das marcas ainda exigem revisão antes de uma declaração de autoria integral. Conteúdo remoto, marcas e serviços pertencem aos respectivos fornecedores. A atribuição do GIPHY passou a texto. A adequação da apresentação aos requisitos atuais dos provedores ainda precisa ser verificada.
+
+O importador em `engine/legacy-layout.ts` converte formatos anteriores à v2 com IDs estáveis por posição. Os dois conversores sem chamadas em `src/db/migrations` foram removidos. O carregamento v2 e v3 permanece em `engine/formats.ts`. A migração do cache aguarda as gravações de configuração e imagens antes de retirar a origem.
+
+### Verificação com dados sintéticos
+
+- `tests/newtab-editor.test.cjs` importa um layout v3 para cada um dos 21 IDs ativos, edita a apresentação, exporta, reimporta e verifica a remoção isolada. Os casos verificam o contrato do editor, sem cobrir cada combinação de opções internas.
+- `tests/newtab-images.test.cjs` cobre também edição de notas antigas com campos extras, descarte de respostas de citações atrasadas e liberação de URLs em StrictMode.
+- `node scripts/check-newtab-native.cjs`, com Playwright em NODE_PATH e CHROMIUM_PATH apontando para Edge 159.0.4402.55, passou em perfil temporário. Cenários de nota preexistente, dois idiomas em duas abas, atalhos, edição, imagens locais, importação válida e inválida, exportação e reinício. Os 16 painéis de widgets foram abertos, reposicionados, recarregados e removidos. Os cinco fundos foram selecionados. Interceptação de HTTP e HTTPS no contexto de teste. A comparação do editor com a linha de base mostrou a nova descrição de notas, mantendo a disposição dos controles.
+- A rodada nativa acima precedeu a substituição final dos estilos, contextos e adaptadores. Os 29 testes do editor e dashboard e os 23 testes de imagens e componentes passaram após essa mudança. A validação isolada cobre a página real empacotada com manifesto de teste. Não exercita contas, cotas, conteúdo remoto real, todo o histórico de perfis ou todos os controles de cada provedor. Importar um layout válido substitui o cache conforme o contrato anterior. As fotos locais continuam fora do JSON.
+
+## Registro histórico — versão 1.7.55
 
 A Nova guia usa um pacote, um ponto de entrada Chromium e um build próprios. Estado, armazenamento, ações e validação ficam em `newtab/engine`. Os componentes React dos widgets, provedores, traduções e adaptadores incorporados do Tabliss são mantidos em `newtab/src`, com atribuição GPL-3.0.
 

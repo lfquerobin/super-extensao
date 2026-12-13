@@ -1,26 +1,14 @@
-import {Storage, storage} from './storage';
-import {triggerPromise} from './triggerPromise';
+import { Storage, storage } from "./storage";
 
-const lastActivity = storage.item<{time: number}>(
-	'last-activity',
-	Storage.SESSION,
-	'time',
-);
+const activity = storage.item<{time:number}>("last-activity", Storage.SESSION);
 
-export const getLastActivityTime = async () => {
-	const time = (await lastActivity.get())?.time ?? 0;
+export async function getElapsedMillisecondsSinceLastActivity() {
+  const saved = await activity.get();
+  if (saved?.time) return Math.max(0,Date.now() - saved.time);
+  await updateLastActivityTime();
+  return 0;
+}
 
-	if (time) {
-		return time;
-	}
-
-	const now = Date.now();
-	triggerPromise(lastActivity.setValue(now));
-
-	return now;
-};
-
-export const getElapsedMillisecondsSinceLastActivity = async () =>
-	Date.now() - (await getLastActivityTime());
-
-export const updateLastActivityTime = () => lastActivity.setValue(Date.now());
+export function updateLastActivityTime() {
+  return activity.set({time:Date.now()});
+}

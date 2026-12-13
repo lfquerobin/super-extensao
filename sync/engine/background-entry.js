@@ -1,20 +1,18 @@
-// Compatibility shell: existing profile/authentication/scheduling APIs remain
-// stable while Drive and Git bookmark execution use the independent core.
-import BrowserController from "@sync-engine/browser/BrowserController";
-import Account from "@sync-engine/Account";
-import browser from "@sync-engine/browser-api";
-import Logger from "@sync-engine/Logger";
-import { i18n } from "@sync-engine/native/I18n";
+import {service} from "./controller.cjs";
+import {logger as Logger} from "./logger.cjs";
+import {i18n} from "../source/catalog.cjs";
+import {createTabResource} from "./tabs.cjs";
 import { uiMessages, requestStageMessages } from "../source/messages";
 import { synchronize, profileScope, supportsOwnEngine } from "./runner.cjs";
 import { createGitClient } from "./git";
 import { fingerprint } from "./crypto.cjs";
 import { isSupportedProvider } from "../providers.cjs";
 
-const controller = new BrowserController();
-const originalSync = controller.syncAccount.bind(controller);
-const originalCancel = controller.cancelSync.bind(controller);
-const originalCheck = controller.checkAccount.bind(controller);
+const {controller,accounts:Account}=service();
+const configuration = async () => {
+  const result=await chrome.storage.local.get({"superSync:accountsLocked":null,"superSync:oauthClients":{}});
+  return {accountsLocked:result["superSync:accountsLocked"],oauthClients:result["superSync:oauthClients"]};
+};
 const active = new Map();
 let queue = Promise.resolve();
 let notificationQueue = Promise.resolve();
@@ -39,7 +37,7 @@ const storage = {
 };
 const usesOwnEngine = supportsOwnEngine;
 async function unlocked() {
-  const data = await browser.storage.local.get({ accountsLocked: null });
+  const data = await configuration();
   return (
     !unlockingProfiles &&
     controller.enabled &&
@@ -117,61 +115,59 @@ controller.scheduleAll = async () => {
 };
 async function options(account, signal) {
   const profile = { ...account.getData() };
-  const oauth = (await browser.storage.local.get({ oauthClients: {} }))
-    .oauthClients;
-  const mappings = (await account.storage.getMappings()).getSnapshot()
-    .LocalToServer;
-  const mapping = { ...mappings.bookmark, ...mappings.folder };
-  const cache = await account.storage.getCache();
-  const profiles = await Account.getAllAccounts();
-  // Overlapping scopes need a shared ownership model. Fail closed rather than
-  // run different engines against the same subtree.
-  const [root] = await chrome.bookmarks.getSubTree(String(profile.localRoot));
-  const descendants = new Set();
-  const walk = (node) => {
-    descendants.add(String(node.id));
-    (node.children || []).forEach(walk);
-  };
-  if (root) walk(root);
-  for (const other of profiles) {
-    if (
-      other.id === account.id ||
-      !isSupportedProvider(other.getData().type) ||
-      !other.getData().localRoot ||
-      other.getData().localRoot === "tabs"
-    )
-      continue;
-    const otherRoot = String(other.getData().localRoot);
-    if (descendants.has(otherRoot))
-      throw Object.assign(new Error("SyncOverlappingProfiles"), {
-        code: "SyncOverlappingProfiles",
-      });
-    let ancestor = root;
-    while (ancestor?.parentId) {
-      if (ancestor.parentId === otherRoot)
+  const {oauthClients:oauth}=await configuration();
+  const legacy=await account.legacy();
+  const tabs=profile.localRoot==="tabs";
+  if (!tabs) {
+    const profiles = await Account.getAllAccounts();
+    // Overlapping scopes need a shared ownership model. Fail closed rather than
+    // run different engines against the same subtree.
+    const [root] = await chrome.bookmarks.getSubTree(String(profile.localRoot));
+    const descendants = new Set();
+    const walk = (node) => {
+      descendants.add(String(node.id));
+      (node.children || []).forEach(walk);
+    };
+    if (root) walk(root);
+    for (const other of profiles) {
+      if (
+        other.id === account.id ||
+        !isSupportedProvider(other.getData().type) ||
+        !other.getData().localRoot ||
+        other.getData().localRoot === "tabs"
+      )
+        continue;
+      const otherRoot = String(other.getData().localRoot);
+      if (descendants.has(otherRoot))
         throw Object.assign(new Error("SyncOverlappingProfiles"), {
           code: "SyncOverlappingProfiles",
         });
-      [ancestor] = await chrome.bookmarks.get(ancestor.parentId);
+      let ancestor = root;
+      while (ancestor?.parentId) {
+        if (ancestor.parentId === otherRoot)
+          throw Object.assign(new Error("SyncOverlappingProfiles"), {
+            code: "SyncOverlappingProfiles",
+          });
+        [ancestor] = await chrome.bookmarks.get(ancestor.parentId);
+      }
     }
   }
   const profileConfiguration = (data, clients) => fingerprint([
     ...profileScope(data, clients),
     data.type,
     data.password,
+    data.ignorePinnedTabs,
+    data.failsafe,
     ...(data.type === "git" ? [data.username] : []),
   ]);
   const expected = await profileConfiguration(profile, oauth);
   async function validate() {
-    const lock = await browser.storage.local.get({
-      accountsLocked: null,
-      oauthClients: {},
-    });
+    const lock = await configuration();
     if (lock.accountsLocked)
       throw Object.assign(new Error("SyncProfilesLocked"), {
         code: "SyncProfilesLocked",
       });
-    const current = await account.storage.getAccountData(null);
+    const current = await account.latest();
     const actual = await profileConfiguration(current, lock.oauthClients);
     if (expected !== actual)
       throw Object.assign(new Error("SyncProfileChanged"), {
@@ -184,18 +180,18 @@ async function options(account, signal) {
     profile,
     oauth,
     client: profile.type === "git" ? createGitClient(profile, signal) : undefined,
-    bookmarks: chrome.bookmarks,
+    bookmarks: tabs ? createTabResource(chrome,profile,await storage.load(account.id),legacy.cache) : chrome.bookmarks,
     storage,
-    settingsStorage: browser.storage.local,
+    settingsStorage: tabs ? undefined : chrome.storage.local,
     signal,
-    legacy: { cache, mapping },
+    legacy,
   };
 }
 async function execute(id, strategy, abort, dryRun = false) {
   if (!(await unlocked()) || abort.signal.aborted) return;
   const account = await Account.get(id);
   const keepAlive = setInterval(
-    () => browser.tabs.getCurrent().catch(() => {}),
+    () => chrome.tabs.getCurrent().catch(() => {}),
     20000
   );
   const provider = account.getData().type;
@@ -220,13 +216,14 @@ async function execute(id, strategy, abort, dryRun = false) {
     const result = await synchronize(input);
     await input.validate();
     if (dryRun) {
+      const profilePending=account.getData().pendingChanges;
       const pending = result.local || result.server ? result : null;
       await account.setData({
         pendingChanges: pending,
         lastCheck: Date.now(),
         checkScheduled: false,
       });
-      if (pending) await controller.showPendingNotification(account, pending);
+      if (pending && JSON.stringify(profilePending)!==JSON.stringify(pending)) await controller.showPendingNotification(account, pending);
     } else {
       await account.setData({
         lastSync: Date.now(),
@@ -258,7 +255,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     }
     const lockedNow =
       unlockingProfiles ||
-      (await browser.storage.local.get({ accountsLocked: null }))
+      (await configuration())
         .accountsLocked;
     if (!lockedNow)
       await account.setData({
@@ -294,7 +291,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     account.syncing = false;
     const lockedNow =
       unlockingProfiles ||
-      (await browser.storage.local.get({ accountsLocked: null }))
+      (await configuration())
         .accountsLocked;
     if (!lockedNow) await account.setData({ syncing: false, scheduled: false });
     controller.updateStatus();
@@ -327,18 +324,14 @@ controller.syncAccount = async (id, strategy, force) => {
   if (!(await unlocked())) return;
   const account = await Account.get(id);
   if (!(await supported(account))) return;
-  if (!usesOwnEngine(account.getData())) {
-    const outcome = await originalSync(id, strategy, force);
-    await reportSyncOutcome(id, account.getData().type, outcome);
-    return;
-  }
+
   return enqueue(id, strategy, false);
 };
 controller.checkAccount = async (id) => {
   if (!(await unlocked())) return;
   const account = await Account.get(id);
   if (!(await supported(account))) return;
-  if (!usesOwnEngine(account.getData())) return originalCheck(id);
+
   return enqueue(id, undefined, true);
 };
 controller.cancelSync = async (id, keepEnabled) => {
@@ -357,14 +350,6 @@ controller.cancelSync = async (id, keepEnabled) => {
     await storage.save(id, state);
   }
 };
-const originalRequest = controller._isRequest.bind(controller);
-controller._isRequest = (data) =>
-  originalRequest(data) ||
-  (data?.channel === "super-sync" &&
-    ["resetOwnSync", "assertOwnSyncIdle"].includes(data.type) &&
-    Array.isArray(data.params) &&
-    data.params.length === 1 &&
-    typeof data.params[0] === "string");
 controller.assertOwnSyncIdle = async (id) => {
   if (!(await unlocked()) || active.has(id)) throw new Error("SyncProfileBusy");
 };
@@ -387,7 +372,7 @@ const previousChange = controller.onchange.bind(controller);
 const changed = new Set();
 let changeTimer;
 async function flushChanges() {
-  const lock = await browser.storage.local.get({ accountsLocked: null });
+  const lock = await configuration();
   if (lock.accountsLocked) {
     changed.clear();
     return;
@@ -402,7 +387,7 @@ async function flushChanges() {
     const data = account.getData();
     if (!usesOwnEngine(data) || !data.enabled || data.syncing) continue;
     const state = await storage.load(account.id);
-    if (ids.some((id) => state?.mapping?.[id]))
+    if (data.localRoot!=="tabs" && ids.some((id) => state?.mapping?.[id]))
       controller.scheduleSyncOrCheck(account, true);
   }
 }
@@ -416,7 +401,7 @@ controller.onchange = async (id, details) => {
   }
 };
 async function recoverPending() {
-  const lock = await browser.storage.local.get({ accountsLocked: null });
+  const lock = await configuration();
   if (lock.accountsLocked || unlockingProfiles) return;
   for (const account of await Account.getAllAccounts()) await supported(account);
   await controller.onLoad();
@@ -441,6 +426,8 @@ controller.unlock = async (...args) => {
 const initialization = recoverPending().catch(() =>
   Logger.log("Super Sync: recovery initialization failed")
 );
+controller.start(initialization);
+globalThis.SuperPreferences.locale.get().then(locale=>i18n.setLocales([locale]));
 globalThis.SuperPreferences.locale.watch((locale) => {
   i18n.setLocales([locale]);
   return i18n.load();
@@ -459,6 +446,7 @@ globalThis.SuperModuleHost?.onStop('sync', async () => {
   if (moduleOperations || active.size) throw Error('ModuleSyncBusy');
   const enabled = controller.enabled;
   controller.enabled = false;
+  controller.stopTimers();
   clearTimeout(changeTimer);changed.clear();
   return () => {controller.enabled = enabled;};
 });

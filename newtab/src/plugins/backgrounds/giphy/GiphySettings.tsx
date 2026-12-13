@@ -1,40 +1,21 @@
-import { UiCheck, UiField, UiInput } from "../../../ui";
-import { ProviderAccess } from "../shared/ProviderAccess";
+/* SPDX-License-Identifier: GPL-3.0-only */
+import React from "react";
+import { UiCheck, UiStack, UiField, UiInput, UiNote } from "../../../ui";
 import { t } from "../../../locales/ui";
-import React, { FC } from "react";
-
+import { ProviderAccess } from "../shared/ProviderAccess";
 import { Props, defaultData } from "./types";
-import { DebounceInput } from "../../shared";
 
-const GiphySettings: FC<Props> = ({ data = defaultData, setData }) => (
-  <div className="GiphySettings">
+export default function AnimationOptions({ data, setData }: Props) {
+  const prefs = { ...defaultData, ...data };
+  return <UiStack>
     <ProviderAccess provider="giphy" />
-    <UiField>
-      {t("Tag")}<DebounceInput
-        type="text"
-        value={data.tag}
-        onChange={(value) => setData({ ...data, tag: value })}
-        wait={500}
-      />
-    </UiField>
-    <p className="info">{t("Separate multiple tags with a comma")}</p>
-
-    <UiCheck>
-      <UiInput
-        type="checkbox"
-        checked={data.expand}
-        onChange={(event) => setData({ ...data, expand: !data.expand })}
-      />{" "}
-      {t("Stretch to fill screen")}</UiCheck>
-
-    <UiCheck>
-      <UiInput
-        type="checkbox"
-        checked={!data.nsfw}
-        onChange={(event) => setData({ ...data, nsfw: !data.nsfw })}
-      />{" "}
-      {t("Safe Search")}</UiCheck>
-  </div>
-);
-
-export default GiphySettings;
+    <UiField>{t("Tag")}<UiInput type="text" value={prefs.tag}
+      onChange={event => setData({ ...prefs, tag: event.currentTarget.value })} /></UiField>
+    <UiNote>{t("Separate multiple tags with a comma")}</UiNote>
+    {(["expand", "nsfw"] as const).map(key => <UiCheck key={key}>
+      <UiInput type="checkbox" checked={key === "expand" ? prefs.expand : !prefs.nsfw}
+        onChange={() => setData({ ...prefs, [key]: !prefs[key] })} />
+      {t(key === "expand" ? "Stretch to fill screen" : "Safe Search")}
+    </UiCheck>)}
+  </UiStack>;
+}

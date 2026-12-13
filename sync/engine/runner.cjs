@@ -104,7 +104,7 @@ function profileScope(profile, oauth) {
     : [profile.localRoot, profile.bookmark_file, profile.refreshToken, oauth.googleClientId];
 }
 function supportsOwnEngine(profile) {
-  return (profile.type === "google-drive" || profile.type === "git") && profile.localRoot !== "tabs";
+  return (profile.type === "google-drive" || profile.type === "git");
 }
 async function synchronizeCore({
   id,
@@ -259,6 +259,7 @@ async function synchronizeCore({
         server: remoteChanges.total,
         initial: !previous.tree,
       };
+    bookmarks.validateTarget?.(target);
     const serialized = mapSettings.append(serialize(target, identified.highestId), target);
     // Persist generated IDs and encryption upgrades even if the semantic diff is empty.
     const needsRemote =

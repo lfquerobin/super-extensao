@@ -1,84 +1,26 @@
-/* SPDX-License-Identifier: GPL-3.0-only
- * Editor adapted from Tabliss 2.6.0, Joël Shepherd and contributors. */
-import { WidgetPosition } from "../engine/model";
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
+import { positions, WidgetPosition } from "../engine/model";
 import { useEditor } from "./runtime";
 import "./PositionInput.css";
 
-const positions = [
-  {
-    value: "topLeft",
-    icon: "arrow-up-left",
-  },
-  {
-    value: "topCentre",
-    icon: "arrow-up",
-  },
-  {
-    value: "topRight",
-    icon: "arrow-up-right",
-  },
-  {
-    value: "middleLeft",
-    icon: "arrow-left",
-  },
-  {
-    value: "middleCentre",
-    icon: "move",
-  },
-  {
-    value: "middleRight",
-    icon: "arrow-right",
-  },
-  {
-    value: "bottomLeft",
-    icon: "arrow-down-left",
-  },
-  {
-    value: "bottomCentre",
-    icon: "arrow-down",
-  },
-  {
-    value: "bottomRight",
-    icon: "arrow-down-right",
-  },
-] as const;
+const arrows = ["up-left", "up", "up-right", "left", "", "right", "down-left", "down", "down-right"];
+type Choice = { value: WidgetPosition; onChange(next: WidgetPosition): void };
 
-type Props = {
-  value: WidgetPosition;
-  onChange: (value: WidgetPosition) => void;
-};
-
-const PositionInput: React.FC<Props> = ({ value, onChange }) => {
-  const {
-    t,
-    Icon,
-    IconButton,
-    ui: { UiNote },
-  } = useEditor();
-  return (
-    <div className="PositionInput">
-      <UiNote>{t("Position")}</UiNote>
-
-      <div className="grid" role="group" aria-label={t("Position")}>
-        {positions.map((position) => (
-          <IconButton
-            key={position.value}
-            onClick={() => onChange(position.value)}
-            primary={value === position.value}
-            title={t(
-              position.value
-                .replace(/([A-Z])/g, " $1")
-                .replace(/^./, (letter) => letter.toUpperCase())
-            )}
-            aria-pressed={value === position.value}
-          >
-            <Icon name={position.icon} />
-          </IconButton>
-        ))}
-      </div>
+export default function Placement({ value, onChange }: Choice) {
+  const { ui: { UiNote }, t, Icon, IconButton } = useEditor();
+  const label = t("Position");
+  return <div className="PositionInput">
+    <UiNote>{label}</UiNote>
+    <div role="group" className="grid" aria-label={label}>
+      {positions.map((id, index) => {
+        const selected = id === value;
+        const title = ["Top", "Middle", "Bottom"][Math.floor(index / 3)] + " " + ["Left", "Centre", "Right"][index % 3];
+        return <IconButton key={id} primary={selected} aria-pressed={selected}
+          onClick={() => onChange(id)} title={t(title)}>
+          <Icon name={arrows[index] ? "arrow-" + arrows[index] : "move"} />
+        </IconButton>;
+      })}
     </div>
-  );
-};
-
-export default PositionInput;
+  </div>;
+}

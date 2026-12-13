@@ -1,72 +1,73 @@
-import { API } from "../../types";
-import { Cache, Coordinates, Data } from "./types";
-
-type Config = Pick<Data, "latitude" | "longitude" | "units">;
-
-/** Get current forecast for a location */
-export async function getForecast(
-  { latitude, longitude, units }: Config,
-  loader: API["loader"],
-): Promise<Cache> {
-  if (!latitude || !longitude) {
-    return;
+import type { Data, Reading, Coordinates, Cache } from "./types";
+export function placeKey({ latitude, longitude, units }: Data) {
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    Math.abs(latitude!) > 90 ||
+    Math.abs(longitude!) > 180
+  )
+    return null;
+  return [latitude, longitude, units === "us" ? "us" : "si"].join("/");
+}
+export function current(values: Reading[], now: number) {
+  let result: Reading | undefined;
+  for (const reading of values) {
+    if (reading.timestamp <= now && (!result || result.timestamp < reading.timestamp)) result = reading;
   }
-
-  loader.push();
-  const url =
-    "https://api.open-meteo.com/v1/forecast?" +
-    `latitude=${latitude}&` +
-    `longitude=${longitude}&` +
-    "hourly=temperature_2m&" +
-    "hourly=apparent_temperature&" +
-    "hourly=relativehumidity_2m&" +
-    "hourly=weathercode&" +
-    "timeformat=unixtime&" +
-    `temperature_unit=${units === "us" ? "fahrenheit" : "celsius"}`;
-  const res = await fetch(url);
-  const body = await res.json();
-  loader.pop();
-
-  // Process results
-  // TODO: validate response
-  return {
-    timestamp: Date.now(),
-    conditions: body.hourly.time.map((time: number, i: number) => ({
-      timestamp: time * 1000, // convert to ms
-      temperature: body.hourly.temperature_2m[i],
-      apparentTemperature: body.hourly.apparent_temperature[i],
-      humidity: body.hourly.relativehumidity_2m[i],
-      weatherCode: body.hourly.weathercode[i],
-    })),
-  };
+  return result;
 }
-
-/** Request current location from the browser */
-export function requestLocation(): Promise<Coordinates> {
-  return new Promise((resolve, reject) =>
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) =>
-        resolve({
-          latitude: round(coords.latitude),
-          longitude: round(coords.longitude),
-        }),
-      reject,
-    ),
+export function symbol(code: number) {
+  if (code < 2) return "sun";
+  if (code < 45) return "cloud";
+  if (code >= 95) return "cloud-lightning";
+  if ((code >= 71 && code <= 77) || [85, 86].includes(code)) return "cloud-snow";
+  return "cloud-rain";
+}
+async function lookup(endpoint: string, params: Record<string, string>, signal?: AbortSignal) {
+  const response = await fetch(endpoint + "?" + new URLSearchParams(params), { signal, credentials: "omit" });
+  if (!response.ok) throw Error("WeatherUnavailable");
+  return response.json();
+}
+export async function forecast(data: Data, signal?: AbortSignal): Promise<Cache> {
+  const place = placeKey(data);
+  if (!place) throw Error("MissingLocation");
+  const { hourly } = await lookup(
+    "https://api.open-meteo.com/v1/forecast",
+    {
+      latitude: String(data.latitude),
+      longitude: String(data.longitude),
+      timeformat: "unixtime",
+      hourly: "temperature_2m,apparent_temperature,relativehumidity_2m,weathercode",
+      temperature_unit: data.units === "us" ? "fahrenheit" : "celsius",
+    },
+    signal
   );
+  if (!Array.isArray(hourly?.time) || !hourly.time.length) throw Error("MissingForecast");
+  const conditions = hourly.time.map((seconds: number, i: number) => {
+    const row = {
+      timestamp: seconds * 1000,
+      humidity: hourly.relativehumidity_2m[i],
+      weatherCode: hourly.weathercode[i],
+      temperature: hourly.temperature_2m[i],
+      apparentTemperature: hourly.apparent_temperature[i],
+    };
+    if (!Number.isFinite(seconds) || !Object.values(row).every(Number.isFinite))
+      throw Error("InvalidForecast");
+    return row;
+  });
+  return { place, conditions, timestamp: Date.now() };
 }
-
-/** Perform geocoding lookup on query string */
-export async function geocodeLocation(query: string): Promise<Coordinates> {
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${query}&count=1`;
-  const res = await fetch(url);
-  const data = await res.json();
-
-  return {
-    latitude: round(data.results[0].latitude),
-    longitude: round(data.results[0].longitude),
-  };
+function coordinates(value: Coordinates) {
+  if (!value || !placeKey({ ...value, showDetails: false, units: "si" })) throw Error("InvalidPlace");
+  return { latitude: Number(value.latitude!.toFixed(4)), longitude: Number(value.longitude!.toFixed(4)) };
 }
-
-function round(x: number, precision = 4): number {
-  return Math.round(x * 10 ** precision) / 10 ** precision;
+export async function findPlace(name: string, signal: AbortSignal) {
+  if (name) {
+    const body = await lookup("https://geocoding-api.open-meteo.com/v1/search", { name, count: "1" }, signal);
+    return coordinates(body.results?.[0]);
+  }
+  const position = await new Promise<GeolocationPosition>((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15000 })
+  );
+  return coordinates({ latitude: position.coords.latitude, longitude: position.coords.longitude });
 }

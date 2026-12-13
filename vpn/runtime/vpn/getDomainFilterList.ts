@@ -1,20 +1,18 @@
-import type {WebsiteFilter} from './WebsiteFilter';
+import type { WebsiteFilter } from "./WebsiteFilter";
 
-export const getDomainFilterList = (websites: WebsiteFilter[]): string[] => {
-	const domainList: string[] = [];
+function normalize(value: string) {
+  const name = value.trim().toLowerCase().replace(/\.$/, "");
+  if (/^[\x00-\x7f]*$/.test(name) || /[\s/#?@:\\%]/.test(name)) return name;
+  try {
+    return new URL("https://" + name).hostname.replace(/\.$/, "");
+  } catch {
+    return name;
+  }
+}
 
-	websites.forEach((exclusion) => {
-		const stored = exclusion.domain.trim().toLowerCase().replace(/\.$/, '');
-		let hostname = stored;
-		if (/[^\x00-\x7f]/.test(stored) && !/[\s/#?@:\\%]/.test(stored)) {
-			try { hostname = new URL('https://' + stored).hostname.replace(/\.$/, ''); }
-			catch { /* Keep invalid legacy values unmatched. */ }
-		}
-		domainList.push(
-			hostname,
-			...(exclusion.withSubDomains ? ['.' + hostname] : []),
-		);
-	});
-
-	return domainList;
-};
+export function getDomainFilterList(sites: WebsiteFilter[]) {
+  return sites.flatMap(site => {
+    const name = normalize(site.domain);
+    return site.withSubDomains ? [name, "." + name] : [name];
+  });
+}

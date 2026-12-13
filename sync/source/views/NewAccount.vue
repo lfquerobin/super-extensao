@@ -1,481 +1,152 @@
-<!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
-<SyncContainer class="sync-wizard">
-  <UiCard as="section" class="options ui-wizard mt-3 mb-9">
-    <UiSteps :steps="['UiProvider','UiName','UiAccess','UiFolder','UiDone'].map(name => t(name))" :current="currentStep" :label="t('UiNew')" />
-    <div class="ui-wizard-body">
+  <UiCard as="section" class="sync-wizard ui-wizard">
+    <UiSteps :steps="steps.map(key=>t(key))" :current="currentStep" :label="t('UiNew')" />
+    <UiStack class="ui-wizard-body">
+      <h2 class="headline">{{t(title)}}</h2>
       <UiAsyncState v-if="createError" kind="error" :text="createError" />
-      <UiWizardStep :active="currentStep === 0">
-        <div class="headline" role="heading" aria-level="2">
-          {{ t("LabelChooseadapter") }}
-        </div>
-        <p class="sync-wizard-help">{{ t("UiWizardHelp") }}</p>
-        <div
-          class="sync-service-grid"
-          role="group"
-          :aria-label="t('LabelChooseadapter')"
-        >
-          <UiButton
-            v-for="a in adapters"
-            :key="a.type"
-            type="button"
-            class="sync-service"
-            :class="{ selected: adapter === a.type }"
-            :aria-pressed="adapter === a.type"
-            @click="adapter = a.type"
-          >
-            <span class="sync-service-heading"
-              ><SyncIcon small aria-hidden="true">{{
-                providerIcon(a.type)
-              }}</SyncIcon
-              ><strong>{{ providerName(a.type) }}</strong
-              ><SyncIcon v-if="adapter === a.type" small aria-hidden="true"
-                >mdi-check-circle</SyncIcon
-              ></span
-            ><span>{{ t("UiService" + a.type) }}</span>
+      <section v-if="currentStep===0">
+        <p class="sync-wizard-help">{{t("UiWizardHelp")}}</p>
+        <div class="sync-service-grid" role="group" :aria-label="t(title)">
+          <UiButton v-for="provider in providers" :key="provider.id" class="sync-service"
+            :class="{selected:adapter===provider.id}" :aria-pressed="adapter===provider.id" @click="choose(provider.id)">
+            <span class="sync-service-heading">
+              <SyncIcon aria-hidden="true">{{provider.icon}}</SyncIcon>
+              <strong>{{provider.label}}</strong>
+              <SyncIcon v-if="adapter===provider.id" aria-hidden="true">mdi-check-circle</SyncIcon>
+            </span>
+            <span>{{t('UiService'+provider.id)}}</span>
           </UiButton>
         </div>
-        <UiActions class="form-buttons flex-row-reverse justify-start">
-          <SyncButton class="primary" @click="currentStep++">
-            {{ t("LabelContinue") }}
-          </SyncButton>
-          <SyncButton
-            :to="{ name: 'IMPORTEXPORT' }"
-            :aria-label="t('LabelImportExport')"
-            class="me-2"
-          >
-            <SyncIcon aria-hidden="true"> mdi-export </SyncIcon>
-            <template v-if="isBrowser && true">
-              {{ t("LabelImportExport") }}
+      </section>
+      <SyncTextField v-else-if="currentStep===1" :value="label" :label="t('LabelAccountlabel')"
+        :hint="t('DescriptionAccountlabel')" @input="label=$event" @keydown.enter.prevent="advance" />
+      <section v-else-if="currentStep===2">
+        <template v-if="git">
+          <SyncTextField :value="server" :rules="[repositoryUrl]" :label="t('LabelGiturl')" @input="server=$event"/>
+          <UiNotice kind="warning" v-if="server.startsWith('http:')">{{t("DescriptionNonhttps")}}</UiNotice>
+          <SyncTextField :value="username" :label="t('LabelUsername')" @input="username=$event"/>
+          <SyncTextField :value="password" :type="visible?'text':'password'" :label="t('LabelPassword')"
+            autocomplete="new-password" @input="password=$event">
+            <template #append>
+              <UiButton :aria-label="t(visible?'LabelHidepassword':'LabelShowpassword')" @click="visible=!visible">
+                <SyncIcon aria-hidden="true">{{visible?'mdi-eye-off':'mdi-eye'}}</SyncIcon>
+              </UiButton>
             </template>
-          </SyncButton>
-        </UiActions>
-      </UiWizardStep>
-
-      <UiWizardStep :active="currentStep === 1">
-        <div class="headline" role="heading" aria-level="2">
-          {{ t("LabelAccountlabel") }}
-        </div>
-        <SyncForm>
-          <SyncTextField
-            outlined
-            dense
-            :value="label" @input="label = $event"
-            append-icon="mdi-label"
-            class="mt-2 mb-4"
-            :label="t('LabelAccountlabel')"
-            :hint="t('DescriptionAccountlabel')"
-            :persistent-hint="true"
-            @keydown.enter.prevent="currentStep++"
-          />
-        </SyncForm>
-        <UiActions class="form-buttons">
-          <SyncButton @click="currentStep--">
-            {{ t("LabelBack") }}
-          </SyncButton>
-          <SyncButton class="primary" @click="currentStep++">
-            {{ t("LabelContinue") }}
-          </SyncButton>
-        </UiActions>
-      </UiWizardStep>
-
-      <UiWizardStep :active="currentStep === 2">
-
-        <template v-if="adapter === 'git'">
-          <div class="headline" role="heading" aria-level="2">
-            {{ t("LabelServersetup") }}
-          </div>
-          <SyncForm>
-            <SyncTextField
-              outlined
-              dense
-              :value="server" @input="server = $event"
-              :rules="[validateUrl]"
-              :label="t('LabelGiturl')"
-            />
-            <SyncTextField
-              outlined
-              dense
-              :value="username" @input="username = $event"
-              :label="t('LabelUsername')"
-            />
-            <SyncTextField
-              outlined
-              dense
-              :value="password" @input="password = $event"
-              :label="t('LabelPassword')"
-              :type="showPassword ? 'text' : 'password'"
-            >
-              <template #append>
-                <SyncIcon
-                  role="button"
-                  tabindex="0"
-                  :aria-label="
-                    showPassword
-                      ? t('LabelHidepassword')
-                      : t('LabelShowpassword')
-                  "
-                  @click="showPassword = !showPassword"
-                  @keydown.enter="showPassword = !showPassword"
-                  @keydown.space.prevent="showPassword = !showPassword"
-                >
-                  {{ showPassword ? "mdi-eye" : "mdi-eye-off" }}
-                </SyncIcon>
-              </template>
-            </SyncTextField>
-          </SyncForm>
-          <UiActions class="form-buttons">
-            <SyncButton @click="currentStep--">
-              {{ t("LabelBack") }}
-            </SyncButton>
-            <SyncButton class="primary" @click="currentStep++">
-              {{ t("LabelContinue") }}
-            </SyncButton>
-          </UiActions>
+          </SyncTextField>
         </template>
-
-        <template v-else-if="adapter === 'google-drive'">
-          <div class="headline" role="heading" aria-level="2">
-            {{ t("LabelGoogledrivesetup") }}
-          </div>
-          <SyncForm class="mt-2">
-            <SyncAlert v-if="loginFlowError" dense color="error">
-              {{ loginFlowError }}
-            </SyncAlert>
-            <SyncButton color="primary" @click="loginGoogleDrive">
-              {{ t("LabelLogingoogle") }}
-            </SyncButton>
-            <p class="mt-2">
-              {{ t("DescriptionLogingoogle") }}
-            </p>
-          </SyncForm>
-          <UiActions class="form-buttons">
-            <SyncButton @click="currentStep--">
-              {{ t("LabelBack") }}
-            </SyncButton>
-          </UiActions>
+        <p v-else>{{t("DescriptionLogingoogle")}}</p>
+      </section>
+      <section v-else-if="currentStep===3">
+        <SyncTextField :label="t('LabelBookmarksfile')" :value="bookmark_file" :rules="[fileRule]"
+          :hint="t(git?'DescriptionBookmarksfilegit':'DescriptionBookmarksfilegoogle')" @input="bookmark_file=$event"/>
+        <template v-if="git">
+          <SyncTextField :value="branch" :label="t('LabelGitbranch')" @input="branch=$event"/>
+          <OptionFileType :value="bookmark_file_type" @input="bookmark_file_type=$event" />
         </template>
-
-      </UiWizardStep>
-
-      <UiWizardStep :active="currentStep === 3">
-        <div class="headline" role="heading" aria-level="2">
-          {{ t("LabelSyncfoldersetup") }}
-        </div>
-        <SyncForm>
-
-          <template v-if="adapter === 'git'">
-            <div class="text-h6" role="heading" aria-level="3">
-              {{ t("LabelBookmarksfile") }}
-            </div>
-            <SyncTextField
-              outlined
-              dense
-              :value="bookmark_file" @input="bookmark_file = $event"
-              class="mb-2"
-              append-icon="mdi-file-document"
-              :rules="[validateBookmarksFile]"
-              :label="t('LabelBookmarksfile')"
-              :hint="t('DescriptionBookmarksfilegit')"
-              :persistent-hint="true"
-            />
-            <OptionFileType :value="bookmark_file_type" @input="bookmark_file_type = $event" />
-            <SyncTextField
-              outlined
-              dense
-              :value="branch" @input="branch = $event"
-              class="mb-2"
-              :label="t('LabelGitbranch')"
-            />
-          </template>
-
-          <template v-if="adapter === 'google-drive'">
-            <div class="text-h6" role="heading" aria-level="3">
-              {{ t("LabelBookmarksfile") }}
-            </div>
-            <SyncTextField
-              outlined
-              dense
-              :value="bookmark_file" @input="bookmark_file = $event"
-              append-icon="mdi-file-document"
-              :rules="[validateBookmarksFileGoogle]"
-              :label="t('LabelBookmarksfile')"
-              :hint="t('DescriptionBookmarksfilegoogle')"
-              :persistent-hint="true"
-            />
-            <SyncTextField
-              outlined
-              dense
-              :value="passphrase" @input="passphrase = $event"
-              :type="showPassphrase ? 'text' : 'password'"
-              class="mt-2"
-              :label="t('LabelPassphrase')"
-              :hint="t('DescriptionPassphrase')"
-              :persistent-hint="true"
-            >
-              <template #append>
-                <SyncIcon
-                  role="button"
-                  tabindex="0"
-                  :aria-label="
-                    showPassphrase
-                      ? t('LabelHidepassword')
-                      : t('LabelShowpassword')
-                  "
-                  @click="showPassphrase = !showPassphrase"
-                  @keydown.enter="showPassphrase = !showPassphrase"
-                  @keydown.space.prevent="showPassphrase = !showPassphrase"
-                >
-                  {{ showPassphrase ? "mdi-eye" : "mdi-eye-off" }}
-                </SyncIcon>
-              </template>
-            </SyncTextField>
-          </template>
-
-          <OptionSyncFolder v-if="isBrowser" :value="localRoot" @input="localRoot = $event" />
-        </SyncForm>
-
-        <UiActions class="form-buttons pt-4">
-          <SyncButton @click="currentStep--">
-            {{ t("LabelBack") }}
-          </SyncButton>
-          <SyncButton
-            :disabled="isBrowser ? !localRoot : false"
-            color="primary"
-            @click="currentStep++"
-          >
-            {{ t("LabelContinue") }}
-          </SyncButton>
-        </UiActions>
-      </UiWizardStep>
-
-      <UiWizardStep :active="currentStep === 4">
-        <div class="headline" role="heading" aria-level="2">
-          {{ t("LabelSyncbehaviorsetup") }}
-        </div>
-        <SyncForm>
-          <OptionAutoSync :value="enabled" @input="enabled = $event" />
-          <OptionSyncOnStartup :value="syncOnStartupEnabled" @input="syncOnStartupEnabled = $event" />
-          <template v-if="isBrowser">
-            <OptionSyncIntervalEnabled :value="syncIntervalEnabled" @input="syncIntervalEnabled = $event" />
-            <OptionSyncInterval
-              v-if="syncIntervalEnabled"
-              :value="syncInterval" @input="syncInterval = $event"
-            />
-            <OptionNotifyOnly
-              v-model:notify-only="notifyOnly"
-              v-model:notifications-enabled="notificationsEnabled"
-            />
-          </template>
-          <OptionSyncStrategy :value="strategy" @input="strategy = $event" />
-          <OptionNestedSync v-if="isBrowser" :value="nestedSync" @input="nestedSync = $event" />
-        </SyncForm>
-        <UiActions class="form-buttons">
-          <SyncButton @click="currentStep--">
-            {{ t("LabelBack") }}
-          </SyncButton>
-          <SyncButton
-            color="primary"
-            :disabled="creating"
-            :loading="creating"
-            @click="onCreate()"
-          >
-            {{ t("LabelContinue") }}
-          </SyncButton>
-        </UiActions>
-      </UiWizardStep>
-
-      <UiWizardStep :active="currentStep === 5">
-        <div class="headline" role="heading" aria-level="2">
-          {{ t("LabelAccountcreated") }}
-          <SyncIcon aria-hidden="true"> mdi-check </SyncIcon>
-        </div>
-        <SyncForm>
-          <div v-if="isBrowser">
-            {{ t("DescriptionAccountcreated") }}
-            <router-link
-              class="sync-button sync-primary ui-button ui-button-primary"
-              to="/"
-              >{{ t("UiProfiles") }}</router-link
-            >
-          </div>
-        </SyncForm>
-      </UiWizardStep>
-    </div>
+        <OptionPassphrase v-else :value="passphrase" @input="passphrase=$event" />
+        <OptionSyncFolder :value="localRoot" @input="localRoot=$event" />
+      </section>
+      <section v-else-if="currentStep===4">
+        <OptionAutoSync :value="enabled" @input="enabled=$event"/>
+        <OptionSyncOnStartup :value="syncOnStartupEnabled" @input="syncOnStartupEnabled=$event"/>
+        <OptionSyncIntervalEnabled :value="syncIntervalEnabled" @input="syncIntervalEnabled=$event"/>
+        <OptionSyncInterval v-if="syncIntervalEnabled" :value="syncInterval" @input="syncInterval=$event"/>
+        <OptionNotifyOnly v-model:notify-only="notifyOnly" v-model:notifications-enabled="notificationsEnabled"/>
+        <OptionSyncStrategy :value="strategy" @input="strategy=$event"/>
+        <OptionNestedSync :value="nestedSync" @input="nestedSync=$event"/>
+      </section>
+      <p v-else>{{t("DescriptionAccountcreated")}}</p>
+      <UiActions class="form-buttons">
+        <router-link v-if="currentStep===0" class="sync-button ui-button" to="/importexport">{{t('LabelImportExport')}}</router-link>
+        <router-link v-else-if="currentStep===5" class="sync-button ui-button ui-button-primary" to="/">{{t('UiProfiles')}}</router-link>
+        <UiButton v-else :disabled="busy" @click="back">{{t("LabelBack")}}</UiButton>
+        <UiButton v-if="currentStep<5" class="ui-button-primary" :disabled="busy || !ready" @click="advance">
+          {{t(busy?"UiWorking":nextLabel)}}
+        </UiButton>
+      </UiActions>
+    </UiStack>
   </UiCard>
-</SyncContainer>
 </template>
-
 <script>
-/* globals IS_BROWSER */
-import { actions } from "../store/definitions";
+import {authorizeDrive} from "../../engine/authorize.cjs";
 import OptionSyncFolder from "../components/OptionSyncFolder";
-import OptionSyncInterval from "../components/OptionSyncInterval";
-import OptionSyncStrategy from "../components/OptionSyncStrategy";
-import OptionNestedSync from "../components/OptionNestedSync";
-import OptionFileType from "../components/OptionFileType";
-import OptionSyncIntervalEnabled from "../components/OptionSyncIntervalEnabled.vue";
-import OptionAutoSync from "../components/OptionAutoSync.vue";
-import OptionSyncOnStartup from "../components/OptionSyncOnStartup.vue";
-import OptionNotifyOnly from "../components/OptionNotifyOnly.vue";
+import OptionPassphrase from "../components/OptionPassphrase";
+import OptionNotifyOnly from "../components/OptionNotifyOnly";
+import {
+  OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
+  OptionNestedSync,OptionFileType,repositoryUrl,gitFile,driveFile,
+} from "../components/profileControls";
 
+const defaultConnection=()=>({
+  username:"",password:"",passphrase:"",refreshToken:"",visible:false,
+  server:"https://",branch:"main",bookmark_file:"bookmarks.xbel",bookmark_file_type:"xbel",
+});
 export default {
-  name: "NewAccount",
-  components: {
-    OptionSyncOnStartup,
-    OptionNotifyOnly,
-    OptionAutoSync,
-    OptionSyncIntervalEnabled,
-    OptionFileType,
-    OptionNestedSync,
-    OptionSyncStrategy,
-    OptionSyncInterval,
-    OptionSyncFolder,
-  },
-  data() {
-    return {
-      currentStep: 0,
-      creating: false,
-      createError: "",
-      loginFlowError: "",
-      server: "https://",
-      branch: "main",
-      username: "",
-      password: "",
-      passphrase: "",
-      refreshToken: "",
-      bookmark_file: "bookmarks.xbel",
-      bookmark_file_type: "xbel",
-      localRoot: null,
-      syncInterval: 15,
-      strategy: "default",
-      enabled: true,
-      syncIntervalEnabled: IS_BROWSER,
-      syncOnStartupEnabled: false,
-      notifyOnly: false,
-      notificationsEnabled: false,
-      nestedSync: true,
-      showPassword: false,
-      showPassphrase: false,
-      label: "",
-      adapter: "google-drive",
-      adapters: [
-        { type: "google-drive", label: this.t("LabelAdaptergoogledrive"), description: this.t("DescriptionAdaptergoogledrive") },
-        { type: "git", label: this.t("LabelAdaptergit"), description: this.t("DescriptionAdaptergit") },
-      ],
-    };
-  },
-  computed: {
-    serverisNotHttps() {
-      return !this.server.startsWith("https")
-        ? this.t("DescriptionNonhttps")
-        : "";
-    },
-  },
-  backButton() {
-    if (this.currentStep > 0) {
-      this.currentStep--;
+  name:"NewAccount",
+  components:{OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
+    OptionNestedSync,OptionFileType,OptionSyncFolder,OptionNotifyOnly,OptionPassphrase},
+  data:()=>({
+    providers:[{id:"google-drive",icon:"mdi-google-drive",label:"Google Drive"},{id:"git",icon:"mdi-git",label:"Git"}],
+    steps:["UiProvider","UiName","UiAccess","UiFolder","UiDone"],
+    adapter:"google-drive",label:"",currentStep:0,busy:false,createError:"",
+    localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
+    notifyOnly:false,notificationsEnabled:false,strategy:"default",nestedSync:true,...defaultConnection(),
+  }),
+  computed:{
+    git(){return this.adapter==="git";},
+    title(){return ["LabelChooseadapter","LabelAccountlabel",this.git?"LabelServersetup":"LabelGoogledrivesetup",
+      "LabelSyncfoldersetup","LabelSyncbehaviorsetup","LabelAccountcreated"][this.currentStep];},
+    nextLabel(){return this.currentStep===2 && !this.git?"LabelLogingoogle":this.currentStep===4?"UiCreate":"LabelContinue";},
+    fileRule(){return this.git?gitFile:driveFile;},
+    validTarget(){return !!this.localRoot && this.fileRule(this.bookmark_file) && (!this.git || !!this.branch.trim());},
+    ready(){
+      if(this.currentStep===2) return !this.git || repositoryUrl(this.server);
+      if(this.currentStep>=3) return this.validTarget;
       return true;
-    }
-    this.$router.push({ name: "HOME" });
+    },
   },
-  methods: {
-    providerName(type) {
-      return (
-        {
-          git: "Git",
-          "google-drive": "Google Drive",
-        }[type] || type
-      );
+  methods:{
+    repositoryUrl,
+    choose(id){
+      if(id!==this.adapter) Object.assign(this,defaultConnection(),{adapter:id});
     },
-    providerIcon(type) {
-      return (
-        {
-          "google-drive": "mdi-google-drive",
-          git: "mdi-git",
-        }[type] || "mdi-cloud-outline"
-      );
+    back(){this.createError="";this.currentStep--;this.visible=false;},
+    async advance(){
+      if(this.busy || !this.ready) return;
+      this.createError="";
+      this.visible=false;
+      if(this.currentStep===4) return this.onCreate();
+      if(this.currentStep===2 && !this.git) {
+        this.busy=true;
+        try {
+          if(!await this.$store.dispatch("REQUEST_NETWORK_PERMISSIONS")) throw Error();
+          const {username,refresh_token}=await authorizeDrive();
+          if(this.git || this.currentStep!==2) return;
+          Object.assign(this,{username,refreshToken:refresh_token});
+        } catch {this.createError=this.t("LabelLoginFlowError");return;}
+        finally {this.busy=false;}
+      }
+      this.currentStep++;
     },
-    async onCreate() {
-      if (this.creating) return;
-      this.creating = true;
-      this.createError = "";
+    async onCreate(){
+      if(this.busy) return;
+      if(!this.validTarget || (this.git?!repositoryUrl(this.server):!this.refreshToken)){
+        this.createError=this.t("UiInvalidConfig");
+        return;
+      }
+      this.busy=true;
+      this.createError="";
       try {
-        const accountId = await this.$store.dispatch("CREATE_ACCOUNT", {
-          type: this.adapter,
-          url: this.server,
-          username: this.username,
-          password: this.password,
-          enabled: this.enabled,
-          syncIntervalEnabled: this.syncIntervalEnabled,
-          syncOnStartupEnabled: this.syncOnStartupEnabled,
-          notifyOnly: this.notifyOnly,
-          notificationsEnabled: this.notificationsEnabled,
-          label: this.label,
-          ...(this.adapter === "git" && { branch: this.branch }),
-          ...((this.adapter === "google-drive" ||
-            this.adapter === "git") && { bookmark_file: this.bookmark_file }),
-          ...((this.adapter === "google-drive" ||
-            this.adapter === "git") && {
-            bookmark_file_type: this.bookmark_file_type,
-          }),
-          ...(this.adapter === "google-drive" && {
-            refreshToken: this.refreshToken,
-          }),
-          ...(this.passphrase && { passphrase: this.passphrase }),
-          ...(this.adapter === "google-drive" &&
-            this.passphrase && { password: this.passphrase }),
-          ...(this.isBrowser && { localRoot: this.localRoot }),
-          syncInterval: this.syncInterval,
-          strategy: this.strategy,
-          ...(this.isBrowser && { nestedSync: this.nestedSync }),
+        const shared=["username","label","localRoot","bookmark_file","enabled","syncInterval","syncIntervalEnabled",
+          "syncOnStartupEnabled","notifyOnly","notificationsEnabled","strategy","nestedSync"];
+        const details=this.git?{url:this.server,password:this.password,branch:this.branch,bookmark_file_type:this.bookmark_file_type}
+          :{password:this.passphrase,refreshToken:this.refreshToken,bookmark_file_type:"xbel"};
+        await this.$store.dispatch("CREATE_ACCOUNT",{
+          type:this.adapter,...Object.fromEntries(shared.map(key=>[key,this[key]])),...details,
         });
-        this.currentStep++;
-        if (!this.isBrowser) {
-          setTimeout(() => {
-            this.$router.push({ name: "TREE", params: { accountId } });
-            this.$store.dispatch(actions.TRIGGER_SYNC, accountId);
-          }, 2000);
-        }
-      } catch (error) {
-        this.createError = this.t(error.message) || String(error);
-      } finally {
-        this.creating = false;
-      }
-    },
-    async loginGoogleDrive() {
-      if (this.isBrowser) {
-        await this.$store.dispatch(actions.REQUEST_NETWORK_PERMISSIONS);
-      }
-      const GoogleDriveAdapter = (
-        await import("@sync-engine/adapters/GoogleDrive")
-      ).default;
-      try {
-        const { refresh_token, username } =
-          await GoogleDriveAdapter.authorize();
-        if (refresh_token) {
-          this.authorized = true;
-          this.refreshToken = refresh_token;
-          this.username = username;
-          this.currentStep++;
-        }
-      } catch (e) {
-        this.loginFlowError = e.message;
-      }
-    },
-    validateUrl(str) {
-      try {
-        const u = new URL(str);
-        return Boolean(u) && u.protocol.startsWith("http");
-      } catch (e) {
-        return false;
-      }
-    },
-    validateBookmarksFile(path) {
-      return path[0] !== "/" && path[path.length - 1] !== "/";
-    },
-    validateBookmarksFileGoogle(path) {
-      return !path.includes("/");
+        this.currentStep=5;
+      } catch(error) {this.createError=this.t(error.message);}
+      finally {this.busy=false;}
     },
   },
 };

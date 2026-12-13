@@ -77,8 +77,8 @@
 </template>
 <script>
 import { actions } from "./store/definitions";
-import Controller from "@sync-engine/Controller";
-import { i18n } from "@sync-engine/native/I18n";
+import Controller from "./bridge";
+import { i18n } from "./catalog.cjs";
 import { translationState, setupDirection } from "./plugins/i18n";
 export default {
   name: "SuperSync",

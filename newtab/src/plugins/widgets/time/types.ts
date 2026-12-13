@@ -1,24 +1,17 @@
-import { API } from "../../types";
+import type { API } from "../../types";
 
-type Data = {
-  hour12: boolean;
-  mode: "analogue" | "digital";
-  showDate: boolean;
-  showMinutes: boolean;
-  showSeconds: boolean;
-  showDayPeriod?: boolean;
-  timeZone: string | null;
+interface ClockPreferences {
   name?: string;
+  timeZone: string | null;
+  mode: "digital" | "analogue";
+  hour12: boolean;
+  showDayPeriod?: boolean;
+  showSeconds: boolean;
+  showMinutes: boolean;
+  showDate: boolean;
+}
+export const defaultData: ClockPreferences = {
+  timeZone: null, mode: "digital", hour12: false, showDayPeriod: true,
+  showSeconds: false, showMinutes: true, showDate: false,
 };
-
-export type Props = API<Data>;
-
-export const defaultData: Data = {
-  mode: "digital",
-  hour12: false,
-  showDate: false,
-  showMinutes: true,
-  showSeconds: false,
-  showDayPeriod: true,
-  timeZone: null,
-};
+export type Props = API<ClockPreferences>;

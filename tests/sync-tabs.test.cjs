@@ -1,71 +1,119 @@
-const {test} = require('node:test');
-const assert = require('node:assert/strict');
-const load = require('./helpers/load-ts.cjs');
-
-class Bookmark {
-  constructor(data) { Object.assign(this, data); }
-  copy() { return new Bookmark(this); }
-}
-class Folder {
-  constructor(data) { Object.assign(this, data); }
-  createIndex() {}
-  findBookmark(id) {
-    for (const item of this.children) {
-      if (item instanceof Bookmark && String(item.id) === String(id)) return item;
-      if (item instanceof Folder) {
-        const match = item.findBookmark(id);
-        if (match) return match;
-      }
-    }
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {createTabResource}=require("../sync/engine/tabs.cjs");
+const {synchronize}=require("../sync/engine/runner.cjs");
+const {parseXbel,serializeXbel}=require("../sync/engine/tree.cjs");
+const spare="chrome-extension://local/spare-tab.html?window=8";
+const tab=(id,url,extra={})=>({id,url,title:url,windowId:8,index:id,groupId:-1,...extra});
+const group={windowId:8,id:7,title:"Research"};
+function fixture(initial=[tab(1,"https://pinned.test/",{pinned:true}),tab(2,spare,{pinned:true}),tab(3,"https://editable.test/")]) {
+  const list=structuredClone(initial),writes=[],groups=[{...group}];
+  let next=40;
+  function updateIndices() {
+    for(const id of new Set(list.map(t=>t.windowId))) list.filter(t=>t.windowId===id).forEach((t,i)=>t.index=i);
   }
-}
-
-function fixture() {
-  const tabs = [
-    {id:1, windowId:8, index:0, pinned:true, url:'https://pinned.test/current'},
-    {id:2, windowId:8, index:1, pinned:true, url:'chrome-extension://local/spare-tab.html?window=8'},
-    {id:3, windowId:8, index:2, url:'https://editable.test/'},
-  ];
-  const writes = [];
-  const browser = {
-    runtime:{getURL:path => 'chrome-extension://local/' + path}, windows:{}, tabGroups:{query:async () => []},
-    tabs:{query:async () => tabs, get:async id => tabs.find(tab => tab.id === id),
-      update:async (id, settings) => writes.push(['update', id, settings.url]),
-      remove:async ids => writes.push(['remove', ...[].concat(ids)]),
-      onUpdated:{addListener(){}, removeListener(){}}},
+  function insert(t,index) {
+    const before=list.filter(other=>other.windowId===t.windowId)[index];
+    list.splice(before?list.indexOf(before):list.length,0,t);
+    updateIndices();
+  }
+  updateIndices();
+  const api={
+    runtime:{getURL:path=>"chrome-extension://local/"+path},
+    windows:{create:async({url})=>{const id=++next;await api.tabs.create({windowId:id,url});return {id};}},
+    tabGroups:{
+      query:async()=>groups,
+      get:async id=>groups.find(g=>g.id===id),
+      update:async(id,changes)=>Object.assign(await api.tabGroups.get(id),changes),
+    },
+    tabs:{
+      query:async({windowId,groupId})=>list.filter(t=>(windowId===undefined || windowId===t.windowId) && (groupId===undefined || groupId===t.groupId)),
+      get:async id=>list.find(t=>t.id===id),
+      create:async({windowId,url,index})=>{
+        const t=tab(++next,url,{windowId});
+        insert(t,index);writes.push(["create",url]);return t;
+      },
+      update:async(id,changes)=>{writes.push(["update",id,changes.url]);Object.assign(await api.tabs.get(id),changes);},
+      group:async({tabIds,groupId,createProperties})=>{
+        if (groupId===undefined) {groupId=++next;groups.push({id:groupId,...createProperties});}
+        for (const id of tabIds) (await api.tabs.get(id)).groupId=groupId;
+        return groupId;
+      },
+      move:async(id,{windowId,index})=>{
+        writes.push(["move",id,index]);
+        const t=await api.tabs.get(id);list.splice(list.indexOf(t),1);t.windowId=windowId;insert(t,index);
+      },
+      remove:async id=>{writes.push(["remove",id]);list.splice(list.findIndex(t=>t.id===id),1);updateIndices();},
+    },
   };
-  const {default:LocalTabs} = load('vendor/floccus-source/src/lib/LocalTabs.ts', {
-    self:{location:{protocol:'chrome-extension:'}}, setTimeout:callback => callback(),
-  }, {
-    './browser-api':{__esModule:true, default:browser}, './Logger':{__esModule:true, default:{log(){}}},
-    'p-queue':{__esModule:true, default:class { add(task) { return task(); } }},
-    'lodash/uniq':{__esModule:true, default:items => [...new Set(items)]},
-    './Tree':{Bookmark, Folder, ItemLocation:{LOCAL:'Local'}},
-    '../errors/Error':{UnsupportedItemError:class extends Error {}},
-  });
-  return {resource:new LocalTabs({}), writes};
+  const profile={type:"google-drive",localRoot:"tabs",ignorePinnedTabs:true,bookmark_file:"tabs.xbel"};
+  let file={exists:false},state,uploads=0;
+  function run() {
+    return synchronize({id:"example",profile,oauth:{},bookmarks:createTabResource(api,profile,state),storage:{
+      async load(){return structuredClone(state);},async save(_,value){state=structuredClone(value);},
+    },client:{
+      async read(){return file;},async generateId(){return "remote";},
+      async write(_,content){uploads++;file={exists:true,id:"remote",content};},
+    }});
+  }
+  return {api,profile,writes,list,run,get state(){return state;},get uploads(){return uploads;},
+    edit(fn){const tree=parseXbel(file.content);fn(tree);file.content=serializeXbel(tree,99);}};
 }
 
-test('ignoring pinned tabs preserves previously synced entries and omits the reserve tab', async () => {
-  const {resource, writes} = fixture();
-  resource.configureTabSync(true);
-  assert.equal((await resource.getBookmarksTree()).findBookmark(1), undefined);
-  resource.configureTabSync(true, new Folder({children:[new Bookmark({id:1,
-    parentId:'window-8', url:'https://pinned.test/previous'})]}));
-  const tree = await resource.getBookmarksTree();
-  assert.equal(tree.findBookmark(1).url, 'https://pinned.test/previous');
-  assert.equal(tree.findBookmark(2), undefined);
-  assert.equal(tree.findBookmark(3).url, 'https://editable.test/');
-  await resource.updateBookmark({id:1, parentId:'window-8', url:'https://elsewhere.test/'});
-  await resource.removeBookmark({id:1, parentId:'window-8'});
-  await resource.removeFolder({id:'window-8', parentId:'tabs'});
-  assert.deepEqual(writes, [['remove',3]]);
+test("pinned entries retain their previous URL and the spare tab is excluded even when pinned tabs sync",async()=>{
+  const f=fixture();
+  const tree=async cache=>(await createTabResource(f.api,f.profile,null,cache).getSubTree())[0].children[0].children;
+  assert.deepEqual((await tree()).map(t=>t.id),["3"]);
+  const old={children:[{id:1,title:"Old",url:"https://old.test/"}]};
+  assert.equal((await tree(old))[0].url,"https://old.test/");
+  const resource=createTabResource(f.api,f.profile,null,old);
+  await assert.rejects(resource.update("1",{url:"https://example.test/"}),/SyncLocalTreeChanged/);
+  await assert.rejects(resource.remove("1"),/SyncLocalTreeChanged/);
+  await assert.rejects(resource.remove("2"),/SyncLocalTreeChanged/);
+  f.profile.ignorePinnedTabs=false;
+  assert.deepEqual((await tree()).map(t=>t.id),["1","3"]);
+  assert.deepEqual(f.writes,[]);
+});
+test("same URL never reloads a page, changed URL navigates once",async()=>{
+  const f=fixture(),resource=createTabResource(f.api,f.profile);
+  await resource.update("3",{url:"https://editable.test"});
+  await resource.update("3",{url:"https://changed.test/"});
+  assert.deepEqual(f.writes,[["update",3,"https://changed.test/"]]);
+});
+test("window/group order and duplicates survive two syncs and a remote reorder",async()=>{
+  const f=fixture([tab(1,"https://one.test/"),tab(2,"https://same.test/",{groupId:7}),tab(3,"https://same.test/",{groupId:7}),
+    tab(4,"https://two.test/"),tab(5,"https://other.test/",{windowId:10})]);
+  await f.run();await f.run();
+  assert.equal(f.uploads,1);
+  assert.deepEqual(f.writes,[]);
+  assert.deepEqual(f.state.tree.children[0].children.map(t=>t.title),["https://one.test/","Research","https://two.test/"]);
+  assert.equal(f.state.tree.children[0].children[1].children.length,2);
+  f.edit(tree=>{const nodes=tree.children[0].children;nodes.unshift(nodes.pop());});
+  await f.run();await f.run();
+  assert.deepEqual(f.writes,[["move",4,0]]);
+  assert.equal(f.uploads,1);
+});
+test("new windows and groups use temporary tabs only during creation and remain stable on reload",async()=>{
+  const f=fixture();await f.run();
+  f.edit(tree=>tree.children.push({kind:"folder",title:"Window 1",id:"8",children:[
+    {kind:"folder",id:"9",title:"Projects",children:[{kind:"bookmark",id:"10",title:"Example",url:"https://new.test/"}]},
+  ]}));
+  await f.run();
+  assert.equal(f.list.length,4);
+  assert.equal(f.list.at(-1).url,"https://new.test/");
+  assert.equal(f.list.some(t=>t.url.startsWith("about:blank")),false);
+  const actions=f.writes.length;await f.run();
+  assert.equal(f.writes.length,actions);assert.equal(f.uploads,1);
 });
 
-test('updating an unchanged tab URL does not reload the page', async () => {
-  const {resource, writes} = fixture();
-  await resource.updateBookmark({id:3, parentId:'flattened-1', url:'https://editable.test/'});
-  assert.deepEqual(writes, []);
-  await resource.updateBookmark({id:3, parentId:'flattened-1', url:'https://changed.test/'});
-  assert.deepEqual(writes, [['update',3,'https://changed.test/']]);
+test("restored tab and window IDs do not trigger upload or deletion",async()=>{
+ const f=fixture([tab(1,"https://first.test/"),tab(2,"https://same.test/"),tab(3,"https://same.test/"),tab(4,"https://second.test/",{windowId:10})]);
+ await f.run();
+ for(const item of f.list){item.windowId+=100;item.id+=200;}
+ await f.run();
+ await f.run();
+ assert.deepEqual(f.writes,[]);
+ assert.equal(f.uploads,1);
+ assert.equal(f.state.tree.children.length,2);
+ assert.equal(f.state.tree.children[0].children.length,3);
 });

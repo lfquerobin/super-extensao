@@ -41,8 +41,7 @@
   "include": [
     "runtime/worker.ts",
     "runtime/transmit.ts",
-    "runtime/super-preferences.d.ts",
-    "proton-config.js"
+    "runtime/super-preferences.d.ts"
   ],
   "exclude": [
     "**/node_modules/*",

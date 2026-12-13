@@ -1,41 +1,30 @@
-import { API } from "../../types";
-import { Gif } from "./types";
-import { readProviderKey, request, json, httpsUrl, ProviderError } from "../shared/provider";
+/* SPDX-License-Identifier: GPL-3.0-only */
+import type { Loader } from "../../types";
+import type { Data, Gif } from "./types";
+import { httpsUrl, json, readProviderKey, request, ProviderError } from "../shared/provider";
 
-type Config = {
-  tag: string;
-  nsfw: boolean;
-};
+async function imageBytes(response: Response) {
+  const file = await response.blob();
+  if (file.size && /^image\//i.test(file.type)) return file;
+  throw new ProviderError("image");
+}
 
-export async function getGif(
-  { tag, nsfw }: Config,
-  loader: API["loader"],
-): Promise<Gif> {
-  const tags = tag.split(",").map((t) => t.trim());
-  const randomTag = tags[Math.floor(Math.random() * tags.length)];
-
-  const key = await readProviderKey("giphy");
-  const apiRequest = new Request(
-    "https://api.giphy.com/v1/gifs/random" +
-      `?api_key=${encodeURIComponent(key)}` +
-      "&rating=" +
-      (nsfw ? "r" : "g") +
-      (randomTag ? `&tag=${encodeURIComponent(randomTag)}` : ""),
-  );
-
+export async function getGif(prefs: Pick<Data, "tag" | "nsfw">, loader: Loader): Promise<Gif> {
+  const query = new URL("https://api.giphy.com/v1/gifs/random");
+  query.searchParams.set("api_key", await readProviderKey("giphy"));
+  query.searchParams.set("rating", prefs.nsfw ? "r" : "g");
+  const choices = prefs.tag.split(",").map(word => word.trim()).filter(Boolean);
+  if (choices.length) query.searchParams.set("tag", choices[Math.trunc(choices.length * Math.random())]);
   loader.push();
   try {
-    const body = await request(apiRequest, json, { redirect: "error" });
-    if (body?.meta?.status && body.meta.status !== 200) throw new ProviderError("http", body.meta.status);
-    const item = body?.data;
-    if (!item || Array.isArray(item)) throw new ProviderError("empty");
-    const image = httpsUrl(item.images?.original?.webp || item.images?.original?.url);
-    const link = httpsUrl(item.url);
-    const data = await request(image, async response => {
-      const blob = await response.blob();
-      if (!blob.size || !blob.type.startsWith("image/")) throw new ProviderError("image");
-      return blob;
-    });
-    return { data, link };
+    const payload = await request(new Request(query.href), json, { redirect: "error" });
+    const code = payload?.meta?.status;
+    if (code && code !== 200) throw new ProviderError("http", code);
+    const result = payload?.data;
+    if (!result || Array.isArray(result)) throw new ProviderError("empty");
+    const link = httpsUrl(result.url);
+    const media = result.images?.original;
+    const src = httpsUrl(media?.webp || media?.url);
+    return { link, data: await request(src, imageBytes) };
   } finally { loader.pop(); }
 }

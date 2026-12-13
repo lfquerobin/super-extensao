@@ -1,61 +1,21 @@
-import {SecureCore} from './SecureCore';
-import {Notification} from './Notification';
-import {AutoConnect} from './AutoConnect';
-import {PreventWebrtcLeak} from './PreventWebrtcLeak';
-import {SplitTunneling} from './SplitTunneling';
-import {Telemetry} from './Telemetry';
-import {CrashReports} from './CrashReports';
-import {Recents} from './Recents';
-import type {FeatureWrapper} from './FeatureWrapper';
-import type {AllFeatures} from './AllFeatures';
+import { SecureCore } from "./SecureCore";
+import { Notification } from "./Notification";
+import { AutoConnect } from "./AutoConnect";
+import { PreventWebrtcLeak } from "./PreventWebrtcLeak";
+import { SplitTunneling } from "./SplitTunneling";
+import { Recents } from "./Recents";
 
-type extractGeneric<Type> = Type extends FeatureWrapper<infer X> ? X : never;
-
-export interface LoadedFeature<Feature extends FeatureWrapper> {
-	feature: Feature;
-	config: extractGeneric<Feature>;
+async function read<F extends { getConfig(): Promise<object> }>(pending: Promise<F>) {
+  const feature = await pending;
+  const config = await feature.getConfig() as Awaited<ReturnType<F["getConfig"]>>;
+  return { feature, config };
 }
 
-export const loadAllFeatures = async () => {
-	const loaders = {
-		secureCore: SecureCore.create(),
-		notification: Notification.create(),
-		autoConnect: AutoConnect.create(),
-		preventWebrtcLeak: PreventWebrtcLeak.create(),
-		telemetry: Telemetry.create(),
-		crashReport: CrashReports.create(),
-		splitTunneling: SplitTunneling.create(),
-		recents: Recents.create(),
-	};
-
-	const [
-		secureCore,
-		notification,
-		autoConnect,
-		preventWebrtcLeak,
-		telemetry,
-		crashReport,
-		splitTunneling,
-		recents,
-	] = await Promise.all(
-		Object.values(loaders).map(async (featureLoader) => {
-			const feature = await featureLoader;
-
-			return {
-				feature,
-				config: await feature.getConfig(),
-			};
-		}),
-	);
-
-	return {
-		secureCore,
-		notification,
-		autoConnect,
-		preventWebrtcLeak,
-		telemetry,
-		crashReport,
-		splitTunneling,
-		recents,
-	} as AllFeatures;
-};
+export async function loadAllFeatures() {
+  const [secureCore, notification, autoConnect, preventWebrtcLeak, splitTunneling, recents] =
+    await Promise.all([
+      read(SecureCore.create()), read(Notification.create()), read(AutoConnect.create()),
+      read(PreventWebrtcLeak.create()), read(SplitTunneling.create()), read(Recents.create()),
+    ]);
+  return { secureCore, notification, autoConnect, preventWebrtcLeak, splitTunneling, recents };
+}

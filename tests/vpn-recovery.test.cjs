@@ -41,7 +41,7 @@ function fixture({enabled=true,catalog=[],locationError,healthError,tier=0,conne
   './vpn/pickServerInLogical':{pickServerInLogical:item=>item.Servers?.[0]},
   './vpn/assertServerAccess':{assertServerAccess(){}},
   './config':{proxyPort:443,singleProxyPort:true},
-  './tools/sentry':{handleError:error=>errors.push(error)},
+  './tools/failures':{handleError:error=>errors.push(error)},
  });
  return {ports, errors, connections, state, get verifications() { return verifications; }, cancel: () => { current = false; }};
 }

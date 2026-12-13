@@ -282,7 +282,7 @@ test("shared catalogs preserve notification placeholders, and the spare tab foll
     await tick();
     assert.match(ui.w.document.body.textContent, /Your window stays open/);
     const message = ui.w.SuperI18n.t("desktopNotifContext", ["history, cache"]);
-    assert.equal(message, "Deleted: history, cache");
+    assert.equal(message, "Removed · history, cache");
     await ui.w.SuperPreferences.locale.set("pt-BR");
     await tick();
     assert.match(ui.w.document.body.textContent, /Sua janela continua aberta/);

@@ -5,8 +5,7 @@ import { triggerPromise } from "../tools/triggerPromise";
 
 export const initIdleWatcher = (): void => {
 	getGlobalBrowser().idle.onStateChanged.addListener((newState) => {
-		setCurrentIdleState(newState);
-		if (newState !== "active") return;
+		if (setCurrentIdleState(newState) === false || newState !== "active") return;
 		triggerPromise(resumeConnectionAfterIdle());
 	});
 };

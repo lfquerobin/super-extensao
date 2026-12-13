@@ -1,38 +1,17 @@
-import { API } from "../../types";
-
-export type Data = {
-  teams: string[];
-  displayLogo: boolean;
-};
-
-type Team = {
+import type { API } from "../../types";
+interface Club {
+  score: number | string;
+  logo?: string;
   triCode: string;
-  fullName: string;
-  logo: string;
-  score: number;
-};
-
-type GamePeriod = {
-  current: number;
-  isEndOfPeriod: boolean;
-  isHalftime: boolean;
-  maxRegular: number;
-};
-
-export type Game = {
+  fullName?: string;
+}
+export interface Game {
   gameId: string;
-  clock: string;
-  hTeam: Team;
-  vTeam: Team;
-  isGameActivated: boolean;
   startTimeUTC: string;
-  period: GamePeriod;
-};
-
-export type Cache = { games: Game[]; timestamp: number };
-export type Props = API<Data, Cache>;
-
-export const defaultData: Data = {
-  teams: [],
-  displayLogo: false,
-};
+  isGameActivated: boolean;
+  clock: string;
+  period: { current: number; maxRegular: number; isEndOfPeriod: boolean; isHalftime: boolean };
+  vTeam: Club;
+  hTeam: Club;
+}
+export type Props = API<{ teams: string[]; displayLogo: boolean }, { games: Game[]; timestamp: number }>;

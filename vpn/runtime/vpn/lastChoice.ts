@@ -1,123 +1,63 @@
-import { lastChoicesMemoryLimit } from "../config";
-import { type CacheWrappedValue, Storage, storage } from "../tools/storage";
-import { triggerPromise } from "../tools/triggerPromise";
+import { storage, type CacheWrappedValue } from "../tools/storage";
 import { filterByChoice } from "../../engine/selection";
 import { Recents } from "./features/Recents";
+import { lastChoicesMemoryLimit } from "../config";
 import type { Logical } from "./Logical";
 
-export type Choice = {
-	connected: boolean;
-	pick?: "fastest" | "random" | "closest";
-	entryCountry?: Logical["EntryCountry"];
-	exitCountry?: Logical["ExitCountry"];
-	city?: Logical["City"]; // not translated
-	logicalId?: Logical["ID"];
-	requiredFeatures?: Logical["Features"];
-	excludedFeatures?: Logical["Features"];
-	tier?: Logical["Tier"];
-	filter?: "other";
-};
+export interface Choice {
+  connected: boolean;
+  logicalId?: string | number;
+  pick?: "random" | "fastest" | "closest";
+  tier?: number;
+  city?: string | null;
+  exitCountry?: string;
+  entryCountry?: string;
+  excludedFeatures?: number;
+  requiredFeatures?: number;
+  filter?: "other";
+}
+type Saved = CacheWrappedValue<Choice>;
+const selected = storage.item<Saved>("last-choice");
+const history = storage.item<CacheWrappedValue<Saved[]>>("last-choices");
+const identity = (choice: Choice) => JSON.stringify([
+  choice.logicalId, choice.pick, choice.tier, choice.city, choice.entryCountry,
+  choice.exitCountry, choice.requiredFeatures, choice.excludedFeatures,
+]);
 
-type ChoiceCacheItem = CacheWrappedValue<Choice>;
+let tail = Promise.resolve();
+function serialize(operation: () => Promise<void>) {
+  const result = tail.then(operation);
+  tail = result.catch(() => undefined);
+  return result;
+}
+export const forgetLastChoice = () => serialize(() => selected.remove());
+export const forgetLastChoices = () => serialize(() => history.remove());
 
-const lastChoices = storage.item<CacheWrappedValue<ChoiceCacheItem[]>>(
-	"last-choices",
-	Storage.LOCAL,
-);
+export function setLastChoice(choice: Choice) {
+  const snapshot = {...choice};
+  return serialize(async () => {
+    await selected.setValue(snapshot);
+    if (!snapshot.connected || !(await (await Recents.create()).getConfig()).value) return;
+    await history.transactionValue(rows => {
+      const remaining = rows.filter(row => identity(row.value) !== identity(snapshot));
+      remaining.push({time: Date.now(), value:snapshot});
+      return remaining.slice(-lastChoicesMemoryLimit);
+    }, [] as Saved[]);
+  });
+}
 
-const lastChoice = storage.item<ChoiceCacheItem>("last-choice", Storage.LOCAL);
+export async function getLastChoice(): Promise<Choice> {
+  await tail;
+  return (await selected.get())?.value ?? {connected:false};
+}
 
-const choiceMatch = (a: Choice, b: Choice) =>
-	a.entryCountry === b.entryCountry &&
-	a.exitCountry === b.exitCountry &&
-	a.city === b.city &&
-	a.logicalId === b.logicalId &&
-	a.requiredFeatures === b.requiredFeatures &&
-	a.excludedFeatures === b.excludedFeatures &&
-	a.tier === b.tier &&
-	a.pick === b.pick;
+export async function getLastChoices(): Promise<Choice[]> {
+  await tail;
+  const rows = (await history.get())?.value ?? [];
+  return rows.slice(-lastChoicesMemoryLimit).reverse().map(row => row.value);
+}
 
-export const forgetLastChoice = () => triggerPromise(lastChoice.remove());
-
-export const forgetLastChoices = () => triggerPromise(lastChoices.remove());
-
-const removeFirstMatchingChoice = (
-	choices: ChoiceCacheItem[],
-	choice: Choice,
-) => {
-	const similarChoiceIndex = choices.findIndex((c) =>
-		choiceMatch(c.value, choice),
-	);
-
-	if (similarChoiceIndex !== -1) {
-		choices.splice(similarChoiceIndex, 1);
-	}
-};
-
-export const forgetChoice = (choice: Choice): void => {
-	triggerPromise(
-		lastChoices.transactionValue((choices) => {
-			removeFirstMatchingChoice(choices, choice);
-
-			return choices;
-		}, [] as ChoiceCacheItem[]),
-	);
-};
-
-export const setLastChoice = (choice: Choice): void => {
-	triggerPromise(lastChoice.setValue(choice));
-
-	if (!choice.connected) {
-		return;
-	}
-
-	Recents.create().then(async (recents) => {
-		const config = await recents.getConfig();
-
-		if (!config.value) {
-			return;
-		}
-
-		await lastChoices.transactionValue((choices) => {
-			removeFirstMatchingChoice(choices, choice);
-
-			while (choices.length >= lastChoicesMemoryLimit) {
-				choices.shift();
-			}
-
-			choices.push({
-				value: choice,
-				time: Date.now(),
-			});
-
-			return choices;
-		}, [] as ChoiceCacheItem[]);
-	});
-};
-
-const getLastChoiceItem = () => lastChoice.get();
-
-export const getLastChoice = async (): Promise<Choice> => {
-	return (await getLastChoiceItem())?.value || { connected: false };
-};
-
-export const getLastChoices = async (): Promise<Choice[]> => {
-	return (
-		(await lastChoices.get())?.value
-			.map((c) => c.value)
-			.reverse()
-			.slice(0, lastChoicesMemoryLimit) || []
-	);
-};
-
-export const getLogicalsFilteredByChoice = (
-	logicals: Logical[],
-	choice: Choice,
-	getById?: (id: Logical["ID"]) => Logical[],
-) =>
-	filterByChoice(
-		choice.logicalId !== undefined && getById
-			? getById(choice.logicalId)
-			: logicals,
-		choice,
-	);
+export function getLogicalsFilteredByChoice(list: Logical[], choice: Choice, lookup?: (id: Logical["ID"]) => Logical[]) {
+  const options = lookup && choice.logicalId !== undefined ? lookup(choice.logicalId) : list;
+  return filterByChoice(options, choice);
+}

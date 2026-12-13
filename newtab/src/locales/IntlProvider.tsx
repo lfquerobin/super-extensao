@@ -1,24 +1,21 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
-import { IntlProvider as ReactIntlProvider } from "react-intl";
+import { IntlProvider } from "react-intl";
 import { db } from "../db/state";
 import { useKey } from "../lib/db/react";
 import { messages } from "./locales";
-import { normalizeLocale, setUiLocale } from "./ui";
+import { setUiLocale, normalizeLocale } from "./ui";
 
-const IntlProvider: React.FC<React.PropsWithChildren<{}>> = ({ children }) => {
-  const [savedLocale, setLocale] = useKey(db, "locale");
-  const locale = normalizeLocale(savedLocale);
-  setUiLocale(locale);
-  React.useEffect(() => {
-    document.documentElement.lang = locale;
-    if (savedLocale !== locale) setLocale(locale);
-  }, [savedLocale, locale]);
-
-  return (
-    <ReactIntlProvider key={locale} locale={locale} messages={messages[locale]}>
-      {children}
-    </ReactIntlProvider>
-  );
-};
-
-export default IntlProvider;
+export default function Language({ children }: { children: React.ReactNode }) {
+  const [selected, update] = useKey(db, "locale");
+  const language = normalizeLocale(selected);
+  // The catalog reads the same language when resolving titles during render.
+  setUiLocale(language);
+  React.useLayoutEffect(() => {
+    document.documentElement.setAttribute("lang", language);
+    if (selected !== language) update(language);
+  }, [language, selected, update]);
+  return <IntlProvider messages={messages[language]} locale={language} key={language}>
+    {children}
+  </IntlProvider>;
+}

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+import { legacyLayout } from "./legacy-layout";
 import { State, positions } from "./model";
 import { validTimeZone } from "./time";
 const object = (value: unknown): value is Record<string, any> =>
@@ -41,7 +42,9 @@ export function decode(input: unknown): Partial<State> {
   if (JSON.stringify(input).length > 2 * 1024 * 1024) fail();
   const source = JSON.parse(JSON.stringify(input)) as Record<string, any>;
   let result: Record<string, any>;
-  if ("backgrounds" in source) {
+  if (source.dashboard && (source.version === undefined || source.version === 1)) {
+    result = legacyLayout(source);
+  } else if ("backgrounds" in source) {
     if (
       !Array.isArray(source.backgrounds) ||
       !Array.isArray(source.widgets) ||
@@ -71,7 +74,7 @@ export function decode(input: unknown): Partial<State> {
     if (source.locale) result.locale = source.locale;
   } else {
     if (source.version > 3)
-      throw new TypeError("Settings exported from an newer version of Tabliss");
+      throw new TypeError("This backup requires a newer version of the extension.");
     if (source.version !== 3) throw new TypeError("Unknown settings version");
     delete source.version;
     result = source;

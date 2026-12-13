@@ -1,95 +1,41 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
-import { defineMessages } from "react-intl";
-import { ErrorContext } from "../../contexts/error";
-import { UiContext } from "../../contexts/ui";
-import { toggleFocus } from "../../db/action";
+import { useIntl } from "react-intl";
 import { db } from "../../db/state";
-import { useFormatMessages, useFullscreen, useKeyPress } from "../../hooks";
+import { toggleFocus } from "../../db/action";
 import { useValue } from "../../lib/db/react";
-import { Icon } from "../shared";
+import { UiContext } from "../../contexts/ui";
+import { ErrorContext } from "../../contexts/error";
+import { useFullscreen, useKeyPress } from "../../hooks";
 import { UiActions, UiButton } from "../../ui";
+import { Icon } from "../shared";
 import "./Overlay.sass";
 
-const messages = defineMessages({
-  settingsHint: {
-    id: "dashboard.settingsHint",
-    defaultMessage: "Customize new tab",
-    description: "Hover hint text for the settings icon",
-  },
-  focusHint: {
-    id: "dashboard.focusHint",
-    defaultMessage: "Toggle widgets",
-    description: "Hover hint text for the widgets toggle",
-  },
-  fullscreenHint: {
-    id: "dashboard.fullscreenHint",
-    defaultMessage: "Toggle fullscreen",
-    description: "Hover hint text for the fullscreen toggle",
-  },
-  loadingHint: {
-    id: "dashboard.loadingHint",
-    defaultMessage: "Loading new content",
-    description:
-      "Hover hint text for the loading indicator icon (the lightning bolt)",
-  },
-  errorHint: {
-    id: "dashboard.errorHint",
-    defaultMessage: "Show errors",
-    description: "Hover hint text for the error indicator icon",
-  },
-});
-
-const Overlay: React.FC = () => {
-  const translated = useFormatMessages(messages);
-  const focus = useValue(db, "focus");
+export default function Controls() {
+  const { formatMessage } = useIntl();
+  const { pending, toggleSettings, toggleErrors } = React.useContext(UiContext);
   const { errors } = React.useContext(ErrorContext);
-  const { pending, toggleErrors, toggleSettings } = React.useContext(UiContext);
-
-  useKeyPress(toggleFocus, ["w"]);
+  const focused = useValue(db, "focus");
+  const [full, toggle] = useFullscreen();
+  useKeyPress(toggle, ["f"]);
   useKeyPress(toggleSettings, ["s"]);
-
-  const [isFullscreen, handleToggleFullscreen] = useFullscreen();
-  useKeyPress(handleToggleFullscreen, ["f"]);
-
-  return (
-    <UiActions className="Overlay" role="group" aria-label={translated.settingsHint}>
-      <UiButton onClick={toggleSettings} title={`${translated.settingsHint} (S)`} aria-label={translated.settingsHint}>
-        <span aria-hidden="true"><Icon name="settings" /></span>
-      </UiButton>
-
-      {errors.length > 0 ? (
-        <UiButton className="ui-button-danger" onClick={toggleErrors} title={translated.errorHint} aria-label={translated.errorHint}>
-          <span aria-hidden="true"><Icon name="alert-triangle" /></span>
-        </UiButton>
-      ) : null}
-
-      {pending > 0 ? (
-        <span className="overlay-loading" role="status" title={translated.loadingHint} aria-label={translated.loadingHint}>
-          <span aria-hidden="true"><Icon name="zap" /></span>
-        </span>
-      ) : null}
-
-      <UiButton
-        onClick={toggleFocus}
-        title={`${translated.focusHint} (W)`}
-        aria-label={translated.focusHint}
-        aria-pressed={!focus}
-      >
-        <span aria-hidden="true"><Icon name={focus ? "eye-off" : "eye"} /></span>
-      </UiButton>
-
-      {handleToggleFullscreen ? (
-        <UiButton
-          onClick={handleToggleFullscreen}
-          title={`${translated.fullscreenHint} (F)`}
-          aria-label={translated.fullscreenHint}
-          aria-pressed={isFullscreen}
-        >
-          <span aria-hidden="true"><Icon name={isFullscreen ? "minimize-2" : "maximize-2"} /></span>
-        </UiButton>
-      ) : null}
-    </UiActions>
-  );
-};
-
-export default Overlay;
+  useKeyPress(toggleFocus, ["w"]);
+  const label = (id: string) => formatMessage({ id: "dashboard." + id + "Hint" });
+  function button(id: string, icon: string, activate: () => void, shortcut?: string, pressed?: boolean) {
+    const name = label(id);
+    return <UiButton onClick={activate} aria-label={name} aria-pressed={pressed}
+      className={id === "error" ? "ui-button-danger" : undefined}
+      title={shortcut ? name + " (" + shortcut + ")" : name}>
+      <span aria-hidden="true"><Icon name={icon} /></span>
+    </UiButton>;
+  }
+  return <UiActions role="group" className="Overlay" aria-label={label("settings")}>
+    {button("settings", "settings", toggleSettings, "S")}
+    {!!errors.length && button("error", "alert-triangle", toggleErrors)}
+    {pending > 0 && <span role="status" className="overlay-loading" aria-label={label("loading")} title={label("loading")}>
+      <Icon name="zap" />
+    </span>}
+    {button("focus", focused ? "eye-off" : "eye", toggleFocus, "W", !focused)}
+    {toggle && button("fullscreen", full ? "minimize-2" : "maximize-2", toggle, "F", full)}
+  </UiActions>;
+}

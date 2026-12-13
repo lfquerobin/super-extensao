@@ -1,19 +1,16 @@
-import { UiCheck, UiInput } from "../../../ui";
+import React from "react";
 import { t } from "../../../locales/ui";
-import React, { FC } from "react";
-
-import { Props, defaultData } from "./types";
-
-const NbaSettings: FC<Props> = ({ data = defaultData, setData }) => (
-  <div className="NbaSettings">
+import { UiCheck, UiInput } from "../../../ui";
+import type { Props } from "./types";
+export default function NbaSettings({ data, setData }: Props) {
+  return (
     <UiCheck>
       <UiInput
         type="checkbox"
-        checked={data.displayLogo}
-        onChange={() => setData({ ...data, displayLogo: !data.displayLogo })}
-      />{" "}
-      {t("Display team logo")}</UiCheck>
-  </div>
-);
-
-export default NbaSettings;
+        checked={data?.displayLogo === true}
+        onChange={(event) => setData({ teams: [], ...data, displayLogo: event.currentTarget.checked })}
+      />
+      {t("Display team logo")}
+    </UiCheck>
+  );
+}

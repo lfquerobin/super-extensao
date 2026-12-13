@@ -1,4 +1,4 @@
-import { storedSplitTunneling } from "./storedSplitTunneling";
+import { featureEntry } from "./feature-storage";
 import { directTrafficRules } from "../../engine/guard-routing";
 import { NetworkGuard } from "../../engine/network-guard";
 const blockId = 880001,
@@ -203,7 +203,7 @@ export const networkGuard = new NetworkGuard({
 				removeRuleIds: [blockId, transportId, pageId, returnPageId, ...directIds],
 				addRules: [rule(blockId, 10000, "block"), transportRule, pageRule, returnPageRule],
 			});
-			const expected = directTrafficRules(await storedSplitTunneling.get(), [rule(blockId, 10000, "block"), pageRule, returnPageRule]);
+			const expected = directTrafficRules(await featureEntry("split-tunneling").get(), [rule(blockId, 10000, "block"), pageRule, returnPageRule]);
 			if (expected.length) await api().updateDynamicRules({removeRuleIds: directIds, addRules: expected});
 			directRules = expected;
 		} catch {
@@ -231,7 +231,7 @@ export const networkGuard = new NetworkGuard({
 /** A worker restart leaves the browser session rules in place. Validate them
  * against the current policy before trusting the existing allowance. */
 export async function canKeepNetworkAllowance(): Promise<boolean> {
-	directRules = directTrafficRules(await storedSplitTunneling.get(), [rule(blockId, 10000, "block"), pageRule, returnPageRule]);
+	directRules = directTrafficRules(await featureEntry("split-tunneling").get(), [rule(blockId, 10000, "block"), pageRule, returnPageRule]);
 	const {armed, blocked} = await read();
 	return armed && !blocked;
 }

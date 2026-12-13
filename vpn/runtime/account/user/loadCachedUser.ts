@@ -1,17 +1,7 @@
-import {storedUser} from './storedUser';
-import type {User} from './User';
-import {isUserResult} from './User';
+import { storedUser } from "./storedUser";
+import { isUserResult } from "./User";
 
-export const loadCachedUser = async () => {
-	const cache = await storedUser.load();
-
-	if (isUserResult(cache?.user)) {
-		cache.user = cache.user.User;
-	}
-
-	return cache as {
-		time?: number;
-		user?: User;
-		owner?: string;
-	};
-};
+export async function loadCachedUser() {
+  const {user, ...cache} = await storedUser.load();
+  return {...cache, user: isUserResult(user) ? user.User : user};
+}

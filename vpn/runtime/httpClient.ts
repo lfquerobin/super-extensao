@@ -18,7 +18,7 @@ import {
 	routes,
 	incompatibleSoftware,
 } from "./config";
-import { c } from "./tools/translate";
+import { vpnText } from "./tools/translate";
 
 interface RequestSession extends Session {
 	generation?: number;
@@ -101,12 +101,10 @@ export const httpClient: HttpTransport<RequestSession> =
 			);
 			return software
 				? new Error(
-						c("Info")
-							.t`VPN blocked by external software: ${software}.\n\nSome tools, like anti-viruses or proxies, can interfere with Proton VPN. You can try disabling it to confirm.`,
+						vpnText("blocked") + " (" + software + ")",
 					)
 				: new Error(
-						c("Info")
-							.t`VPN blocked by external software.\n\nSome tools, like anti-viruses or proxies, can interfere with Proton VPN. Disable them and retry.`,
+						vpnText("blocked"),
 					);
 		},
 	});
@@ -115,8 +113,8 @@ export const presentHttpError = (error: unknown): unknown => {
 		const text =
 			error.code === "VpnHttpCancelled" ||
 			error.code === "VpnHttpSessionChanged"
-				? c("Error").t`Request cancelled`
-				: c("Error").t`Service temporarily unavailable`;
+				? vpnText("cancelled")
+				: vpnText("unavailable");
 		error.message = text;
 		error.Error = text;
 	}

@@ -1,17 +1,4 @@
-import {storedNotificationsEnabled} from '../../notifications/notificationsEnabled';
-import {ToggleFeature} from './ToggleFeature';
-import {getFeatureConfig} from './getFeatureConfig';
+import { featureEntry } from "../feature-storage";
+import { preference } from "./preference";
 
-export class Notification extends ToggleFeature {
-	public static override async create() {
-		return new Notification(await getFeatureConfig('notification'));
-	}
-
-	override getDefault() {
-		return {value: true};
-	}
-
-	override getCacheItem() {
-		return storedNotificationsEnabled;
-	}
-}
+export const Notification = preference("notification", featureEntry("notification"), {value:true});

@@ -1,27 +1,21 @@
-import { useState, useEffect } from "react";
-import { usePushError } from "../api";
-
-function areWeFullscreen() {
-  return Boolean(document.fullscreenElement);
-}
+import React from "react";
+import { usePushError } from "../contexts/error";
 
 export function useFullscreen() {
-  const pushError = usePushError();
-  const [isFullscreen, setIsFullscreen] = useState(areWeFullscreen());
+  const report = usePushError();
+  const active = React.useSyncExternalStore(onFullscreenChange, () => !!document.fullscreenElement);
+  const toggle = React.useCallback(async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (error) {
+      if (error instanceof Error) report(error);
+    }
+  }, [report]);
+  return [active, document.fullscreenEnabled ? toggle : false] as const;
+}
 
-  const toggleFullscreen = document.fullscreenEnabled
-    ? () =>
-        document.fullscreenElement
-          ? document.exitFullscreen()
-          : document.documentElement.requestFullscreen().catch(pushError)
-    : false;
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(areWeFullscreen());
-
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-
-  return [isFullscreen, toggleFullscreen] as const;
+function onFullscreenChange(update: () => void) {
+  document.addEventListener("fullscreenchange", update);
+  return () => document.removeEventListener("fullscreenchange", update);
 }

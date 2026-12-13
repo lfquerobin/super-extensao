@@ -1,3 +1,4 @@
+const waitForBrowser = require("./wait-for-browser.cjs");
 // Isolated native newtab validation: requires Playwright and CHROMIUM_PATH.
 // Uses only generated notes, configuration and images in a temporary profile.
 const fs = require("node:fs"),
@@ -21,7 +22,7 @@ fs.writeFileSync(
     manifest_version: 3,
     name: "Isolated newtab audit",
     version: "1.0",
-    permissions: ["storage", "unlimitedStorage"],
+    permissions: ["storage", "unlimitedStorage", "bookmarks"],
     background: { service_worker: "worker.js" },
   })
 );
@@ -44,6 +45,9 @@ async function launch() {
   const w =
     browser.serviceWorkers()[0] ||
     (await browser.waitForEvent("serviceworker"));
+  // All data and credentials in this profile are synthetic. Never contact a
+  // real widget service, even if its default configuration enables fetching.
+  await browser.route(/^https?:/, route => route.abort("internetdisconnected"));
   return w.url().split("/")[2];
 }
 async function main() {
@@ -91,8 +95,7 @@ async function main() {
     .locator("select")
     .filter({ has: page.locator('option[value="widget/notes"]') })
     .selectOption("widget/notes");
-  await page.waitForFunction(
-    async () =>
+  await waitForBrowser(page, async () =>
       Object.entries(await chrome.storage.sync.get(null)).filter(
         ([k, v]) => k.startsWith("tabliss/config/widget/") && v
       ).length === 2
@@ -101,8 +104,7 @@ async function main() {
     ([k, v]) => k.startsWith("tabliss/config/widget/") && v && v.id !== "note"
   )[1].id;
   await page.getByTitle("Move widget up", { exact: true }).click();
-  await page.waitForFunction(
-    async (id) =>
+  await waitForBrowser(page, async (id) =>
       (
         await chrome.storage.sync.get("tabliss/config/widget/" + id)
       )["tabliss/config/widget/" + id].order === 0,
@@ -116,7 +118,7 @@ async function main() {
   await page
     .locator("fieldset.Widget")
     .first()
-    .getByText("Open Display Settings", { exact: true })
+    .getByText("Display Settings", { exact: true })
     .click();
   await page
     .locator("fieldset.Widget")
@@ -124,8 +126,7 @@ async function main() {
     .locator(".PositionInput button")
     .last()
     .click();
-  await page.waitForFunction(
-    async (id) =>
+  await waitForBrowser(page, async (id) =>
       (
         await chrome.storage.sync.get("tabliss/config/widget/" + id)
       )["tabliss/config/widget/" + id].display.position === "bottomRight",
@@ -136,8 +137,7 @@ async function main() {
     .first()
     .getByTitle("Remove widget", { exact: true })
     .click();
-  await page.waitForFunction(
-    async (id) =>
+  await waitForBrowser(page, async (id) =>
       (
         await chrome.storage.sync.get("tabliss/config/widget/" + id)
       )["tabliss/config/widget/" + id] === null,
@@ -186,7 +186,7 @@ async function main() {
   await second.waitForFunction(() => document.documentElement.lang === "en");
   console.log("PASS shared language in two real tabs");
   const downloadEvent = page.waitForEvent("download");
-  await page.getByText("export", { exact: true }).click();
+  await page.getByText("Export", { exact: true }).click();
   const download = await downloadEvent;
   const exported = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
   assert.equal(exported.version, 3);
@@ -243,6 +243,7 @@ async function main() {
   const restarted = await launch();
   assert.equal(restarted, id);
   const reopened = await browser.newPage();
+  reopened.on("pageerror", error => errors.push(error.message));
   await reopened.goto(url);
   await reopened.locator(".Dashboard").waitFor();
   assert.ok(
@@ -261,6 +262,42 @@ async function main() {
   console.log(
     "PASS notes, configuration and local image after browser restart"
   );
+  const picker = reopened.locator("select").filter({ has: reopened.locator('option[value="widget/notes"]') });
+  const keys = await picker.locator("option").evaluateAll(options => options.map(o => o.value).filter(k => k.startsWith("widget/")));
+  assert.equal(keys.length, 16);
+  for (const key of keys) {
+    if (key !== "widget/notes") await picker.selectOption(key);
+  }
+  const cards = reopened.locator("fieldset.Widget");
+  assert.equal(await cards.count(), 16);
+  for (let i = 0; i < keys.length; i++) {
+    const card = cards.nth(i);
+    await card.getByTitle("Edit widget settings", { exact: true }).click();
+    await card.getByText("Display Settings", { exact: true }).click();
+    await card.locator(".PositionInput button").last().click();
+    await card.getByTitle("Close widget settings", { exact: true }).click();
+  }
+  const backgrounds = reopened.locator("select").filter({ has: reopened.locator('option[value="background/image"]') });
+  for (const key of ["gradient", "giphy", "unsplash", "colour", "image"]) {
+    await backgrounds.selectOption("background/" + key);
+    await reopened.locator("div.Widget .settings input").first().waitFor();
+    assert.doesNotMatch(await reopened.locator("body").innerText(), /plugin has crashed/i);
+  }
+  await waitForBrowser(reopened, async () => {
+    const state = await chrome.storage.sync.get(null);
+    return Object.entries(state).filter(([key, value]) =>
+      key.startsWith("tabliss/config/widget/") && value?.display?.position === "bottomRight").length === 16;
+  });
+  await reopened.reload();
+  await reopened.locator(".Dashboard").waitFor();
+  await reopened.locator('.Overlay [aria-label="Customize new tab"]').click();
+  await cards.nth(15).waitFor();
+  assert.doesNotMatch(await reopened.locator("body").innerText(), /plugin has crashed/i);
+  for (let i = 0; i < keys.length; i++) {
+    await cards.first().getByTitle("Remove widget", { exact: true }).click();
+  }
+  assert.equal(await cards.count(), 0);
+  console.log("PASS 16 widget panels, position changes, reload, removal and 5 backgrounds offline");
   console.log("BROWSER", browser.browser().version());
   assert.deepEqual(errors, []);
 }

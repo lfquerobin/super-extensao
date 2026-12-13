@@ -1,0 +1,8 @@
+.Giphy { overflow: hidden; background: #000; }
+.Giphy .gif, .Unsplash .image { background-position: center; }
+.Unsplash .image { background-size: cover; }
+:is(.Unsplash, .Giphy) .credit { position: absolute; inset: auto 1rem 1rem; }
+.Unsplash .credit { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; }
+.Unsplash .location { text-align: end; }
+.Unsplash .controls { display: flex; }
+.Unsplash .controls button:disabled { visibility: hidden; }

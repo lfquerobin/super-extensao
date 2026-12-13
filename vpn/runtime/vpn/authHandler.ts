@@ -1,92 +1,52 @@
-import { milliSeconds } from "../tools/milliSeconds";
-import { requestMaxAge } from "../config";
-import {
-	getAuthCredentials,
-	privacyFault,
-	getCurrentStateIfDefined,
-	isProxyKnownHost,
-} from "../state";
-import { isPending } from "../tools/proxyAuth";
-import { getCredentials } from "../account/credentials/getConnectionCredentials";
 import { chromiumProxy } from "../../engine/chromium";
 import { ownsAuthEndpoint } from "../../engine/proxy-auth";
-import BlockingResponse = chrome.webRequest.BlockingResponse;
-import OnAuthRequiredDetails = chrome.webRequest.OnAuthRequiredDetails;
+import { getCredentials } from "../account/credentials/getConnectionCredentials";
+import { getCurrentStateIfDefined, getAuthCredentials, privacyFault, isProxyKnownHost } from "../state";
+import { isPending } from "../tools/proxyAuth";
+import { requestMaxAge } from "../config";
 
-export const authHandler = (
-	request: OnAuthRequiredDetails,
-	callback?: (response: BlockingResponse) => void,
-): undefined => {
-	if (!callback) return undefined;
-	const state = getCurrentStateIfDefined();
-	let completed = false;
-	let ownedStartupEndpoint = false;
-	const finish = (response: BlockingResponse) => {
-		if (completed) return;
-		completed = true;
-		clearTimeout(timeout);
-		if (
-			response.cancel &&
-			state === getCurrentStateIfDefined() &&
-			request.isProxy &&
-			(ownedStartupEndpoint ||
-				(isProxyKnownHost(request.challenger.host) &&
-					request.challenger.port === state?.data.server?.proxyPort))
-		)
-			privacyFault();
-		callback(response);
-	};
-	const timeout = setTimeout(
-		() => finish({ cancel: true }),
-		milliSeconds.fromSeconds(Math.min(20, requestMaxAge)),
-	);
-	// Website authentication remains the website's responsibility.
-	if (!request.isProxy) {
-		finish({});
-		return undefined;
-	}
-	if (
-		!isProxyKnownHost(request.challenger.host) ||
-		request.challenger.port !== state?.data.server?.proxyPort
-	) {
-		// A persisted proxy can challenge before startup restores currentState.
-		// Cancel our exact configured endpoint instead of opening a password dialog.
-		// Other extensions' proxies keep their normal authentication behavior.
-		try {
-			void chromiumProxy(chrome).read().then(
-				(details) => {
-					if (completed) return;
-					ownedStartupEndpoint = ownsAuthEndpoint(details, request.challenger);
-					finish(ownedStartupEndpoint ? {cancel: true} : {});
-				},
-				() => finish({}),
-			);
-		} catch {
-			finish({});
-		}
-		return undefined;
-	}
-	if (isPending(request)) {
-		finish({ cancel: true });
-		return undefined;
-	}
-	void getCredentials().then(
-		(credentials) => {
-			if (completed) return;
-			if (
-				state !== getCurrentStateIfDefined() ||
-				!isProxyKnownHost(request.challenger.host)
-			) {
-				finish({ cancel: true });
-				return;
-			}
-			finish(
-				(credentials && getAuthCredentials(credentials, request)) || {
-					cancel: true,
-				},
-			);
-		},
-		() => finish({ cancel: true }),
-	);
-	return undefined;
-};
+type Challenge = chrome.webRequest.OnAuthRequiredDetails;
+type Reply = chrome.webRequest.BlockingResponse;
+
+export function authHandler(request: Challenge, callback?: (reply: Reply) => void): undefined {
+  if (!callback) return undefined;
+  if (!request.isProxy) {
+    callback({});
+    return undefined;
+  }
+  const initial = getCurrentStateIfDefined();
+  const {host, port} = request.challenger;
+  const matches = () => initial === getCurrentStateIfDefined() &&
+    isProxyKnownHost(host) && initial?.data.server?.proxyPort === port;
+  const active = matches();
+  let completed = false;
+  function respond(answer: Reply, persisted = false) {
+    if (completed) return;
+    completed = true;
+    clearTimeout(deadline);
+    try {
+      if (answer.cancel && (matches() || (persisted && initial === getCurrentStateIfDefined())))
+        privacyFault();
+    } finally {
+      callback!(answer);
+    }
+  }
+  const deadline = setTimeout(() => respond({cancel:true}), 1000 * Math.min(requestMaxAge, 20));
+  async function decide() {
+    if (!active) {
+      // During restoration only an exact challenge for the extension's own proxy is cancelled.
+      const settings = await chromiumProxy(chrome).read();
+      const owned = ownsAuthEndpoint(settings, request.challenger);
+      respond(owned ? {cancel:true} : {}, owned);
+      return;
+    }
+    if (isPending(request)) return respond({cancel:true});
+    const secret = await getCredentials();
+    if (completed) return;
+    const valid = secret && matches() && !isPending(request);
+    const reply = valid ? getAuthCredentials(secret, request) : undefined;
+    respond(reply || {cancel:true});
+  }
+  void decide().catch(() => respond(active ? {cancel:true} : {}));
+  return undefined;
+}

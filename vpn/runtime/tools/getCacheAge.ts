@@ -1,15 +1,4 @@
-const isCachedItem = (cachedItem: unknown): cachedItem is {time: number} =>
-	Boolean(cachedItem) &&
-	typeof cachedItem === 'object' &&
-	typeof (cachedItem as {time?: unknown})?.time === 'number';
-
-/**
- * Return age of a cache item in milliseconds.
- */
-export const getCacheAge = (cachedItem: unknown): number => {
-	if (isCachedItem(cachedItem)) {
-		return Date.now() - cachedItem.time;
-	}
-
-	return Infinity;
-};
+export function getCacheAge(cache?: {time: number}): number {
+  const age = Date.now() - (cache?.time ?? NaN);
+  return Number.isFinite(age) && age >= 0 ? age : Infinity;
+}

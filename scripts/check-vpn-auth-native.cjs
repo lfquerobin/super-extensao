@@ -105,5 +105,5 @@ async function evaluate(call, expression) {
   if(proc?.exitCode===null){proc.kill();await pause(1000);}
   if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
   const target=path.resolve(temp);if(path.dirname(target)!==path.resolve(os.tmpdir())||!path.basename(target).startsWith('super-auth-native-'))throw Error('Unexpected temporary path');
-  fs.rmSync(target,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  await fs.promises.rm(target,{recursive:true,force:true,maxRetries:10,retryDelay:250});
 });

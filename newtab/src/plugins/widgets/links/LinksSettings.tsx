@@ -1,81 +1,120 @@
-import { UiButton, UiCheck, UiField, UiInput } from "../../../ui";
-import { t } from "../../../locales/ui";
-import React, { FC } from "react";
+import React, { useState } from "react";
+import { UiCheck, UiButton, UiInput, UiField, UiSelect, UiActions } from "../../../ui";
+import { Icon } from "../../../views/shared";
+import { t, iconLabel } from "../../../locales/ui";
+import icons from "feather-icons/dist/icons.json";
+import { defaults, Props, Link, move, destination } from "./types";
 
-import { useSavedReducer } from "../../../hooks";
-import Input from "./Input";
-import { addLink, removeLink, reorderLink, updateLink } from "./actions";
-import { reducer } from "./reducer";
-import { Link, Props, defaultData } from "./types";
-
-const LinksSettings: FC<Props> = ({ data = defaultData, setData }) => {
-  const saveLinks = (links: Link[]) => setData({ ...data, links });
-  const dispatch = useSavedReducer(reducer, data.links, saveLinks);
-
+function Address({ url, save }: { url: string; save: (url: string) => void }) {
+  const [draft, edit] = useState<string>();
+  return (
+    <UiField>
+      URL
+      <UiInput
+        type="url"
+        value={draft ?? url}
+        aria-invalid={draft !== undefined}
+        onChange={(e) => {
+          const raw = e.currentTarget.value;
+          if (!destination(raw)) return edit(raw);
+          edit(undefined);
+          save(raw);
+        }}
+      />
+      {draft !== undefined && <small role="alert">{t("Enter a valid URL")}</small>}
+    </UiField>
+  );
+}
+export default function LinksSettings({ data, setData }: Props) {
+  const state = { ...defaults, ...data };
+  const { links } = state;
+  const [address, edit] = useState("");
+  const replace = (links: Link[]) => setData({ ...state, links });
   return (
     <div className="LinksSettings">
       <UiField>
-        {t("Number of columns")}<UiInput
+        {t("Number of columns")}
+        <UiInput
           type="number"
-          value={data.columns}
-          onChange={(event) =>
-            setData({ ...data, columns: Number(event.target.value) })
-          }
           min={1}
+          defaultValue={state.columns}
+          onChange={(e) => {
+            const columns = e.currentTarget.valueAsNumber;
+            if (Number.isSafeInteger(columns) && columns > 0) setData({ ...state, columns });
+          }}
         />
       </UiField>
-
-      <UiCheck>
-        <UiInput
-          type="checkbox"
-          checked={data.visible}
-          onChange={() => setData({ ...data, visible: !data.visible })}
-        />
-        {t("Links are always visible")}</UiCheck>
-
-      <UiCheck>
-        <UiInput
-          type="checkbox"
-          checked={data.linkOpenStyle}
-          onChange={() =>
-            setData({ ...data, linkOpenStyle: !data.linkOpenStyle })
-          }
-        />
-        {t("Links open in a new tab")}</UiCheck>
-
-      <hr />
-
-      {data.links.map((link, index) => (
-        <Input
-          {...link}
-          key={index}
-          number={index + 1}
-          onChange={(values) =>
-            dispatch(updateLink(index, { ...link, ...values }))
-          }
-          onMoveUp={
-            index !== 0
-              ? () => dispatch(reorderLink(index, index - 1))
-              : undefined
-          }
-          onMoveDown={
-            index !== data.links.length - 1
-              ? () => dispatch(reorderLink(index, index + 1))
-              : undefined
-          }
-          onRemove={() => dispatch(removeLink(index))}
-        />
+      {(["visible", "linkOpenStyle"] as const).map((key) => (
+        <UiCheck key={key}>
+          <UiInput
+            type="checkbox"
+            checked={state[key]}
+            onChange={(e) => setData({ ...state, [key]: e.currentTarget.checked })}
+          />
+          {t(key === "visible" ? "Links are always visible" : "Links open in a new tab")}
+        </UiCheck>
       ))}
-
-      <p style={{ marginTop: "0.5rem" }}>
-        <UiButton
-          className="button button--primary"
-          onClick={() => dispatch(addLink())}
-        >
-          {t("Add link")}</UiButton>
-      </p>
+      {links.map((item, i) => {
+        const change = (patch: Partial<Link>) =>
+          replace(links.map((link, index) => (i === index ? { ...item, ...patch } : link)));
+        return (
+          <section className="LinkInput" key={i}>
+            <hr />
+            <UiActions>
+              <strong>{i < 9 ? t("Keyboard shortcut") + " " + (i + 1) : t("Shortcut")}</strong>
+              <UiButton
+                title={t("Move link up")}
+                disabled={!i}
+                onClick={() => replace(move(links, i, i - 1))}
+              >
+                <Icon name="arrow-up" />
+              </UiButton>
+              <UiButton
+                title={t("Move link down")}
+                disabled={i === links.length - 1}
+                onClick={() => replace(move(links, i, i + 1))}
+              >
+                <Icon name="arrow-down" />
+              </UiButton>
+              <UiButton title={t("Remove link")} onClick={() => replace(links.filter((_, n) => n !== i))}>
+                <Icon name="trash-2" />
+              </UiButton>
+            </UiActions>
+            <Address url={item.url} save={(url) => change({ url })} />
+            <UiField>
+              {t("Name")} {t("(optional)")}
+              <UiInput value={item.name ?? ""} onChange={(e) => change({ name: e.currentTarget.value })} />
+            </UiField>
+            <UiField>
+              {t("Icon")}
+              <UiSelect value={item.icon ?? ""} onChange={(e) => change({ icon: e.currentTarget.value })}>
+                <option value="">{t("None")}</option>
+                <option value="_favicon">{t("Website Icon")}</option>
+                <optgroup label="Feather">
+                  {Object.keys(icons).map((icon) => (
+                    <option key={icon} value={icon}>
+                      {iconLabel(icon)}
+                    </option>
+                  ))}
+                </optgroup>
+              </UiSelect>
+            </UiField>
+          </section>
+        );
+      })}
+      <form onSubmit={event => {
+        event.preventDefault();
+        if (!destination(address)) return;
+        replace([...links, {url: address.trim()}]);
+        edit("");
+      }}>
+        <UiField>URL
+          <UiInput type="url" placeholder="https://" required value={address}
+            onChange={event => edit(event.currentTarget.value)} />
+          {address && !destination(address) && <small role="alert">{t("Enter a valid URL")}</small>}
+        </UiField>
+        <UiButton type="submit" disabled={!destination(address)}>{t("Add link")}</UiButton>
+      </form>
     </div>
   );
-};
-
-export default LinksSettings;
+}

@@ -1,0 +1,92 @@
+const {decode} = require("./crypto.cjs");
+const {assertSupportedProvider} = require("../providers.cjs");
+const accounts = "superSync:accounts", locked = "superSync:accountsLocked";
+const key = (id,name) => "superSync:bookmarks["+id+"]."+name;
+const defaults = {enabled:false, syncIntervalEnabled:false, syncInterval:15, syncOnStartupEnabled:false, strategy:"default",
+  failsafe:true, bookmark_file:"bookmarks.xbel", bookmark_file_type:"xbel"};
+function normalize(data) {
+  return {...defaults,...(data.type==="git"?{branch:"main"}:{}),...data};
+}
+function profileStore(area) {
+  let queue=Promise.resolve();
+  function exclusive(task) {
+    if (globalThis.navigator?.locks) return navigator.locks.request("superSync:accounts",task);
+    const run=queue.then(task);
+    queue=run.catch(()=>{});
+    return run;
+  }
+  async function field(name, fallback) {
+    let value=(await area.get(name))[name];
+    if (value == null) return fallback;
+    for (let count=0; count<4 && typeof value==="string"; count++) value=JSON.parse(value);
+    if (!value || typeof value!=="object" || Array.isArray(value)) throw Error("SyncStorageFailed");
+    return value;
+  }
+  const read=()=>field(accounts,{});
+  const lock=async()=>(await area.get(locked))[locked];
+  function mutate(fn) {
+    return exclusive(async()=>{
+      if (await lock()) throw Error("SyncProfilesLocked");
+      const data=await read();
+      const result=fn(data);
+      await area.set({[accounts]:JSON.stringify(data)});
+      return result;
+    });
+  }
+  function patch(id,changes) {
+    return mutate(data=>{
+      if (!Object.hasOwn(data,id)) throw Error("SyncProfileChanged");
+      return data[id]={...data[id],...changes};
+    });
+  }
+  async function legacy(id) {
+    const cache=await field(key(id,"cache"),{}), mappings=await field(key(id,"mappings"),{});
+    return {cache,mapping:{...mappings.bookmarks?.LocalToServer,...mappings.folders?.LocalToServer}};
+  }
+  function create(data) {
+    assertSupportedProvider(data.type);
+    return mutate(all=>{
+      const id=crypto.randomUUID();
+      all[id]=normalize(data);
+      return id;
+    });
+  }
+  async function reset(id) {
+    await area.remove(["cache","mappings","continuation"].map(name=>key(id,name)));
+  }
+  async function remove(id) {
+    await mutate(all=>{ delete all[id]; });
+    await reset(id);
+    await area.remove(["superSync:engine["+id+"]"]);
+  }
+  function unlock(password) {
+    return exclusive(async()=>{
+      const proof=await lock();
+      if (!proof) return;
+      const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(password)));
+      const hex=Array.from(hash,n=>n.toString(16).padStart(2,"0")).join("");
+      if (await decode(proof,password,"FLOCCUS")!==hex) throw Error("SyncDecryptionFailed");
+      const all=await read();
+      for (const data of Object.values(all)) {
+        if (data.iv) {
+          // Legacy pre-GCM records used a fixed IV, regardless of the stored iv field.
+          const iv=Uint8Array.of(58,14,9,204,174,93,77,98,12,248,11,160,143,24,119,20);
+          const key=await crypto.subtle.importKey("raw",hash,"AES-CBC",false,["decrypt"]);
+          if (!/^(?:[a-f\d]{2})+$/i.test(data.password)) throw Error("SyncDecryptionFailed");
+          const bytes=Uint8Array.from(data.password.match(/../g),s=>parseInt(s,16));
+          data.password=new TextDecoder("utf-8",{fatal:true}).decode(await crypto.subtle.decrypt({name:"AES-CBC",iv},key,bytes));
+          delete data.iv;
+        } else {
+          for (const field of ["password","passphrase"]) if (data[field]) {
+            if (data[field].startsWith("<?xml")) throw Error("SyncDecryptionFailed");
+            data[field]=await decode(data[field],password,data.username || "");
+          }
+        }
+      }
+      // Persist only after every profile decrypted. No intermediate unlocked state.
+      await area.set({[accounts]:JSON.stringify(all),[locked]:null});
+    });
+  }
+  return {read,patch,legacy,create,reset,remove,unlock,lock};
+}
+module.exports = {profileStore,normalize};

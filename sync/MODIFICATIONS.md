@@ -1,3 +1,11 @@
+# Motor de sincronização após a 1.9.46
+
+A compilação do worker e da interface independe da árvore do Floccus. O motor lê os registros anteriores, mantém serviços aposentados desativados e executa abas e favoritos no mesmo núcleo. Reconstrução e limitações constam em [motor](../docs/sync-engine.md), [interface](../docs/sync-interface.md) e [origens](../docs/sync-migration.md).
+
+A base histórica foi Floccus 5.13.0, de seus respectivos autores, sob MPL-2.0. O commit de origem, a licença e as mudanças históricas permanecem documentados abaixo e em LICENSE.txt. O repositório anterior à migração preserva os arquivos e avisos originais no commit 31867d1. O formato Netscape anterior creditava hold-baby/bookmark-file-parser (2019, MIT). O novo parser foi implementado com htmlparser2. O catálogo, cadastro, comandos, transporte e agendamento desta versão são próprios. O assistente, os cartões e os formulários de provedor foram reimplementados com os componentes Vue compartilhados. A licença MPL-2.0 e o histórico de autoria da integração continuam disponíveis.
+
+As seções seguintes registram versões passadas. Use as instruções atuais dos documentos acima para compilar.
+
 # Sincronização Git — Super Extensão 1.7.61
 
 O adaptador Git legado recebeu as gravações condicionais e a retomada de falhas transitórias do [Floccus #2439](https://github.com/floccusaddon/floccus/pull/2439). O motor confirma o envio do plano principal antes da aplicação local e mantém a revisão confirmada para retomar após uma interrupção. A sincronização usa um bloqueio temporário quando disponível e mantém compatibilidade com os clientes que usam tags de bloqueio. Os favoritos ignorados por endereço incompatível são exibidos como uma contagem no perfil, sem gravar os endereços no aviso. No adaptador legado, endereços internos lidos do Edge usam o formato compartilhado com o Chrome.

@@ -1,146 +1,83 @@
-import type {ResponseResult} from '../api';
-import {fetchJson} from '../api';
-import type {IpLocation} from './IpLocation';
-import type {Coordinates} from '../tools/Coordinates';
-import {milliSeconds} from '../tools/milliSeconds';
-import type {Timed} from '../tools/storage';
-import {Storage, storage} from '../tools/storage';
-import {triggerPromise} from '../tools/triggerPromise';
-import {isSuspended, suspend} from '../tools/exponentialBackoff';
-import {delay} from '../tools/delay';
-import {RefreshTokenError} from './RefreshTokenError';
-import {excludeApiFromProxy} from '../config';
-import {isConnected} from '../vpn/connectedServer';
-import {getLocationRefreshInterval} from '../intervals';
-import {timezoneCountries} from '../tools/timezoneCountries';
-import {guessCountryFromLocale} from '../tools/locale';
+import { getCountriesForTimezone } from "countries-and-timezones";
+import { fetchJson, type ResponseResult } from "../api";
+import type { IpLocation } from "./IpLocation";
+import { storage, type Timed } from "../tools/storage";
+import { isSuspended, suspend } from "../tools/exponentialBackoff";
+import { RefreshTokenError } from "./RefreshTokenError";
+import { getLocationRefreshInterval } from "../intervals";
+import { guessCountryFromLocale } from "../tools/locale";
+import { delay } from "../tools/delay";
+import { getCacheAge } from "../tools/getCacheAge";
 
-const storedLocation = storage.item<
-	Partial<Timed<{location: IpLocation | undefined}>>
->('location', Storage.LOCAL);
-const locationFetching = storage.item<Partial<Timed<object>>>(
-	'location-fetching',
-	Storage.LOCAL,
-);
+const locationCache = storage.item<Timed<{location: IpLocation}>>("location");
+const lease = storage.item<{time: number}>("location-fetching");
+let pending: Promise<IpLocation | undefined> | undefined;
 
-export const getCachedLocation = () => storedLocation.load();
+async function refreshLocation() {
+  const ttl = getLocationRefreshInterval();
+  const saved = await locationCache.get();
+  if (getCacheAge(saved) < ttl || await isSuspended("location")) return saved?.location;
+  // A second extension context may already be refreshing. A suspended worker
+  // cannot hold the lease indefinitely.
+  for (let attempt = 0; attempt < 10 && getCacheAge(await lease.get()) < 2000; attempt++) {
+    await delay(200);
+    const recent = await locationCache.get();
+    if (getCacheAge(recent) < ttl) return recent?.location;
+  }
+  await lease.set({time: Date.now()});
+  try {
+    let result: IpLocation | undefined;
+    try {
+      result = await fetchJson<IpLocation>("vpn/v1/location");
+    } catch (error) {
+      if (error instanceof RefreshTokenError) throw error;
+      suspend("location");
+      return saved?.location;
+    }
+    if (!result?.Country) return saved?.location;
+    await locationCache.set({time: Date.now(), location: result});
+    return result;
+  } finally {
+    await lease.remove();
+  }
+}
 
-const willLocationBeSentOutsideProxy = async () => {
-	if (
-		excludeApiFromProxy || // API generally excluded
-		(chrome.proxy as {onRequest?: () => void})?.onRequest // able to exclude specifically vpn/location calls
-	) {
-		return true;
-	}
+export function getLocation() {
+  if (!pending) {
+    const clear = () => { pending = undefined; };
+    pending = refreshLocation();
+    pending.then(clear, clear);
+  }
+  return pending;
+}
 
-	// if there is no proxy connected, it's outside
-	return await isConnected();
-};
+function deviceCountry() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const id = getCountriesForTimezone(zone)?.[0]?.id;
+    if (id) return id;
+  } catch {
+    // Not every browser reports an IANA zone.
+  }
+  return guessCountryFromLocale() || "XX";
+}
 
-export const getLocation = async (): Promise<IpLocation | undefined> => {
-	const savedLocation = await getCachedLocation();
-	const refreshInterval = getLocationRefreshInterval();
+export async function getCountryAndCoordinates() {
+  const info = await getLocation();
+  return {
+    coordinates: { Latitude: info?.Lat, Longitude: info?.Long },
+    country: info?.Country || deviceCountry(),
+  };
+}
 
-	if (
-		milliSeconds.diffInMilliSeconds(savedLocation?.time) < refreshInterval ||
-		(await isSuspended('location'))
-	) {
-		return savedLocation?.location;
-	}
-
-	while (
-		Date.now() - ((await locationFetching.get())?.time || 0) <
-		milliSeconds.fromSeconds(2)
-	) {
-		await delay(200);
-		const savedLocation = await getCachedLocation();
-
-		if (
-			milliSeconds.diffInMilliSeconds(savedLocation?.time) < refreshInterval
-		) {
-			return savedLocation?.location;
-		}
-	}
-
-	if (!(await willLocationBeSentOutsideProxy())) {
-		// Cannot get relevant result from vpn/location
-		return savedLocation?.location;
-	}
-
-	try {
-		await locationFetching.setValue(null);
-		const location = await fetchJson<IpLocation | undefined>('vpn/v1/location');
-
-		if (location) {
-			await storedLocation.set({
-				time: Date.now(),
-				location,
-			});
-		}
-
-		return location;
-	} catch (e) {
-		suspend('location');
-
-		if (e instanceof RefreshTokenError) {
-			throw e;
-		}
-
-		return savedLocation?.location;
-	} finally {
-		triggerPromise(locationFetching.remove());
-	}
-};
-
-const guessCountryFromTimezoneName = () => {
-	try {
-		return (
-			timezoneCountries[Intl.DateTimeFormat().resolvedOptions().timeZone] ??
-			undefined
-		);
-	} catch {
-		return undefined;
-	}
-};
-
-export const getCountryAndCoordinates = async (): Promise<{
-	coordinates: Partial<Coordinates>;
-	country: string;
-}> => {
-	const location = await getLocation();
-
-	return {
-		coordinates: {
-			Latitude: location?.Lat,
-			Longitude: location?.Long,
-		},
-		country:
-			location?.Country ??
-			guessCountryFromTimezoneName() ??
-			guessCountryFromLocale() ??
-			'XX',
-	};
-};
-
-export const fetchWithNetZone = async <
-	T,
-	D extends ResponseResult = ResponseResult,
->(
-	url: string,
-	init?: RequestInit,
-	resultBuilder?: (response: Response, data: D) => T,
-): Promise<T> => {
-	const location = await getLocation();
-	const netZone = location?.IP;
-
-	if (netZone) {
-		init ||= {};
-		init.headers ||= {};
-		Object.assign(init.headers, {
-			'x-pm-netzone': netZone.replace(/\.\d+$/, '.0'),
-			'x-pm-country': location?.Country,
-		});
-	}
-
-	return await fetchJson<T, D>(url, init, undefined, resultBuilder);
-};
+export async function fetchWithNetZone<T, D extends ResponseResult = ResponseResult>(
+  url: string, init?: RequestInit, build?: (response: Response, data: D) => T,
+): Promise<T> {
+  const location = await getLocation();
+  const headers = new Headers(init?.headers);
+  if (location?.IP) {
+    headers.set("x-pm-netzone", location.IP.replace(/\.\d+$/, ".0"));
+    headers.set("x-pm-country", location.Country);
+  }
+  return fetchJson<T,D>(url, {...init, headers}, undefined, build);
+}

@@ -2,7 +2,7 @@
 import { reactive } from "vue";
 import { uiMessages } from "../messages";
 export const translationState = reactive({ version: 0 });
-import { i18n } from "@sync-engine/native/I18n";
+import { i18n } from "../catalog.cjs";
 
 export function setupDirection() {
   const rtl = i18n.isRTL();

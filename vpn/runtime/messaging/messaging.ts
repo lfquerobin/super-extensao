@@ -1,143 +1,76 @@
 "use background";
-import { getProtectionStatus, retryProtection } from "../vpn/protectionPage";
 import { loginFlow } from "../account/loginFlow";
 import type { LoginOptions } from "../../engine/login";
-import { privacyController } from "../webrtc/privacyController";
-import { WebRTCState } from "../webrtc/state";
-import { PreventWebrtcLeak } from "../vpn/features/PreventWebrtcLeak";
-import { connectionLifecycle } from "../state";
 import { readSession } from "../account/readSession";
 import { getFreshUser } from "../account/user/getUser";
 import { getPmUser } from "../account/user/getPmUser";
-import {
-	connectLogical,
-	disconnect,
-	getCurrentState,
-	getConnectionSnapshot,
-	logOut,
-} from "../state";
 import { createSession } from "../account/createSession";
-import {
-	BackgroundAction,
-	BackgroundData,
-	type BackgroundExtraData,
-	type BackgroundMessage,
-	PermissionGrant,
-	SettingChange,
-	StateChange,
-} from "./MessageType";
-import { sendForkResponse } from "../tools/openTabs";
+import { privacyController } from "../webrtc/privacyController";
+import { WebRTCState } from "../webrtc/state";
+import { PreventWebrtcLeak } from "../vpn/features/PreventWebrtcLeak";
+import { connectionLifecycle, getCurrentState, connectLogical, disconnect,
+  getConnectionSnapshot, logOut } from "../state";
+import { BackgroundAction, BackgroundData, PermissionGrant, SettingChange, StateChange,
+  type BackgroundMessage } from "./MessageType";
 import { setupHandleProxyRequest } from "../tools/setupHandleProxyRequest";
-import { record } from "../log/record";
-import { forkSession } from "./forkSession";
-import type { Logical } from "../vpn/Logical";
-import type { Server } from "../vpn/Server";
-import type { SplitTunnelingConfig } from "../vpn/ConnectionState";
+import { getProtectionStatus, retryProtection } from "../vpn/protectionPage";
 
-export const routeMessage = async <T extends BackgroundMessage>(message: {
-	type: T;
-	data: T extends keyof BackgroundExtraData
-		? BackgroundExtraData[T] | undefined
-		: unknown;
-}): Promise<any> => {
-	const { type, data } = message;
+async function applyPrivacy(preference: unknown) {
+  if (!Object.values(WebRTCState).includes(preference as WebRTCState))
+    throw new Error("VpnWebRTCInvalidState");
+  const valid = connectionLifecycle.guard();
+  const protectedSession = getCurrentState().name === "on";
+  if (protectedSession) await (await PreventWebrtcLeak.create()).getConfig();
+  return valid() && privacyController.apply(protectedSession ? WebRTCState.DISABLED : WebRTCState.CLEAR);
+}
 
-	switch (type) {
-		case BackgroundAction.PROTECTION_STATUS:
-			return getProtectionStatus();
-		case BackgroundAction.RETRY_PROTECTION:
-			return retryProtection(data === "fastest" ? "fastest" : undefined);
-		case BackgroundAction.BEGIN_LOGIN:
-			return loginFlow.begin(data as LoginOptions);
-		case BackgroundAction.SET_WEBRTC: {
-			if (!Object.values(WebRTCState).includes(data as WebRTCState))
-				throw new Error("VpnWebRTCInvalidState");
-			const current = connectionLifecycle.guard();
-			let target = data as WebRTCState;
-			if (getCurrentState().name === "on") {
-				await (await PreventWebrtcLeak.create()).getConfig();
-				target = WebRTCState.DISABLED;
-			} else target = WebRTCState.CLEAR;
-			if (!current()) return false;
-			return privacyController.apply(target);
-		}
-
-		case BackgroundAction.FORK:
-			await sendForkResponse(
-				(message as { tabId?: number }).tabId,
-				await forkSession(message),
-			);
-
-			return null;
-
-		case BackgroundData.USER:
-			if (!(await readSession())?.uid) {
-				throw new Error("No session");
-			}
-
-			return await getFreshUser();
-
-		case BackgroundData.PM_USER: {
-			if (!(await readSession())?.uid) {
-				throw new Error("No session");
-			}
-
-			return await getPmUser(true);
-		}
-
-		case StateChange.SIGN_OUT:
-			logOut(true);
-			await createSession();
-			break;
-
-		case StateChange.SWITCH_ACCOUNT:
-			logOut(false);
-			await createSession();
-			break;
-
-		case BackgroundData.CONNECTION_STATE:
-			return await getConnectionSnapshot();
-
-		case BackgroundData.STATE:
-			return getCurrentState().data;
-
-		case StateChange.DISCONNECT:
-			await disconnect();
-			break;
-
-		case StateChange.CONNECTING:
-			getCurrentState().checkConnectingState?.(
-				(data as { connectionAttemptTime: number }).connectionAttemptTime,
-			);
-			break;
-
-		case StateChange.CONNECT:
-			await (({ logical, server, splitTunneling }) =>
-				connectLogical(logical, server, splitTunneling))(
-				data as {
-					logical: Logical;
-					server: Server;
-					splitTunneling?: SplitTunnelingConfig;
-				},
-			);
-			break;
-
-		case BackgroundAction.FORGET_ERROR:
-			delete getCurrentState().data.error;
-			break;
-
-		case BackgroundAction.LOG:
-			record(data);
-			break;
-
-		case PermissionGrant.PROXY:
-			setupHandleProxyRequest();
-			break;
-
-		case SettingChange.BYPASS_LIST:
-			await getCurrentState().setOption?.(type, data);
-			break;
-	}
-
-	return undefined;
-};
+export async function routeMessage({type,data}: {type: BackgroundMessage; data?:unknown}) {
+  switch (type) {
+    case BackgroundAction.SET_WEBRTC:
+      return applyPrivacy(data);
+    case BackgroundAction.BEGIN_LOGIN:
+      return loginFlow.begin(data as LoginOptions);
+    case BackgroundAction.PROTECTION_STATUS:
+      return getProtectionStatus();
+    case BackgroundAction.RETRY_PROTECTION:
+      return retryProtection(data === "fastest" ? "fastest" : undefined);
+    case BackgroundData.CONNECTION_STATE:
+      return getConnectionSnapshot();
+    case BackgroundData.STATE: {
+      const {server,blocked,starting,error} = getCurrentState().data;
+      return {server,blocked,starting,error};
+    }
+    case BackgroundData.USER:
+    case BackgroundData.PM_USER:
+      if (!(await readSession()).uid) throw new Error("No session");
+      if (type === BackgroundData.USER) return getFreshUser();
+      return getPmUser(true);
+    case StateChange.SIGN_OUT:
+    case StateChange.SWITCH_ACCOUNT:
+      logOut(type === StateChange.SIGN_OUT);
+      return createSession();
+    case StateChange.CONNECT: {
+      const {logical,server,splitTunneling} = data as {
+        logical: Parameters<typeof connectLogical>[0];
+        server: Parameters<typeof connectLogical>[1];
+        splitTunneling?: Parameters<typeof connectLogical>[2];
+      };
+      return connectLogical(logical,server,splitTunneling);
+    }
+    case StateChange.DISCONNECT:
+      return disconnect();
+    case StateChange.CONNECTING:
+      return getCurrentState().checkConnectingState?.((data as {connectionAttemptTime:number}).connectionAttemptTime);
+    case SettingChange.BYPASS_LIST:
+      return getCurrentState().setOption?.(type, data as NonNullable<Parameters<typeof connectLogical>[2]>);
+    case BackgroundAction.FORGET_ERROR:
+      delete getCurrentState().data.error;
+      return;
+    case PermissionGrant.PROXY:
+      setupHandleProxyRequest();
+      return;
+    default:
+      // Account forks are handled only by the validated account relay.
+      return;
+  }
+}

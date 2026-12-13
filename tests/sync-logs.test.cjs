@@ -1,18 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { downloadSyncLogs } = require('../sync/source/logs.cjs');
-const load = require('./helpers/load-ts.cjs');
-
-test('large sync log messages are capped before they reach the persistence buffer', () => {
-  const {default:Logger, truncateLogLine} = load('vendor/floccus-source/src/lib/Logger.js', {DEBUG:false}, {
-    util:require('node:util'), 'async-parallel':{}, '../../package.json':{}, './Crypto':{},
-    '@capacitor/share':{}, '@capacitor/filesystem':{}, 'throttle-debounce':{throttle:()=>()=>{}},
-    '@jcoreio/async-throttle':()=>()=>{}, './isTest':{isTest:true},
-  });
-  Logger.log('x'.repeat(800000));
-  assert.equal(Logger.messages[0].length, 10000);
-  assert.match(Logger.messages[0], /\[truncated\]$/);
+test('large sync log messages are capped and anonymous logs retain only diagnostics', () => {
+  const {logger,truncateLogLine}=require('../sync/engine/logger.cjs');
+  const line=truncateLogLine('x'.repeat(800000));
+  assert.equal(line.length,10000);
+  assert.match(line,/\[truncated\]$/);
   assert.equal(truncateLogLine('short message'), 'short message');
+  assert.deepEqual(logger.anonymizeLogs(['secret','Super Sync private: SyncConflict HTTP 429 token']),['[redacted]','SyncConflict HTTP 429']);
 });
 for (const anonymous of [false, true]) {
   test(`diagnostic export uses product name/version and preserves anonymization=${anonymous}`, async () => {

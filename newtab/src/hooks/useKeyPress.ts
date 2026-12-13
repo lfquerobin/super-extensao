@@ -1,35 +1,17 @@
-import { useEffect } from "react";
+import React from "react";
 
-function isInputEvent(event: KeyboardEvent) {
-  return (
-    event.target instanceof HTMLInputElement ||
-    event.target instanceof HTMLTextAreaElement ||
-    (event.target instanceof HTMLSpanElement &&
-      Boolean(event.target.contentEditable))
-  );
-}
-
-export function useKeyPress(
-  callback: ((event: KeyboardEvent) => void) | false,
-  detectKeys: string[],
-  ignoreInputEvents = true,
-) {
-  const handler = (event: KeyboardEvent) => {
-    if (
-      callback && !event.defaultPrevented && !document.querySelector("dialog[open]") &&
-      detectKeys.includes(event.key) &&
-      !(ignoreInputEvents && isInputEvent(event)) &&
-      !(event.ctrlKey || event.metaKey || event.altKey)
-    ) {
-      callback(event);
+export function useKeyPress(run: false | ((event: KeyboardEvent) => void), keys: string[], ignoreTyping = true) {
+  React.useEffect(() => {
+    if (!run) return;
+    function handle(event: KeyboardEvent) {
+      if (!run || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (!keys.includes(event.key) || document.querySelector("dialog[open]")) return;
+      const element = event.target;
+      if (ignoreTyping && element instanceof Element &&
+        element.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      run(event);
     }
-  };
-
-  useEffect(() => {
-    window.addEventListener("keydown", handler);
-
-    return () => {
-      window.removeEventListener("keydown", handler);
-    };
-  }, [ignoreInputEvents, callback]);
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [keys, run, ignoreTyping]);
 }

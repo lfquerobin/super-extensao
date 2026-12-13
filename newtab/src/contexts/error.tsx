@@ -1,37 +1,17 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 import React from "react";
 
-type ErrorAPI = {
-  errors: ErrorItem[];
-  push: (error: ErrorItem) => void;
-};
+type Notice = Pick<Error, "message">;
+type Log = { errors: Notice[]; push: React.Dispatch<Notice> };
+export const ErrorContext = React.createContext<Log>({ errors: [], push: () => {} });
 
-type ErrorItem = {
-  message: string;
-};
+export default function Notifications({ children }: { children: React.ReactNode }) {
+  const [errors, push] = React.useReducer((items: Notice[], notice: Notice) =>
+    [...items, { message: notice.message }], []);
+  const value = React.useMemo(() => ({ errors, push }), [errors]);
+  return <ErrorContext.Provider value={value}>{children}</ErrorContext.Provider>;
+}
 
-type ErrorState = {
-  errors: ErrorItem[];
-};
-
-export const ErrorContext = React.createContext<ErrorAPI>(null as any);
-
-const ErrorProvider: React.FC<React.PropsWithChildren<{}>> = ({ children }) => {
-  const [state, setState] = React.useState<ErrorState>({ errors: [] });
-  const push = React.useCallback(
-    (error: ErrorItem) =>
-      setState((state) => ({ ...state, errors: state.errors.concat(error) })),
-    [setState],
-  );
-
-  return (
-    <ErrorContext.Provider value={{ ...state, push }}>
-      {children}
-    </ErrorContext.Provider>
-  );
-};
-
-/** Push error to the error log */
-export const usePushError = (): ErrorAPI["push"] =>
-  React.useContext(ErrorContext).push;
-
-export default ErrorProvider;
+export function usePushError() {
+  return React.useContext(ErrorContext).push;
+}
