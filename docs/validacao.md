@@ -1,5 +1,13 @@
 # Validação da Super Extensão
 
+## Resultado da 1.9.50
+
+Passaram 761 testes, a conferência da UI e a integridade de 68 arquivos. Os testes cobrem a desativação com a reserva como única aba, a restauração sem registro de sessão, a proteção individual desligada e a navegação pendente para outro endereço.
+
+O teste de restauração tardia de `scripts/check-extension-native.cjs` passou no Edge 159.0.4402.55 e no Helium 159.0.8154.58. Em outro perfil descartável do Helium, selecionei `Never` em `chrome://flags/#close-window-with-last-tab`, desliguei Abas pelo canal de controle da extensão e reiniciei o navegador. A página de reserva aberta sozinha passou a `chrome://newtab/` sem ficar fixada. A navegação seguinte preservou o ID da aba.
+
+O fechamento manual por Ctrl+W continua sem confirmação. No navegador sem interface gráfica, o atalho simulado não fechou a aba e a remoção direta por API encerrou a janela de teste. A extensão não tenta manter janelas abertas quando Abas está desligado.
+
 ## Resultado da 1.9.49
 
 Passaram `build:i18n`, `build:newtab`, `build:sync`, `build:vpn`, `check:ui` e `check:integrity` (68 arquivos). A suíte principal passou nos 758 testes, sem falhas nem omissões. A Nova guia passou nos 39 testes.

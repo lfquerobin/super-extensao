@@ -90,17 +90,21 @@
     }
   }
   async function removeSpareTabs() {
-    const state = (await api.storage.session.get({tabGuardSession:{owned:{}}})).tabGuardSession;
     const url = api.runtime.getURL('spare-tab.html');
-    for (const tab of await api.tabs.query({})) {
-      if (state.owned?.[String(tab.id)] !== tab.windowId || !tab.pinned || (tab.pendingUrl || tab.url) !== url) continue;
+    const candidates = await api.tabs.query({url});
+    const state = (await api.storage.session.get({tabGuardSession:{owned:{}}})).tabGuardSession;
+    for (const tab of candidates) {
+      if ((tab.pendingUrl || tab.url) !== url) continue;
       const siblings = await api.tabs.query({windowId:tab.windowId});
       const current = siblings.find(other => other.id === tab.id);
-      if (!current?.pinned || (current.pendingUrl || current.url) !== url) continue;
-      if (siblings.some(other => other.id !== tab.id)) await api.tabs.remove(tab.id);
-      else await api.tabs.update(tab.id, {pinned:false});
+      if (!current || (current.pendingUrl || current.url) !== url) continue;
+      // A restored page can outlive storage.session. Never close an untracked tab.
+      const owned = current.pinned && state.owned?.[String(tab.id)] === tab.windowId;
+      if (owned && siblings.length > 1) await api.tabs.remove(tab.id);
+      else await api.tabs.update(tab.id, {pinned:false, url:'chrome://newtab/'});
     }
-    await api.storage.session.set({tabGuardSession:{firstWindowId:null,owned:{}}});
+    if (state.firstWindowId != null || Object.keys(state.owned || {}).length)
+      await api.storage.session.set({tabGuardSession:{firstWindowId:null,owned:{}}});
   }
   async function change(id, value) {
     if (!modules.ids.includes(id) || typeof value !== 'boolean') throw Error('ModuleInvalidSetting');
@@ -171,6 +175,7 @@
   };
   host.ready = modules.read(api).then(async loaded => {
     values = loaded;
+    if (!values.tabs) await removeSpareTabs().catch(() => console.warn('Could not release restored spare tabs'));
     if (!values.vpn) {await releaseVpn();await clearAlarms('vpn');}
     if (!values.sync) await clearAlarms('sync');
     if (!values.cleanup) {await clearAlarms('cleanup');await api.action.setBadgeText({text:''});}

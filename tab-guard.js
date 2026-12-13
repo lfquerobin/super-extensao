@@ -49,12 +49,19 @@
         if (settings.newTabLast && keep && keep.id !== tabs.at(-1)?.id) await chrome.tabs.move(keep.id,{index:-1});
       }
       const protectedWindow = SuperTools.protectsWindow(settings, window.id, session.firstWindowId, windows.length);
-      const spares = tabs.filter(isOwned);
+      const spares = tabs.filter(tab => isOwned(tab) ||
+        (!settings.enabled && (tab.pendingUrl || tab.url) === spareUrl));
       const regular = tabs.filter(tab => !isOwned(tab));
       if (!protectedWindow || regular.length >= 2) {
         for (const spare of spares) {
-          if (tabs.length > 1) { await chrome.tabs.remove(spare.id); tabs = tabs.filter(tab => tab.id !== spare.id); }
-          else { await chrome.tabs.update(spare.id,{pinned:false}); }
+          const current = await chrome.tabs.get(spare.id);
+          if (current.windowId !== window.id || (current.pendingUrl || current.url) !== spareUrl) continue;
+          if (isOwned(current) && current.pinned && tabs.length > 1) {
+            await chrome.tabs.remove(spare.id);
+            tabs = tabs.filter(tab => tab.id !== spare.id);
+          } else {
+            await chrome.tabs.update(spare.id,{pinned:false,url:"chrome://newtab/"});
+          }
           delete owned[String(spare.id)]; await save();
         }
       } else if (tabs.length === 1) {

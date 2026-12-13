@@ -19,6 +19,7 @@ function harness({deferHost = false, singleNewTab = false} = {}) {
     windows:{async getAll(){return clone(windows);},onCreated:event('windowCreated'),onRemoved:event('windowRemoved')},
     runtime:{getURL:file=>'chrome-extension://test/'+file,onStartup:event('startup'),onInstalled:event('installed')},
     tabs:{onCreated:event('created'),onUpdated:event('updated'),onRemoved:event('removed'),onAttached:event('attached'),onDetached:event('detached'),onMoved:event('moved'),onActivated:event('activated'),
+      async get(id){return clone(windows.flatMap(win=>win.tabs).find(tab=>tab.id===id));},
       async create(options){
         creates++;const win=windows.find(w=>w.id===options.windowId);if(!win)throw new Error('missing window');
         const tab={id:nextId++,windowId:win.id,index:options.index??win.tabs.length,pinned:!!options.pinned,url:options.url};
@@ -99,4 +100,28 @@ test('reserva navegada pelo usuário deixa de ser propriedade da extensão',asyn
   await h.chrome.tabs.update(spare.id,{url:'https://user.example'});await h.settle();
   h.local.tabGuard={enabled:false};h.emit('storage',{tabGuard:{newValue:h.local.tabGuard}},'local');await h.settle();
   assert.ok(h.windows[0].tabs.some(t=>t.id===spare.id));
+});
+test('desativar a proteção com apenas a reserva troca a página sem fechar a janela',async()=>{
+  const h=harness();await h.settle();
+  h.windows[0].tabs=h.windows[0].tabs.filter(tab=>tab.id===10);
+  h.local.tabGuard={enabled:false};
+  h.emit('storage',{tabGuard:{newValue:h.local.tabGuard}},'local');await h.settle();
+  assert.deepEqual(h.windows[0].tabs.map(({id,pinned,url})=>[id,pinned,url]),[[10,false,'chrome://newtab/']]);
+  assert.equal(h.creates,1);
+});
+
+test('restauração tardia verifica os dois interruptores e respeita navegação pendente',async()=>{
+  const url='chrome-extension://test/spare-tab.html';
+  for (const [enabled,protection,pendingUrl,redirect] of [
+    [false,true,undefined,true],[true,false,undefined,true],[true,true,undefined,false],
+    [false,false,'https://site.test/',false],
+  ]) {
+    const updates=[];
+    const chrome={runtime:{getURL:()=>url},storage:{local:{get:async()=>({'superModules:tabs':enabled,tabGuard:{enabled:protection}})}},
+      tabs:{getCurrent:async()=>({id:42,url,pendingUrl}),update:async(id,options)=>updates.push([id,options.pinned,options.url])}};
+    const ctx={chrome,console,document:{documentElement:{style:{}}},window:{addEventListener(){}},SuperPreferences:{bindTheme(){}}};
+    vm.runInNewContext(fs.readFileSync(path.join(base,'spare-tab.js'),'utf8'),ctx);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(updates,redirect?[[42,false,'chrome://newtab/']]:[]);
+  }
 });

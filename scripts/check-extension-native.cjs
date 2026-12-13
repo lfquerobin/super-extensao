@@ -60,10 +60,25 @@ async function main() {
   assert.doesNotMatch(await page.locator(".Time").first().innerText(), /Invalid|NaN/);
   await page.keyboard.press("s");
   await page.locator(".Settings").waitFor();
+  // Simulate a late browser restore with no storage.session ownership record.
+  const restored = await worker.evaluate(async () => {
+    await chrome.storage.local.set({"superModules:tabs":false});
+    const url = chrome.runtime.getURL("spare-tab.html");
+    const spare = await chrome.tabs.create({url, pinned:true, active:false});
+    for (let i=0; i<100; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const tab = await chrome.tabs.get(spare.id);
+      if (!tab.pinned && tab.url && tab.url !== url && tab.status === "complete")
+        return {id:tab.id, url:tab.url};
+    }
+    throw Error("Restored spare page was not released");
+  });
+  assert.ok(/^(chrome|edge|helium):\/\/newtab\/?$/.test(restored.url) ||
+    restored.url === origin + "/newtab/index.html", restored.url);
   await page.close();
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ nativeIntegrity: true, version: state.version,
-    browser: context.browser()?.version(), checks: ["full-worker", "cleanup-panel", "sync-two-providers", "vpn-panel", "logged-out-proxy", "newtab-editor", "corrupt-timezone-recovery", "no-page-errors"] }));
+    browser: context.browser()?.version(), checks: ["full-worker", "cleanup-panel", "sync-two-providers", "vpn-panel", "logged-out-proxy", "newtab-editor", "corrupt-timezone-recovery", "restored-spare", "no-page-errors"] }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await context?.close();

@@ -148,9 +148,21 @@ test('disabling tabs preserves a spare navigating away and unpins the last tab',
   w.chrome.tabs.query=async({windowId})=>windowId ? tabs.filter(tab=>tab.windowId===windowId)
     .map(tab=>tab.id===1?{...tab,pendingUrl:'https://site.test/'}:tab) : tabs;
   w.chrome.tabs.remove=async id=>actions.push(['remove',id]);
-  w.chrome.tabs.update=async(id,options)=>actions.push(['update',id,options.pinned]);
+  w.chrome.tabs.update=async(id,options)=>actions.push(['update',id,options.pinned,options.url]);
   assert.equal((await w.message({action:'modules:set',id:'tabs',value:false})).ok,true);
-  assert.deepEqual(actions,[['update',2,false],['remove',3]]);
+  assert.deepEqual(actions,[['update',2,false,'chrome://newtab/'],['remove',3]]);
+});
+
+test('disabled tabs recover a restored spare without session ownership or closing any tab',async()=>{
+  const w=worker({'superModules:tabs':false}), actions=[];
+  const url=w.chrome.runtime.getURL('spare-tab.html');
+  const tabs=[{id:1,windowId:5,pinned:true,url},{id:2,windowId:5,pinned:false,url},
+    {id:3,windowId:5,url,pendingUrl:'https://example.org/'},{id:4,windowId:5,url:'helium://newtab/'}];
+  w.chrome.tabs.query=async()=>tabs;
+  w.chrome.tabs.update=async(id,changes)=>actions.push([id,plain(changes)]);
+  w.chrome.tabs.remove=async id=>actions.push(['remove',id]);
+  await w.host.ready;
+  assert.deepEqual(actions,[1,2].map(id=>[id,{pinned:false,url:'chrome://newtab/'}]));
 });
 
 test('autoplay disable wins over pending storage reads and removes the isolated listener',async()=>{
