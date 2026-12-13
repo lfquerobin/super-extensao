@@ -13,7 +13,7 @@ Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincroniza�
 1. Baixe o repositório em **Code → Download ZIP** e extraia-o, ou clone:
 
    ```sh
-   git clone https://github.com/thequerobin/super-extensao.git
+   git clone https://github.com/lfquerobin/super-extensao.git
    ```
 
 2. Abra `chrome://extensions/`, ative **Modo do desenvolvedor** e escolha **Carregar sem compactação**.
@@ -127,7 +127,7 @@ A **1.7.14** limita esperas de armazenamento e mensagens ao worker, mostra estad
 
 A **1.7.13** adiciona bloqueio de emergência: durante falhas detectadas, a rede dos sites é pausada, inclusive os excluídos, e aparecem aviso obrigatório de privacidade, ícone vermelho e ação para liberar explicitamente sem VPN. A página de conta Proton e chamadas da extensão ficam como exceções de recuperação. A nova permissão `declarativeNetRequest` é necessária. WebTransport fica bloqueado enquanto a proteção está armada.
 
-**A revisão encontrou e corrigiu riscos, mas não certificou ausência de vazamentos.** O ambiente impediu os testes nativos com Chromium; há limites na detecção assíncrona e no encerramento de sockets. Para exigir um kill switch de rede no sistema, use VPN/firewall do sistema operacional. Veja a [auditoria e validação pendente](docs/auditoria-vpn.md).
+**A revisão encontrou e corrigiu riscos, mas não certificou ausência de vazamentos.** A [auditoria da 1.7.13](docs/auditoria-vpn.md) registrou limitações do ambiente naquela rodada. Depois houve [medições parciais com conta real](docs/vpn-validacao-pc.md) e [testes em perfis temporários](docs/validacao.md). Permanecem limites na detecção assíncrona e no encerramento de sockets. Para exigir um kill switch de rede no sistema, use VPN/firewall do sistema operacional.
 
 O ícone acompanha a aba:
 

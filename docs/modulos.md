@@ -1,4 +1,4 @@
-# Módulos opcionais — 1.9.26
+# Módulos opcionais — 1.9.52
 
 Implementado em 15/11/2026. A área **Módulos** fica sempre acessível no popup, mesmo quando todos os recursos estão desligados. Cada interruptor salva automaticamente e recarrega a extensão para encerrar os motores, listeners e temporizadores da instância anterior. A interface informa esse recarregamento antes da alteração. Não há botão Salvar nem remoção dos dados pessoais.
 
@@ -10,7 +10,7 @@ Se a gravação falhar, o interruptor volta ao estado confirmado. **Tentar novam
 | --- | --- |
 | Limpeza | Recusa a limpeza manual e interrompe a automação. Descarta a limpeza e o aviso pendentes da sessão anterior. Preserva listas e preferências e restaura pausas ainda válidas ao reativar. |
 | Autoplay | Remove o registro dos scripts em sites novos e restaura os métodos de mídia/shadow DOM e observers instalados nas páginas alcançáveis já abertas. As regras de domínio permanecem armazenadas. |
-| Abas | Não inicializa a proteção/organização. Abas de reserva ainda reconhecidas como próprias são removidas; se uma for a única aba da janela, é apenas desafixada, evitando fechar a janela. Abas navegadas ou modificadas pelo usuário não são removidas. |
+| Abas | Desliga a proteção e a organização. Se houver outra aba na janela, a extensão pode fechar a reserva fixada que ainda reconhece como sua. Se for a última ou estiver sem registro de sessão, a página de reserva vira uma nova guia desafixada. Abas que já navegaram ou estão navegando para outro endereço são preservadas. Veja a [validação da 1.9.50](validacao.md#resultado-da-1950). |
 | Sincronização | Não inicializa o bundle do worker, não agenda operações e recusa comandos. Perfis, credenciais, cache e backups permanecem. |
 | VPN | Desconecta a sessão de rede, libera proxy e política WebRTC próprios e remove somente as regras DNR e alarmes da VPN. Desativa a integração nas páginas de login acessíveis já abertas e deixa de injetá-la nas novas. Conta e configurações são preservadas. |
 | Nova guia | Não carrega `main.js`, polyfills do dashboard, React, widgets ou provedores de imagens. Exibe uma página simples com acesso às configurações. Layout, notas, imagens e chaves permanecem armazenados. |

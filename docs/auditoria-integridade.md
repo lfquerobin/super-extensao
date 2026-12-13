@@ -1,5 +1,22 @@
 # Varredura de integridade
 
+## Triagem do repositório — 1.9.52
+
+Em 13/12/2026, a revisão do commit `2481a43` examinou 997 arquivos versionados, incluindo 29 documentos Markdown. A verificação dos caminhos locais não encontrou destinos ausentes. O inventário de dependências foi regenerado com os quatro lockfiles e permaneceu igual, com 1.027 entradas.
+
+| Grupo | Resultado | Decisão |
+| --- | --- | --- |
+| Arquivos temporários | Nenhum arquivo rastreado também ignorado pelo Git. Não apareceram diretórios `node_modules` ou `dist` versionados, logs, ZIPs, backups `.bak` ou arquivos de conflito `.orig` e `.rej`. | Manter a verificação com `git ls-files -ci --exclude-standard` e a inspeção dos nomes rastreados. |
+| Conteúdo idêntico por SHA-256 | Quatro pares de ícones e dois pares de folhas de estilo. As cópias têm destinos definidos em `scripts/build-icons.cjs`, `scripts/build-sync.cjs` e `scripts/build-vpn-interface.cjs`. | Preservar os arquivos instaláveis. |
+| [Lista antiga do banco da Nova guia](../newtab/src/lib/db/next.md) | Único Markdown sem referência em outros documentos além das instruções do projeto. O conteúdo coincide com o [arquivo do Tabliss 2.6.0](https://github.com/joelshepherd/tabliss/blob/a273d6329cec1f0813e04fde907111e648821946/src/lib/db/next.md) após normalizar finais de linha e espaços externos. A comparação anterior de código não incluía Markdown. | Candidata à retirada. Antes, avaliar se ainda há pendências de conflitos, desempenho e migração de dados no [motor atual](newtab-engine.md). |
+| Auditorias e versões anteriores | Os relatórios registram correções, limitações e testes parciais. Os arquivos de licença, créditos e modificações documentam a procedência. | Preservar como histórico. Usar [Validação](validacao.md) para o estado atual e [Próximos passos](../PROXIMOS-PASSOS.md) para o planejamento. |
+
+### Pastas locais fora do Git
+
+Na máquina examinada, `vendor/floccus-source`, `vendor/proton-source` e `vendor/tabliss-source` continham somente instalações antigas de `node_modules`, somando cerca de 799 MiB. São candidatas à limpeza local. A compilação atual usa as dependências da raiz, de `sync`, de `vpn` e de `newtab`. A pasta `newtab/dist` contém saídas de testes regeneráveis.
+
+Os cerca de 182 MiB em `work` misturam perfis temporários, ferramentas de validação, arquivos de referência e evidências recentes. Separar esses grupos antes de apagar qualquer conteúdo. Essa medição é local e não representa o tamanho do download pelo GitHub. Nenhum desses diretórios foi excluído na triagem.
+
 ## 04/12/2026 — Super Extensão 1.7.64
 
 ### VPN

@@ -2,6 +2,18 @@
 
 Referência **1.9.52**, 13/12/2026. A migração dos quatro módulos está registrada no [inventário de origens](docs/atualizacoes-origens.md). Permanecem a validação com serviços reais, a retomada de operações antigas de abas e a revisão linguística e de créditos. Consulte os [resultados e o checklist de validação](docs/validacao.md) antes de iniciar uma nova rodada.
 
+## Auditoria de produção antes da 2.0.0
+
+Partir da 1.9.52 e registrar o commit, as versões dos navegadores e as medições antes e depois de cada correção. Dividir as áreas entre agentes, repetir os cenários isolados no Docker e conferir no Helium instalado com perfil temporário. Usar os [resultados da interface](docs/validacao.md) como referência.
+
+| Prioridade | Área | O que verificar |
+| --- | --- | --- |
+| Alta | Segurança, permissões e privacidade | Relacionar cada permissão a um recurso. Conferir armazenamento, logs, mensagens e destinos de rede, inclusive com o recurso desligado. |
+| Alta | Consumo e inatividade | Medir CPU, memória, inicialização e despertares do worker com os módulos ligados, desligados individualmente e todos desligados. Conferir alarmes, scripts e requisições que permanecem ativos. |
+| Média | Código e tamanho da distribuição | Revisar arquivos e estilos sem uso, dependências diretas e tamanho de cada pacote compilado. Comparar instalação limpa e builds antes de remover candidatos. Consultar a [triagem do repositório](docs/auditoria-integridade.md#triagem-do-repositório--1952). |
+| Média | Falhas e recuperação | Simular rede indisponível, interrupção durante a gravação, suspensão do worker e reinício. Conferir rascunhos, novas tentativas, integridade dos dados e ausência de operações duplicadas. |
+| Normal | Compatibilidade e acessibilidade | Comparar Helium, Chrome, Edge e Brave. Testar zoom de 125%, 150%, 175% e 200%, contraste, teclado e leitor de tela nos dois temas e idiomas. |
+
 ## Validação em uso real
 
 Use dados de teste e registre a versão, o ambiente e o resultado observado. As verificações com contas e redes reais dependem de autorização do usuário.
