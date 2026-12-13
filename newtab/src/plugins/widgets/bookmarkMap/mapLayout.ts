@@ -181,8 +181,9 @@ export function mapLayout(
   const points: Point[] = [];
   const wires: Wire[] = [];
   const empty: Point[] = [];
+  const rootLimit = Math.min(320, viewport.width * .6);
   const origin: Point = {
-    node: root, width: Math.min(120, Math.max(80, rootWidth)), height: 30,
+    node: root, width: Math.max(80, Math.min(rootLimit, rootWidth)), height: 30,
     x: 0, y: anchor?.origin.y ?? viewport.centerY,
   };
   let top = origin.y - 15, bottom = origin.y + 15;

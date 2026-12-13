@@ -1536,7 +1536,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
               <div className="bm-origin"
                 data-drop={dropTarget && !dropTarget.trail && !dropTarget.referenceId && dropTarget.parentId === top ? "inside" : undefined}
                 style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
-                <button type="button" data-bookmark-id={top} onClick={() => enter(top)}
+                <button type="button" data-bookmark-id={top} title={originLabel} onClick={() => enter(top)}
                   onAuxClick={event => { if (event.button === 1) requestOpenFolder(data.root); }}>
                   {originLabel}
                 </button>

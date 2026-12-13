@@ -189,6 +189,10 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-origin[data-folder] { z-index: 4; }
 .bm-origin > button[data-bookmark-id] {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: var(--font-body)/1.4 var(--ui-font);
   text-align: center;
 }

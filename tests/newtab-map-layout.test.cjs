@@ -15,6 +15,17 @@ test("folder counters reserve a gap and digit widths without shifting link-only 
   assert.equal(child.x, parent.x + parent.width + 34);
 });
 
+test("repository names fit the root without overlapping the first connection", () => {
+  const root = { id: "repo", title: "lfquerobin/rezero-webnovel", children: [{ id: "docs", children: [] }] };
+  const layout = (width, labelWidth) => mapLayout(root, { width, height: 600, centerY: 300 },
+    labelWidth, () => 50, new Set());
+  const scene = layout(1200, 204);
+  assert.equal(scene.origin.width, 204);
+  assert.equal(scene.points[0].x - scene.origin.x - scene.origin.width, 68);
+  assert.equal(layout(1200, 900).origin.width, 320);
+  assert.equal(layout(320, 900).origin.width, 192);
+});
+
 test("the map connects only direct children to the left-offset root", () => {
   const links = Array.from({ length: 60 }, (_, index) => ({ id: "link-" + index, url: "https://example.test/" + index }));
   const heavy = { id: "heavy", title: "Long sibling ".repeat(24), children: links };
