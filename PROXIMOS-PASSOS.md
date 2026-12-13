@@ -29,6 +29,7 @@ Use dados de teste e registre a versão, o ambiente e o resultado observado. As 
 
 ## Evolução técnica
 
+- **Persistência da Nova guia.** Medir o tempo de abertura e gravação com layouts grandes. Testar alterações simultâneas em duas abas e dois dispositivos, inclusive edição concorrente com exclusão. Verificar se uma alteração antiga pode restaurar um item removido e se a migração de formatos preserva os dados após uma interrupção. Partir dos [limites documentados do motor](docs/newtab-engine.md).
 - **Recuperação de favoritos.** Medir tempo e espaço em importações grandes. Planejar consulta e restauração dos backups internos e assistência para resolver conflitos. O [backup de perfis](docs/sync-interface.md) transfere configurações e não restaura a árvore de favoritos.
 - **Sincronização.** Definir a propriedade dos itens em pastas sobrepostas e a migração dos perfis de abas. Planejar a substituição gradual do cadastro, autenticação, armazenamento e agendamento legados, preservando IDs e prevendo recuperação de caches e mapeamentos. Ver [migração](docs/sync-migration.md).
 - **Manutenção.** Reavaliar os [alertas de dependências da VPN](docs/vpn-dependencias.md) e a [integridade do projeto](docs/auditoria-integridade.md). Preservar fontes, licenças e instruções de compilação. Acompanhar o consumo de memória do teste do Mapa após o limite de dois processos.

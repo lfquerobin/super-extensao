@@ -10,7 +10,7 @@ As seções seguintes registram versões passadas. Use as instruções atuais do
 
 O adaptador Git legado recebeu as gravações condicionais e a retomada de falhas transitórias do [Floccus #2439](https://github.com/floccusaddon/floccus/pull/2439). O motor confirma o envio do plano principal antes da aplicação local e mantém a revisão confirmada para retomar após uma interrupção. A sincronização usa um bloqueio temporário quando disponível e mantém compatibilidade com os clientes que usam tags de bloqueio. Os favoritos ignorados por endereço incompatível são exibidos como uma contagem no perfil, sem gravar os endereços no aviso. No adaptador legado, endereços internos lidos do Edge usam o formato compartilhado com o Chrome.
 
-# Estado atual — Super Extensão 1.6.8
+# Estado da integração na Super Extensão 1.6.8
 
 As telas agora usam o catálogo comum por `Ui*` e os adaptadores validados `Sync*`. A aparência Vuetify está em `ui/vue.css`, e a fronteira dos controles em `sync/source/components/ui/engine.js`. Essa mudança preserva o motor, modelos, validação, eventos e fluxos existentes. [Componentes e compilação](../docs/ui-components.md).
 
@@ -38,7 +38,7 @@ Licença: MPL-2.0; autores e demais avisos preservados no código-fonte e nos ar
 
 Alterações: interface e marca próprias, temas compartilhados, catálogos somente EN e PT-BR completos, isolamento de armazenamento/alarmes/mensagens, remoção de doações e navegações automáticas do original, preservação do ícone principal, configuração OAuth própria, tratamento de erros na comunicação e adaptação dos caminhos de recursos.
 
-Para recompilar: em vendor/floccus-source, execute npm ci --ignore-scripts e npx webpack --config webpack.super.cjs. Copie dist-super/js para sync/js e super-theme.css para sync/theme.css na raiz da extensão. Não copie node_modules para a extensão distribuída. O HTML é sync/html/options.html. As credenciais JSON da origem foram substituídas por modelos vazios; configure OAuth pela interface, sem incluí-las no repositório.
+Na 1.4.0, o build usava o webpack.super.cjs da antiga árvore do Floccus e copiava JS e CSS para a extensão. A compilação atual consta no [guia de desenvolvimento](../README.md#desenvolvimento-e-testes). O HTML da época era sync/html/options.html. As credenciais JSON da origem foram substituídas por modelos vazios; configure OAuth pela interface, sem incluí-las no repositório.
 
 Versão 1.4.1: largura e bordas compartilhadas entre cabeçalho, conexão, cartões, assistente e opções; controles superiores agrupados; campos contidos e layout responsivo.
 
