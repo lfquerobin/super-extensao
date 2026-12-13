@@ -2,6 +2,7 @@
 const SuperCleanup = (() => {
   "use strict";
   const local = chrome.storage.local;
+  const moduleKey = SuperModules.key("cleanup");
   const categories = {
     history: "browsingHistory",
     cache: "cache",
@@ -243,6 +244,26 @@ const SuperCleanup = (() => {
       if (step.options.excludeOrigins) item.scope = "exclude";
       else if (step.options.origins) item.scope = "include";
       await local.set({ activeCleanupReport: report });
+      // Desativar o módulo pode iniciar a parada enquanto uma etapa anterior
+      // ainda está no navegador. Confira os dois estados após o último await.
+      const current = await local.get({ [moduleKey]: true, enabled: true, paused: false });
+      if (
+        !SuperModuleHost.isEnabled("cleanup") ||
+        current[moduleKey] !== true ||
+        (trigger !== "manual" && (current.enabled !== true || current.paused))
+      ) {
+        for (const entry of report.items) {
+          if (entry.status === "running" || entry.status === "pending") entry.status = "skipped";
+        }
+        if (report.items.every(entry => entry.status === "skipped")) {
+          await local.set({ activeCleanupReport: null });
+        } else {
+          report.status = report.items.some(entry => entry.status === "completed") ? "partial" : "failed";
+          report.finishedAt = Date.now();
+          await finishCleanupReport(report, reports);
+        }
+        return skip;
+      }
       try {
         await removeCleanupStep(step);
         item.status = "completed";

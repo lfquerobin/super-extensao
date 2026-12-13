@@ -31,7 +31,7 @@ function worker(initial = {}, beforeWrite) {
     windows: {async getAll() { return state.windows || []; }, async create() { return {id:50}; }, onCreated:event('created'), onRemoved:event('removed')},
     runtime: {onStartup:event('startup'), onInstalled:event('installed'), onMessage:event('message'), getURL: x => x},
     action: {async setBadgeText() {}, async setBadgeBackgroundColor() {}},
-    alarms: {async clear() {}, create() {}, onAlarm:event('alarm')},
+    alarms: {async getAll() { return []; }, async clear() {}, create() {}, onAlarm:event('alarm')},
     notifications: {async create(id, options) { notifications.push({id, options}); }, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
     i18n: {getMessage: key => key}
   };
@@ -119,6 +119,38 @@ test('automação desativada, pausada ou com janela reaberta não exclui dados',
     assert.equal(result.cleared, false); assert.equal(w.calls.length, 0);
   }
 });
+test('módulo desligado ignora fechamento e reinício mesmo com limpeza pendente e cookies selecionados', async () => {
+  const w = worker({'superModules:cleanup':false, clearCookies:true, clearLocalStorage:true,
+    pendingSession:{id:'old'}, pendingClear:true, lastExitTime:123});
+  w.listeners.removed(1);
+  await w.context.SuperModuleHost.ready;
+  await new Promise(resolve => setImmediate(resolve));
+  const reopened = worker(plain(w.state));
+  reopened.listeners.created({id:2, type:'normal'});
+  reopened.listeners.startup();
+  await reopened.context.SuperModuleHost.ready;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.calls.length + reopened.calls.length, 0);
+  assert.equal(reopened.state.pendingSession.id, 'old');
+});
+
+test('desativar entre etapas preserva os dados de login e registra o que já foi apagado', async () => {
+  for (const key of ['superModules:cleanup', 'enabled']) {
+    const w = worker({clearCookies:true, clearLocalStorage:true}, update => {
+      if (update.activeCleanupReport?.items.some(item => item.status === 'completed'))
+        w.state[key] = false;
+    });
+    const result = await vm.runInContext('SuperCleanup.requestClear("startup")', w.context);
+    assert.equal(result.cleared, false);
+    assert.equal(w.calls.length, 1);
+    assert.deepEqual(plain(w.calls[0].data), {history:true});
+    const report = w.state.cleanupReports.at(-1);
+    assert.equal(report.status, 'partial');
+    assert.equal(report.items.find(item => item.type === 'cookies').status, 'skipped');
+    assert.equal(w.state.activeCleanupReport, null);
+  }
+});
+
 test('limpeza manual funciona durante pausa e usa as exceções confirmadas', async () => {
   const w = worker({paused:true, enabled:false});
   const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{...defaults, clearCookies:true, excludedSites:['keep.example']}}, {}, resolve));
