@@ -1,5 +1,20 @@
 # Validação da Super Extensão
 
+## Resultado da 1.9.52
+
+Repetimos a matriz do popup no Chromium 156 em Docker sem rede e no Helium 159.0.8154.58 no Windows, com perfis temporários. Em cada navegador, combinamos dez painéis, dois idiomas, os temas claro e escuro e quatro tamanhos (520 × 600, 440 × 580, 360 × 360 e 320 × 360). Cada combinação representa uma medição de layout da página da extensão.
+
+| Medição | Chromium no Docker | Helium |
+| --- | ---: | ---: |
+| Combinações com painel, idioma e tema esperados | 160/160 | 160/160 |
+| Rótulos de navegação sobrepostos ou com excesso de largura acima de 2 px | 0 | 0 |
+| Combinações com rolagem horizontal no corpo ou no painel principal | 0 | 0 |
+| Altura do painel de sincronização em 320 × 360 após mudar preferências e abrir o painel | 163 px | 163 px |
+
+Nos dois navegadores, a troca de Geral para Abas voltou de 230 px ao topo. O foco voltou ao controle de pausa depois da escolha de duração. Ao abrir o editor da Nova guia, o foco entrou no diálogo e permaneceu nele nas seis tabulações verificadas. O teste nativo de extensão agora mede também a largura dos botões e o foco no editor.
+
+No Edge 159.0.4402.55 passaram as verificações da extensão, de 16 widgets e cinco fundos offline e da atualização a partir da 1.9.46. Os testes de fila e falhas dos interruptores da VPN, de consulta periódica da página bloqueada e de escolha de pasta usaram serviços simulados. A rolagem do formulário do mapa foi verificada por regras CSS. Não foram usados perfis pessoais, contas externas nem tráfego real da VPN.
+
 ## Resultado da 1.9.51
 
 Foram recompilados os templates, a Sincronização, a interface da VPN, os estilos dos painéis e a Nova guia. Passaram os 770 testes da raiz, os 39 da Nova guia, a conferência dos [componentes compartilhados](ui-components.md) e a integridade de 69 arquivos. Há testes para as variantes de aviso, entrada de senha, edição de texto com IME, gravação automática, erro de validação sem nova tentativa e prevenção de controles duplicados.

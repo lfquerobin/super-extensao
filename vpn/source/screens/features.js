@@ -4,12 +4,15 @@ import {domainEditorMarkup} from "../../../ui/domain-editor.js";
 import {bookmarkImporterMarkup} from "../../../ui/bookmark-importer.js";
 import {asyncStateMarkup, savePresentation} from "../../../ui/async-state.js";
 export function createFeaturesView({model, t, invalidSplit}) {
-  function feedback(state, action, idle = "") {
-    const {text, role, retry} = savePresentation(state, {saving: t("saving"), saved: t("saved"), idle});
+  function feedback(state, action, idle = "", feature = "") {
+    const {text, role, retry} = savePresentation(state, {
+      saving: t("saving"), saved: t(feature ? "preferenceSaved" : "saved"), idle,
+    });
     if (!text) return "";
+    const attributes = feature ? `data-retry-feature="${feature}" aria-label="${e(t("retry") + " · " + t(feature))}"` : "";
     return `<ui-actions class="vpn-save-row">
-      <span role="${role}" class="ui-inline-status" data-pending="${Boolean(state.dirty)}">${e(text)}</span>
-      ${retry ? `<ui-button data-action="${action}">${e(t("retry"))}</ui-button>` : ""}
+      <span role="${role}" class="ui-inline-status" data-pending="${Boolean(state.dirty)}">${feature ? `<ui-sr>${e(t(feature))} </ui-sr>` : ""}${e(text)}</span>
+      ${retry ? `<ui-button data-action="${action}" ${attributes}>${e(t("retry"))}</ui-button>` : ""}
     </ui-actions>`;
   }
   function bookmarkMarkup() {
@@ -35,21 +38,22 @@ export function createFeaturesView({model, t, invalidSplit}) {
       .map((key) => {
         const config = features[key];
         const mandatory = key === "preventWebrtcLeak";
-        const enabled = mandatory || (key === "reconnectFastest" ? model.reconnectDraft ?? config.enabled : config.enabled);
+        const edit = !mandatory && config.controllable && model.featureEdits.get(key);
+        const state = edit?.state;
+        const dirty = Boolean(state?.saving || state?.error);
+        const enabled = mandatory || (dirty ? edit.draft : config.enabled);
+        const status = !pending && state ? feedback({
+          saving: state.saving, dirty, saved: state.value === config.enabled,
+          error: state.error ? t("preferenceFailed") : "",
+        }, key === "reconnectFastest" ? "retry-reconnect" : "retry-feature", "", key) : "";
         const help = pending ? t("featuresLoading") : mandatory || config.controllable ? t(key + "Help")
           : key === "secureCore" && model.snapshot.account?.tier === 0 ? t("paid") : t("managed");
         return `<ui-toggle class="vpn-toggle">
           <span><strong>${e(t(key))}</strong><small>${e(help)}</small></span>
           <ui-switch data-feature="${key}" ${enabled ? "checked" : ""} ${pending || model.busy || mandatory || !config.controllable ? "disabled" : ""} />
-        </ui-toggle>`;
+        </ui-toggle>${status}`;
       })
       .join("");
-    const reconnectStatus = model.reconnectStatus || {};
-    const reconnectFeedback = feedback({
-      saving: reconnectStatus.saving,
-      error: reconnectStatus.error ? t("saveFailed") : "",
-      saved: reconnectStatus.value !== undefined,
-    }, "retry-reconnect");
     const rulesFeedback = feedback({
       saving: model.splitSaving, saved: model.saved, dirty: model.dirty,
       invalid: invalidSplit() ? t("includeEmpty") : "",
@@ -65,7 +69,7 @@ export function createFeaturesView({model, t, invalidSplit}) {
     });
     return `${resourceStatus}
       <ui-card as="section" class="vpn-card vpn-toggles">
-        <h2>${e(t("features"))}</h2>${toggles}${reconnectFeedback}
+        <h2>${e(t("features"))}</h2>${toggles}
       </ui-card>
       <ui-card as="section" class="vpn-card">
         <h2>${e(t("split"))}</h2><p class="vpn-note">${e(t("splitHelp"))}</p>

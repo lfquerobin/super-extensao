@@ -46,8 +46,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     saved: false,
     splitSaving: false,
     splitError: false,
-    reconnectDraft: undefined,
-    reconnectStatus: {},
+    featureEdits: new Map(),
   };
   let hydrated = false;
   let disposed = false,
@@ -96,15 +95,48 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     model.saved = false;
     model.splitError = false;
   };
-  const reconnectSave = createAutoSave({
-    write: async value => {
-      model.snapshot.features = await engine.setToggle('reconnectFastest', value);
-    },
-    onState(state) {
-      model.reconnectStatus = state;
-      render();
-    },
-  });
+  // Each preference keeps its own last draft and retry. Serialize calls to the
+  // shared bridge because each one returns a snapshot of all preferences.
+  let featureQueue = Promise.resolve();
+  function canEditFeature(key) {
+    const config = model.snapshot.features?.[key];
+    return key !== "preventWebrtcLeak" && model.snapshot.signedIn &&
+      model.snapshot.featuresReady !== false && config?.available && config.controllable;
+  }
+  function editFeature(key, value) {
+    if (!canEditFeature(key)) return;
+    let edit = model.featureEdits.get(key);
+    if (!edit) {
+      edit = {};
+      model.featureEdits.set(key, edit);
+      const current = () => model.featureEdits.get(key) === edit;
+      edit.save = createAutoSave({
+        write(next) {
+          const task = featureQueue.then(async () => {
+            if (!current()) return;
+            if (!canEditFeature(key)) throw Error("VpnFeatureUnavailable");
+            const features = await engine.setToggle(key, next);
+            if (current() && canEditFeature(key))
+              model.snapshot.features = { ...model.snapshot.features, [key]: features[key] };
+          });
+          featureQueue = task.catch(() => {});
+          return task;
+        },
+        onState(state) {
+          if (!current() || disposed) return;
+          edit.state = state;
+          if (state.error) {
+            model.connectionUncertain ||= uncertainError(state.error);
+            model.networkBlocked ||= blockedError(state.error);
+          }
+          render();
+        },
+      });
+    }
+    edit.draft = value;
+    void edit.save.set(value);
+  }
+  const flushFeatures = () => Promise.all([...model.featureEdits.values()].map(edit => edit.save.flush()));
   const autoSave = createAutoSave({
     write: config => engine.saveSplit(config),
     onState(state) {
@@ -161,6 +193,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       ? document.activeElement
       : null;
     const focusKey = focused?.getAttribute("data-field");
+    const featureKey = focused?.dataset.feature || focused?.dataset.retryFeature;
     const selection =
       focused && "selectionStart" in focused
         ? [focused.selectionStart, focused.selectionEnd]
@@ -229,7 +262,10 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
         ?.querySelector("summary")
         .focus({ preventScroll: true });
     }
-    if (focusKey) {
+    if (featureKey) {
+      [...root.querySelectorAll("[data-feature]")].find(input => input.dataset.feature === featureKey)
+        ?.focus({ preventScroll: true });
+    } else if (focusKey) {
       const element = [...root.querySelectorAll("[data-field]")].find(
         (input) => input.dataset.field === focusKey,
       );
@@ -288,6 +324,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
           restoreRules();
           return;
         }
+        if (!snapshot.signedIn) model.featureEdits.clear();
         model.snapshot = snapshot;
         if (stateRevision === revision) {
           model.state = snapshot.state || { state: "disconnected" };
@@ -335,7 +372,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   async function navigate(page) {
     if (!pages.includes(page)) return;
     await autoSave.flush();
-    await reconnectSave.flush();
+    await flushFeatures();
     if (disposed || model.dirty) return;
     initialScroll = undefined;
     model.page = page;
@@ -400,10 +437,15 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       void saveRules();
       return;
     }
-    if (action === "retry-reconnect") { void reconnectSave.retry(); return; }
+    if (button.dataset.retryFeature) {
+      const key = button.dataset.retryFeature;
+      if (canEditFeature(key)) void model.featureEdits.get(key)?.save.retry();
+      return;
+    }
     if (action === "retry-rules") { if (model.splitError && !invalidSplit()) void autoSave.retry(); return; }
     if (action === "confirm-signout") {
       await autoSave.flush();
+      await flushFeatures();
       if (model.dirty) return;
       const revision = stateRevision;
       if (model.busy || !await confirmAction(root.ownerDocument, t("confirmSignOut"), {
@@ -413,6 +455,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       void run(async () => {
         await engine.signOut();
         if (disposed) return;
+        model.featureEdits.clear();
         model.snapshot = {signedIn: false}; resetImporter(); model.state = {state: "disconnected"}; model.dirty = false; stopChecking();
       });
       return;
@@ -495,18 +538,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     }
     if (field === "subdomains") model.subdomains = event.target.checked;
     const feature = event.target.dataset.feature;
-    if (feature === 'reconnectFastest') {
-      model.reconnectDraft = event.target.checked;
-      void reconnectSave.set(model.reconnectDraft);
-      return;
-    }
-    if (feature)
-      void run(async () => {
-        model.snapshot.features = await engine.setToggle(
-          feature,
-          event.target.checked,
-        );
-      });
+    if (feature && !event.target.disabled) editFeature(feature, event.target.checked);
   };
   const submit = event => {
     if (event.target.matches('[data-split]')) event.preventDefault();
@@ -538,6 +570,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       if (data.state === "connecting") startChecking();
       else stopChecking();
       if (data.state === "logged-out") {
+        model.featureEdits.clear();
         model.snapshot = { signedIn: false };
         resetImporter();
         model.dirty = false;

@@ -63,7 +63,8 @@ function DataActions() {
         if (active.current?.picker === picker) busy(false);
       }
     };
-    document.body.append(picker);
+    // The document outside the modal editor is inert during file selection.
+    (document.querySelector("dialog.Settings[open]") ?? document.body).append(picker);
     picker.click();
   }
 
@@ -79,23 +80,22 @@ function DataActions() {
 }
 
 export default function Settings() {
-  const { t, Logo, toggleSettings } = useEditor();
-  React.useEffect(() => {
-    function close(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!document.querySelector("dialog[open]")) toggleSettings();
-    }
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [toggleSettings]);
-  return <div className="Settings">
-    <a className="fullscreen" onClick={toggleSettings} aria-label={t("Close")} />
-    <aside className="plane" aria-label={t("Settings")}>
-      <Logo />
+  const { t, Logo, Icon, ui, toggleSettings } = useEditor();
+  return <ui.UiDialog className="Settings" aria-label={t("Settings")} onDismiss={toggleSettings}
+    onKeyDownCapture={event => {
+      if (event.key === "Escape" && (event.nativeEvent.isComposing || event.defaultPrevented ||
+          event.ctrlKey || event.metaKey || event.altKey)) event.stopPropagation();
+    }}>
+    <div className="plane">
+      <header className="editor-heading">
+        <Logo />
+        <ui.UiButton className="ui-button-secondary ui-button-icon" aria-label={t("Close")}
+          title={t("Close")} onClick={toggleSettings}><Icon name="x" /></ui.UiButton>
+      </header>
       <BackgroundOptions />
       <WidgetList />
       <Preferences />
       <DataActions />
-    </aside>
-  </div>;
+    </div>
+  </ui.UiDialog>;
 }

@@ -11,6 +11,7 @@ import { AsyncState } from "../../ui/async-state";
 
 type Control<P> = React.ComponentType<P & { as?: string }>;
 export interface EditorUi {
+  UiDialog: React.ComponentType<React.DialogHTMLAttributes<HTMLDialogElement> & { onDismiss(): void }>;
   UiInput: Control<React.InputHTMLAttributes<HTMLInputElement>>;
   UiSelect: Control<React.SelectHTMLAttributes<HTMLSelectElement>>;
   UiButton: Control<React.ButtonHTMLAttributes<HTMLButtonElement>>;

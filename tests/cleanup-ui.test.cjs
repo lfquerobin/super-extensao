@@ -1,6 +1,37 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {fixture,tick}=require('./popup-fixture.cjs');
+test('a troca de seção reinicia a rolagem e as ações de pausa devolvem o foco ao botão visível', async t => {
+  const f = await fixture();
+  t.after(f.close);
+  const main = f.d.querySelector('main');
+  const byId = id => f.d.getElementById(id);
+  main.scrollTop = 230;
+  byId('tab-tabs').click();
+  assert.equal(main.scrollTop, 0);
+  byId('tab-cleanup').click();
+  const toggle = byId('pauseToggle');
+  const duration = f.d.querySelector('[data-duration="30"]');
+  toggle.click();
+  duration.focus();
+  duration.dispatchEvent(new f.w.KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
+  assert.equal(f.d.activeElement, toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(f.requests.length, 0);
+  toggle.click();
+  duration.focus();
+  duration.click();
+  await tick();
+  assert.equal(f.d.activeElement, toggle);
+  assert.ok(byId('pauseMenu').hidden);
+  await f.w.chrome.storage.local.set({paused:true, pauseUntil:null});
+  await tick();
+  byId('resume').focus();
+  await f.w.chrome.storage.local.set({paused:false});
+  await tick();
+  assert.equal(f.d.activeElement, toggle);
+  assert.ok(byId('pauseRow').hidden);
+});
 test('o popup mantém interruptores rotulados e o vínculo entre filtro, título e ajuda após a geração', async () => {
   const f = await fixture();
   try {

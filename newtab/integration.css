@@ -12,10 +12,12 @@ html,body {background:var(--bg);}
 /* Scope project styling to the configuration panel, preserving widget and
    background customization on the dashboard itself. */
 .Settings {--se-bg:var(--bg);--se-surface:var(--surface);--se-raised:var(--raised);--se-text:var(--text);--se-muted:var(--muted);--se-line:var(--line);--se-accent:var(--accent);--se-accent-bg:var(--accent-bg);color:var(--se-text);font:13px/1.55 system-ui,"Segoe UI",sans-serif;}
-#root > .Settings {position:fixed;inset:0;z-index:30;}
-#root > .Settings > a.fullscreen {background:#12101599;backdrop-filter:blur(4px);}
-.Settings .plane {box-sizing:border-box;position:fixed;inset:12px auto 12px 12px;width:min(460px,calc(100vw - 24px));max-width:none;height:auto;padding:20px;background:var(--se-bg);border:1px solid var(--se-line);border-radius:16px;box-shadow:0 20px 70px #0005;scrollbar-width:thin;scrollbar-color:var(--se-line) transparent;color-scheme:inherit;}
-.Settings .Logo.super-brand {display:flex;align-items:center;gap:12px;margin:0 0 24px;padding:4px 0 20px;border-bottom:1px solid var(--se-line);text-align:left;line-height:1.3;}
+dialog.Settings {box-sizing:border-box;position:fixed;inset:12px auto 12px 12px;margin:0;width:min(460px,calc(100vw - 24px));max-width:none;height:calc(100dvh - 24px);max-height:none;padding:0;background:var(--se-bg);border:1px solid var(--se-line);border-radius:16px;box-shadow:0 20px 70px #0005;color-scheme:inherit;overflow:hidden;}
+dialog.Settings::backdrop {background:#12101599;backdrop-filter:blur(4px);}
+.Settings .plane {height:100%;padding:20px;}
+.Settings .editor-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin-bottom:24px;padding:4px 0 20px;border-bottom:1px solid var(--se-line);}
+.Settings .editor-heading .ui-button {flex:none;}
+.Settings .Logo.super-brand {display:flex;align-items:center;gap:12px;min-width:0;overflow-wrap:anywhere;margin:0;text-align:left;line-height:1.3;}
 .Settings .super-brand img {display:block;flex-shrink:0;}
 .Settings .super-brand strong {display:block;color:var(--se-text);font-size:19px;font-weight:700;letter-spacing:-.4px;}
 .Settings .super-brand span {display:block;margin-top:4px;color:var(--se-muted);font-size:12px;font-weight:400;}

@@ -6,6 +6,27 @@ const ts = require('typescript');
 const root = path.join(__dirname, '..', 'newtab');
 const catalog = require('../newtab/src/locales/ui-pt-BR.json');
 
+test('bookmark forms and notices can scroll within the available height below the map header', () => {
+  const postcss = require('../vpn/node_modules/postcss');
+  const stylesheet = path.join(root, 'src/plugins/widgets/bookmarkMap/BookmarkMap.css');
+  const css = postcss.parse(fs.readFileSync(stylesheet, 'utf8'));
+  const declarations = selector => {
+    const result = {};
+    css.walkRules(rule => {
+      if (rule.selectors.includes(selector)) rule.walkDecls(decl => { result[decl.prop] = decl.value; });
+    });
+    return result;
+  };
+  const top = declarations('.bm-editor').top;
+  assert.equal(top, declarations('.bm-notice').top);
+  for (const name of ['.bm-editor.ui-card', '.bm-notice']) {
+    const styles = declarations(name);
+    assert.equal(styles['max-height'], 'calc(100dvh - ' + top + ' - var(--space-3))');
+    assert.equal(styles.overflow, 'auto');
+    assert.equal(styles['overscroll-behavior'], 'contain');
+  }
+});
+
 test('disabled new tab loads the shared theme and controls through one stylesheet chain', async () => {
   const { JSDOM } = require('jsdom');
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { runScripts: 'outside-only' });

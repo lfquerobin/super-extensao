@@ -4,31 +4,13 @@
     <div>
       <h3 class="text-h6">{{ t("LabelLocaltarget") }}</h3>
       <p class="caption">{{ t("DescriptionLocaltarget") }}</p>
-      <SyncRadioGroup :value="mode" @input="mode = $event" column>
-        <SyncRadio value="folder">
-          <template #label>
-            {{ t("LabelLocalfolder") }}
-            <SyncTextField
-              outlined
-              dense
-              :value="path" @input="path = $event"
-              class="ms-2"
-              readonly
-              :aria-label="t('LabelLocalfolder')"
-              @click="onTriggerFinder"
-            >
-              <template #append>
-                <SyncIcon
-                  color="blue darken-1"
-                  aria-hidden="true"
-                  @click="onTriggerFinder"
-                >
-                  mdi-folder
-                </SyncIcon>
-              </template>
-            </SyncTextField>
-          </template>
-        </SyncRadio>
+      <SyncRadioGroup :aria-label="t('LabelLocaltarget')" :value="mode" @input="mode = $event" column>
+        <SyncRadio :label="t('LabelLocalfolder')" value="folder" />
+        <UiButton class="sync-folder-picker" aria-haspopup="dialog"
+          :aria-label="t('LabelLocalfolder') + ' ' + path" @click="onTriggerFinder">
+          <SyncIcon aria-hidden="true">mdi-folder</SyncIcon>
+          <span>{{ path }}</span>
+        </UiButton>
         <div class="caption ms-8 mb-6">
           {{ t("DescriptionLocalfolder") }}
         </div>
@@ -97,6 +79,7 @@ export default {
       if (encoded && this.value === root) this.path = decodeURIComponent(encoded) + "/";
     },
     async onTriggerFinder() {
+      if (this.finder && this.folderLoading) return;
       this.selectedLocalRoot = this.value === "tabs" ? "" : this.value;
       this.finder = true;
       const revision = ++this.folderRevision;

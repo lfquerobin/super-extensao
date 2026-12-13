@@ -31,7 +31,7 @@
     <div id="vpnSubmenu" class="module-submenu" hidden=""></div>
   </div>
   <main>
-    <div id="themeSave"></div><div id="languageSave"></div>
+    <div id="preferenceFeedback"><div id="themeSave"></div><div id="languageSave"></div></div>
     <ui-notice id="error" class="message ui-notice-error" role="alert" hidden="" as="div"></ui-notice>
     <!-- include:popup/modules.html -->
     <!-- include:popup/cleanup.html -->
@@ -46,10 +46,11 @@
     <div id="popupStatus" aria-live="polite"></div>
     <!-- include:popup/footer.html -->
   </main>
+  <div id="popupHeightSave"></div>
   <div id="popupResize" role="separator" tabindex="0" aria-label="Ajustar altura do popup" aria-orientation="horizontal" aria-valuemin="360" aria-valuemax="600" aria-valuenow="580" title="Arraste para ajustar a altura. Use ↑ e ↓ ou dê dois cliques para restaurar." data-i18n-title="uiDragtoresizeUseand9c407" data-i18n-aria-label="uiAdjustpopupheight48122"></div>
   <script src="ui.js"></script><script src="preferences.js"></script><script src="i18n.js"></script>
-  <script src="popup-resize.js"></script>
   <script src="ui/async-state.js"></script><script src="ui/autosave.js"></script>
+  <script src="popup-resize.js"></script>
   <script src="modules.js"></script><script src="modules-popup.js"></script>
   <script src="popup-panels.js"></script>
   <script src="rules.js"></script>

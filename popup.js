@@ -55,9 +55,23 @@ function serializeMutation(action) {
 }
 // Coalesce by field (or domain), never by replacing a whole settings object.
 // A successful batch acknowledges only the exact entries it captured.
+let latestPreference, dismissPreferenceSuccess;
 function draftSaver(section, write, label) {
   const draft = new Map();
+  const preference = section === "theme" || section === "language";
   let revision = 0, state, dismiss;
+  function clearSuccess() {
+    if (!state || state.saving || state.error) return;
+    clearTimeout(dismiss);
+    state = undefined;
+    $(section + "Save").replaceChildren();
+    if (dismissPreferenceSuccess === clearSuccess) dismissPreferenceSuccess = undefined;
+  }
+  function beginEdit() {
+    if (!preference) return;
+    dismissPreferenceSuccess?.();
+    latestPreference = section;
+  }
   function render() {
     if (!state) return;
     const {saving, error} = state;
@@ -66,7 +80,7 @@ function draftSaver(section, write, label) {
     const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t(key);
     SuperAsyncState.renderAsyncState($(section + "Save"), {
       kind, text, retry: kind === "error" ? SuperI18n.t("uiModulesRetry") : ""
-    }, () => queue.retry());
+    }, () => { beginEdit(); queue.retry(); });
   }
   const queue = SuperAutoSave.createAutoSave({
     async write() {
@@ -78,18 +92,18 @@ function draftSaver(section, write, label) {
     onState(next) {
       state = next;
       clearTimeout(dismiss);
-      render();
       if (!state.saving && !state.error) {
-        dismiss = setTimeout(() => {
-          state = undefined;
-          $(section + "Save").replaceChildren();
-        }, 3000);
+        if (preference && section !== latestPreference) return clearSuccess();
+        if (preference) dismissPreferenceSuccess = clearSuccess;
+        dismiss = setTimeout(clearSuccess, 3000);
       }
+      render();
     }
   });
   SuperI18n.watch(render);
   return {
     set(patch) {
+      beginEdit();
       for (const [key, value] of Object.entries(patch)) draft.set(key, {value});
       return queue.set(++revision);
     },
@@ -132,6 +146,7 @@ function activateTab(tab, persist = true) {
   if (!NAV_TABS.includes(tab)) tab = "cleanup";
   const module = CLEANUP_TABS.includes(tab) ? 'cleanup' : tab;
   if (module !== 'modules' && globalThis.SuperModulesUI && !SuperModulesUI.isEnabled(module)) tab = 'modules';
+  const changed = document.body.dataset.activeTab !== tab;
   document.body.dataset.activeTab = tab;
   const isCleanup = CLEANUP_TABS.includes(tab);
   if (isCleanup) lastCleanupTab = tab;
@@ -149,6 +164,10 @@ function activateTab(tab, persist = true) {
     $("tab-" + name).setAttribute("aria-pressed", String(name === tab));
   }
   renderNotice();
+  if (changed) {
+    dismissPreferenceSuccess?.();
+    document.querySelector("body > main").scrollTop = 0;
+  }
   if (persist) chrome.storage.local.set({popupView:{tab, lastCleanupTab}}).catch(showError);
   document.dispatchEvent(new CustomEvent("super-extension:panel-selected", {detail:tab}));
 }
@@ -224,9 +243,17 @@ async function refreshReport() {
     $("reportDetail").textContent = SuperI18n.text("Por padrão, somente o histórico será apagado.");
   }
 }
+function showPauseChoices(open) {
+  const menu = $("pauseMenu");
+  const toggle = $("pauseToggle");
+  if (!open && menu.contains(document.activeElement)) toggle.focus();
+  menu.hidden = !open;
+  toggle.setAttribute("aria-expanded", String(open));
+}
 async function refreshPause() {
   const {paused, pauseUntil} = await chrome.storage.local.get(DEFAULTS);
   const active = paused && (!pauseUntil || Date.parse(pauseUntil) > Date.now());
+  if (!active && $("pauseRow").contains(document.activeElement)) $("pauseToggle").focus();
   $("pauseRow").hidden = !active;
   $("pauseStatus").textContent = pauseUntil ? SuperI18n.t("uiPausedUntil",{time:new Date(pauseUntil).toLocaleString(SuperI18n.locale)}) : SuperI18n.text("Pausada até você retomar");
 }
@@ -457,9 +484,11 @@ async function init() {
     Object.entries(preset).forEach(([key, value]) => { $(key).checked = value; });
     refreshPresets();
   })));
-  $("pauseToggle").addEventListener("click", () => {
-    $("pauseMenu").hidden = !$("pauseMenu").hidden;
-    $("pauseToggle").setAttribute("aria-expanded", String(!$("pauseMenu").hidden));
+  $("pauseToggle").addEventListener("click", () => showPauseChoices($("pauseMenu").hidden));
+  $("pauseMenu").addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    showPauseChoices(false);
   });
   document.querySelectorAll("[data-duration]").forEach(button => button.addEventListener("click", handle(async () => {
     let duration = Number(button.dataset.duration);
@@ -468,7 +497,7 @@ async function init() {
       duration = Math.max(1, Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate()+1) - now) / 60000));
     }
     await message({action:"pause", duration});
-    $("pauseMenu").hidden = true; $("pauseToggle").setAttribute("aria-expanded", "false");
+    showPauseChoices(false);
     await refreshPause();
   })));
   $("resume").addEventListener("click", handle(async () => { await message({action:"resume"}); await refreshPause(); }));

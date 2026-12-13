@@ -104,6 +104,26 @@ body[data-active-tab="tabs"] > main > footer,
 body[data-active-tab="sync"] #popupStatus,
 body[data-active-tab="vpn"] #popupStatus {display:none!important;}
 #popupStatus:empty {display:none;}
+#popupHeightSave:empty, #preferenceFeedback:not(:has(.ui-async-state)) { display:none; }
+#popupHeightSave, #preferenceFeedback {
+  flex:none;
+  max-height: min(76px, 18dvh);
+  overflow-y:auto;
+}
+#popupHeightSave { padding-inline:12px; }
+:is(#popupHeightSave, #preferenceFeedback) .ui-async-state {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--space-2);
+  margin:4px 0;
+  padding:4px 8px;
+  font-size:var(--font-description);
+}
+:is(#popupHeightSave, #preferenceFeedback) .ui-async-state > button {
+  margin:0;
+  flex-shrink:0;
+}
 
 /* One fixed submenu style for cleanup, sync and VPN. */
 .sub-nav .tab {border-radius:var(--control-radius);font-weight:600;line-height:1.5;}
@@ -115,9 +135,9 @@ body[data-active-tab="vpn"] #popupStatus {display:none!important;}
 /* Flex/grid children must shrink within the popup instead of growing its scroll width. */
 body > main, #panel-vpn, #panel-sync { min-width: 0; max-width: 100%; overflow-x: hidden; }
 
-/* Short labels keep all cleanup tabs on one row. */
-#cleanupSubmenu { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-#cleanupSubmenu .tab { min-width: 0; white-space: nowrap; }
+/* Give each translated label its natural width before wrapping a whole tab. */
+#cleanupSubmenu { flex-wrap:wrap; }
+#cleanupSubmenu .tab { flex:1 0 auto; max-width:100%; white-space:normal; }
 #cleanupActions { display: grid; gap: var(--space-3); }
 #cleanupActions[hidden] { display: none; }
 body:not([data-active-tab="cleanup"]) > main > #cleanupFooter { display: none !important; }
@@ -143,7 +163,6 @@ body:not([data-active-tab="cleanup"]) > main > #cleanupFooter { display: none !i
   }
   .popup-navigation .tab { padding: 6px 3px; }
   .sub-nav { margin-inline: 0; }
-  #cleanupSubmenu { grid-template-columns: repeat(5, auto); }
   .module-submenu .tab { flex: 1 1 auto; overflow-wrap: normal; }
   .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .presets .ui-button { padding-inline: 6px; }
@@ -155,5 +174,18 @@ body:not([data-active-tab="cleanup"]) > main > #cleanupFooter { display: none !i
   body > header { flex-direction: column; align-items: stretch; gap: 4px; }
   .brand p { display: inline; margin-left: 8px; }
   .brand h1 { display: inline; }
-  #cleanupSubmenu .tab { white-space: normal; overflow-wrap: normal; }
+  .popup-navigation .tab { font-size:var(--font-description); padding:5px 2px; }
+  .main-nav .tab { white-space:normal; }
+  #cleanupSubmenu { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); }
+  #cleanupSubmenu .tab { grid-column:span 2; }
+  #cleanupSubmenu .tab:nth-child(n+4) { grid-column:span 3; }
+}
+@media (max-height: 440px) and (max-width: 499px) {
+  body > header { flex-direction:row; align-items:center; padding-block:5px; }
+  .brand { min-width:0; }
+  .brand h1 { font-size:14px; overflow-wrap:anywhere; }
+  .brand p { display:none; }
+  .brand-icon { width:22px; height:22px; }
+  body > header .ui-header-controls { grid-auto-columns: minmax(82px, auto); }
+  .popup-navigation .tab { padding-block:4px; }
 }

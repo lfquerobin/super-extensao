@@ -394,6 +394,8 @@ export const messages = {
   },
   autoSaved: {"pt-BR": "Salvo automaticamente", en: "Saved automatically"},
   saving: {"pt-BR": "Salvando…", en: "Saving…"},
+  preferenceSaved: {"pt-BR": "Preferência salva.", en: "Preference saved."},
+  preferenceFailed: {"pt-BR": "Não foi possível aplicar esta preferência.", en: "Could not apply this preference."},
   saveFailed: {"pt-BR": "Não foi possível aplicar as regras. Tente novamente.", en: "Could not apply the rules. Try again."},
   save: {
     "pt-BR": "Salvar regras",

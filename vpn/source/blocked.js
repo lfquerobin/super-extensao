@@ -91,6 +91,7 @@ export function mountProtection(
     snapshot,
     busy = false,
     checking = false,
+    polling = false,
     disposed = false,
     revision = 0,
     notice = "",
@@ -114,10 +115,15 @@ export function mountProtection(
     <ui-actions><ui-button class="ui-button-danger" id="release"></ui-button></ui-actions>
     <p class="muted" id="note"></p>`);
   find("open").href = chrome.runtime.getURL("popup.html") + "#vpn";
+  function setText(id, text) {
+    const node = find(id);
+    if (node.textContent !== text) node.textContent = text;
+  }
   function render() {
     if (disposed) return;
+    const focused = root.ownerDocument.activeElement;
     const status = snapshot?.status || "unconfirmed";
-    root.dataset.status = status;
+    if (root.dataset.status !== status) root.dataset.status = status;
     for (const id of [
       "brand",
       "retry",
@@ -128,20 +134,20 @@ export function mountProtection(
       "release",
       "note",
     ])
-      find(id).textContent = t(id);
-    find("title").textContent = t(!snapshot && checking ? "checking" : status);
-    find("help").textContent = t(status + "Help");
+      setText(id, t(id));
+    setText("title", t(!snapshot && checking ? "checking" : status));
+    setText("help", t(status + "Help"));
     const reason =
       snapshot?.status === "blocked" ? messages[snapshot.reason] : undefined;
-    find("reason").textContent = reason ? reason[locale] || reason.en : "";
-    find("notice").textContent = notice
+    setText("reason", reason ? reason[locale] || reason.en : "");
+    setText("notice", notice
       ? t(notice)
       : status === "blocked"
         ? t(snapshot.retryAvailable ? "waiting" : "unavailable")
-        : "";
-    find("error").textContent = error
+        : "");
+    setText("error", error
       ? messages[error]?.[locale] || messages[error]?.en || t("failed")
-      : "";
+      : "");
     find("retry").hidden = status !== "blocked" || !snapshot.retryAvailable;
     find("retry").disabled = busy || checking;
     find("connectFastest").hidden = find("retry").hidden || !snapshot.signedIn;
@@ -149,16 +155,19 @@ export function mountProtection(
     find("return").hidden = !target || status !== "connected";
     find("return").disabled = busy || checking;
     find("destination").hidden = !target;
-    find("destination").textContent = target
+    setText("destination", target
       ? t("destination") + target.host
-      : "";
+      : "");
     find("refresh").disabled = busy || checking;
     find("release").hidden = status === "connected" || status === "released";
     find("release").disabled = busy || checking;
 
     root.setAttribute("aria-busy", String(busy || checking));
     root.ownerDocument.documentElement.lang = locale;
-    root.ownerDocument.title = t("brand") + " — " + t(status);
+    const title = t("brand") + " — " + t(status);
+    if (root.ownerDocument.title !== title) root.ownerDocument.title = title;
+    if (root.contains(focused) && focused.hidden && !busy && !checking)
+      find("refresh").focus({preventScroll: true});
   }
   function accept(value) {
     if (
@@ -176,11 +185,18 @@ export function mountProtection(
       cancelConfirmation(root.ownerDocument);
     }
   }
-  async function refresh() {
-    if (disposed || busy || checking) return;
-    const current = revision;
-    checking = true;
-    render();
+  function visibleStatus() {
+    return [snapshot?.status, snapshot?.retryAvailable, snapshot?.signedIn, snapshot?.reason, notice, error];
+  }
+  async function refresh(background = false) {
+    if (disposed || busy || checking || (background && polling)) return;
+    const current = ++revision;
+    const previous = visibleStatus();
+    if (background) polling = true;
+    else {
+      checking = true;
+      render();
+    }
     try {
       const value = await request("protectionStatus");
       if (disposed || current !== revision) return;
@@ -192,9 +208,11 @@ export function mountProtection(
         error = failure?.message || "failed";
       }
     } finally {
+      if (background) polling = false;
       if (!disposed && current === revision) {
         checking = false;
-        render();
+        if (!background || visibleStatus().some((value, index) => value !== previous[index]))
+          render();
       }
     }
   }
@@ -289,7 +307,7 @@ export function mountProtection(
       locale = value === "en" ? "en" : "pt-BR";
       render();
     }) || (() => {});
-  const interval = timing.setInterval(() => void refresh(), 3000);
+  const interval = timing.setInterval(() => void refresh(true), 3000);
   render();
   void refresh();
   const dispose = () => {

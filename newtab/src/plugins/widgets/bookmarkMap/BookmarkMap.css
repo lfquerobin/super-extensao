@@ -412,6 +412,11 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   box-shadow: var(--shadow);
 }
 .bm-editor.ui-card { box-shadow: var(--shadow); }
+.bm-editor.ui-card, .bm-notice {
+  max-height: calc(100dvh - 78px - var(--space-3));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .bm-editor:not([hidden]), .bm-notice { display: grid; gap: var(--space-2); }
 .bm-editor header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .bm-editor label { margin: 0; }

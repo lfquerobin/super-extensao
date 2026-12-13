@@ -40,6 +40,14 @@ async function main() {
   const page = await context.newPage();
   await page.goto(origin + "/popup.html");
   await page.locator("#clearNow").waitFor();
+  const viewport = page.viewportSize();
+  for (const [width, height] of [[520,600], [440,580], [360,360], [320,360]]) {
+    await page.setViewportSize({width, height});
+    const clipped = await page.locator(".popup-navigation button:visible").evaluateAll(buttons =>
+      buttons.filter(button => button.scrollWidth > button.clientWidth + 2).map(button => button.id));
+    assert.deepEqual(clipped, [], "Clipped navigation at " + width + "px: " + clipped.join(", "));
+  }
+  await page.setViewportSize(viewport);
   const switches = page.locator('input.ui-switch[type="checkbox"][role="switch"]');
   assert.equal(await switches.count(), 18);
   assert.ok(await switches.evaluateAll(nodes => nodes.every(node => node.labels?.length)));
@@ -73,7 +81,15 @@ async function main() {
   await page.locator(".Time").first().waitFor();
   assert.doesNotMatch(await page.locator(".Time").first().innerText(), /Invalid|NaN/);
   await page.keyboard.press("s");
-  await page.locator(".Settings").waitFor();
+  const editor = page.locator("dialog.Settings[open]");
+  await editor.waitFor();
+  await editor.locator(".editor-heading button:focus").waitFor();
+  for (let i=0; i<6; i++) {
+    await page.keyboard.press("Tab");
+    assert.ok(await editor.evaluate(dialog => dialog.contains(document.activeElement)));
+  }
+  await editor.locator(".editor-heading button").click();
+  await editor.waitFor({state:"hidden"});
   // Simulate a late browser restore with no storage.session ownership record.
   const restored = await worker.evaluate(async () => {
     await chrome.storage.local.set({"superModules:tabs":false});

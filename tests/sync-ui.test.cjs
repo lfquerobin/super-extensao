@@ -113,6 +113,7 @@ async function boot(initial = {}) {
         );
       },
       getTree(cb) {
+        initial.onTree?.();
         cb([
           {
             id: "0",
@@ -493,16 +494,27 @@ test("locked engine keeps profile and credential views hidden", async () => {
 });
 
 test("folder selection saves immediately and closing without selecting does not change scope", async () => {
-  const ui = await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
+  let reads = 0;
+  const ui = await boot({onTree: () => reads++, local:{"superSync:accounts":JSON.stringify({saved:profile})}});
   try {
     await ui.route("/options/saved");
     const folder = ui.component("OptionSyncFolder");
-    await folder.onTriggerFinder();await tick();
+    const picker = folder.$el.querySelector("button[aria-haspopup=dialog]");
+    assert.equal(picker.type, "button");
+    assert.equal(picker.tabIndex, 0);
+    assert.ok(picker.getAttribute("aria-label").includes("Favoritos"));
+    assert.ok(folder.$el.querySelector("[role=radiogroup]").getAttribute("aria-label"));
+    picker.focus();
+    picker.querySelector(".mdi-folder").click();
+    await tick();
+    assert.equal(reads, 1);
     let dialog = ui.w.document.querySelector('dialog[open]');
     assert.equal(dialog.querySelectorAll('input[type=radio]').length,2);
     dialog.dispatchEvent(new ui.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await tick();
     assert.equal(folder.value,'1');assert.equal(JSON.parse(ui.local["superSync:accounts"]).saved.localRoot,'1');
-    await folder.onTriggerFinder();await tick();
+    assert.equal(ui.w.document.activeElement, picker);
+    picker.click();await tick();
+    assert.equal(reads, 2);
     dialog = ui.w.document.querySelector('dialog[open]');
     const selection=dialog.querySelector('input[type=radio]');selection.checked=true;
     selection.dispatchEvent(new ui.w.Event('change',{bubbles:true}));await tick();

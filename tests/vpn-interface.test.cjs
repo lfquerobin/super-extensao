@@ -1400,6 +1400,101 @@ test('connected VPN can select fastest again without an explicit disconnect or a
 });
 
 
+test("all editable VPN switches retain focus and a failed draft until their own retry succeeds", async () => {
+  const initial = snapshot();
+  initial.account.tier = 2;
+  initial.features.secureCore.controllable = true;
+  const ui = await boot(initial);
+  try {
+    await ui.app.navigate("features");
+    const { document } = ui.w;
+    for (const key of ["autoConnect", "reconnectFastest", "notification", "secureCore", "recents"]) {
+      const toggle = () => document.querySelector(`[data-feature="${key}"]`);
+      const retry = () => document.querySelector(`[data-retry-feature="${key}"]`);
+      let reject;
+      ui.engine.setToggle = () => new Promise((_, fail) => { reject = fail; });
+      toggle().focus();
+      toggle().click();
+      await tick();
+      assert.equal(toggle().checked, true);
+      assert.equal(document.activeElement, toggle());
+      assert.match(document.body.textContent, /Salvando/);
+      reject(Error("internal details"));
+      await tick();
+      assert.equal(toggle().checked, true);
+      assert.equal(document.activeElement, toggle());
+      assert.doesNotMatch(document.body.textContent, /internal details/);
+      assert.ok(retry());
+      assert.ok(retry().parentElement.querySelector('[role="alert"]'));
+      ui.engine.setToggle = async (name, value) => {
+        assert.equal(name, key);
+        assert.equal(value, true);
+        return {...initial.features, [name]: {...initial.features[name], enabled:value}};
+      };
+      retry().focus();
+      retry().click();
+      await tick();
+      assert.equal(retry(), null);
+      assert.equal(document.activeElement, toggle());
+      assert.equal(toggle().checked, true);
+      assert.match(document.body.textContent, /Preferência salva/);
+    }
+    assert.equal(document.querySelector('[data-feature="preventWebrtcLeak"]').disabled, true);
+  } finally { await ui.close(); }
+});
+
+test("distinct VPN switches serialize writes, keep the last value per key and wait before navigating", async () => {
+  const ui = await boot();
+  try {
+    await ui.app.navigate("features");
+    let release;
+    const writes = [];
+    ui.engine.setToggle = async (key, enabled) => {
+      writes.push([key, enabled]);
+      if (writes.length === 1) await new Promise(resolve => { release = resolve; });
+      const result = snapshot().features;
+      result[key].enabled = enabled;
+      return result;
+    };
+    const toggle = key => ui.w.document.querySelector(`[data-feature="${key}"]`);
+    toggle("autoConnect").click(); await tick();
+    toggle("notification").click();
+    toggle("autoConnect").click();
+    toggle("autoConnect").click();
+    const leaving = ui.app.navigate("servers");
+    await tick();
+    assert.deepEqual(writes, [["autoConnect", true]]);
+    assert.ok(toggle("notification").checked);
+    release();
+    await leaving;
+    assert.deepEqual(writes, [["autoConnect",true],["notification",true],["autoConnect",true]]);
+    await ui.app.navigate("features");
+    assert.equal(toggle("autoConnect").checked, true);
+    assert.equal(toggle("notification").checked, true);
+  } finally { await ui.close(); }
+});
+
+test("logout discards pending switch drafts and never submits queued settings for another session", async () => {
+  const ui = await boot();
+  try {
+    await ui.app.navigate("features");
+    let release;
+    const writes = [];
+    ui.engine.setToggle = key => {
+      writes.push(key);
+      return new Promise(resolve => { release = resolve; });
+    };
+    ui.w.document.querySelector('[data-feature="autoConnect"]').click();
+    ui.w.document.querySelector('[data-feature="notification"]').click();
+    await tick();
+    ui.broadcast("changeState", {state: "logged-out"});
+    release(snapshot().features); await tick();
+    assert.deepEqual(writes, ["autoConnect"]);
+    assert.equal(ui.w.document.querySelector("[data-feature]"), null);
+    assert.equal(ui.w.document.querySelector("[data-retry-feature]"), null);
+  } finally { await ui.close(); }
+});
+
 test('fastest recovery preference serializes edits, retains failure and retries autosave', async()=>{
   const ui=await boot();await ui.app.navigate('features');
   let release;const writes=[];let fail=true;

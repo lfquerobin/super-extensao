@@ -95,7 +95,7 @@ function fixture() {
     if (modules.has(file)) return modules.get(file);
     const exports = {}; modules.set(file, exports);
     vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 } }).outputText, {
-      exports, console, window: w, document: w.document, localStorage: w.localStorage,
+      exports, console, window: w, document: w.document, localStorage: w.localStorage, Element: w.Element,
       Blob, URL: w.URL, crypto: require('node:crypto').webcrypto,
       require(name) {
         if (name === 'react') return React;
@@ -121,7 +121,7 @@ function fixture() {
     Failure: () => React.createElement('span', null, 'failed'), Icon: ({ name }) => React.createElement('span', null, name),
     IconButton: ({ primary, children, ...props }) => React.createElement('button', props, children) };
   const renderer = createRoot(w.document.getElementById('root'));
-  return { dom, props, db, DB: dbApi, cacheDb, captured, pending: () => pending, closed: () => closed,
+  return { dom, props, db, DB: dbApi, cacheDb, captured, load, pending: () => pending, closed: () => closed,
     async mount() { await act(async () => renderer.render(React.createElement(React.StrictMode, null, React.createElement(Editor, props)))); },
     async unmount() { await act(async () => renderer.unmount()); },
     async dispose() { await act(async () => renderer.unmount()); dom.window.close(); global.window = previous.window; global.document = previous.document; global.IS_REACT_ACT_ENVIRONMENT = previous.flag; },
@@ -130,6 +130,67 @@ function fixture() {
 function button(text, within = document) { const el = Array.from(within.querySelectorAll('button')).find(x => x.textContent === text || x.title === text); assert.ok(el, 'button: ' + text); return el; }
 function widgetCards() { return Array.from(document.querySelectorAll('fieldset.ui-editor')); }
 function selectWidget() { return Array.from(document.querySelectorAll('select')).find(x => x.querySelector('option[value="widget/notes"]')); }
+test('modal editor contains focus, blocks dashboard shortcuts, closes with Escape and returns focus', async () => {
+  const f = fixture(), w = f.dom.window;
+  const opener = document.createElement('button');
+  document.body.append(opener);
+  opener.focus();
+  const events = [];
+  const { useKeyPress } = f.load(path.join(root, 'newtab/src/hooks/useKeyPress.ts'));
+  const shortcuts = createRoot(document.createElement('div'));
+  function DashboardKeys() {
+    useKeyPress(event => events.push(event.key), ['1', 't', 'f', 'w', 's']);
+    return null;
+  }
+  const press = (key, options = {}) => document.activeElement.dispatchEvent(
+    new w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+  try {
+    await act(async () => shortcuts.render(React.createElement(DashboardKeys)));
+    press('1');
+    await f.mount();
+    const dialog = document.querySelector('dialog.Settings[open][aria-modal="true"]');
+    assert.equal(dialog.getAttribute('aria-label'), 'Settings');
+    const close = dialog.querySelector('button[aria-label="Close"]');
+    assert.equal(document.activeElement, close);
+    press('Tab', { shiftKey: true });
+    assert.equal(document.activeElement, button('Reset'));
+    press('Tab');
+    assert.equal(document.activeElement, close);
+    for (const key of ['1', 't', 'f', 'w', 's']) press(key);
+    assert.deepEqual(events, ['1']);
+    press('Escape', { isComposing: true });
+    press('Escape', { ctrlKey: true });
+    assert.equal(f.closed(), 0);
+    press('Escape');
+    assert.equal(f.closed(), 1);
+    await f.unmount();
+    assert.equal(document.activeElement, opener);
+    press('t');
+    assert.deepEqual(events, ['1', 't']);
+  } finally {
+    await act(async () => shortcuts.unmount());
+    await f.dispose();
+  }
+});
+
+test('editor dismisses from the close button and outside the panel without dismissing on inner clicks', async () => {
+  const f = fixture();
+  try {
+    await f.mount();
+    const dialog = document.querySelector('dialog.Settings');
+    dialog.getBoundingClientRect = () => ({ left: 12, top: 12, right: 472, bottom: 400 });
+    const click = x => dialog.dispatchEvent(new f.dom.window.MouseEvent('click', {
+      clientX: x, clientY: 35, bubbles: true, cancelable: true,
+    }));
+    click(100);
+    assert.equal(f.closed(), 0);
+    click(600);
+    assert.equal(f.closed(), 1);
+    button('Close', dialog).click();
+    assert.equal(f.closed(), 2);
+  } finally { await f.dispose(); }
+});
+
 test('own editor adds, reorders, configures and removes widgets with immediate configuration updates and live language', async () => {
   const f = fixture();
   try {
@@ -161,7 +222,7 @@ test('own editor adds, reorders, configures and removes widgets with immediate c
     const background = Array.from(document.querySelectorAll('select')).find(x => x.querySelector('option[value="background/image"]'));
     await act(async () => Simulate.change(background, { target: { value: 'background/image' } }));
     assert.equal(f.DB.get(f.db, 'background').key, 'background/image');
-    await act(async () => document.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await act(async () => document.activeElement.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     assert.equal(f.closed(), 1);
     await f.unmount(); assert.equal(f.pending(), 0); assert.equal(f.db.listeners.size, 0); assert.equal(f.cacheDb.listeners.size, 0);
   } finally { await f.dispose(); }
@@ -183,7 +244,7 @@ test('closing the editor invalidates pending import and reset confirmation witho
   try {
     await g.mount(); await act(async () => g.DB.put(g.db, 'data/default-time', { keep: true }));
     await act(async () => Simulate.click(button('Import')));
-    const input = document.querySelector('input[type="file"]'); assert.ok(input);
+    const input = document.querySelector('dialog.Settings[open] input[type="file"]'); assert.ok(input);
     Object.defineProperty(input, 'files', { value: [{ text: () => new Promise(resolve => { resolveFile = resolve; }) }] });
     await act(async () => input.dispatchEvent(new g.dom.window.Event('change')));
     await g.unmount();

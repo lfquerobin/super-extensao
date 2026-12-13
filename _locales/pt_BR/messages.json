@@ -661,6 +661,7 @@
     "message": "Aguarde a sincronização terminar ou cancele-a antes de alterar os módulos."
   },
   "uiPopupSaving": {"message": "Salvando…"},
+  "uiPopupHeightReadFailed": {"message": "Não foi possível ler a altura do popup."},
   "uiPopupSaveFailed": {"message": "Não foi possível salvar."},
   "uiModulesRetry": {
     "message": "Tentar novamente"

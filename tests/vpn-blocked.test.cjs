@@ -19,6 +19,49 @@ test('local blocking page reads live state without reconnecting or releasing on 
  const f=fixture();try{await tick();assert.deepEqual(f.calls,['protectionStatus']);assert.equal(f.$('protection').dataset.status,'blocked');assert.equal(f.$('retry').hidden,false);assert.match(f.$('help').textContent,/Sites que usam VPN permanecem bloqueados/);assert.match(f.$('help').textContent,/escolher se sites fora da VPN/);assert.equal(f.w.document.querySelector('dialog'),null);}finally{f.dispose();}
 });
 
+test("unchanged background checks keep controls focused and leave the live region untouched", async () => {
+ const f = fixture();
+ try {
+  await tick();
+  const mutations = [], observer = new f.w.MutationObserver(list => mutations.push(...list));
+  const retry = f.$("retry");
+  retry.focus();
+  observer.observe(f.$("protection"), { attributes: true, childList: true, subtree: true, characterData: true });
+  const gate = deferred();
+  f.setReply(() => gate.promise);
+  f.poll(); f.poll();
+  await tick();
+  assert.equal(f.calls.length, 2);
+  assert.equal(retry.disabled, false);
+  assert.equal(f.w.document.activeElement, retry);
+  gate.resolve({...blocked});
+  await tick();
+  assert.equal(f.w.document.activeElement, retry);
+  assert.equal(mutations.length, 0);
+  f.setReply(async () => ({...blocked, status:"connected", retryAvailable:false}));
+  f.poll();await tick();
+  assert.equal(f.$("protection").dataset.status, "connected");
+  assert.equal(f.w.document.activeElement, f.$("refresh"));
+  observer.disconnect();
+ } finally { f.dispose(); }
+});
+
+test("an explicit refresh takes precedence over an earlier automatic check", async () => {
+ const f = fixture();
+ try {
+  await tick();
+  const gate = deferred();
+  f.setReply(() => gate.promise);
+  f.poll();
+  f.setReply(async () => ({...blocked,status:"connected",retryAvailable:false}));
+  f.$("refresh").click();
+  await tick();
+  assert.equal(f.$("protection").dataset.status, "connected");
+  gate.resolve(blocked);await tick();
+  assert.equal(f.$("protection").dataset.status, "connected");
+ } finally { f.dispose(); }
+});
+
 test('return address stays local and is offered only after a confirmed VPN, without automatic navigation',async()=>{
  const f=fixture('#return=https://page.test/path?q=a%26b&token=private#section');
  try{

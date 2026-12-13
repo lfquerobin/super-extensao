@@ -184,6 +184,15 @@ body {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.sync-folder-picker {
+  justify-content: flex-start;
+  text-align: start;
+}
+.sync-folder-picker span:last-child {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sync-destination {
   color: var(--muted);
   font-size: 11px;

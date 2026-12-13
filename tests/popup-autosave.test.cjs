@@ -21,6 +21,46 @@ function holdFirst(key) {
     }
   };
 }
+test('ao editar idioma e tema em paralelo, somente o sucesso mais recente permanece', async t => {
+  const gate = holdFirst('theme');
+  const f = await fixture({}, gate);
+  t.after(f.close);
+  const host = f.d.getElementById('preferenceFeedback');
+  change(f, 'theme', 'light');
+  await settle();
+  change(f, 'language', 'en');
+  await settle();
+  assert.ok(host.querySelector('#themeSave [aria-busy=true]'));
+  assert.ok(host.querySelector('#languageSave [data-state=success]'));
+  gate.release();
+  await settle();
+  assert.equal(host.querySelectorAll('[data-state=success]').length, 1);
+  assert.equal(host.querySelector('#themeSave').textContent, '');
+  change(f, 'theme', 'dark');
+  await settle();
+  assert.equal(host.querySelector('#languageSave').textContent, '');
+  assert.ok(host.querySelector('#themeSave [data-state=success]'));
+});
+
+test('a troca de idioma mantém a falha de tema traduzida até repetir a gravação', async t => {
+  let fail = true;
+  const f = await fixture({}, {set(values) { if ('theme' in values && fail) throw Error('write'); }});
+  t.after(f.close);
+  change(f, 'theme', 'light');
+  await settle();
+  change(f, 'language', 'en');
+  await settle();
+  assert.match(f.d.querySelector('#themeSave [role=alert]').textContent, /Try again/i);
+  f.d.getElementById('tab-tabs').click();
+  assert.equal(f.d.getElementById('languageSave').textContent, '');
+  assert.ok(f.d.querySelector('#themeSave [role=alert]'));
+  fail = false;
+  f.d.querySelector('#themeSave button').click();
+  await settle();
+  assert.equal(f.local.theme, 'light');
+  assert.ok(f.d.querySelector('#themeSave [data-state=success]'));
+  assert.equal(f.d.getElementById('languageSave').textContent, '');
+});
 for (const [id,key,steps,field] of [
   ['autoplayDefault','autoplay',['allow','block'],'globalBehavior'],
   ['tabGuardScope','tabGuard',['first','last','every'],'scope'],
