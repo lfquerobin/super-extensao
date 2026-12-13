@@ -6,7 +6,7 @@ import { ProviderAccess } from "../shared/ProviderAccess";
 import { Props, Data, defaultData } from "./types";
 import topics from "./topics.json";
 
-const periods = { 0: "Every new tab", 300: "Every 5 minutes", 900: "Every 15 minutes",
+const periods = { 0: "When a tab opens", 300: "Every 5 minutes", 900: "Every 15 minutes",
   3600: "Every hour", 86400: "Every day", 604800: "Every week" };
 const sources: Record<Data["by"], string> = {
   official: "Official Collection", topics: "Topic", search: "Search", collections: "Collection",

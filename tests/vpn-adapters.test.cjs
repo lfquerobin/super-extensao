@@ -3,6 +3,42 @@ const assert = require("node:assert/strict");
 const load = require("./helpers/load-ts.cjs");
 const fixture = (file,mocks) => load("vpn/runtime/" + file + ".ts",{},mocks);
 
+test("network changes and timers share a single location refresh and a single error response", async () => {
+  const timers = [], events = [], errors = [], logouts = [], requests = [];
+  class RefreshTokenError extends Error {}
+  const { updateLocation } = load("vpn/runtime/vpn/updateLocation.ts", {
+    navigator: { connection: { addEventListener(name, fn) {
+      assert.equal(name, "change");
+      events.push(fn);
+    } } },
+  }, {
+    "../account/getLocation": { getLocation: () => new Promise((_, reject) => requests.push(reject)) },
+    "../account/RefreshTokenError": { RefreshTokenError },
+    "../intervals": { getLocationRefreshInterval: () => 10000 },
+    "../tools/delay": { setJitterInterval: (period, radius, fn) => {
+      assert.equal(period, 10000);
+      assert.equal(radius, 1000);
+      timers.push(fn);
+    } },
+    "../state": { logOut: value => logouts.push(value) },
+    "../tools/failures": { handleError: value => errors.push(value) },
+  });
+  updateLocation();
+  updateLocation();
+  assert.equal(timers.length, 1);
+  assert.equal(events.length, 1);
+  const disconnected = new Error("offline");
+  for (const error of [new RefreshTokenError(), disconnected, { logout: true }]) {
+    events[0]();
+    timers[0]();
+    assert.equal(requests.length, 1);
+    requests.shift()(error);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.deepEqual(logouts, [false, false]);
+  assert.deepEqual(errors, [disconnected]);
+});
+
 test("administrative policy reads either schema key with the Super Extensão key taking precedence",async()=>{
   const schema = require("../vpn/managed-storage-schema.json").properties;
   assert.equal(schema["bex-config"].$ref,schema["superVpn:config"].id);

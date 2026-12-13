@@ -10,7 +10,7 @@ export default function NbaSettings({ data, setData }: Props) {
         checked={data?.displayLogo === true}
         onChange={(event) => setData({ teams: [], ...data, displayLogo: event.currentTarget.checked })}
       />
-      {t("Display team logo")}
+      {t("Include team logos")}
     </UiCheck>
   );
 }

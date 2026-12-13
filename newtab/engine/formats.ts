@@ -5,7 +5,7 @@ import { validTimeZone } from "./time";
 const object = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 function fail(): never {
-  throw new TypeError("Unexpected format");
+  throw new TypeError("Unrecognized settings format.");
 }
 function safeJson(value: unknown, depth = 0): void {
   if (depth > 60) fail();
@@ -75,7 +75,7 @@ export function decode(input: unknown): Partial<State> {
   } else {
     if (source.version > 3)
       throw new TypeError("This backup requires a newer version of the extension.");
-    if (source.version !== 3) throw new TypeError("Unknown settings version");
+    if (source.version !== 3) throw new TypeError("This settings version is unsupported.");
     delete source.version;
     result = source;
   }

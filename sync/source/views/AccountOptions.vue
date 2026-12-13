@@ -61,8 +61,7 @@
 import { createAutoSave } from "../../../ui/autosave.js";
 import { isSupportedProvider } from "../../providers.cjs";
 import { confirmAction } from "../../../ui/confirmation.js";
-import { PathHelper } from "../folders";
-import BrowserTree from "../folders";
+import BrowserTree, { folderTitle } from "../folders";
 import { actions } from "../store/definitions";
 import OptionsGoogleDrive from "../components/OptionsGoogleDrive";
 import OptionsGit from "../components/OptionsGit.vue";
@@ -106,9 +105,6 @@ export default {
       const account = this.$store.state.accounts[this.id];
       return Object.keys(account?.data ?? {}).length === 0;
     },
-    localRoot() {
-      return this.data ? this.data.localRoot : null;
-    },
     saved() {
       return this.savedData === JSON.stringify(this.data);
     },
@@ -125,8 +121,14 @@ export default {
         void this.autoSave.set(this.data);
       },
     },
-    localRoot() {
-      this.updateFolderName();
+    "data.localRoot"(root, _previous, onCleanup) {
+      this.folderName = "";
+      if (!root) return;
+      let current = true;
+      onCleanup(() => { current = false; });
+      void BrowserTree.getPathFromLocalId(root).then(path => {
+        if (current && path) this.folderName = folderTitle(path, this.t);
+      });
     },
     loading() {
       if (this.loading) return;
@@ -146,7 +148,6 @@ export default {
           : state.error ? this.t('UiAutoSaveFailed') : '';
       },
     });
-    this.updateFolderName();
     if (!this.loading) {
       this.savedData = JSON.stringify(this.$store.state.accounts[this.id].data);
       this.data = JSON.parse(this.savedData);
@@ -160,12 +161,6 @@ export default {
   methods: {
     async onDeleteUnsupported() {
       if (await confirmAction(document, this.t("SuperRemoveConfirm"))) await this.onDelete();
-    },
-    async updateFolderName() {
-      const pathArray = PathHelper.pathToArray(
-        decodeURIComponent(await BrowserTree.getPathFromLocalId(this.localRoot))
-      );
-      this.folderName = pathArray[pathArray.length - 1];
     },
     async onDelete() {
       this.deleted = true;

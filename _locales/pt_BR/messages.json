@@ -313,7 +313,7 @@
       "message": "Até amanhã"
    },
    "uiUntilresumedd56d7": {
-      "message": "Até retomar"
+      "message": "Sem prazo"
    },
    "uiResumedaaa7": {
       "message": "Retomar"
@@ -391,7 +391,7 @@
       "message": "Automática"
    },
    "uiNocleanuprecorded19546": {
-      "message": "Nenhuma limpeza registrada"
+      "message": "Ainda não há registros de limpeza"
    },
    "uiOnlyhistoryisclearedby4b72a": {
       "message": "Por padrão, somente o histórico será apagado."
@@ -436,7 +436,7 @@
       "message": "Limpar os dados selecionados agora? Cookies fora das exceções serão apagados e isso pode desconectar contas."
    },
    "uiClearing7deed": {
-      "message": "Limpando…"
+      "message": "Limpeza em andamento…"
    },
    "uiCleanupdidnotrun507eb": {
       "message": "A limpeza não foi executada."

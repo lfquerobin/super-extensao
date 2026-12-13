@@ -42,7 +42,7 @@ const SuperCleanup = (() => {
   const makeUniqueId = (prefix) => prefix + "-" + crypto.randomUUID();
 
   function normalizeManualSettings(snapshot) {
-    if (!snapshot || typeof snapshot !== "object") return null;
+    if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) return null;
     return {
       ...Object.fromEntries(Object.entries(selection).map(([key, fallback]) =>
         [key, snapshot[key] === undefined ? fallback : snapshot[key] === true]
@@ -124,9 +124,15 @@ const SuperCleanup = (() => {
     return history;
   }
 
-  async function removeCleanupStep(step) {
-    if (step.type === "cookies") await chrome.browsingData.removeCookies(step.options);
-    else await chrome.browsingData.remove(step.options, { [step.type]: true });
+  function removeCleanupStep({ type, options }) {
+    const data = chrome.browsingData;
+    return type === "cookies" ? data.removeCookies(options) : data.remove(options, { [type]: true });
+  }
+
+  async function showPauseBadge(paused) {
+    const action = chrome.action;
+    await action.setBadgeText({ text: paused ? "||" : "" });
+    if (paused) await action.setBadgeBackgroundColor({ color: "#ff9800" });
   }
 
   function queueCleanup(task) {
@@ -156,8 +162,7 @@ const SuperCleanup = (() => {
           if (pauseUntil && Date.parse(pauseUntil) <= Date.now()) return handleResume();
           if (Number.isFinite(Date.parse(pauseUntil)) && !(await chrome.alarms.get?.("pause-resume")))
             await chrome.alarms.create("pause-resume", { when: Date.parse(pauseUntil) });
-          await chrome.action.setBadgeText({ text: "||" });
-          await chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
+          await showPauseBadge(true);
         });
     })
     .catch((error) => console.warn("Cleanup reports unavailable", error));
@@ -249,16 +254,15 @@ const SuperCleanup = (() => {
 
     report.finishedAt = Date.now();
     const now = new Date(report.finishedAt).toISOString();
-    const clearedTypeKeys = report.items
-      .filter((item) => item.status === "completed")
-      .map((item) => item.type);
-    if (clearedTypeKeys.length !== steps.length) {
-      report.status = clearedTypeKeys.length ? "partial" : "failed";
+    const completed = report.items.filter(item => item.status === "completed");
+    if (completed.length !== steps.length) {
+      report.status = completed.length ? "partial" : "failed";
       await finishCleanupReport(report, reports, { lastClearErrorAt: now });
       throw Error("CleanupFailed");
     }
     report.status = "completed";
-    const clearedTypes = clearedTypeKeys.map((key) => getTypeLabels()[key]);
+    const labels = getTypeLabels();
+    const clearedTypeKeys = completed.map(item => item.type);
 
     const notificationReceipt = {
       id: makeUniqueId("receipt"),
@@ -278,7 +282,7 @@ const SuperCleanup = (() => {
       ...(sessionId ? { completedCleanupSession: { id: sessionId, startedAt } } : {}),
       lastClearTime: now,
       lastClearTypeKeys: clearedTypeKeys,
-      lastClearTypes: clearedTypes,
+      lastClearTypes: clearedTypeKeys.map(type => labels[type]),
       lastClearReason: trigger,
       lastClearErrorAt: null,
       notifDismissed: null,
@@ -505,8 +509,7 @@ const SuperCleanup = (() => {
     if (until) await chrome.alarms.create("pause-resume", { when: Date.parse(until) });
     else await chrome.alarms.clear("pause-resume");
     await local.set({ paused, pauseUntil: until });
-    await chrome.action.setBadgeText({ text: paused ? "||" : "" });
-    if (paused) await chrome.action.setBadgeBackgroundColor({ color: "#ff9800" });
+    await showPauseBadge(paused);
   }
   const handleResume = () => setPause(null);
   const handlePause = (minutes) => setPause(minutes ?? 0);

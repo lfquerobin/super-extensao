@@ -140,6 +140,13 @@ test('snapshot manual inválido retorna erro ao popup', async () => {
   const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{excludedSites:['*.example.com']}}, {}, resolve));
   assert.equal(response.ok, false); assert.equal(w.calls.length, 0);
 });
+test('uma lista não confirma a seleção manual e não pode apagar o histórico padrão', async () => {
+  const w = worker();
+  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:[]}, {}, resolve));
+  assert.equal(response.ok, false);
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.state.lastClearTime, undefined);
+});
 test('manifest usa identidade nova e permissões da sincronização', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(base, 'manifest.json'), 'utf8'));
   assert.equal(manifest.manifest_version, 3); assert.equal(manifest.key, undefined); assert.equal(manifest.update_url, undefined);

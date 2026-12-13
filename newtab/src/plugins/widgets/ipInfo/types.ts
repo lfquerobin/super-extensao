@@ -6,5 +6,5 @@ type Preferences = Location & { refreshInterval: number; displayCountry: boolean
 export type Props = API<Preferences, IpData>;
 export const defaultData: Preferences = {
   refreshInterval: 5, displayCity: true, displayCountry: true, city: "", country: "",
-  get ip() { return t("Fetching IP data..."); },
+  get ip() { return t("Checking your public IP…"); },
 };

@@ -14,7 +14,7 @@ export default function Nba({ data, cache, setCache, loader }: Props) {
   return (
     <div className="nba-container">
       {!games.length
-        ? t(failed ? "Data unavailable" : cache ? "No games today" : "Loading...")
+        ? t(failed ? "Data unavailable" : cache ? "No NBA games scheduled today" : "Loading...")
         : games.map((game) => (
             <section className="nba-game" key={game.gameId}>
               <div className="period">{periodText(game, zone)}</div>

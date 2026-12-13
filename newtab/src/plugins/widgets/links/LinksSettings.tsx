@@ -33,7 +33,7 @@ export default function LinksSettings({ data, setData }: Props) {
   return (
     <div className="LinksSettings">
       <UiField>
-        {t("Number of columns")}
+        {t("Shortcut columns")}
         <UiInput
           type="number"
           min={1}
@@ -63,14 +63,14 @@ export default function LinksSettings({ data, setData }: Props) {
             <UiActions>
               <strong>{i < 9 ? t("Keyboard shortcut") + " " + (i + 1) : t("Shortcut")}</strong>
               <UiButton
-                title={t("Move link up")}
+                title={t("Move shortcut up")}
                 disabled={!i}
                 onClick={() => replace(move(links, i, i - 1))}
               >
                 <Icon name="arrow-up" />
               </UiButton>
               <UiButton
-                title={t("Move link down")}
+                title={t("Move shortcut down")}
                 disabled={i === links.length - 1}
                 onClick={() => replace(move(links, i, i + 1))}
               >

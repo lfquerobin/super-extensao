@@ -1,5 +1,13 @@
 # Validação da Super Extensão
 
+## Resultado da 1.9.49
+
+Passaram `build:i18n`, `build:newtab`, `build:sync`, `build:vpn`, `check:ui` e `check:integrity` (68 arquivos). A suíte principal passou nos 758 testes, sem falhas nem omissões. A Nova guia passou nos 39 testes.
+
+No Edge 159.0.4402.55, `check-newtab-native`, `check-extension-native` e `check-upgrade-native` passaram em perfis descartáveis, sem contas reais. A atualização partiu da versão 1.9.46.
+
+A [comparação de origens](atualizacoes-origens.md) repetiu os resultados da 1.9.48. A análise de 544 arquivos de texto e dos recursos selecionados não encontrou arquivos idênticos aos das referências. Esse resultado não comprova autoria exclusiva, especialmente porque o pacote original da Kuuloa 2.0.9 continua sem verificação direta.
+
 ## Resultado da 1.9.48
 
 Os builds de Nova guia, sincronização e VPN passaram, assim como a conferência de UI e a integridade dos 68 arquivos. A suíte principal passou em 750 testes, sem omissões, e a Nova guia em 39. O teste da categoria antiga de citações cobre cache anterior, troca de idioma, virada da hora e ausência de requisições. A [comparação de origens](atualizacoes-origens.md) registra versões, método e limites.

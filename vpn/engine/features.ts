@@ -59,28 +59,19 @@ export class FeatureConfigStore {
     } as FeatureConfig<T>;
   }
 }
-export abstract class ConfiguredFeature<T extends object = object> {
-  protected constructor(private readonly policy: FeatureConfig<T>) {}
-  static create(): Promise<ConfiguredFeature> {
-    throw new Error("Missing static async create() implementation");
-  }
-  isAvailable(): boolean {
-    return true;
-  }
-  isControllable(): boolean {
-    return this.policy.controllable;
-  }
-  getControlMessage(): string {
-    return this.policy.controlMessage ?? this.getDefaultControlMessage();
-  }
-  abstract getDefaultControlMessage(): string;
-  async getConfig(): Promise<T> {
-    return (
-      (this.isControllable() ? await this.getUserConfig() : undefined) ??
-      this.policy.config ??
-      this.getDefault()
-    );
-  }
-  abstract getUserConfig(): Promise<T | undefined>;
-  abstract getDefault(): T;
+
+/** A locked policy never reads private user settings, even when it omits a value. */
+export function resolvePreference<T extends object>(
+  policy: FeatureConfig<T>, fallback: T, read: () => Promise<T | undefined>,
+) {
+  const defaultValue = policy.config ?? fallback;
+  const canEdit = policy.controllable === true;
+  return {
+    isControllable: () => canEdit,
+    async getConfig(): Promise<T> {
+      if (!canEdit) return defaultValue;
+      const saved = await read();
+      return saved ?? defaultValue;
+    },
+  };
 }

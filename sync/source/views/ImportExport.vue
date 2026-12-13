@@ -89,7 +89,7 @@
 </template>
 
 <script>
-import { PathHelper } from "../folders";
+import { folderTitle } from "../folders";
 import { readFile } from "../backups.cjs";
 
 export default {
@@ -124,18 +124,13 @@ export default {
       return this.$store.state.accounts;
     },
   },
-  created() {
-    for (const id of Object.keys(this.accounts))
-      this.selected[id] = true;
-  },
   watch: {
-    accounts(newValue, old) {
-      if (!old || !Object.keys(old).length) {
-        // first time this is set
-        for (const id of Object.keys(this.accounts)) {
-          this.selected[id] = true;
-        }
-      }
+    accounts: {
+      immediate: true,
+      handler(profiles, previous) {
+        if (previous && Object.keys(previous).length) return;
+        this.selected = Object.fromEntries(Object.keys(profiles).map(id => [id, true]));
+      },
     },
   },
   methods: {
@@ -144,11 +139,8 @@ export default {
       if (type === "git") return this.t("LabelAdaptergit");
       return type;
     },
-    getFolderName(rootPath) {
-      const pathArray = PathHelper.pathToArray(
-        rootPath || this.t("LabelRootfolder")
-      );
-      return pathArray[pathArray.length - 1] || this.t("LabelUntitledfolder");
+    getFolderName(path) {
+      return folderTitle(path, this.t);
     },
     status(operation, kind, message) {
       this.operation = operation;

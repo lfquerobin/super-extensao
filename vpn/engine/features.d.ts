@@ -21,15 +21,7 @@ export declare class FeatureConfigStore {
     private load;
     get<T extends object = object>(name: string): Promise<FeatureConfig<T>>;
 }
-export declare abstract class ConfiguredFeature<T extends object = object> {
-    private readonly policy;
-    protected constructor(policy: FeatureConfig<T>);
-    static create(): Promise<ConfiguredFeature>;
-    isAvailable(): boolean;
-    isControllable(): boolean;
-    getControlMessage(): string;
-    abstract getDefaultControlMessage(): string;
+export declare function resolvePreference<T extends object>(policy: FeatureConfig<T>, fallback: T, read: () => Promise<T | undefined>): {
+    isControllable: () => boolean;
     getConfig(): Promise<T>;
-    abstract getUserConfig(): Promise<T | undefined>;
-    abstract getDefault(): T;
-}
+};

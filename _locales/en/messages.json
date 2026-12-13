@@ -313,7 +313,7 @@
       "message": "Until tomorrow"
    },
    "uiUntilresumedd56d7": {
-      "message": "Until resumed"
+      "message": "No time limit"
    },
    "uiResumedaaa7": {
       "message": "Resume"
@@ -436,7 +436,7 @@
       "message": "Clear selected data now? Cookies outside the exceptions will be deleted, which may sign you out of accounts."
    },
    "uiClearing7deed": {
-      "message": "Clearing…"
+      "message": "Cleanup in progress…"
    },
    "uiCleanupdidnotrun507eb": {
       "message": "Cleanup did not run."

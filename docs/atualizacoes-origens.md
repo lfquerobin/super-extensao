@@ -1,5 +1,19 @@
 # Extensões de origem e adaptações
 
+## Revisão de procedência da 1.9.49
+
+A revisão amplia a comparação anterior com a análise de funções, trechos curtos, textos e recursos visuais. Os três relatórios separam o que foi examinado, as referências disponíveis e as limitações de cada comparação.
+
+- [Limpeza e referência histórica da Kuuloa](auditoria-limpeza.md)
+- [Interface, imagens e textos](auditoria-visual.md)
+- [Sincronização e VPN](auditoria-sync-vpn.md)
+
+### Prevenção
+
+`npm run check:integrity` chama [check-origins.cjs](../scripts/check-origins.cjs). O script examina pacotes e lockfiles dos quatro projetos, incluindo aliases, dependências opcionais, pares, substituições e dependências transitivas. Também verifica entradas do manifesto, referências estáticas a recursos e módulos, argumentos de `importScripts`, o domínio da antiga API do Tabliss, URLs dos quatro repositórios conhecidos e o ID da extensão da Kuuloa.
+
+Execute `node --test tests/origins.test.cjs` para verificar exemplos proibidos e compatibilidade com chaves de armazenamento, nomes de arquivos exportados, avisos e provedores externos. A verificação local dispensa rede. Ela pode deixar passar nomes novos, código copiado sem identificação ou URLs construídas em tempo de execução. A comparação com arquivos de referência e a revisão de procedência continuam necessárias em incorporações futuras.
+
 ## Comparação de fontes da 1.9.48
 
 A comparação partiu da versão 1.9.47 (`405edff`). A limpeza passou a gerar os perfis e a validar a seleção manual pelas categorias disponíveis. O tratamento de pausa, retomada, confirmação e estatísticas foi revisto. Na sincronização, foram reescritos os controles de pasta, a consulta do estado da conta e a declaração das rotas. Na VPN, os dois registros de usuário compartilham um tipo local. Na Nova guia, revisamos textos e traduções, estilos e padrões iniciais. A categoria Bastidores do código funciona offline e a verificação de integridade rejeita a volta do domínio da API do Tabliss.

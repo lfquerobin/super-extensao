@@ -64,7 +64,7 @@ export default function WeatherSettings({ data, setData }: Props) {
           }}
         >
           <UiField>
-            {t("City or location")}
+            {t("Place name")}
             <UiInput
               value={query}
               onChange={(e) => {
@@ -74,7 +74,7 @@ export default function WeatherSettings({ data, setData }: Props) {
             />
           </UiField>
           <UiButton type="submit" disabled={!query.trim()}>
-            {t("Search for city")}
+            {t("Find by name")}
           </UiButton>
         </form>
       )}
@@ -86,7 +86,7 @@ export default function WeatherSettings({ data, setData }: Props) {
             mode(!manual);
           }}
         >
-          {t(manual ? "Search for city" : "Enter coordinates")}
+          {t(manual ? "Find by name" : "Use latitude and longitude")}
         </UiButton>
         {navigator.geolocation && (
           <UiButton
@@ -115,7 +115,7 @@ export default function WeatherSettings({ data, setData }: Props) {
               checked={settings.showDetails}
               onChange={(e) => setData({ ...settings, showDetails: e.currentTarget.checked })}
             />
-            {t("Show extended details")}
+            {t("Include humidity and apparent temperature")}
           </UiCheck>
           {(["si", "us"] as const).map((units) => (
             <UiCheck key={units}>

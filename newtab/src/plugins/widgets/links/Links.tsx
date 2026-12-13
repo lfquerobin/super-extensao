@@ -17,7 +17,7 @@ export default function Links({ data }: Props) {
   }, Array.from("123456789"));
   if (!visible && !expanded)
     return (
-      <button className="LinksToggle" title={t("Show quick links")} onClick={() => expand(true)}>
+      <button className="LinksToggle" title={t("Expand shortcuts")} onClick={() => expand(true)}>
         <Icon name="link-2" />
       </button>
     );
@@ -33,8 +33,8 @@ export default function Links({ data }: Props) {
         const label = name || target.hostname + (target.pathname === "/" ? "" : target.pathname) || url;
         const hint =
           i < 9
-            ? t("Press {number} or click to visit").replace("{number}", String(i + 1))
-            : t("Click to visit");
+            ? t("Open with the {number} key or a click").replace("{number}", String(i + 1))
+            : t("Open this shortcut");
         return (
           <a
             key={i}

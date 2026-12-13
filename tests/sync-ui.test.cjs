@@ -106,7 +106,7 @@ async function boot(initial = {}) {
             .concat(ids)
             .map((id) => ({
               id,
-              title: id === "0" ? "" : "Favoritos",
+              title: id === "0" ? "" : initial.folderTitle ?? "Favoritos",
               parentId: id === "0" ? undefined : "0",
               children: [],
             }))
@@ -452,6 +452,25 @@ test("folder selection saves immediately and closing without selecting does not 
     assert.equal(dialog.querySelectorAll('button').length,1);
     assert.deepEqual(ui.warnings,[]);
   } finally {ui.close();}
+});
+
+test("folder titles retain slashes, Unicode and percent signs in account options and backup", async () => {
+  const folderTitle = "Café / 100%";
+  const ui = await boot({ folderTitle, local: {
+    "superSync:accounts": JSON.stringify({ saved: { ...profile, label: "", localRoot: "1" } }),
+  } });
+  try {
+    await ui.route("/options/saved");
+    await tick();
+    assert.equal(ui.component("AccountOptions").folderName, folderTitle);
+    await ui.route("/importexport");
+    assert.ok(ui.w.document.querySelector(".sync-backup-folder").textContent.includes(folderTitle));
+    const backup = ui.component("ImportExport");
+    assert.equal(backup.getFolderName("/old/bad%title"), "bad%title");
+    assert.equal(backup.getFolderName("/old/"), backup.t("LabelUntitledfolder"));
+    assert.equal(backup.getFolderName(""), backup.t("LabelRootfolder"));
+    assert.deepEqual(ui.warnings, []);
+  } finally { ui.close(); }
 });
 
 test('switching from tabs to folders persists only a real selection and closing restores the saved mode', async () => {

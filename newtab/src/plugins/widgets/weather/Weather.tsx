@@ -33,7 +33,7 @@ export default function Weather({ data, cache, loader, setData, setCache }: Prop
       ) : (
         <>
           <button
-            title={t("Toggle weather details")}
+            title={t("Show or hide humidity and apparent temperature")}
             aria-expanded={settings.showDetails}
             className="summary"
             onClick={() => setData({ ...settings, showDetails: !settings.showDetails })}

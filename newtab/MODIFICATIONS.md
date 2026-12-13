@@ -1,5 +1,9 @@
 # Tabliss 2.6.0 na Super Extensão
 
+## Revisão visual e linguística de 12/12/2026
+
+Revimos 30 mensagens em inglês e em português, incluindo dicas de teclado, erros de importação e opções dos widgets. A estrutura dos dados importados, os identificadores e os textos digitados pelo usuário continuam preservados. Os [avisos das dependências visuais](THIRD-PARTY-NOTICES.txt) complementam os avisos extraídos pelo compilador. Consulte a [auditoria visual](../docs/auditoria-visual.md) para ver escopo, comparações e limitações.
+
 ## Conteúdo local — 1.9.48
 
 Bastidores do código substitui a consulta de Developer Excuses ao Tabliss. A chave `developerexcuses` continua válida nas configurações e nos arquivos importados. A seleção usa a hora absoluta, ignora citações antigas em cache e acompanha o idioma da interface. As citações diárias continuam em They Said So. Também revimos as instruções dos controles, as cores do calendário e a criação dos widgets iniciais.

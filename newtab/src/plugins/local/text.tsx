@@ -9,7 +9,7 @@ type Text = API<{ messages: string[] }>;
 type Styles = API<{ input: string }>;
 type Notebook = API<{ notes: { contents: string }[] }>;
 
-const message = (data: Text["data"]) => data?.messages?.[0] ?? t("Write something fun");
+const message = (data: Text["data"]) => data?.messages?.[0] ?? t("Add a message to your dashboard");
 
 export function Caption({ data }: Text) {
   return <div className="Message"><h3 style={{ whiteSpace: "pre" }}>{message(data)}</h3></div>;
@@ -31,7 +31,7 @@ export function CustomStyle({ data }: Styles) {
 
 export function StylePanel({ data, setData }: Styles) {
   return <>
-    <UiField>{t("CSS Snippet")}
+    <UiField>{t("Dashboard styles (CSS)")}
       <UiTextarea rows={3} spellCheck={false} style={{ fontFamily: "monospace" }}
         value={data?.input ?? ""} onChange={e => setData({ ...data, input: e.currentTarget.value })} />
     </UiField>

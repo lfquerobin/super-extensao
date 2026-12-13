@@ -3,7 +3,7 @@
 type Fields = Record<string, any>;
 function record(value: any): Fields {
   if (value && typeof value === "object" && !Array.isArray(value)) return value;
-  throw new TypeError("Unexpected format");
+  throw new TypeError("Unrecognized settings format.");
 }
 export function legacyLayout(source: Fields) {
   const { background, widgets } = record(source.dashboard);
@@ -12,7 +12,7 @@ export function legacyLayout(source: Fields) {
   const match =
     typeof background === "string" &&
     /^(?:core|extra)\/backgrounds\/(colour|giphy|gradient|image|unsplash)$/.exec(background);
-  if (!match || !Array.isArray(widgets)) throw new TypeError("Unexpected format");
+  if (!match || !Array.isArray(widgets)) throw new TypeError("Unrecognized settings format.");
   const font = storage["core/widgets/font"]?.settings;
   const result: Fields = {
     background: {
@@ -34,7 +34,7 @@ export function legacyLayout(source: Fields) {
       /^(?:(?:core|extra)\/)?widgets\/(css|greeting|links|literature-clock|message|quote|search|time|todo|weather)$/.exec(
         path
       );
-    if (!widget) throw new TypeError("Unexpected format");
+    if (!widget) throw new TypeError("Unrecognized settings format.");
     const id = "legacy-" + index;
     const display: Fields = { position: "middleCentre" };
     if (font) {

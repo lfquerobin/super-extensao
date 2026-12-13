@@ -107,7 +107,7 @@ export function ClockPanel({ data, setData }: ClockProps) {
   const group = React.useId();
   const mode = value.mode === "analogue" ? 0 : value.hour12 ? 1 : 2;
   const flags = { showSeconds: "Display seconds", showMinutes: "Display minutes",
-    showDayPeriod: "Display day period", showDate: "Display date" };
+    showDayPeriod: "Show AM or PM", showDate: "Display date" };
   return <UiStack>
     <NamePanel data={{ name: value.name ?? "" }} setData={patch => setData({ ...value, ...patch })} />
     <UiField>{t("Time Zone")}<TimeZoneInput timeZone={value.timeZone}

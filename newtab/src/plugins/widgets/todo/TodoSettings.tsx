@@ -8,7 +8,7 @@ export default function TodoSettings({ data, setData }: Props) {
   return (
     <div className="TodoSettings">
       <UiField>
-        {t("Tasks to show")}
+        {t("Task limit (0 for all)")}
         <UiInput
           type="number"
           min={0}
@@ -20,7 +20,7 @@ export default function TodoSettings({ data, setData }: Props) {
         />
       </UiField>
       <UiField>
-        {t("New task keybind")}
+        {t("Key for adding a task")}
         <UiInput
           maxLength={1}
           value={options.keyBind ?? "T"}

@@ -1,7 +1,15 @@
 import browser from "./bridge";
 import {i18n} from "./catalog.cjs";
 export function isVivaldi(){return !!globalThis.vivaldi || /Vivaldi\//.test(navigator.userAgent);}
-export const PathHelper={pathToArray:value=>String(value).split("/").filter(Boolean)};
+// Only separators between folder names are literal slashes. Decode the leaf
+// independently so a slash in its actual title never splits it in two.
+export function folderTitle(path, translate) {
+  if (!path) return translate("LabelRootfolder");
+  const leaf = path.slice(path.lastIndexOf("/") + 1);
+  if (!leaf) return translate("LabelUntitledfolder");
+  try { return decodeURIComponent(leaf); }
+  catch { return leaf; }
+}
 export default {
   async getPathFromLocalId(id) {
     if (id==="tabs") return i18n.getMessage("LabelSyncTabs");

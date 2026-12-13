@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, "..");
 const { AccountProfile, accountTier, hasPaidAccess, canAccessServer } = load(
   path.join(root, "vpn/engine/account.ts"),
 );
-const { FeatureConfigStore, ConfiguredFeature } = load(
+const { FeatureConfigStore, resolvePreference } = load(
   path.join(root, "vpn/engine/features.ts"),
 );
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -296,30 +296,36 @@ test("failed persistence does not notify login success and a later request can r
   assert.equal(await f.client.get(), paid);
 });
 test("device policy overrides user choice; user choice overrides defaults only when controllable", async () => {
-  class Feature extends ConfiguredFeature {
-    getDefaultControlMessage() {
-      return "locked";
-    }
-    async getUserConfig() {
-      return this.user;
-    }
-    getDefault() {
-      return { value: false };
-    }
-  }
   for (const controllable of [true, false]) {
-    const f = new Feature({
+    let reads = 0;
+    const policy = {
       controllable,
       config: { value: false },
       controlMessage: "policy",
+    };
+    const { preference } = load(path.join(root, "vpn/runtime/vpn/features/preference.ts"), {}, {
+      "./getFeatureConfig": { getFeatureConfig: async () => policy },
+      "../../tools/translate": { vpnText: () => "locked" },
     });
-    f.user = { value: true };
+    const entry = { async get() { reads++; return { value: true }; } };
+    const factory = preference("demo", entry, { value: true });
+    const f = await factory.create();
     assert.equal((await f.getConfig()).value, controllable);
+    assert.equal(reads, Number(controllable));
+    assert.equal(f.isControllable(), controllable);
+    assert.equal(f.getCacheItem(), entry);
     assert.equal(f.getControlMessage(), "policy");
+    delete policy.controlMessage;
+    assert.equal((await factory.create()).getControlMessage(), "locked");
   }
-  const f = new Feature({ controllable: true });
-  assert.equal((await f.getConfig()).value, false);
-  assert.equal(f.getControlMessage(), "locked");
+  const fallback = { value: false };
+  const locked = resolvePreference({ controllable: false }, fallback, assert.fail);
+  assert.equal(await locked.getConfig(), fallback);
+  const stored = resolvePreference({ controllable: true }, fallback, async () => undefined);
+  assert.equal(await stored.getConfig(), fallback);
+  const provided = { value: true };
+  const managed = resolvePreference({ controllable: true, config: provided }, fallback, async () => undefined);
+  assert.equal(await managed.getConfig(), provided);
 });
 test("managed configuration loads once and does not fall back to bundled config when empty", async () => {
   let calls = 0;

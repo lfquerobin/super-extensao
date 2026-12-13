@@ -42,7 +42,7 @@ export function Activity({ data, loader }: Account) {
 }
 
 export function AccountPanel({ data, setData }: Account) {
-  return <UiField>{t("GitHub Username")}
+  return <UiField>{t("GitHub account name")}
     <UiInput type="text" value={data?.username ?? ""} maxLength={39} pattern="[A-Za-z0-9\-]*"
       onChange={e => {
         if (e.currentTarget.validity.valid)
@@ -57,13 +57,13 @@ export function Lookup({ data = defaultData }: Props) {
     const value = new FormData(event.currentTarget).get("term");
     if (typeof value === "string" && value.trim()) window.location.assign(navigate(value, data.searchEngine));
   }}>
-    <input type="text" autoFocus name="term" placeholder={t("Type to search")} aria-label={t("Search")} />
+    <input type="text" autoFocus name="term" placeholder={t("What are you looking for?")} aria-label={t("Search")} />
   </form>;
 }
 
 export function LookupPanel({ data = defaultData, setData }: Props) {
   return <UiStack>
-    <UiField>{t("Search Provider")}
+    <UiField>{t("Search engine")}
       <UiSelect value={data.searchEngine} onChange={e => setData({ ...data, searchEngine: e.currentTarget.value })}>
         {destinations.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </UiSelect>

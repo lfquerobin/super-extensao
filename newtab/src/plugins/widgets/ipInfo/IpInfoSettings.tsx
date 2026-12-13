@@ -13,9 +13,9 @@ export default function AddressPanel({ data, setData }: Props) {
       <UiCheck key={key}>
         <UiInput type="checkbox" checked={prefs[key]}
           onChange={e => setData({ ...prefs, [key]: e.currentTarget.checked })} />
-        {t(key === "displayCity" ? "Display City" : "Display Country")}
+        {t(key === "displayCity" ? "Include city" : "Include country")}
       </UiCheck>)}
-    <UiField>{t("Refresh interval (minutes)")}
+    <UiField>{t("Minutes between IP checks (1–60)")}
       <UiInput type="number" required min={1} max={60} value={minutes}
         onBlur={() => setMinutes(String(prefs.refreshInterval))}
         onChange={({ currentTarget }) => {

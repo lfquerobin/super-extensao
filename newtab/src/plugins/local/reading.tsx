@@ -108,7 +108,7 @@ export function Quotation(api: Saying) {
 export function QuotationPanel({ data, setData }: Saying) {
   const group = React.useId();
   return <UiStack>
-    {["Daily Quotes", "Hourly Quotes"].map((title, i) =>
+    {["Quote of the day", "Hourly humor"].map((title, i) =>
       <section key={title}><h5>{t(title)}</h5>
         {Object.entries(subjects).filter(([id]) => (id === "developerexcuses") === Boolean(i))
           .map(([id, name]) => <UiCheck key={id}>
