@@ -796,11 +796,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     const fits = last && first && (last.y - first.y + first.height) * mapZoom + 32 <= visible.height - size.inset;
     const end = fits ? last : wire?.children[2] ?? first;
     const below = wire && end ? Math.max(0, end.y - wire.parent.y) * mapZoom : 0;
-    const centerButton = frame.closest(".bm-layout")?.querySelector(".bm-center")?.getBoundingClientRect();
-    const bottomInset = centerButton && bounds.left + frame.scrollLeft - left < centerButton.right
-      ? Math.max(0, visible.bottom - centerButton.top) : 0;
     const y = revealRange(bounds.top - visible.top + frame.scrollTop, bounds.bottom - visible.top + frame.scrollTop,
-        frame.scrollTop + size.inset, visible.height - size.inset - bottomInset, above, below) - size.inset;
+        frame.scrollTop + size.inset, visible.height - size.inset, above, below) - size.inset;
     const boundedLeft = Math.max(0, Math.min(left, frame.scrollWidth - frame.clientWidth));
     const boundedTop = Math.max(0, Math.min(y, frame.scrollHeight - frame.clientHeight));
     if (boundedLeft !== frame.scrollLeft || boundedTop !== frame.scrollTop) {
@@ -1459,19 +1456,6 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       }}>
       {spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify} active={active}
         showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} onArtwork={onSpotifyArtwork} />}
-      <UiButton className="bm-center ui-button-secondary ui-button-compact"
-        onClick={() => {
-          resetCameraPan();
-          setHoveredId(undefined);
-          const frame = viewport.current;
-          if (!frame) return;
-          resumeFromView.current = true;
-          const { left, right, top, bottom } = pinnedScene.bounds;
-          const x = marginX + ((left + right) * mapZoom - size.width) / 2;
-          const y = pinnedScene.fitsY ? marginY + (top + bottom) * mapZoom / 2 - size.centerY : rootScrollTop;
-          frame.scrollTo({ left: x, top: y, behavior: "auto" });
-          manualOffset.current = { left: frame.scrollLeft - marginX, top: frame.scrollTop - rootScrollTop };
-        }}>{t("Center map")}</UiButton>
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>

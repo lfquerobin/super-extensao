@@ -263,6 +263,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, false);
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
+    const githubButton = query(".bm-library-trigger .bm-icon-button");
+    assert.equal(githubButton.textContent, "");
+    assert.ok(githubButton.querySelector('[data-icon="github"]'));
+    assert.ok(githubButton.getAttribute("aria-label"));
     const openLibrary = () => act(async () => query(".bm-library-trigger button:last-child").click());
     const openRepo = async (repo, token) => {
       await openLibrary();
@@ -1389,7 +1393,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => { row(2).focus(); key("Enter", { ctrlKey: true }); });
     assert.deepEqual(pinned(), ["Tools", "Education", "Social"]);
     assert.deepEqual(positions(), initial);
-    await act(async () => query(".bm-center").click());
+    assert.equal(query(".bm-center"), null);
     await act(async () => row(1).click());
     assert.deepEqual(pinned(), ["Tools", "Social"]);
     await hover(folders[1].id);

@@ -127,9 +127,10 @@ export default function GitHubLibrary({ active, children }: {
       {book && <UiButton className="ui-button-secondary ui-button-compact" onClick={exit}>
         <Icon name="arrow-left" size={15} /> {t("Bookmark map")}
       </UiButton>}
-      <UiButton className="ui-button-secondary ui-button-compact" aria-haspopup="dialog"
-        onClick={() => setOpen(true)} title={book?.repo}>
-        <Icon name="github" size={16} /> GitHub{book?.offline && " · Offline"}
+      <UiButton className="bm-icon-button ui-button-secondary" aria-haspopup="dialog"
+        aria-label={t("GitHub library")} onClick={() => setOpen(true)}
+        title={(book?.repo || t("GitHub library")) + (book?.offline ? " · Offline" : "")}>
+        <Icon name="github" size={17} />
       </UiButton>
     </div>}
     {showing && createPortal(<dialog ref={modal} className="gh-library" data-reading={!!path}
