@@ -41,9 +41,9 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
       .filter(entry => terms.every(term => entry.text.includes(term)))
       .map(({ node }) => ({ id: node.id, node }))
       .sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0)) : [];
-    results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
+    if (!data.repository) results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
     return results;
-  }, [query, searchIndex, counts, googleOnly]);
+  }, [query, searchIndex, counts, googleOnly, data.repository]);
 }
 
 export function BookmarkSearchPanel({ data, query, googleOnly, results, selectedIndex, faviconRevision, searchButton,
@@ -65,7 +65,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   onOpen(node: Bookmark | undefined, background?: boolean): void;
 }) {
   const searching = query !== undefined;
-  const label = googleOnly ? t("Search Google") : t("Search bookmarks");
+  const label = data.repository ? t("Search chapters") : googleOnly ? t("Search Google") : t("Search bookmarks");
   // Crossing other rows on the way to Locate must not change the selection.
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>();
   const cancelHover = () => clearTimeout(hoverTimer.current);
@@ -75,14 +75,14 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   return (
     <div className="bm-search">
       <UiButton className="bm-search-trigger bm-icon-button ui-button-secondary" ref={searchButton} hidden={searching}
-        aria-label={t("Search bookmarks")} aria-keyshortcuts="F" title={t("Search bookmarks")} onClick={startSearch}>
+        aria-label={label} aria-keyshortcuts="F" title={label} onClick={startSearch}>
         <Icon name="search" size={17} />
       </UiButton>
       {searching && <UiCard className="bm-search-panel">
         <div className="bm-search-field">
           {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
           <input ref={searchInput} type="text" role="combobox" aria-label={label}
-            aria-keyshortcuts="Tab"
+            aria-keyshortcuts={data.repository ? undefined : "Tab"}
             aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
             aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
             placeholder={label} value={query} onChange={event => onQueryChange(event.target.value)} />
@@ -106,8 +106,8 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
               onMouseDown={googleOnly ? event => event.preventDefault() : preventMiddleAutoScroll}
               onAuxClick={event => { if (event.button === 1) onOpen(node, true); }}>
               {node ? <>
-                {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
-                <span><strong>{bookmarkTitle(node)}</strong><small>{folders?.join(" › ") || t("Bookmark root")}</small></span>
+                {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : data.repository ? <Icon name="file-text" size={15} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
+                <span><strong>{bookmarkTitle(node)}</strong><small>{folders?.join(" › ") || (data.repository ? data.root.title : t("Bookmark root"))}</small></span>
               </> : <>
                 {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
                 <span><strong>{t("Search Google for")} «{query}»</strong></span>

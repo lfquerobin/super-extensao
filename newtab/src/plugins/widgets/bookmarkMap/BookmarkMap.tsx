@@ -36,6 +36,7 @@ type StylePatch = Partial<FolderStyle>;
 type StyleDraft = { patch: StylePatch; state: AutoSaveState<StylePatch>; writer: AutoSave<StylePatch> };
 
 type GraphState = {
+  repository?: boolean;
   matches: Set<string>;
   highlightedId?: string;
   appearance(id: string): FolderStyle;
@@ -427,9 +428,10 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
         onMouseDown={preventMiddleAutoScroll}
         onClick={() => graph.activate(node)}
         onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}>
-        <BookmarkFavicon url={node.url!} revision={graph.faviconRevision} /><span>{title}</span><Icon name={enabled ? "shield" : "arrow-up-right"} size={12} />
+        {graph.repository ? <Icon name="file-text" size={15} /> : <BookmarkFavicon url={node.url!} revision={graph.faviconRevision} />}
+        <span>{title}</span><Icon name={graph.repository ? "book-open" : enabled ? "shield" : "arrow-up-right"} size={12} />
       </button>
-      <BookmarkTools node={node} graph={graph} />
+      {!graph.repository && <BookmarkTools node={node} graph={graph} />}
     </span>
   );
 }
@@ -448,7 +450,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
   point: Point; graph: GraphState; expanded: boolean; pinned: boolean; activePath: boolean; foreground: boolean; hovered: boolean;
 }) {
   const { node, width, height, x, y, linkCount } = point;
-  const folderLabel = linkCount === undefined ? undefined : `${bookmarkTitle(node)} · ${linkCount === 1
+  const folderLabel = graph.repository ? `${bookmarkTitle(node)} · ${linkCount} Markdown` : linkCount === undefined ? undefined : `${bookmarkTitle(node)} · ${linkCount === 1
     ? t("1 link in this folder and its subfolders")
     : t("{count} links in this folder and its subfolders").replace("{count}", String(linkCount))}`;
   const isFolder = node.url === undefined;
@@ -482,8 +484,8 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
           <small className="bm-link-count" aria-hidden="true">{linkCount}</small>
           <Icon name="chevron-right" size={13} />
         </button>
-        <FolderMenuToggle node={node} graph={graph} />
-        <BookmarkTools node={node} graph={graph} />
+        {!graph.repository && <FolderMenuToggle node={node} graph={graph} />}
+        {!graph.repository && <BookmarkTools node={node} graph={graph} />}
       </> : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
     </li>
   );
@@ -494,7 +496,8 @@ function hasFocusedOrder(ancestor: HTMLElement | null) {
   return !!focused?.matches(".bm-order select") && !!ancestor?.contains(focused);
 }
 
-function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSensitivity, spotify, onSpotifyArtwork, openMapSettings }: {
+function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadFailed, isCurrent, faviconRevision, initialSearchOpen, pointerSensitivity, spotify, onSpotifyArtwork, openMapSettings }: {
+  readChapter?(path: string): void;
   data: BookmarkSnapshot; dialog: HTMLDialogElement | null; active: boolean; close(): void; reload(): void;
   loadFailed: boolean;
   isCurrent(snapshot: BookmarkSnapshot): boolean;
@@ -561,7 +564,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   const top = data.root.id;
   const chosen = [...selection].reverse().find(id => data.nodes.has(id)) ?? top;
   const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
-  const originLabel = t("Bookmark root");
+  const originLabel = data.repository ? data.root.title : t("Bookmark root");
   const hoveredNode = hoveredId === undefined ? undefined : data.nodes.get(hoveredId);
   const previewId = hoveredNode?.children?.length ? hoveredId : hoveredNode?.parentId;
   const visibleFolders = useMemo(() => {
@@ -885,7 +888,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       .finally(() => { openingFolder.current = false; });
   };
   const requestOpenFolder = (folder: Bookmark) => {
-    if (folder.id === top || openingFolder.current || folderOpening || editorOpen || addTarget || removeNode) return;
+    if (data.repository || folder.id === top || openingFolder.current || folderOpening || editorOpen || addTarget || removeNode) return;
     if (!isCurrent(data)) { setNotice("refresh"); return; }
     const ids = (folder.children ?? [])
       .filter(child => child.url !== undefined && bookmarkUrl(child.url))
@@ -907,6 +910,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       if (backgroundTab) requestOpenFolder(node);
       else if (!fromSearch && expanded.has(node.id)) collapseFolder(node);
       else enter(node.id, { exclusive: !fromSearch && !additive });
+      return;
+    }
+    if (data.repository) {
+      if (searching) closeSearch(false);
+      if (fromSearch || (node.parentId && node.parentId !== top && !expanded.has(node.parentId))) {
+        enter(node.parentId ?? top, { locate: node.id });
+      }
+      readChapter?.(node.url);
       return;
     }
     const path = pathTo(data, node.id);
@@ -951,7 +962,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
   };
   const openResult = (node: Bookmark | undefined, background = false) => {
     if (node) return activate(node, background, !background);
-    if (!query?.trim() || redirectInProgress.current) return;
+    if (data.repository || !query?.trim() || redirectInProgress.current) return;
     const google = new URL("https://www.google.com/search");
     google.searchParams.set("q", query);
     launch(google.href, false, background, !background);
@@ -994,7 +1005,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     });
   };
   const graph: GraphState = {
-    matches, highlightedId,
+    repository: data.repository, matches, highlightedId,
     appearance,
     customize: id => {
       resetCameraPan();
@@ -1195,7 +1206,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
     }
     if (searching) {
       if (event.target !== searchInput.current) return;
-      if (key === "Tab" && !event.shiftKey) {
+      if (!data.repository && key === "Tab" && !event.shiftKey) {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) setGoogleOnly(current => !current);
@@ -1284,7 +1295,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       && !(event.target as Element).closest(".bm-folder-menu, [data-tools-for]")) setFolderMenuId(undefined);
     resetDropPointer();
     resetPointerPan();
-    startItemDrag(event);
+    if (!data.repository) startItemDrag(event);
   };
 
   const toggleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -1464,14 +1475,14 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
-          {id === top ? t("Bookmark root") : data.nodes.get(id)?.title || t("Unnamed folder")}
+          {id === top ? originLabel : data.nodes.get(id)?.title || t("Unnamed folder")}
         </button>)}
       </nav>
       <div className="bm-stage"
         onClick={() => { setLocatedId(undefined); if (searching) closeSearch(false); }}
         onAuxClick={() => { if (searching) closeSearch(false); }}>
         <div className="bm-viewport" ref={viewport} onPointerDown={startDrag} onPointerMove={pan}
-          onContextMenu={toggleContextMenu}
+          onContextMenu={data.repository ? undefined : toggleContextMenu}
           onFocus={event => {
             const button = event.target;
             if (locatedId && button.dataset.bookmarkId !== locatedId) setLocatedId(undefined);
@@ -1828,7 +1839,6 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       )}
       {createPortal(
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
-          {active && <GitHubLibrary />}
           <BookmarkMapHeader active={active} dialog={dialog} mapSettingsOpen={mapSettingsOpen}
             mapSettingsButton={mapSettingsButton} onOpenChange={setMapSettingsOpen} close={close}
             sensitivity={{
@@ -1842,10 +1852,15 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
               retryLoad: () => { setAppearanceLoadError(false); setAppearanceLoadAttempt(attempt => attempt + 1); },
             }}
             spotify={spotify} />
-          {data && <BookmarkGraph data={data} dialog={dialog.current} active={active} close={close} reload={reload}
-            loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"}
+          <GitHubLibrary active={active}>{view => {
+            const snapshot = view?.tree ?? data;
+            return snapshot && <BookmarkGraph key={view?.tree.root.title ?? "bookmarks"} data={snapshot}
+            readChapter={view?.select} dialog={dialog.current} active={active} close={view?.exit ?? close} reload={reload}
+            loadFailed={!view && failed} isCurrent={view ? value => value === snapshot : isCurrent}
+            faviconRevision={faviconRevision} initialSearchOpen={!view && opening === "automatic"}
             pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings} onSpotifyArtwork={setSpotifyArtwork}
-            openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />}
+            openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />;
+          }}</GitHubLibrary>
           {failed && <UiAsyncState className="bm-notice" kind="error" text={t("Could not load bookmarks.")}
             retry={t("Try again")} onRetry={reload} />}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}

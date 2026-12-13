@@ -1,4 +1,5 @@
 {
+  "Back to map": "Voltar ao mapa",
   "Save failed. Retry": "Falha ao gravar. Tentar novamente",
   "Saved locally": "Gravado neste dispositivo",
   "Could not open repository. Check the address, access and connection.": "Não foi possível abrir o repositório. Confira o endereço, o acesso e a conexão.",
@@ -6,7 +7,7 @@
   "Enter owner/repository or a GitHub URL.": "Digite usuário/repositório ou uma URL do GitHub.",
   "Repository": "Repositório",
   "Read-only token for private repositories": "Token de leitura para repositórios privados",
-  "Use Contents: read-only. The token is discarded when the library closes. Reading progress and favorites stay on this device.": "Use a permissão Contents de somente leitura. O token é descartado ao fechar a biblioteca. O progresso e os favoritos ficam neste dispositivo.",
+  "Use Contents: read-only. The token is discarded when leaving the repository. Reading progress and favorites stay on this device.": "Use a permissão Contents de somente leitura. O token é descartado ao sair do repositório. O progresso e os favoritos ficam neste dispositivo.",
   "Open repository": "Abrir repositório",
   "Recent public repositories": "Repositórios públicos recentes",
   "Loading…": "Carregando…",

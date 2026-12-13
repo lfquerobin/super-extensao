@@ -9,7 +9,14 @@
   text-align: left; overflow-wrap: anywhere; overscroll-behavior: contain;
 }
 .gh-library::backdrop { background: #080b1266; backdrop-filter: blur(4px); }
-.gh-library[data-reading=true] { width: 100%; }
+.gh-library[data-reading=true] {
+  width: 100%; background: transparent; overflow: hidden;
+  padding: clamp(8px, 3vh, 32px) clamp(8px, 4vw, 64px);
+}
+.gh-library[data-reading=true]::backdrop {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  backdrop-filter: blur(5px);
+}
 .gh-library > small { position: absolute; bottom: 6px; left: 10px; }
 .gh-library > [role=alert] { position: fixed; bottom: 10px; right: 10px; }
 .gh-shelf, .gh-shelf form, .gh-shelf label { display: grid; gap: 12px; min-width: 0; }
@@ -29,14 +36,57 @@
   display: flex; gap: 8px; align-items: center; justify-content: space-between;
 }
 .gh-library header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gh-reader { height: 100%; display: flex; flex-direction: column; }
-.gh-reader :is(header,footer), .gh-options { padding: 10px clamp(8px,3vw,50px); flex-wrap: wrap; }
-.gh-options { justify-content: center; gap: 18px; }
+.gh-reader {
+  height: 100%; display: flex; flex-direction: column;
+  margin: auto; max-width: calc(var(--reading-width) + 10rem);
+}
+.gh-reader :is(header,footer), .gh-options {
+  padding: 8px; flex-wrap: wrap; background: var(--raised);
+  border: 1px solid var(--line); border-radius: var(--control-radius);
+}
+.gh-reader header strong { padding-inline: 6px; font: var(--weight-title) var(--font-title)/1.5 var(--ui-font); }
+.gh-reader header small {
+  display: block; color: var(--muted); font: var(--font-caption)/1.4 var(--ui-font);
+  overflow: hidden; text-overflow: ellipsis;
+}
+.gh-reader .ui-button {
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  display: inline-flex; gap: 6px; align-items: center; border-radius: var(--control-radius);
+}
+.gh-reader .ui-button:is(:enabled:hover,[aria-pressed=true],[aria-expanded=true]) {
+  border-color: var(--accent); color: var(--accent); background: var(--accent-bg);
+}
+.gh-reader footer { align-self: center; font-variant-numeric: tabular-nums; }
+.gh-reader footer span { min-width: 10em; text-align: center; }
+.gh-reader footer small { display: block; font-size: var(--font-caption); color: var(--muted); min-height: 1.4em; }
+.gh-reader::before, .gh-reader::after {
+  content: ""; height: clamp(8px, 2vh, 22px); width: 1px; align-self: center;
+  background: var(--accent);
+}
+.gh-reader header { order: -2; }
+.gh-reader footer { order: 2; }
+.gh-reader::after { order: 1; }
+.gh-options { order: -1; margin-top: 6px; justify-content: center; gap: 12px; max-height: 25vh; overflow: auto; }
 .gh-options select { width: auto; }
 .gh-options label { display: grid; }
 .gh-page {
   flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
-  background: #181a20; color: #e1ded7; user-select: text; padding: 0 6vw;
+  background: var(--surface); color: var(--text); user-select: text; padding: 0 clamp(16px,5vw,70px);
+  border: 1px solid color-mix(in srgb, var(--line), var(--accent) 30%);
+  border-radius: var(--control-radius); scrollbar-color: var(--muted) transparent;
+  box-shadow: 0 12px 36px #0002;
+}
+.gh-reader[data-theme=map] article { font-family: var(--ui-font); }
+.gh-reader[data-theme=map] article :is(a,h1,h2) { color: var(--accent); }
+.gh-reader[data-theme=map] blockquote { border-color: var(--accent); }
+.gh-reader[data-theme=dark] .gh-page { background: #181a20; color: #e1ded7; }
+@media (max-width: 520px) {
+  .gh-reader header strong { order: 1; flex-basis: 100%; }
+  .gh-reader footer { align-self: stretch; gap: 3px; }
+  .gh-reader footer span { min-width: 0; flex: 1; }
+  .gh-reader footer small { font-size: 10px; }
+  .gh-reader .ui-button { padding-inline: 6px; }
+  .bm-dialog .bm-library-trigger { flex-direction: column; align-items: end; }
 }
 .gh-reader[data-theme=light] .gh-page { background: #fff; color: #25262b; }
 .gh-reader[data-theme=sepia] .gh-page { background: #f5ead3; color: #403124; }

@@ -67,9 +67,11 @@ A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar
 
 #### Biblioteca do GitHub
 
-No canto inferior direito do mapa, clique em **GitHub**. Cole a URL do repositório ou digite `usuário/repositório`. Para um repositório privado, use um token de acesso refinado do GitHub limitado ao repositório escolhido, com **Contents** em modo de leitura. A biblioteca descarta o token ao fechar.
+No canto inferior direito do mapa, clique em **GitHub**. Cole a URL do repositório ou digite `usuário/repositório`. Para um repositório privado, use um token de acesso refinado do GitHub limitado ao repositório escolhido, com **Contents** em modo de leitura. A extensão descarta o token ao sair do repositório ou fechar o mapa.
 
-Clique em **Abrir repositório** para consultar a versão atual da branch padrão. A biblioteca agrupa os arquivos Markdown por pasta e ordena os números dos capítulos. No leitor, use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca favoritos. **Esc** volta à lista, onde **Continuar lendo** retoma o último capítulo.
+Clique em **Abrir repositório** para navegar na branch padrão pelo próprio mapa. A raiz passa a ser o repositório e os ramos mostram as pastas com arquivos Markdown. Pressione **F** para buscar no repositório ou abra um capítulo pelo nó do arquivo. Os favoritos do navegador permanecem intactos.
+
+O leitor usa a aparência do mapa por padrão. Use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca capítulos favoritos. **Esc** volta ao mapa do repositório. Clique em **GitHub** para acessar a lista, continuar lendo ou trocar de repositório. **Mapa de favoritos** restaura a árvore do navegador.
 
 O dispositivo guarda as preferências, os caminhos dos favoritos e a posição de leitura, inclusive para repositórios privados. Somente consultas sem token entram no histórico de repositórios e no cache offline. Para ler sem conexão, abra antes os capítulos públicos desejados. Imagens externas podem exigir conexão.
 

@@ -263,9 +263,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("dialog").open, false);
     await act(async () => query(".bm-trigger").click());
     assert.equal(query("dialog").open, true);
-    await act(async () => query(".bm-library-trigger").click());
-    const library = query(".gh-library");
+    const openLibrary = () => act(async () => query(".bm-library-trigger button:last-child").click());
     const openRepo = async (repo, token) => {
+      await openLibrary();
       await act(async () => {
         const input = query(".gh-shelf input");
         input.value = repo;
@@ -273,11 +273,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       });
       query(".gh-shelf input[type=password]").value = token;
       await act(async () => Simulate.submit(query(".gh-shelf form")));
-      await act(async () => query(".gh-shelf nav button").click());
+      assert.equal(query(".gh-library"), null);
+      assert.equal(query(".bm-origin button").textContent, repo.includes("public") ? "user/public" : "user/book");
+      const folder = query('[data-bookmark-id="repo/Arc"]');
+      if (folder.getAttribute("aria-expanded") !== "true") await act(async () => folder.click());
+      assert.equal(query(".bm-node-tools, .bm-folder-menu"), null);
+      assert.equal(query(".bm-link span").textContent, "2.md");
+      await act(async () => query(".bm-link").click());
     };
-    const backToLibrary = () => act(async () => { library.dispatchEvent(new w.Event("cancel", { cancelable: true })); });
+    const backToMap = async () => {
+      await act(async () => { query(".gh-library").dispatchEvent(new w.Event("cancel", { cancelable: true })); });
+      assert.equal(query(".gh-reader"), null);
+      assert.ok(query('[data-bookmark-id="repo/Arc/2.md"]'));
+    };
     await openRepo("https://github.com/user/book.git", "test-secret");
-    assert.equal(query(".gh-reader strong").textContent, "2.md");
+    assert.equal(query(".gh-reader strong").lastChild.textContent, "2.md");
     assert.equal(query(".gh-reader article h1").textContent, "Chapter");
     assert.match(query(".gh-reader .footnotes").textContent, /Note/);
     assert.equal(query(".gh-reader script"), null);
@@ -287,20 +297,30 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(cached.size, 0);
     assert.ok(!JSON.stringify(w.localStorage).includes("test-secret"));
     await act(async () => query(".gh-reader footer button:last-child").click());
-    assert.equal(query(".gh-reader strong").textContent, "10.md");
-    await backToLibrary();
+    assert.equal(query(".gh-reader strong").lastChild.textContent, "10.md");
+    await backToMap();
+    await act(async () => query(".bm-search-trigger").click());
+    await act(async () => {
+      const field = query(".bm-search input");
+      field.value = "10.md";
+      Simulate.change(field);
+    });
+    assert.equal(doc.querySelectorAll(".bm-search [role=option]").length, 1);
+    await act(async () => key("Escape"));
+    await openLibrary();
     await act(async () => query(".gh-shelf > button").click());
-    assert.equal(query(".gh-reader strong").textContent, "10.md");
-    await backToLibrary();
+    assert.equal(query(".gh-reader strong").lastChild.textContent, "10.md");
+    await backToMap();
     await openRepo("user/public", "");
     assert.equal(requests.at(-1).options.headers.Authorization, undefined);
     assert.equal(cached.size, 2);
-    await backToLibrary();
+    await backToMap();
     offline = true;
     await openRepo("user/public", "");
     assert.match(query(".gh-reader footer").textContent, /Offline/);
-    await backToLibrary();
-    await backToLibrary();
+    await backToMap();
+    await act(async () => query(".bm-library-trigger button:first-of-type").click());
+    assert.ok(query('[data-bookmark-id="0"]'));
     assert.equal(query(".gh-library"), null);
     assert.equal(query(".bm-dialog").open, true);
     assert.equal(query(".bm-search input"), null);

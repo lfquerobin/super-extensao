@@ -285,6 +285,7 @@ export type BookmarkDrop = {
 };
 
 export type BookmarkSnapshot = {
+  repository?: boolean;
   root: Bookmark;
   nodes: Map<string, Bookmark>;
   linkCounts: ReadonlyMap<string, number>;

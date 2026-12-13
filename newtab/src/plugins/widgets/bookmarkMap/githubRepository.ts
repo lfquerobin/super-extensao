@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import footnote from "markdown-it-footnote";
+import type { Bookmark, BookmarkSnapshot } from "./browserBookmarks";
 
 export function repository(input: string) {
   const slug = input.trim().replace(/^https:\/\/github\.com\//i, "").replace(/\/$/, "").replace(/\.git$/i, "");
@@ -7,6 +8,34 @@ export function repository(input: string) {
 }
 
 export type Entry = { path: string; sha: string; type: string };
+
+// Only the graph receives this transient tree. No browser bookmark is created.
+export function repositoryTree(repo: string, files: Entry[]): BookmarkSnapshot {
+  const root: Bookmark = { id: "repo", title: repo, children: [] };
+  const nodes = new Map([[root.id, root]]);
+  const linkCounts = new Map<string, number>();
+  for (const file of files) {
+    const parts = file.path.split("/");
+    const title = parts.pop()!;
+    let parent = root;
+    for (const name of parts) {
+      const id = parent.id + "/" + name;
+      let folder = nodes.get(id);
+      if (!folder) {
+        folder = { id, title: name, parentId: parent.id, children: [] };
+        parent.children!.push(folder);
+        nodes.set(id, folder);
+      }
+      linkCounts.set(id, (linkCounts.get(id) || 0) + 1);
+      parent = folder;
+    }
+    const leaf = { id: "repo/" + file.path, parentId: parent.id, title, url: file.path };
+    parent.children!.push(leaf);
+    nodes.set(leaf.id, leaf);
+  }
+  return { root, nodes, linkCounts, privateIds: new Set(), permanentIds: new Set(nodes.keys()),
+    styles: new Map(), orders: new Map(), repository: true };
+}
 export const markdown = /\.(md|markdown|mdown)$/i;
 export function chapters(entries: Entry[]) {
   const order = new Intl.Collator("pt-BR", { numeric: true });

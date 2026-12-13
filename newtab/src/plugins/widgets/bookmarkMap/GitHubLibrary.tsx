@@ -3,13 +3,13 @@ import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
-import { chapters, Entry, github, relative, renderChapter, repository } from "./githubRepository";
+import { chapters, Entry, github, markdown, relative, renderChapter, repository, repositoryTree } from "./githubRepository";
 import "./GitHubLibrary.css";
 
 type Connection = { repo: string; token: string };
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
 const prefix = "bm.github.";
-const defaults = { theme: "dark", size: 20, spacing: 1.8, width: 700 };
+const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700 };
 function read<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(prefix + key) || "null") ?? fallback; }
   catch { return fallback; }
@@ -40,18 +40,12 @@ function useLibraryStorage() {
     <small role="status">{status && t("Saved locally")}</small> };
 }
 
-export default function GitHubLibrary() {
-  const [open, setOpen] = useState(false);
-  return <>
-    <UiButton className="bm-library-trigger ui-button-secondary ui-button-compact"
-      aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <Icon name="github" size={16} /> GitHub
-    </UiButton>
-    {open && createPortal(<Library close={() => setOpen(false)} />, document.body)}
-  </>;
-}
+type RepositoryView = { tree: ReturnType<typeof repositoryTree>; select(path: string): void; exit(): void };
 
-function Library({ close }: { close(): void }) {
+export default function GitHubLibrary({ active, children }: {
+  active: boolean; children(view?: RepositoryView): React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
   const modal = useRef<HTMLDialogElement & { showModal(): void; close(): void }>(null);
   const password = useRef<HTMLInputElement>(null);
   const [recent, setRecent] = useState(() => read<string[]>("recent", []));
@@ -67,33 +61,48 @@ function Library({ close }: { close(): void }) {
   const { save, notice } = storage;
   const list = useMemo(() => chapters(book?.entries || []), [book]);
   const index = list.findIndex(item => item.path === path);
+  const tree = useMemo(() => book && repositoryTree(book.repo, list), [book, list]);
+  const showing = active && (open || !!path);
+  function close() {
+    setOpen(false);
+    select("");
+    connect(undefined);
+    setError("");
+  }
+  function exit() {
+    close();
+    setBook(undefined);
+    star([]);
+  }
   useLayoutEffect(() => {
+    if (!active) exit();
+  }, [active]);
+  useLayoutEffect(() => {
+    if (!showing) return;
     const dialog = modal.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  useEffect(() => {
-    const dialog = modal.current!;
-    const cancel = (event: Event) => {
-      event.preventDefault();
-      if (path) select("");
-      else close();
-    };
+    const cancel = (event: Event) => { event.preventDefault(); close(); };
     dialog.addEventListener("cancel", cancel);
-    return () => dialog.removeEventListener("cancel", cancel);
-  }, [path, close]);
+    dialog.showModal();
+    return () => {
+      dialog.removeEventListener("cancel", cancel);
+      dialog.close();
+    };
+  }, [showing]);
   useEffect(() => {
     if (!request) return;
     const controller = new AbortController();
     const { signal } = controller;
     const { repo, token } = request;
     setError("");
-    setBook(undefined);
     search("");
     toggle(false);
     github(repo, token, "", signal).then(async ({ response, offline }) => {
       const { tree, truncated } = await response.json();
       if (signal.aborted) return;
+      if (!tree.some((item: Entry) => item.type === "blob" && markdown.test(item.path))) {
+        setError(t("No matching Markdown files."));
+        return;
+      }
       setBook({ ...request, entries: tree, offline, truncated });
       star(read(repo + ":stars", []));
       if (!token) {
@@ -101,7 +110,7 @@ function Library({ close }: { close(): void }) {
         setRecent(updated);
         save("recent", updated);
       }
-      password.current!.value = "";
+      close();
     }).catch(reason => {
       if (!signal.aborted) setError(t("Could not open repository. Check the address, access and connection.") + " " + reason.message);
     });
@@ -111,7 +120,19 @@ function Library({ close }: { close(): void }) {
   const last = book && read(book.repo + ":last", "");
   const visible = list.filter(item => (!onlyStars || favorites.includes(item.path)) &&
     item.path.toLowerCase().includes(filter.trim().toLowerCase()));
-  return <dialog ref={modal} className="gh-library" data-reading={!!path}
+  return <>
+    {children(tree && active ? { tree, select, exit } : undefined)}
+    {active && <div className="bm-library-trigger">
+      {!showing && notice}
+      {book && <UiButton className="ui-button-secondary ui-button-compact" onClick={exit}>
+        <Icon name="arrow-left" size={15} /> {t("Bookmark map")}
+      </UiButton>}
+      <UiButton className="ui-button-secondary ui-button-compact" aria-haspopup="dialog"
+        onClick={() => setOpen(true)} title={book?.repo}>
+        <Icon name="github" size={16} /> GitHub{book?.offline && " · Offline"}
+      </UiButton>
+    </div>}
+    {showing && createPortal(<dialog ref={modal} className="gh-library" data-reading={!!path}
     aria-label={t("GitHub library")}>
     {book && index >= 0 ? <Reader key={path} {...{ book, list, index, select, close, storage }}
       favorite={favorites.includes(path)} onStar={() => {
@@ -131,18 +152,18 @@ function Library({ close }: { close(): void }) {
         <label>{t("Repository")}<UiInput required value={input} placeholder="owner/repository"
           onChange={e => setInput(e.target.value)} /></label>
         <label>{t("Read-only token for private repositories")}<UiInput type="password" ref={password} autoComplete="off" /></label>
-        <small>{t("Use Contents: read-only. The token is discarded when the library closes. Reading progress and favorites stay on this device.")}</small>
+        <small>{t("Use Contents: read-only. The token is discarded when leaving the repository. Reading progress and favorites stay on this device.")}</small>
         <UiButton type="submit">{t("Open repository")}</UiButton>
       </form>
       {recent.length > 0 && <details><summary>{t("Recent public repositories")}</summary>
         {recent.map(repo => <button key={repo} onClick={() => { setInput(repo); connect({ repo, token: "" }); }}>{repo}</button>)}
       </details>}
-      {error ? <p role="alert">{error}</p> : request && !book && <p role="status">{t("Loading…")}</p>}
-      {book && <>
+      {error ? <p role="alert">{error}</p> : request && <p role="status">{t("Loading…")}</p>}
+      {book && !request && <>
         <strong>{book.repo} · {list.length} Markdown {book.offline && " · Offline"}</strong>
         {book.truncated && <p role="alert">{t("GitHub returned a partial file list.")}</p>}
         {last && list.some(item => item.path === last) &&
-          <UiButton onClick={() => select(last)}>{t("Resume reading")} · {last}</UiButton>}
+          <UiButton onClick={() => { close(); select(last); }}>{t("Resume reading")} · {last}</UiButton>}
         <header><UiInput aria-label={t("Search chapters")} placeholder={t("Search chapters")} value={filter}
           onChange={e => search(e.target.value)} />
           <UiButton aria-pressed={onlyStars} aria-label={t("Favorites")} onClick={() => toggle(!onlyStars)}>{onlyStars ? "★" : "☆"}</UiButton></header>
@@ -151,13 +172,14 @@ function Library({ close }: { close(): void }) {
           const folder = item.path.slice(0, item.path.lastIndexOf("/") + 1);
           return <React.Fragment key={item.path}>
             {folder && folder !== visible[i-1]?.path.slice(0, visible[i-1].path.lastIndexOf("/") + 1) && <h4>{folder}</h4>}
-            <button onClick={() => select(item.path)}>{favorites.includes(item.path) && "★ "}{item.path.slice(folder.length)}</button>
+            <button onClick={() => { close(); select(item.path); }}>{favorites.includes(item.path) && "★ "}{item.path.slice(folder.length)}</button>
           </React.Fragment>;
         })}</nav>
       </>}
     </section>}
     {!path && notice}
-  </dialog>;
+  </dialog>, document.body)}
+  </>;
 }
 
 function Reader({ book, list, index, select, close, favorite, onStar, storage }: {
@@ -231,19 +253,21 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     return () => { controller.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [attempt]);
 
-  return <section className="gh-reader" data-theme={settings.theme}>
+  return <section className="gh-reader" data-theme={settings.theme}
+    style={{ "--reading-width": settings.width + "px" } as React.CSSProperties}>
     <header>
-      <UiButton onClick={() => select("")}>← {t("Library")}</UiButton>
-      <strong title={path}>{path.split("/").pop()}</strong>
+      <UiButton className="ui-button-secondary" onClick={close}><Icon name="arrow-left" size={16}/>{t("Back to map")}</UiButton>
+      <strong title={repo + "/" + path}><small>{repo} / {path.slice(0, path.lastIndexOf("/") + 1)}</small>{path.split("/").pop()}</strong>
       <UiButton aria-label={t("Favorites")} aria-pressed={favorite} onClick={onStar}>{favorite ? "★" : "☆"}</UiButton>
       <UiButton aria-label={t("Reading preferences")} aria-expanded={options} onClick={() => customize(!options)}>Aa</UiButton>
-      <UiButton aria-label={t("Close")} onClick={close}><Icon name="x" size={16}/></UiButton>
+
     </header>
     {options && <div className="gh-options">
       <UiSelect aria-label={t("Theme")} value={settings.theme} onChange={e => {
         const next = { ...settings, theme: e.target.value };
         update(next); save("style", next);
       }}>
+        <option value="map">{t("Map appearance")}</option>
         <option value="dark">{t("Dark theme")}</option><option value="light">{t("Light theme")}</option><option value="sepia">{t("Sepia")}</option>
       </UiSelect>
       {([["size", t("Font size"), 14, 36, 1], ["spacing", t("Line spacing"), 1.2, 2.4, .1],
@@ -273,8 +297,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     </div>
     <footer>
       <UiButton disabled={!index} onClick={() => select(list[index-1].path)}>← {t("Previous")}</UiButton>
-      <span>{index+1} / {list.length} {state === "offline" && "· Offline"}</span>
-      {notice}
+      <span>{index+1} / {list.length} {state === "offline" && "· Offline"}{notice}</span>
       <UiButton disabled={!list[index+1]} onClick={() => select(list[index+1].path)}>{t("Next")} →</UiButton>
     </footer>
   </section>;
