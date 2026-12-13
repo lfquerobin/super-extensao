@@ -1,10 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createAutoSave, AutoSave, AutoSaveState } from "../../../../../ui/autosave";
-import { openModal } from "../../../../../ui/modal";
 import { UiContext } from "../../../contexts/ui";
 import { iconLabel, t } from "../../../locales/ui";
-import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
+import { UiActions, UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, UiForm, UiInput, UiNotice, UiTitle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
   defaultStyle, folderColors, folderIcons, FolderStyle, setFolderStyle,
@@ -79,7 +78,7 @@ function SaveStatus<T>({ slot }: { slot: { state: AutoSaveState<T>; writer: Auto
   if (state.error) return (
     <span role="alert" className="bm-save-error">
       {t("Bookmark change could not be saved.")}{" "}
-      <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void writer.retry()}>{t("Try again")}</button>
+      <UiButton className="ui-button-secondary ui-button-compact" onClick={() => void writer.retry()}>{t("Try again")}</UiButton>
     </span>
   );
   return <span role="status">{state.saving ? t("Saving bookmark…") : ""}</span>;
@@ -140,15 +139,12 @@ function useFolderStyles(data: BookmarkSnapshot) {
 function FolderAppearance({ node, value, draft, change, close }: {
   node: Bookmark; value: FolderStyle; draft?: StyleDraft; change(patch: StylePatch): void; close(): void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const dismiss = useRef(close);
-  dismiss.current = close;
   const title = useId();
-  useLayoutEffect(() => openModal(dialog.current!, () => dismiss.current(), dialog.current!.querySelector<HTMLInputElement>("input:checked")), []);
-  return <dialog ref={dialog} className="bm-editor bm-folder-appearance ui-confirmation" aria-labelledby={title}>
+  return <UiDialog onDismiss={close} initialFocus={panel => panel.querySelector<HTMLInputElement>("input:checked")}
+    className="bm-editor bm-folder-appearance ui-confirmation" aria-labelledby={title}>
     <header>
-      <strong id={title} className="ui-title">{t("Folder appearance")}</strong>
-      <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
+      <UiTitle id={title}>{t("Folder appearance")}</UiTitle>
+      <UiButton className="bm-icon-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></UiButton>
     </header>
     <div className="bm-folder-sample"><FolderIcon appearance={value} /><span>{bookmarkTitle(node)}</span></div>
     <fieldset>
@@ -166,8 +162,8 @@ function FolderAppearance({ node, value, draft, change, close }: {
       </label>)}
     </fieldset>
     {draft && <SaveStatus slot={draft} />}
-    <button type="button" className="ui-button ui-button-secondary" onClick={() => change(defaultStyle)}>{t("Restore defaults")}</button>
-  </dialog>;
+    <UiButton className="ui-button-secondary" onClick={() => change(defaultStyle)}>{t("Restore defaults")}</UiButton>
+  </UiDialog>;
 }
 
 function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boolean; onClose(): void }) {
@@ -217,17 +213,17 @@ function EditBookmark({ node, hidden, onClose }: { node: Bookmark; hidden: boole
       && !titleWriter.writer.error && !urlWriter.writer.error) onClose();
   };
   return (
-    <section className="bm-editor ui-card" hidden={hidden} aria-label={editLabel} onKeyDown={finishOnEnter}>
-      <header><strong className="ui-title">{editLabel}</strong><button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button></header>
-      <label className="ui-field">{t("Name")}<input className="ui-control" ref={titleInput} value={title} aria-invalid={!validTitle} onChange={event => saveTitle(event.target.value)} /></label>
+    <UiCard as="section" className="bm-editor" hidden={hidden} aria-label={editLabel} onKeyDown={finishOnEnter}>
+      <header><UiTitle>{editLabel}</UiTitle><UiButton className="bm-icon-button ui-button-secondary" aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></UiButton></header>
+      <UiField>{t("Name")}<UiInput ref={titleInput} value={title} aria-invalid={!validTitle} onChange={event => saveTitle(event.target.value)} /></UiField>
       {!validTitle && <span role="alert">{t("Enter a bookmark name.")}</span>}
       <SaveStatus slot={titleWriter} />
       {node.url !== undefined && <>
-        <label className="ui-field">{t("Address")}<input className="ui-control" type="url" value={url} aria-invalid={!validUrl} onChange={event => saveUrl(event.target.value)} /></label>
+        <UiField>{t("Address")}<UiInput type="url" value={url} aria-invalid={!validUrl} onChange={event => saveUrl(event.target.value)} /></UiField>
         {!validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
         <SaveStatus slot={urlWriter} />
       </>}
-    </section>
+    </UiCard>
   );
 }
 
@@ -272,65 +268,57 @@ function AddBookmarkItem({ target, inFlight, onClose, onCreated }: {
     onCreated(created);
   };
 
-  return <form className="bm-editor bm-add-bookmark ui-card" aria-label={label} noValidate onSubmit={submit}>
-    <header><strong className="ui-title">{label}</strong>
-      <button type="button" className="bm-icon-button ui-button ui-button-secondary" disabled={saving} aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></button>
+  return <UiForm className="bm-editor bm-add-bookmark ui-card" aria-label={label} noValidate onSubmit={submit}>
+    <header><UiTitle>{label}</UiTitle>
+      <UiButton className="bm-icon-button ui-button-secondary" disabled={saving} aria-label={t("Close")} onClick={onClose}><Icon name="x" size={17} /></UiButton>
     </header>
     <small>{bookmarkTitle(target.parent)}</small>
-    <label className="ui-field">{t("Name")}<input className="ui-control" ref={titleInput} value={title} required disabled={saving}
-      aria-invalid={attempted && !validTitle} onChange={event => setTitle(event.target.value)} /></label>
+    <UiField>{t("Name")}<UiInput ref={titleInput} value={title} required disabled={saving}
+      aria-invalid={attempted && !validTitle} onChange={event => setTitle(event.target.value)} /></UiField>
     {attempted && !validTitle && <span role="alert">{folder ? t("Enter a folder name.") : t("Enter a bookmark name.")}</span>}
     {!folder && <>
-      <label className="ui-field">{t("Address")}<input className="ui-control" ref={urlInput} type="url" value={url} placeholder="https://" required disabled={saving}
-        aria-invalid={attempted && !validUrl} onChange={event => setUrl(event.target.value)} /></label>
+      <UiField>{t("Address")}<UiInput ref={urlInput} type="url" value={url} placeholder="https://" required disabled={saving}
+        aria-invalid={attempted && !validUrl} onChange={event => setUrl(event.target.value)} /></UiField>
       {attempted && !validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
     </>}
     {failed && <span role="alert">{folder ? t("Could not add this folder.") : t("Could not add this bookmark.")}</span>}
     {saving && <span role="status">{folder ? t("Saving folder…") : t("Saving bookmark…")}</span>}
-    <button type="submit" className="ui-button ui-button-primary" disabled={saving}>{label}</button>
-  </form>;
+    <UiButton type="submit" className="ui-button-primary" disabled={saving}>{label}</UiButton>
+  </UiForm>;
 }
 
 function BookmarkRedirect({ onEscape }: { onEscape?: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const label = useId();
-  useLayoutEffect(() => openModal(dialog.current!, () => {}), []);
-  return <dialog ref={dialog} className="bm-redirect" aria-labelledby={label}
+  return <UiDialog onDismiss={() => {}} className="bm-redirect" aria-labelledby={label}
     onKeyDownCapture={event => { if (event.key === "Escape") onEscape?.(); }}>
     <span className="bm-redirect-spinner" aria-hidden="true" />
     <span id={label} role="status">{t("Redirecting…")}</span>
-  </dialog>;
+  </UiDialog>;
 }
 
 function ConfirmOpenFolder({ opening, onCancel, onConfirm }: {
   opening: FolderOpening; onCancel(): void; onConfirm(): void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const dismiss = useRef(onCancel);
-  dismiss.current = onCancel;
   const titleId = useId();
   const detailId = useId();
-  useLayoutEffect(() => openModal(dialog.current!, () => dismiss.current()), []);
-
   return (
-    <dialog ref={dialog} className="ui-confirmation" aria-labelledby={titleId} aria-describedby={detailId}>
-      <h2 id={titleId} className="ui-title">{t("Open all bookmarks?")}</h2>
+    <UiDialog onDismiss={onCancel} className="ui-confirmation" aria-labelledby={titleId} aria-describedby={detailId}>
+      <UiTitle id={titleId}>{t("Open all bookmarks?")}</UiTitle>
       <p id={detailId}>
         <strong>{bookmarkTitle(opening.folder)}</strong>{"\n"}
         {t("Open {count} bookmarks from this folder?").replace("{count}", String(opening.ids.length))}
       </p>
-      <div className="ui-actions ui-actions-end">
-        <button type="button" className="ui-button ui-button-secondary" onClick={onCancel}>{t("Cancel")}</button>
-        <button type="button" className="ui-button ui-button-primary" onClick={onConfirm}>{t("Open tabs")}</button>
-      </div>
-    </dialog>
+      <UiActions className="ui-actions-end">
+        <UiButton className="ui-button-secondary" onClick={onCancel}>{t("Cancel")}</UiButton>
+        <UiButton className="ui-button-primary" onClick={onConfirm}>{t("Open tabs")}</UiButton>
+      </UiActions>
+    </UiDialog>
   );
 }
 
 function RemoveBookmark({ node, onCancel, onRemoved }: {
   node: Bookmark; onCancel(): void; onRemoved(): void;
 }) {
-  const dialog = useRef<NativeDialog>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -339,27 +327,7 @@ function RemoveBookmark({ node, onCancel, onRemoved }: {
   const descriptionId = useId();
   const folder = node.url === undefined;
 
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    cancelButton.current?.focus();
-  }, []);
-
-  const cancel = () => {
-    if (inFlight.current) return;
-    dialog.current?.close();
-    onCancel();
-  };
-  useEffect(() => {
-    const element = dialog.current;
-    const onNativeCancel = (event: Event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      cancel();
-    };
-    element?.addEventListener("cancel", onNativeCancel);
-    return () => element?.removeEventListener("cancel", onNativeCancel);
-  }, [onCancel]);
+  const cancel = () => { if (!inFlight.current) onCancel(); };
   const confirm = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -373,33 +341,27 @@ function RemoveBookmark({ node, onCancel, onRemoved }: {
       setFailed(true);
       return;
     }
-    dialog.current?.close();
     onRemoved();
   };
 
   return (
-    <dialog ref={dialog} className="bm-editor bm-remove-bookmark ui-confirmation" role="alertdialog"
-      aria-labelledby={titleId} aria-describedby={descriptionId}
-      onKeyDown={event => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        cancel();
-      }}>
-      <strong className="ui-title" id={titleId}>{folder ? t("Remove folder?") : t("Remove bookmark?")}</strong>
+    <UiDialog onDismiss={cancel} initialFocus={() => cancelButton.current}
+      className="bm-editor bm-remove-bookmark ui-confirmation" role="alertdialog"
+      aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <UiTitle id={titleId}>{folder ? t("Remove folder?") : t("Remove bookmark?")}</UiTitle>
       <p id={descriptionId}>
         <strong>{bookmarkTitle(node)}</strong>
         {folder ? t("The folder and all its contents will be removed.") : t("This bookmark will be removed.")}
       </p>
       {failed && <span role="alert">{folder ? t("Could not remove this folder.") : t("Could not remove this bookmark.")}</span>}
       {saving && <span role="status">{t("Removing…")}</span>}
-      <div className="bm-remove-actions ui-actions ui-actions-end">
-        <button ref={cancelButton} type="button" className="ui-button ui-button-secondary" disabled={saving} onClick={cancel}>{t("Cancel")}</button>
-        <button type="button" className="ui-button ui-button-danger" disabled={saving} onClick={() => void confirm()}>
+      <UiActions className="bm-remove-actions ui-actions-end">
+        <UiButton ref={cancelButton} className="ui-button-secondary" disabled={saving} onClick={cancel}>{t("Cancel")}</UiButton>
+        <UiButton className="ui-button-danger" disabled={saving} onClick={() => void confirm()}>
           {folder ? t("Remove folder") : t("Remove bookmark")}
-        </button>
-      </div>
-    </dialog>
+        </UiButton>
+      </UiActions>
+    </UiDialog>
   );
 }
 
@@ -1485,7 +1447,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
       }}>
       {spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify} active={active}
         showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} onArtwork={onSpotifyArtwork} />}
-      <button type="button" className="bm-center ui-button ui-button-secondary ui-button-compact"
+      <UiButton className="bm-center ui-button-secondary ui-button-compact"
         onClick={() => {
           resetCameraPan();
           setHoveredId(undefined);
@@ -1497,7 +1459,7 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           const y = pinnedScene.fitsY ? marginY + (top + bottom) * mapZoom / 2 - size.centerY : rootScrollTop;
           frame.scrollTo({ left: x, top: y, behavior: "auto" });
           manualOffset.current = { left: frame.scrollLeft - marginX, top: frame.scrollTop - rootScrollTop };
-        }}>{t("Center map")}</button>
+        }}>{t("Center map")}</UiButton>
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
         {trail.map(id => <button type="button" key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
@@ -1621,26 +1583,24 @@ function BookmarkGraph({ data, dialog, active, close, reload, loadFailed, isCurr
           openFolder(folderOpening);
         }} />}
       {active && !styleNode && pendingStyle && !notice && !organizing && !organizeFailure && !loadFailed &&
-        <div className="bm-notice ui-notice">
+        <UiNotice as="div" className="bm-notice">
           <strong>{bookmarkTitle(data.nodes.get(pendingStyle)!)}</strong>
           <SaveStatus slot={styleDrafts[pendingStyle]} />
-        </div>}
-      {organizing && <div className="bm-notice ui-notice" role="status">{t("Saving bookmark order…")}</div>}
-      {organizeFailure && <div className="bm-notice ui-notice" role="alert">
-        {t("Could not save the bookmark order.")}{" "}
-        <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={organizeFailure}>{t("Try again")}</button>
-      </div>}
+        </UiNotice>}
+      {organizing && <UiAsyncState className="bm-notice" kind="loading" text={t("Saving bookmark order…")} />}
+      {organizeFailure && <UiAsyncState className="bm-notice" kind="error"
+        text={t("Could not save the bookmark order.")} retry={t("Try again")} onRetry={organizeFailure} />}
       {!organizing && !organizeFailure && notice === "refresh" && !loadFailed && !isCurrent(data)
-        && <div className="bm-notice ui-notice" role="status">{t("Loading bookmarks…")}</div>}
-      {!organizing && !organizeFailure && notice && notice !== "refresh" && <div className="bm-notice ui-notice" role="alert">
+        && <UiAsyncState className="bm-notice" kind="loading" text={t("Loading bookmarks…")} />}
+      {!organizing && !organizeFailure && notice && notice !== "refresh" && <UiNotice as="div" className="bm-notice" role={notice === "saving" ? "status" : "alert"}>
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}
         {notice === "openFolder" && t("Could not open all bookmarks in this folder.")}
         {notice === "emptyFolder" && t("No links to open in this folder.")}
         {notice === "saving" && t("Saving bookmark…")}
         {notice === "saveError" && t("Bookmark change could not be saved.")}
-        {notice === "private" && <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</button>}
-      </div>}
+        {notice === "private" && <UiButton className="ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</UiButton>}
+      </UiNotice>}
       {active && redirecting && <BookmarkRedirect onEscape={redirecting === "leaving" ? finishRedirect : undefined} />}
     </div>
   );
@@ -1884,7 +1844,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
             loadFailed={failed} isCurrent={isCurrent} faviconRevision={faviconRevision} initialSearchOpen={opening === "automatic"}
             pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings} onSpotifyArtwork={setSpotifyArtwork}
             openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />}
-          {failed && <div className="bm-notice ui-notice" role="alert">{t("Could not load bookmarks.")} <button type="button" className="ui-button ui-button-secondary ui-button-compact" onClick={reload}>{t("Try again")}</button></div>}
+          {failed && <UiAsyncState className="bm-notice" kind="error" text={t("Could not load bookmarks.")}
+            retry={t("Try again")} onRetry={reload} />}
           {!data && !failed && active && <p className="bm-loading" role="status">{t("Loading bookmarks…")}</p>}
         </dialog>,
         document.body,

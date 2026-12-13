@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { t } from "../../../locales/ui";
-import { UiButton, UiCheck, UiInput, UiField, UiActions } from "../../../ui";
+import { UiButton, UiCheck, UiInput, UiField, UiActions, UiForm } from "../../../ui";
 import { findPlace, placeKey } from "./api";
 import { Props, defaults } from "./types";
 export default function WeatherSettings({ data, setData }: Props) {
@@ -57,7 +57,7 @@ export default function WeatherSettings({ data, setData }: Props) {
           })}
         </div>
       ) : (
-        <form
+        <UiForm
           onSubmit={(e) => {
             e.preventDefault();
             if (query.trim()) void locate(query.trim());
@@ -76,7 +76,7 @@ export default function WeatherSettings({ data, setData }: Props) {
           <UiButton type="submit" disabled={!query.trim()}>
             {t("Find by name")}
           </UiButton>
-        </form>
+        </UiForm>
       )}
       <UiActions>
         <UiButton

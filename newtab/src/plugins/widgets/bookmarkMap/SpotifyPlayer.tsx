@@ -1,9 +1,8 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../../locales/ui";
-import { UiCheck, UiInput } from "../../../ui";
+import { UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
-import { openModal } from "../../../../../ui/modal";
 import {
   connectSpotify, disconnectSpotify, readSpotifySettings, saveSpotifySetting, SpotifyCommand,
   spotifyCommand, SpotifyError, spotifyPlayback, spotifyRedirect, SpotifySettings, SpotifyTrack,
@@ -74,10 +73,8 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
         }} />
       {t("Use album artwork as the bookmark map background")}
     </UiCheck>
-    {failed && <p role="alert">{t("Could not load Spotify settings.")}{" "}
-      <button type="button" className="ui-button ui-button-compact" onClick={retry}>{t("Try again")}</button>
-    </p>}
-    <label htmlFor={clientId}>{t("Spotify Client ID")}</label>
+    {failed && <UiAsyncState kind="error" text={t("Could not load Spotify settings.")} retry={t("Try again")} onRetry={retry} />}
+    <UiField htmlFor={clientId}>{t("Spotify Client ID")}</UiField>
     <UiInput id={clientId} type="text" value={draft ?? settings?.clientId ?? ""} spellCheck={false} autoComplete="off"
       disabled={!settings || busy || failed} aria-invalid={invalid}
       onChange={event => { setDraft(event.currentTarget.value); setMessage(""); }}
@@ -86,9 +83,9 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
         if (changed && !invalid && !busy) void run(savingClient, "Could not save the Spotify setting.");
       }} />
     {invalid && <p role="status">{t("Enter the 32-character Client ID from the Spotify Dashboard.")}</p>}
-    <label htmlFor={redirectId}>{t("Redirect URI")}</label>
+    <UiField htmlFor={redirectId}>{t("Redirect URI")}</UiField>
     <UiInput id={redirectId} type="text" value={redirect} readOnly onFocus={event => event.currentTarget.select()} />
-    <button type="button" className="ui-button ui-button-secondary ui-button-compact" data-spotify-connect=""
+    <UiButton className="ui-button-secondary ui-button-compact" data-spotify-connect=""
       disabled={!settings || busy || failed || (!(settings.connected && !changed) && (!entered || invalid || !redirect))}
       onClick={() => {
         if (settings?.connected && !changed) {
@@ -101,7 +98,7 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
         }
       }}>
       {t(settings?.connected && !changed ? "Disconnect Spotify" : "Connect Spotify")}
-    </button>
+    </UiButton>
     {message && <p role="alert">{t(message)}</p>}
     {busy && <p role="status">{t("Working…")}</p>}
   </section>;
@@ -124,16 +121,12 @@ function errorMessage(error: unknown) {
 type AlbumArtwork = { src: string; title: string };
 
 function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const dismiss = useRef(close);
-  dismiss.current = close;
   const [failed, setFailed] = useState(false);
-  useLayoutEffect(() => openModal(dialog.current!, () => dismiss.current()), []);
-  return <dialog ref={dialog} className="bm-spotify-viewer" aria-label={t("Album artwork")}>
+  return <UiDialog onDismiss={close} className="bm-spotify-viewer" aria-label={t("Album artwork")}>
     {failed ? <p role="status">{t("Could not load album artwork.")}</p>
       : <img src={artwork.src} alt={artwork.title} referrerPolicy="no-referrer" draggable={false}
         onError={() => setFailed(true)} />}
-  </dialog>;
+  </UiDialog>;
 }
 
 export function AlbumBackdrop({ src, visible, wallpaper }: { src?: string; visible: boolean; wallpaper?: HTMLElement | null }) {
@@ -299,10 +292,10 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       onError={event => { event.currentTarget.hidden = true; }} key={track.cover} />}
   </>;
   return <>
-    {showPlayer && <section className="bm-spotify ui-card" aria-label="Spotify">
+    {showPlayer && <UiCard as="section" className="bm-spotify" aria-label="Spotify">
       {!track && <header className="bm-spotify-brand">Spotify</header>}
-      {!settings.connected ? <button type="button" className="ui-button ui-button-secondary ui-button-compact"
-        onClick={openSettings}>{t("Connect Spotify")}</button> : <>
+      {!settings.connected ? <UiButton className="ui-button-secondary ui-button-compact"
+        onClick={openSettings}>{t("Connect Spotify")}</UiButton> : <>
         {track ? <>
           <div className="bm-spotify-track">
             {openArtwork ? <button type="button" className="bm-spotify-cover" onClick={openArtwork}
@@ -317,8 +310,8 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
                 ["previous", "Previous track", "M4 4h2v12H4z M16 4v12L7 10z"],
                 [toggle, track.playing ? "Pause playback" : "Resume playback", "M6 3v14l12-7z"],
                 ["next", "Next track", "M14 4h2v12h-2z M4 4l9 6-9 6z"],
-              ] as const).map(([value, label, path]) => <button className={`ui-button ui-button-compact${value === toggle ? " bm-spotify-play" : ""}`}
-                key={value === toggle ? "toggle" : value} type="button" disabled={disabled}
+              ] as const).map(([value, label, path]) => <UiButton className={`ui-button-compact${value === toggle ? " bm-spotify-play" : ""}`}
+                key={value === toggle ? "toggle" : value} disabled={disabled}
                 aria-label={t(label)} title={t(label)} onClick={() => command.current?.(value)}>
                 <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                   {value === "pause" ? <>
@@ -326,7 +319,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
                     <rect x="11" y="3.5" width="5" height="13" rx="1" />
                   </> : <path d={path} />}
                 </svg>
-              </button>)}
+              </UiButton>)}
             </div>
           </div>
           <div className="bm-spotify-timeline">
@@ -336,11 +329,11 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
           </div>
         </> : !error && <p role="status">{t(track === undefined ? "Loading Spotify playback…" : "Start playing a song on a Spotify device.")}</p>}
         {error && <p role="status">{t(error)}{" "}
-          {error.startsWith("Reconnect") ? <button type="button" className="ui-button ui-button-compact" onClick={openSettings}>{t("Bookmark map settings")}</button>
-            : <button type="button" className="ui-button ui-button-compact" onClick={() => retry.current?.()}>{t("Try again")}</button>}
+          {error.startsWith("Reconnect") ? <UiButton className="ui-button-compact" onClick={openSettings}>{t("Bookmark map settings")}</UiButton>
+            : <UiButton className="ui-button-compact" onClick={() => retry.current?.()}>{t("Try again")}</UiButton>}
         </p>}
       </>}
-    </section>}
+    </UiCard>}
     {showPlayer && viewer && <AlbumViewer artwork={viewer} close={() => setViewer(undefined)} />}
   </>;
 }

@@ -11,13 +11,11 @@
     }}</router-link>
   </UiHeading>
   <UiNotice
-    v-if="error"
-    role="alert"
-    class="ui-notice sync-notice sync-error ui-notice-error"
+    v-if="actionError" kind="error" class="sync-notice sync-error"
   >
-    {{ error }}
+    {{ actionError }}
   </UiNotice>
-  <p v-if="loading" role="status">{{ t("UiWorking") }}</p>
+  <UiAsyncState v-if="loading" kind="loading" :text="t('UiWorking')" />
   <UiNotice v-if="!loading && !supported" kind="warning">{{ t("SyncProviderDisabled") }}</UiNotice>
   <UiButton v-if="!loading && !supported" @click="onDeleteUnsupported">{{ t("LabelRemoveaccount") }}</UiButton>
   <SyncForm v-if="!loading && supported" class="mt-3 mb-3">
@@ -52,9 +50,9 @@
       </SyncCardBody>
     </SyncCard>
   </SyncForm>
-  <UiAsyncState v-if="supported" :kind="saving ? 'loading' : error ? 'error' : saved ? 'success' : ''"
-    :text="saving ? t('UiWorking') : error || (saved ? t('UiSaved') : '')"
-    :retry="error === t('UiAutoSaveFailed') ? t('UiRetry') : ''" @retry="autoSave.retry()" />
+  <UiSaveState v-if="supported && !loading" :saving="saving" :dirty="!saved" :saved="saved"
+    :invalid="invalid" :error="saveError" :labels="{ saving: t('UiWorking'), saved: t('UiSaved'), retry: t('UiRetry') }"
+    @retry="autoSave.retry()" />
 </section>
 </template>
 <script>
@@ -91,12 +89,15 @@ export default {
       folderName: "",
       data: {},
       savedData: false,
-      error: "",
+      actionError: "",
+      invalid: "",
+      saveError: "",
       saving: false,
       deleted: false,
     };
   },
   computed: {
+    error() { return this.invalid || this.saveError || this.actionError; },
     supported() { return isSupportedProvider(this.data.type); },
     id() {
       return this.$route.params.accountId;
@@ -115,9 +116,10 @@ export default {
       async handler() {
         await this.$nextTick();
         if (!this.autoSave || this.deleted || this.loading || !this.supported) return;
-        if (this.saved && !this.saving && !this.autoSave.error) {this.error = ''; return;}
+        this.invalid = '';
+        if (this.saved && !this.saving && !this.autoSave.error) return;
         const form = this.$el.querySelector('form');
-        if (form && !form.checkValidity()) { this.error = this.t('UiInvalidConfig'); return; }
+        if (form && !form.checkValidity()) { this.invalid = this.t('UiInvalidConfig'); return; }
         void this.autoSave.set(this.data);
       },
     },
@@ -144,8 +146,8 @@ export default {
         this.saving = state.saving;
         if (state.value) this.savedData = JSON.stringify(state.value);
         const form = this.$el?.querySelector?.('form');
-        this.error = form && !form.checkValidity() && !this.saved ? this.t('UiInvalidConfig')
-          : state.error ? this.t('UiAutoSaveFailed') : '';
+        this.invalid = form && !form.checkValidity() && !this.saved ? this.t('UiInvalidConfig') : '';
+        this.saveError = state.error ? this.t('UiAutoSaveFailed') : '';
       },
     });
     if (!this.loading) {
@@ -163,6 +165,7 @@ export default {
       if (await confirmAction(document, this.t("SuperRemoveConfirm"))) await this.onDelete();
     },
     async onDelete() {
+      this.actionError = '';
       this.deleted = true;
       await this.autoSave.flush();
       try {
@@ -170,14 +173,15 @@ export default {
         this.$router.push("/");
       } catch (error) {
         this.deleted = false;
-        this.error = error.message || String(error);
+        this.actionError = error.message || String(error);
       }
     },
     async onReset() {
+      this.actionError = '';
       try {
         await this.$store.dispatch(actions.RESET_ACCOUNT, this.id);
       } catch (error) {
-        this.error = error.message || String(error);
+        this.actionError = error.message || String(error);
       }
     },
   },

@@ -1,5 +1,13 @@
 # Validação da Super Extensão
 
+## Resultado da 1.9.51
+
+Foram recompilados os templates, a Sincronização, a interface da VPN, os estilos dos painéis e a Nova guia. Passaram os 770 testes da raiz, os 39 da Nova guia, a conferência dos [componentes compartilhados](ui-components.md) e a integridade de 69 arquivos. Há testes para as variantes de aviso, entrada de senha, edição de texto com IME, gravação automática, erro de validação sem nova tentativa e prevenção de controles duplicados.
+
+Em perfis temporários do Helium 159.0.8154.58 e do Edge 159.0.4402.55, o teste nativo conferiu os 18 interruptores e seus rótulos, os formulários de cookies, cache e armazenamento local, foco inicial em Cancelar e retorno ao disparador após Escape. Também verificou os painéis de Sincronização e VPN, o editor da Nova guia e a reserva restaurada. No Helium foi feita uma revisão visual em português dos painéis Geral, Cache e Módulos no tema escuro.
+
+No Edge, passaram a atualização desde a 1.9.46 e a rodada offline de 16 widgets e cinco fundos, incluindo importação e reinício. Não houve login em contas externas. As verificações automáticas de duplicação cobrem os padrões descritos na biblioteca e não equivalem a uma avaliação visual de todos os estados.
+
 ## Resultado da 1.9.50
 
 Passaram 761 testes, a conferência da UI e a integridade de 68 arquivos. Os testes cobrem a desativação com a reserva como única aba, a restauração sem registro de sessão, a proteção individual desligada e a navegação pendente para outro endereço.

@@ -12,7 +12,7 @@
     button.addEventListener('click', () => chrome.runtime.openOptionsPage());
     const state = await SuperModules.read();
     if (!state.newtab) {
-      css('../ui-theme.css');css('../ui-components.css');css('integration.css');
+      css('integration.css');
       document.body.style.margin = '0';
       document.documentElement.style.background = 'var(--bg)';
       const root = document.getElementById('root');

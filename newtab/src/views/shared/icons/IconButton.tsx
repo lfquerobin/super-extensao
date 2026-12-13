@@ -2,8 +2,8 @@
 import React from "react";
 import { UiButton } from "../../../ui";
 
-type Action = React.ComponentProps<typeof UiButton> & { primary?: boolean };
-export default function IconButton({ primary, className, ...action }: Action) {
-  const classes = ["ui-button-icon", "button--icon", primary && "button--primary", className].filter(Boolean);
+type Action = React.ComponentProps<typeof UiButton>;
+export default function IconButton({ className, ...action }: Action) {
+  const classes = ["ui-button-icon", className].filter(Boolean);
   return <UiButton aria-label={action.title} {...action} className={classes.join(" ")} />;
 }

@@ -171,13 +171,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     react: React, "react-dom": ReactDOM, "webextension-polyfill": browser,
     "../../../contexts/ui": { UiContext: React.createContext({ settings: false }) },
     "../../../locales/ui": { t: text => text, iconLabel: text => text },
-    "../../../ui": {
-      UiCheck: "label", UiInput: "input",
-      UiAsyncState: ({ kind, text, retry, onRetry }) => kind && React.createElement(
-        "div", { role: kind === "error" ? "alert" : "status" }, text,
-        retry && React.createElement("button", { onClick: onRetry }, retry),
-      ),
-    },
+    "../../../ui": require("./newtab-ui-fixture.cjs"),
     "../../../views/shared": { Icon: ({ name, colour }) => React.createElement("i", { "data-icon": name, style: { color: colour } }) },
     "./spotify": {
       readSpotifySettings: async () => ({ ...spotify }),

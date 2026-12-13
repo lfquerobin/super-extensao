@@ -1,6 +1,30 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {fixture,tick}=require('./popup-fixture.cjs');
+test('o popup mantém interruptores rotulados e o vínculo entre filtro, título e ajuda após a geração', async () => {
+  const f = await fixture();
+  try {
+    const switches = f.d.querySelectorAll('input.ui-switch[type="checkbox"][role="switch"]');
+    assert.equal(switches.length, 18);
+    for (const control of switches) {
+      const label = control.closest('label.ui-toggle');
+      assert.ok(label?.textContent.trim());
+      assert.equal(label.control, control);
+    }
+    for (const tab of ['exceptions', 'cache', 'local-storage']) {
+      const panel = f.d.getElementById('panel-' + tab);
+      const group = panel.querySelector('fieldset.ui-fieldset');
+      const mode = group.querySelector('select.ui-control');
+      const title = panel.querySelector('h2.ui-title');
+      assert.ok(title.textContent.trim());
+      assert.equal(group.getAttribute('aria-labelledby'), title.id);
+      assert.equal(mode.getAttribute('aria-describedby'), group.querySelector('.ui-note[role="status"]').id);
+      assert.ok(group.querySelector('form.ui-form[data-domain-editor]'));
+    }
+    assert.equal(f.d.querySelector('#autoplayForm button').type, 'submit');
+    assert.equal(f.d.querySelector('#clearNow').type, 'button');
+  } finally { f.close(); }
+});
 async function add(f,prefix,value) {f.d.getElementById(prefix+'DomainInput').value=value;f.d.getElementById(prefix+'DomainForm').dispatchEvent(new f.w.Event('submit',{bubbles:true,cancelable:true}));await tick();}
 test('remover os modelos de proteção preserva os domínios já gravados', async () => {
   const f = await fixture({

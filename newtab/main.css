@@ -489,8 +489,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   background: var(--surface);
 }
 .bm-settings-panel[hidden] { display: none; }
-.bm-sensitivity-field {
-  display: grid;
+.bm-sensitivity-field.ui-field {
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2);
@@ -498,9 +497,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-sensitivity-field span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
 .bm-sensitivity-field input {
   grid-column: 1 / -1;
-  width: 100%;
   margin: 0;
-  accent-color: var(--accent);
 }
 .bm-layout {
   position: relative;
@@ -774,6 +771,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-editor label { margin: 0; }
 .bm-editor small { color: var(--muted); }
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
+.bm-notice.ui-async-state, .bm-notice.ui-async-state > button { margin: 0; }
 .bm-notice > button { justify-self: start; }
 .bm-add-bookmark > button { justify-self: end; }
 .bm-folder-sample { display: flex; align-items: center; gap: var(--space-2); color: var(--text); }
@@ -1326,7 +1324,6 @@ text.ContributionCalendar-label {
   grid-template-columns: repeat(3, auto);
   gap: 2px;
 }
-.Settings .PositionInput .button--icon { min-height: 28px; padding: 6px; }
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 .WidgetDisplay {
@@ -1338,8 +1335,8 @@ text.ContributionCalendar-label {
 .WidgetDisplay input[type=range] { max-width: 100%; }
 @media (max-width: 330px) { .WidgetDisplay { grid-template-columns: 1fr; } }
 
-.Settings .Widget{min-width:0}.Settings .Widget .settings{overflow-wrap:anywhere}.Settings .Widget .button--icon{cursor:pointer;line-height:1}.Settings .Widget .ui-editor-body:empty{display:none}
-.Settings .plane{overflow-y:auto;overscroll-behavior:contain}.Settings .ui-control{display:block;width:100%;min-width:0}.Settings .ui-color{display:block}.Settings label:last-child,.Settings p:last-child{margin-bottom:0}.Settings .ui-editor-heading h4{margin:0}
+.Settings .Widget{min-width:0}.Settings .Widget .settings{overflow-wrap:anywhere}.Settings .Widget .ui-editor-body:empty{display:none}
+.Settings .plane{overflow-y:auto;overscroll-behavior:contain}.Settings .ui-control{display:block}.Settings .ui-color{display:block}.Settings label:last-child,.Settings p:last-child{margin-bottom:0}
 .Settings .Logo { display: flex; align-items: center; margin: 0; }
 .Settings .brand-mark { object-fit: contain; }
 

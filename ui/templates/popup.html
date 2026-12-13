@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><h1>Super Extensão</h1><p data-i18n="uiCleanupmediaandtabsf4faa">Limpeza, mídia e abas.</p></div></div>
+    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><ui-title as="h1">Super Extensão</ui-title><p data-i18n="uiCleanupmediaandtabsf4faa">Limpeza, mídia e abas.</p></div></div>
     <div class="ui-header-controls"><ui-field class="theme-label ui-field-compact"><span data-i18n="uiTheme6ae1b">Tema</span><ui-control id="theme" class="ui-select" as="select"><option value="dark" data-i18n="uiDark0d7f9">Escuro</option><option value="light" data-i18n="uiLight21f72">Claro</option><option value="system" data-i18n="uiSystemc0041">Sistema</option></ui-control></ui-field><ui-field class="theme-label ui-field-compact"><span data-i18n="uiLanguage00943">Idioma</span><ui-control id="language" class="ui-select" as="select"><option value="pt-BR">PT-BR</option><option value="en">EN</option></ui-control></ui-field></div>
   </header>
   <div class="popup-navigation">
@@ -32,12 +32,12 @@
   </div>
   <main>
     <div id="themeSave"></div><div id="languageSave"></div>
-    <ui-notice id="error" class="message error ui-notice-error" role="alert" hidden="" as="div"></ui-notice>
+    <ui-notice id="error" class="message ui-notice-error" role="alert" hidden="" as="div"></ui-notice>
     <!-- include:popup/modules.html -->
     <!-- include:popup/cleanup.html -->
-    <!-- include:popup/exceptions.html -->
-    <!-- include:popup/cache.html -->
-    <!-- include:popup/local-storage.html -->
+    <!-- cleanup-panel:cookies -->
+    <!-- cleanup-panel:cache -->
+    <!-- cleanup-panel:localStorage -->
     <!-- include:popup/bookmarks.html -->
     <!-- include:popup/autoplay.html -->
     <!-- include:popup/tabs.html -->
@@ -52,7 +52,11 @@
   <script src="ui/async-state.js"></script><script src="ui/autosave.js"></script>
   <script src="modules.js"></script><script src="modules-popup.js"></script>
   <script src="popup-panels.js"></script>
-  <script src="rules.js"></script><script src="ui/bookmark-preview.js"></script><script src="ui/domain-list.js"></script><script src="ui/confirmation.js"></script><script src="ui/domain-editor.js"></script><script src="ui/bookmark-importer.js"></script><script src="navigation-rules.js"></script><script src="popup.js"></script><script src="tools-popup.js"></script>
+  <script src="rules.js"></script>
+  <script src="ui/bookmark-preview.js"></script><script src="ui/domain-list.js"></script>
+  <script src="ui/modal.js"></script><script src="ui/confirmation.js"></script>
+  <script src="ui/domain-editor.js"></script><script src="ui/bookmark-importer.js"></script>
+  <script src="navigation-rules.js"></script><script src="popup.js"></script><script src="tools-popup.js"></script>
 
 
 

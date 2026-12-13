@@ -7,13 +7,13 @@
       <p>{{ t("UiBackupHelp") }}</p>
     </div>
   </UiHeading>
-  <UiNotice class="ui-notice sync-notice">{{ t("UiBackupPrivacy") }}</UiNotice>
+  <UiNotice class="sync-notice">{{ t("UiBackupPrivacy") }}</UiNotice>
   <SyncCard>
     <SyncCardBody class="ui-stack">
-      <h3 class="ui-title">{{ t("LabelExport") }}</h3>
-      <p class="ui-note">{{ t("BackupExport") }}</p>
+      <UiTitle as="h3">{{ t("LabelExport") }}</UiTitle>
+      <UiNote>{{ t("BackupExport") }}</UiNote>
       <div v-if="Object.keys(accounts).length" class="sync-backup-profiles">
-        <label v-for="(account, id) in accounts" :key="id" class="ui-check sync-backup-profile">
+        <UiCheck v-for="(account, id) in accounts" :key="id" class="sync-backup-profile">
           <input :disabled="busy" v-model="selected[id]" type="checkbox" class="ui-checkbox" />
           <span>
             <span class="sync-backup-folder">
@@ -24,18 +24,18 @@
             </span>
             <span class="caption">{{ getProviderName(account.data.type) }} · {{ account.label }}</span>
           </span>
-        </label>
+        </UiCheck>
       </div>
-      <label class="ui-check">
+      <UiCheck>
         <input v-model="protect" type="checkbox" class="ui-checkbox" :disabled="busy"
           @change="exportPassword = ''" />
         {{ t("BackupProtect") }}
-      </label>
-      <label v-if="protect" class="ui-field">
+      </UiCheck>
+      <UiField v-if="protect">
         {{ t("BackupPassword") }}
-        <input v-model="exportPassword" type="password" class="ui-control" autocomplete="off"
+        <UiControl v-model="exportPassword" type="password" autocomplete="off"
           maxlength="256" :disabled="busy" @keydown.enter.prevent="onTriggerExport" />
-      </label>
+      </UiField>
       <div v-if="operation === 'export'" ref="exportStatus" tabindex="-1">
         <UiAsyncState :kind="kind" :text="t(message)" />
       </div>
@@ -52,8 +52,8 @@
   </SyncCard>
   <SyncCard>
     <SyncCardBody class="ui-stack">
-      <h3 class="ui-title">{{ t("LabelImport") }}</h3>
-      <p class="ui-note">{{ t("BackupImport") }}</p>
+      <UiTitle as="h3">{{ t("LabelImport") }}</UiTitle>
+      <UiNote>{{ t("BackupImport") }}</UiNote>
       <input
         ref="filePicker"
         type="file"
@@ -64,11 +64,11 @@
       <div v-if="operation === 'import'" ref="importStatus" tabindex="-1">
         <UiAsyncState :kind="kind" :text="t(message) + (retry ? ' ' + created.length + '/' + total : '')" />
       </div>
-      <label v-if="unlock" class="ui-field">
+      <UiField v-if="unlock">
         {{ t("BackupPassword") }}
-        <input ref="filePassword" v-model="importPassword" type="password" class="ui-control"
+        <UiControl ref="filePassword" v-model="importPassword" type="password"
           autocomplete="off" maxlength="256" :disabled="busy" @keydown.enter.prevent="runImport()" />
-      </label>
+      </UiField>
       <SyncCardActions>
         <SyncButton v-if="unlock || retry" :disabled="busy || (unlock && !importPassword)"
           @click="runImport()">{{ t(retry || kind === 'error' ? "UiRetry" : "LabelImport") }}</SyncButton>

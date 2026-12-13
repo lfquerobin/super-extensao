@@ -1,13 +1,13 @@
 <footer id="cleanupFooter">
-      <div class="automation"><ui-toggle class="toggle-line" for="enabled"><span data-i18n="uiClearwhenthelastwindow0250c">Limpar ao fechar a última janela</span><input id="enabled" type="checkbox" role="switch" class="ui-switch"></ui-toggle><ui-button id="pauseToggle" class="quiet ui-button-secondary ui-button-compact" aria-expanded="false" aria-controls="pauseMenu" data-i18n="uiPause8e0f5" type="submit">Pausar</ui-button></div>
-      <ui-actions id="pauseMenu" class="pause-menu" hidden=""><ui-button data-duration="30" data-i18n="ui30minutes75eae" class="ui-button-compact" type="submit">30 minutos</ui-button><ui-button data-duration="60" data-i18n="ui1houreed75" class="ui-button-compact" type="submit">1 hora</ui-button><ui-button data-duration="today" data-i18n="uiUntiltomorrow7286d" class="ui-button-compact" type="submit">Até amanhã</ui-button><ui-button data-duration="0" data-i18n="uiUntilresumedd56d7" class="ui-button-compact" type="submit">Até retomar</ui-button></ui-actions>
-      <ui-notice id="pauseRow" class="message pause ui-notice-warning" hidden="" as="div"><span id="pauseStatus"></span><ui-button id="resume" data-i18n="uiResumedaaa7" class="ui-button-compact" type="submit">Retomar</ui-button></ui-notice>
+      <div class="automation"><ui-toggle for="enabled"><span data-i18n="uiClearwhenthelastwindow0250c">Limpar ao fechar a última janela</span><ui-switch id="enabled" /></ui-toggle><ui-button id="pauseToggle" class="ui-button-secondary ui-button-compact" aria-expanded="false" aria-controls="pauseMenu" data-i18n="uiPause8e0f5">Pausar</ui-button></div>
+      <ui-actions id="pauseMenu" class="pause-menu" hidden=""><ui-button data-duration="30" data-i18n="ui30minutes75eae" class="ui-button-compact">30 minutos</ui-button><ui-button data-duration="60" data-i18n="ui1houreed75" class="ui-button-compact">1 hora</ui-button><ui-button data-duration="today" data-i18n="uiUntiltomorrow7286d" class="ui-button-compact">Até amanhã</ui-button><ui-button data-duration="0" data-i18n="uiUntilresumedd56d7" class="ui-button-compact">Sem prazo</ui-button></ui-actions>
+      <ui-notice id="pauseRow" class="message pause ui-notice-warning" hidden="" as="div"><span id="pauseStatus"></span><ui-button id="resume" data-i18n="uiResumedaaa7" class="ui-button-compact">Retomar</ui-button></ui-notice>
       <div id="cleanupActions">
-      <ui-card class="report" aria-labelledby="reportTitle" as="section"><div class="eyebrow" data-i18n="uiLASTCLEANUP21453">ÚLTIMA LIMPEZA</div><div id="reportState" class="ui-async-state ui-notice" role="status"><h2 id="reportTitle" data-i18n="uiLoadingbca48">Carregando…</h2><p id="reportDetail"></p></div>
+      <ui-card class="report" aria-labelledby="reportTitle" as="section"><div class="eyebrow" data-i18n="uiLASTCLEANUP21453">ÚLTIMA LIMPEZA</div><ui-notice as="div" id="reportState" class="ui-async-state"><ui-title id="reportTitle" data-i18n="uiLoadingbca48">Carregando…</ui-title><ui-note id="reportDetail"></ui-note></ui-notice>
         <ul id="reportItems" class="cleanup-results" hidden></ul>
         <details id="cleanupHistory" hidden><summary data-i18n="uiCleanupHistory">Limpezas anteriores</summary><div id="cleanupHistoryItems"></div></details>
       </ui-card>
-      <ui-button id="clearNow" class="full danger ui-button-primary" data-i18n="uiClearnow139b3" type="submit">Limpar agora</ui-button>
+      <ui-button id="clearNow" class="ui-button-primary" data-i18n="uiClearnow139b3">Limpar agora</ui-button>
       </div>
-      <p class="footer-note ui-footer-note" data-i18n="uiLocalcleanupandcontrolsOptional7d8a0">Limpeza e controles locais · Nova guia e sincronização opcionais</p>
+      <ui-note class="ui-footer-note" data-i18n="uiLocalcleanupandcontrolsOptional7d8a0">Limpeza e controles locais · Nova guia e sincronização opcionais</ui-note>
     </footer>

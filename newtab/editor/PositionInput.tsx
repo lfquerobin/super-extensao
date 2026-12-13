@@ -16,7 +16,7 @@ export default function Placement({ value, onChange }: Choice) {
       {positions.map((id, index) => {
         const selected = id === value;
         const title = ["Top", "Middle", "Bottom"][Math.floor(index / 3)] + " " + ["Left", "Centre", "Right"][index % 3];
-        return <IconButton key={id} primary={selected} aria-pressed={selected}
+        return <IconButton key={id} aria-pressed={selected}
           onClick={() => onChange(id)} title={t(title)}>
           <Icon name={arrows[index] ? "arrow-" + arrows[index] : "move"} />
         </IconButton>;

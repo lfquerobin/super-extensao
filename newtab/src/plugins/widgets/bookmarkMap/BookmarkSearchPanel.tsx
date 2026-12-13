@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef } from "react";
 import { t } from "../../../locales/ui";
+import { UiButton, UiCard } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { Bookmark, BookmarkSnapshot, pathTo, useOpenCounts } from "./browserBookmarks";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
@@ -73,11 +74,11 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   const resultId = (index: number) => `${resultsId}-${index}`;
   return (
     <div className="bm-search">
-      <button type="button" className="bm-search-trigger bm-icon-button ui-button ui-button-secondary" ref={searchButton} hidden={searching}
+      <UiButton className="bm-search-trigger bm-icon-button ui-button-secondary" ref={searchButton} hidden={searching}
         aria-label={t("Search bookmarks")} aria-keyshortcuts="F" title={t("Search bookmarks")} onClick={startSearch}>
         <Icon name="search" size={17} />
-      </button>
-      {searching && <div className="bm-search-panel ui-card">
+      </UiButton>
+      {searching && <UiCard className="bm-search-panel">
         <div className="bm-search-field">
           {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
           <input ref={searchInput} type="text" role="combobox" aria-label={label}
@@ -85,9 +86,9 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
             aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
             aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
             placeholder={label} value={query} onChange={event => onQueryChange(event.target.value)} />
-          <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close search")} onClick={() => closeSearch()}>
+          <UiButton className="bm-icon-button ui-button-secondary" aria-label={t("Close search")} onClick={() => closeSearch()}>
             <Icon name="x" size={17} />
-          </button>
+          </UiButton>
         </div>
         <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}>
           {results.map(({ id, node }, index) => {
@@ -114,11 +115,11 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
             </li>;
           })}
         </ul>
-        {results[selectedIndex]?.node && <button type="button" className="bm-locate ui-button ui-button-secondary"
+        {results[selectedIndex]?.node && <UiButton className="bm-locate ui-button-secondary"
           aria-describedby={resultId(selectedIndex)} onClick={onLocate}>
           <Icon name="crosshair" size={16} /> {t("Locate on map")}
-        </button>}
-      </div>}
+        </UiButton>}
+      </UiCard>}
     </div>
   );
 }

@@ -135,8 +135,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   background: var(--surface);
 }
 .bm-settings-panel[hidden] { display: none; }
-.bm-sensitivity-field {
-  display: grid;
+.bm-sensitivity-field.ui-field {
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2);
@@ -144,9 +143,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-sensitivity-field span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
 .bm-sensitivity-field input {
   grid-column: 1 / -1;
-  width: 100%;
   margin: 0;
-  accent-color: var(--accent);
 }
 .bm-layout {
   position: relative;
@@ -420,6 +417,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-editor label { margin: 0; }
 .bm-editor small { color: var(--muted); }
 .bm-editor input[aria-invalid="true"] { border-color: var(--danger); }
+.bm-notice.ui-async-state, .bm-notice.ui-async-state > button { margin: 0; }
 .bm-notice > button { justify-self: start; }
 .bm-add-bookmark > button { justify-self: end; }
 .bm-folder-sample { display: flex; align-items: center; gap: var(--space-2); color: var(--text); }

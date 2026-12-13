@@ -40,6 +40,20 @@ async function main() {
   const page = await context.newPage();
   await page.goto(origin + "/popup.html");
   await page.locator("#clearNow").waitFor();
+  const switches = page.locator('input.ui-switch[type="checkbox"][role="switch"]');
+  assert.equal(await switches.count(), 18);
+  assert.ok(await switches.evaluateAll(nodes => nodes.every(node => node.labels?.length)));
+  for (const panel of ["exceptions", "cache", "local-storage"]) {
+    await page.locator("#tab-" + panel).click();
+    const field = page.locator("#panel-" + panel + " [data-domain-input]");
+    await field.waitFor();
+    assert.ok(await field.evaluate(node => node.form && node.labels?.length > 0));
+  }
+  await page.locator("#tab-cleanup").click();
+  await page.locator("#clearNow").click();
+  await page.locator('dialog [data-confirm="cancel"]:focus').waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#clearNow:focus").waitFor();
   await page.locator('[data-tab="sync"]').click();
   await page.waitForFunction(() => Boolean(window.superSyncApp));
   await page.evaluate(async () => { await window.superSyncApp.$router.push("/new"); });
@@ -78,7 +92,7 @@ async function main() {
   await page.close();
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ nativeIntegrity: true, version: state.version,
-    browser: context.browser()?.version(), checks: ["full-worker", "cleanup-panel", "sync-two-providers", "vpn-panel", "logged-out-proxy", "newtab-editor", "corrupt-timezone-recovery", "restored-spare", "no-page-errors"] }));
+    browser: context.browser()?.version(), checks: ["full-worker", "cleanup-panel", "switch-labels", "site-filters", "confirmation-focus", "sync-two-providers", "vpn-panel", "logged-out-proxy", "newtab-editor", "corrupt-timezone-recovery", "restored-spare", "no-page-errors"] }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await context?.close();

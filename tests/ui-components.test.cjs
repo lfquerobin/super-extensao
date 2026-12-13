@@ -152,3 +152,24 @@ test("popup keeps its preferred width without forcing narrow Chromium windows to
   assert.equal(sizes.width, "520px");
   assert.equal(sizes["max-width"], "100%");
 });
+
+test("component styles do not override the same top-level property in a second rule", () => {
+  // Separate media queries and fallbacks within a single rule are intentional.
+  const duplicates = [];
+  for (const file of ["ui-components.css", "popup.css", "spare-tab.css", "vpn-blocked.css",
+    "sync/source/interface.css", "vpn/source/interface.css", "newtab/integration.css"]) {
+    const seen = new Map();
+    postcss.parse(read(file)).each(rule => {
+      if (rule.type !== "rule") return;
+      rule.each(decl => {
+        if (decl.type !== "decl") return;
+        const key = rule.selector + " " + decl.prop;
+        const previous = seen.get(key);
+        if (previous && previous.parent !== rule)
+          duplicates.push(file + " " + key + " at " + previous.source.start.line + " and " + decl.source.start.line);
+        seen.set(key, decl);
+      });
+    });
+  }
+  assert.deepEqual(duplicates, []);
+});

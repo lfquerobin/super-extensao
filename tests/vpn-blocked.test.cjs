@@ -8,7 +8,7 @@ function fixture(hash = ''){
  const dom=new JSDOM(fs.readFileSync(path.join(root,'vpn-blocked.html'),'utf8'),{url:'https://extension.test/vpn-blocked.html'+hash}),w=dom.window;
  const exports={};const file=path.join(root,'vpn/source/blocked.js');
  const messages={VpnTrafficBlocked:{'pt-BR':'Rede pausada',en:'Network paused'},connectFastest:{'pt-BR':'Conectar ao mais rápido',en:'Connect to fastest'},VpnNoRecoveryServer:{'pt-BR':'Nenhum outro servidor compatível está disponível.',en:'No other compatible server is available.'}};
- vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,URL,chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p}},require:id=>id.includes('confirmation')?require('../ui/confirmation.js'):({messages})});
+ vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,URL,chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p}},require:id=>id.endsWith('render.cjs')?require('../ui/render.cjs'):id.includes('confirmation')?require('../ui/confirmation.js'):({messages})});
  let reply=async()=>blocked,locale,theme,disposed=0,poll;const calls=[],navigations=[];
  const request=async (type, mode)=>{calls.push(type);return reply(type, mode);};
  const app=exports.mountProtection(w.document.querySelector('main'),request,{locale:{watch(fn){locale=fn;fn('pt-BR');return ()=>disposed++;}},bindTheme(node){theme=node;return ()=>disposed++;}},{setInterval(fn){poll=fn;return 1;},clearInterval(){disposed++;}},url=>navigations.push(url));

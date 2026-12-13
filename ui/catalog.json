@@ -5,6 +5,7 @@
   "control": { "tag": "input", "class": "ui-control", "tags": ["input", "select", "textarea"] },
   "check": { "tag": "label", "class": "ui-check" },
   "toggle": { "tag": "label", "class": "ui-toggle" },
+  "switch": { "tag": "input", "class": "ui-switch", "attrs": { "type": "checkbox", "role": "switch" } },
   "actions": { "tag": "div", "class": "ui-actions" },
   "stack": { "tag": "div", "class": "ui-stack" },
   "heading": { "tag": "div", "class": "ui-section-heading" },

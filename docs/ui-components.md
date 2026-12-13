@@ -1,4 +1,18 @@
-# Componentes da interface — referência 1.9.40
+# Componentes da interface — referência 1.9.51
+
+## Integração dos controles na 1.9.51
+
+O catálogo tem 19 tipos. Os adaptadores de HTML, DOM, Vue e React usam a mesma definição de interruptor. Dentro de `ui-toggle`, use `<ui-switch id="exemplo" />`. O HTML gerado mantém o checkbox nativo com `role="switch"`. Os 18 interruptores do popup seguem esse padrão. O gerador `cleanupPanel` monta as três telas de filtros por site com os IDs próprios de cada destino.
+
+O popup usa `SuperUi.create` para criar controles de listas e confirmações. A função `openModal` coordena o foco, Escape e a restauração do disparador. O botão inicial de uma confirmação continua sendo Cancelar. A Nova guia também usa o adaptador React com referências a elementos nativos no mapa e no Spotify. A movimentação do mapa e a edição em linha continuam específicas dos widgets.
+
+Em Vue, `UiControl` aceita `v-model` e `UiNotice` traduz `kind` para a variante correspondente. A apresentação de gravações da Sincronização e VPN usa `savePresentation` em `ui/async-state.js`. Um valor inválido pede correção no campo. Só uma falha de persistência oferece nova tentativa. O texto de sucesso depende da conclusão da gravação e da ausência de alterações pendentes. A fila e a aplicação dos valores continuam sob responsabilidade dos fluxos de cada módulo.
+
+### Verificações de regressão
+
+`npm run check:ui` confere os artefatos e executa `scripts/check-ui-components.cjs`. O script verifica os templates, as telas de VPN, as views Vue e os arquivos TSX do editor e dos widgets. Detecta classes básicas repetidas em componentes e controles nativos que copiam classes literais do catálogo ou o papel de interruptor. Controles específicos sem essas marcações e classes construídas dinamicamente exigem revisão manual.
+
+`tests/ui-components.test.cjs` também detecta propriedades repetidas para o mesmo seletor em regras distintas de primeiro nível nas folhas principais. Declarações alternativas dentro da mesma regra e estilos condicionais ficam fora dessa verificação.
 
 
 Na 1.7.43, os campos do popup mantêm o grid e o espaçamento `--field-gap` de `.ui-field`. A classe local `.field` aplica margens externas; ela não substitui o layout nem adiciona uma segunda margem entre rótulo e controle.
@@ -81,7 +95,7 @@ React e Vue 3 permanecem como dependências. Os controles `Sync*` usam elementos
 | --- | --- |
 | `button` | Ação nativa com `type="button"` por padrão; formulários exigem `type="submit"` explícito |
 | `field`, `control` | Rótulo e campo; variantes `input`, `select` e `textarea` |
-| `check`, `toggle` | Rótulos de caixas de seleção e switches |
+| `check`, `toggle`, `switch` | Rótulos de caixas de seleção e de interruptores, e o próprio interruptor |
 | `card`, `fieldset` | Cartões e grupos de campos, com variantes semânticas |
 | `stack`, `form`, `actions` | Organização vertical, formulário e grupo de ações com quebra de linha |
 | `heading`, `title`, `note` | Cabeçalhos, títulos e descrições |

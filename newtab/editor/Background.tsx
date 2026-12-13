@@ -15,7 +15,7 @@ export default function BackgroundOptions() {
   return <section>
     <h2>{title}</h2>
     <ui.UiField>
-      <ui.UiSelect className="primary" aria-label={title} value={item.key}
+      <ui.UiSelect aria-label={title} value={item.key}
         onChange={event => actions.setBackground(event.target.value)}>
         {!entry && <option value={item.key}>{item.key}</option>}
         {catalog.list("background").map(({ key, name }) => <option key={key} value={key}>{name}</option>)}

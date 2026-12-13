@@ -31,7 +31,7 @@ function field(kind) {
       const toggle = kind === "checkbox" || kind === "switch", slider = kind === "range", select = kind === "select";
       const id = this.$attrs.id || "sync-field-" + this.$.uid;
       const input = { ...controlAttrs(this.$attrs), ref: "control", id, disabled: this.disabled || this.loading,
-        readonly: this.readonly, class: toggle ? (kind === "switch" ? "ui-switch" : "ui-checkbox") : "ui-control", type: toggle ? "checkbox" : slider ? "range" : this.type,
+        readonly: this.readonly, class: toggle ? "ui-checkbox" : catalog.control.class, type: toggle ? "checkbox" : slider ? "range" : this.type,
         value: this.value ?? "", min: this.min, max: this.max, step: this.step,
         "aria-describedby": this.hint ? id + "-hint" : undefined };
       const update = event => {
@@ -39,7 +39,11 @@ function field(kind) {
           this.items[event.target.selectedIndex]?.value ?? event.target.value : event.target.value;
         this.$emit("input", value); this.$emit("change", value);
       };
-      if (toggle) { input.checked = Boolean(this.inputValue ?? this.value); input.role = kind === "switch" ? "switch" : undefined; input.onChange = update; }
+      if (toggle) {
+        if (kind === "switch") Object.assign(input, catalog.switch.attrs, { class: catalog.switch.class });
+        input.checked = Boolean(this.inputValue ?? this.value);
+        input.onChange = update;
+      }
       else if (select) input.onChange = update;
       else input.onInput = update;
       const node = select ? h("select", input, this.items.map(item => h("option", { value: item.value }, item.text ?? item.label ?? item.value))) : h("input", input);

@@ -41,12 +41,6 @@ body {
   text-transform: uppercase;
   margin: 0 0 5px !important;
 }
-.sync-heading h1 {
-  font: 650 19px/1.35 var(--ui-font);
-  letter-spacing: -0.4px;
-  margin: 0;
-  max-width: 300px;
-}
 .sync-language select {
   background: var(--surface);
   color: var(--muted);
@@ -95,7 +89,6 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
 }
 .sync-section-title h2 {
   font: 650 15px/1.4 var(--ui-font);
@@ -103,7 +96,6 @@ body {
 }
 .sync-section-title p {
   color: var(--muted);
-  font-size: 12px;
   margin: 5px 0 0;
 }
 .sync-backup-profiles {
@@ -190,7 +182,6 @@ body {
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .sync-destination {
@@ -198,13 +189,6 @@ body {
   font-size: 11px;
   overflow-wrap: anywhere;
   margin: 5px 0 12px !important;
-}
-.sync-profile-detail {
-  font-size: 12px;
-  color: var(--muted);
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
 }
 .sync-profile-actions {
   display: flex;
@@ -279,25 +263,12 @@ body {
 .sync-unlock label {
   display: grid;
   gap: 6px;
-  font-size: 12px;
   color: var(--muted);
-  margin: 14px 0;
 }
 .sync-form legend {
   font-size: 13px;
   font-weight: 600;
   padding: 0 6px;
-}
-.sync-save-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-}
-.sync-save-row [role="status"] {
-  font-size: 12px;
-  color: var(--success);
 }
 .sync-unlock {
   padding: 24px;
@@ -323,7 +294,6 @@ body {
 }
 .sync-wizard-help {
   color: var(--muted);
-  font-size: 12px;
   margin: 6px 0 16px !important;
 }
 .sync-service-grid {
@@ -339,7 +309,6 @@ body {
   padding: 12px;
   text-align: left;
   border: 1px solid var(--line);
-  border-radius: 10px;
   background: var(--bg);
   color: var(--muted);
   cursor: pointer;
@@ -397,9 +366,6 @@ body {
   .sync-service-grid {
     grid-template-columns: 1fr;
   }
-  .sync-heading h1 {
-    font-size: 17px;
-  }
   .sync-section-title {
     flex-wrap: wrap;
   }
@@ -451,11 +417,6 @@ body {
 .sync-workspace .sync-service {
   border-radius: var(--control-radius);
 }
-.sync-save-row [role="status"] {
-  font-size: var(--font-description);
-}
-
-/* Match native switches without replacing Vuetify's accessible input and label. */
 
 .sync-workspace .ui-wizard .ui-steps {padding: var(--space-4) var(--space-3) !important;}
 .sync-workspace .ui-modal .ui-card {background: var(--surface); color: var(--text);}

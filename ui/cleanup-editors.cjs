@@ -1,22 +1,62 @@
-const {domainEditorMarkup} = require('./domain-editor.js');
-function cleanupEditor(type) {
-  const prefix = {cookies: '', cache: 'cache', localStorage: 'localStorage'}[type];
-  if (prefix === undefined) throw new Error('Invalid cleanup editor');
+const { domainEditorMarkup } = require('./domain-editor.js');
+const { escape } = require('./async-state.js');
+const messages = require('../_locales/pt_BR/messages.json');
+
+const panels = {
+  cookies: {
+    tab: 'exceptions', prefix: '', title: 'uiKeepcookiesbywebsite78b44',
+    description: 'uiCookiesforthewebsitesin80c36', scope: 'uiCookiesareprotectedforthe852f6',
+    reminder: 'uiAddinganexceptiondoesnot95152',
+  },
+  cache: {
+    tab: 'cache', prefix: 'cache', title: 'uiKeepCacheBySite',
+    description: 'uiKeepCacheBySiteDescription',
+  },
+  localStorage: {
+    tab: 'local-storage', prefix: 'localStorage', title: 'uiKeepLocalStorageBySite',
+    description: 'uiKeepLocalStorageBySiteDescription',
+  },
+};
+
+function cleanupPanel(type) {
+  if (!Object.hasOwn(panels, type)) throw new Error('Invalid cleanup panel');
+  const { tab, prefix, title, description, scope = 'uiExactCleanupScope',
+    reminder = 'uiCleanupExceptionDoesNotEnable' } = panels[type];
   const id = key => prefix ? prefix + key[0].toUpperCase() + key.slice(1) : key;
-  const editor = domainEditorMarkup({form: true, importLink: true,
-    ids: {form:id('domainForm'), input:id('domainInput'), count:id('listCount'), list:id('domainList'), empty:id('emptyList'), import:id('goImport')},
-    labels: {domain:'Domínio ou URL', add:'Adicionar', count:'0 domínios', empty:'Nenhum domínio nesta lista.', import:'Importar de favoritos →'},
-    markers: {domain:'uiDomainorURL10cc7', add:'uiAddfadcf', empty:'uiNodomainsinthislist5b710', import:'uiImportfrombookmarksa9c2c'},
+  const text = key => escape(messages[key].message);
+  const editor = domainEditorMarkup({
+    form: true, importLink: true,
+    ids: {
+      form: id('domainForm'), input: id('domainInput'), count: id('listCount'),
+      list: id('domainList'), empty: id('emptyList'), import: id('goImport'),
+    },
+    labels: {
+      domain: 'Domínio ou URL', add: 'Adicionar', count: '0 domínios',
+      empty: 'Nenhum domínio nesta lista.', import: 'Importar de favoritos →',
+    },
+    markers: {
+      domain: 'uiDomainorURL10cc7', add: 'uiAddfadcf',
+      empty: 'uiNodomainsinthislist5b710', import: 'uiImportfrombookmarksa9c2c',
+    },
   });
-  return `<fieldset id="${id('filterEditor')}" class="cleanup-site-filter">
-    <label class="ui-field field" for="${id('listMode')}"><span data-i18n="uiCleanupListMode">Modo da lista</span>
-      <select class="ui-control" id="${id('listMode')}">
-        <option value="exclude" data-i18n="uiCleanupExclude">Excluir da limpeza — preservar a lista</option>
-        <option value="include" data-i18n="uiCleanupInclude">Incluir na limpeza — limpar somente a lista</option>
-      </select>
-    </label><p id="${id('listModeHelp')}" class="note" role="status"></p>
-    ${editor}
-    <div class="ui-actions"><button type="button" class="ui-button ui-button-danger" id="${id('clearExclusions')}" data-i18n="uiCleanupClearList">Limpar lista de exclusão</button></div>
-  </fieldset><button type="button" class="ui-button" id="${id('filterRetry')}" data-i18n="uiCleanupRetry" hidden>Tentar novamente</button>`;
+  return `<section id="panel-${tab}" aria-labelledby="tab-${tab}" hidden>
+    <ui-heading class="section-heading"><ui-title id="${id('filterTitle')}" data-i18n="${title}">${text(title)}</ui-title></ui-heading>
+    <ui-note class="note" data-i18n="${description}">${text(description)}</ui-note>
+    <ui-notice class="scope ui-notice-warning" data-i18n="${scope}">${text(scope)}</ui-notice>
+    <ui-fieldset id="${id('filterEditor')}" class="cleanup-site-filter" aria-labelledby="${id('filterTitle')}">
+      <ui-field for="${id('listMode')}"><span data-i18n="uiCleanupListMode">${text('uiCleanupListMode')}</span>
+        <ui-control as="select" id="${id('listMode')}" aria-describedby="${id('listModeHelp')}">
+          <option value="exclude" data-i18n="uiCleanupExclude">${text('uiCleanupExclude')}</option>
+          <option value="include" data-i18n="uiCleanupInclude">${text('uiCleanupInclude')}</option>
+        </ui-control>
+      </ui-field>
+      <ui-note id="${id('listModeHelp')}" role="status"></ui-note>
+      ${editor}
+      <ui-actions><ui-button class="ui-button-danger" id="${id('clearExclusions')}" data-i18n="uiCleanupClearList">${text('uiCleanupClearList')}</ui-button></ui-actions>
+    </ui-fieldset>
+    <ui-button id="${id('filterRetry')}" data-i18n="uiCleanupRetry" hidden>${text('uiCleanupRetry')}</ui-button>
+    <ui-note class="note" data-i18n="${reminder}">${text(reminder)}</ui-note>
+  </section>`;
 }
-module.exports = {cleanupEditor};
+
+module.exports = { cleanupPanel };

@@ -88,3 +88,41 @@ test('Vue 3 native adapter preserves slots, events, refs and controlled input/se
     assert.equal(app.$refs.action.$el.type,'button');
   }finally{f.close();}
 });
+
+test('switch semantics match for static markup, dynamic DOM and the popup runtime', () => {
+  const dom = new JSDOM(renderUi('<ui-toggle><ui-switch checked disabled /></ui-toggle>'), {runScripts:'outside-only'});
+  try {
+    const w = dom.window, doc = w.document;
+    w.eval(fs.readFileSync(path.join(root, 'ui.js'), 'utf8'));
+    const props = {attrs:{checked:true,disabled:true}};
+    for (const input of [doc.querySelector('input'), createUi(doc, catalog, 'switch', props), w.SuperUi.create('switch',props)]) {
+      assert.equal(input.type, 'checkbox');
+      assert.equal(input.className, 'ui-switch');
+      assert.equal(input.getAttribute('role'), 'switch');
+      assert.ok(input.checked && input.disabled);
+    }
+    assert.equal(w.SuperUi.create('control',{attrs:{type:'password'}}).type, 'password');
+  } finally {dom.window.close();}
+});
+
+test('saving, validation and persistence failures have distinct accessible feedback', () => {
+  const {savePresentation} = require('../ui/async-state.js');
+  const view = state => savePresentation(state, {saving:'Writing', saved:'Done', idle:''});
+  assert.deepEqual(view({invalid:'Missing',error:'Oops'}), {text:'Missing',role:'alert',retry:false});
+  assert.deepEqual(view({error:'Oops'}), {text:'Oops',role:'alert',retry:true});
+  assert.deepEqual(view({saving:true,error:'Oops',saved:true}), {text:'Writing',role:'status',retry:false});
+  assert.equal(view({saved:true,dirty:true}).text, '');
+  assert.equal(view({saved:true}).text, 'Done');
+});
+
+test('component check flags copied primitives while allowing specialized native controls and variants', () => {
+  const {inspect} = require('../scripts/check-ui-components.cjs');
+  for (const [file, tag] of [['view.tsx','<button onClick={() => go()} className="ui-button" />'],
+    ['popup.html','<input type="checkbox" role="switch">'], ['view.vue','<UiCard class="extra ui-card">'],
+    ['view.js','<ui-control class="ui-control" />']]) {
+    assert.equal(inspect(file, tag).length, 1, file);
+  }
+  assert.deepEqual(inspect('view.tsx','<UiButton className="ui-button-danger" />'), []);
+  assert.deepEqual(inspect('view.vue','<input type="file" hidden>'), []);
+  assert.deepEqual(inspect('view.js','<ui-toggle><ui-switch /></ui-toggle>'), []);
+});

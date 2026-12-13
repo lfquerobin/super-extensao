@@ -23,11 +23,11 @@ function renderUi(template) {
     let hasClass = false;
     attributes = attributes.replace(/\bclass="([^"]*)"/, (_, value) => {
       hasClass = true;
-      return `class="${spec.class} ${value}"`;
+      return `class="${[...new Set([spec.class, ...value.split(/\s+/).filter(Boolean)])].join(' ')}"`;
     });
     if (!hasClass) attributes += ` class="${spec.class}"`;
     for (const [key, value] of Object.entries(spec.attrs || {})) {
-      if (key === 'type' && tag !== 'button') continue;
+      if (key === 'type' && tag !== 'button' && tag !== 'input') continue;
       if (!new RegExp(`(?:^|\\s)${key}\\s*=`).test(attributes)) attributes += ` ${key}="${value}"`;
     }
     const isVoid = ['input', 'hr', 'img', 'br'].includes(tag);

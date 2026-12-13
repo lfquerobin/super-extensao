@@ -45,7 +45,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     subdomains: true,
     saved: false,
     splitSaving: false,
-    splitError: "",
+    splitError: false,
     reconnectDraft: undefined,
     reconnectStatus: {},
   };
@@ -63,7 +63,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   let bookmarkImporter;
   const t = (key) => messages[key]?.[model.locale] || messages[key]?.en || key;
   const button = (label, action, extra = "", kind = "") =>
-    `<ui-button type="button" class="vpn-button ui-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${model.busy || (model.serversLoading && action === "refresh") || ((model.serversLoading || model.serversError) && ["fastest", "random", "connect", "recent"].includes(action)) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
+    `<ui-button type="button" class="vpn-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${model.busy || (model.serversLoading && action === "refresh") || ((model.serversLoading || model.serversError) && ["fastest", "random", "connect", "recent"].includes(action)) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
   const errorText = (error) =>
     messages[error?.message]
       ? t(error.message)
@@ -94,6 +94,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     };
     model.dirty = false;
     model.saved = false;
+    model.splitError = false;
   };
   const reconnectSave = createAutoSave({
     write: async value => {
@@ -110,18 +111,18 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       model.splitSaving = state.saving;
       if (state.value) model.snapshot.split = clone(state.value);
       model.dirty = JSON.stringify(model.draft) !== JSON.stringify(model.snapshot.split);
-      if (state.error) model.splitError = t('saveFailed');
-      else if (!model.dirty) model.splitError = '';
+      model.splitError = Boolean(state.error);
       model.saved = !state.saving && !state.error && !model.dirty;
       render();
     },
   });
+  const invalidSplit = () => model.draft.enabled && model.draft.mode === "include"
+    && !domainRules(model.draft, "include").length;
   function saveRules() {
     model.dirty = true;
     model.saved = false;
-    model.splitError = '';
-    if (model.draft.enabled && model.draft.mode === 'include' && !domainRules(model.draft, 'include').length) {
-      model.splitError = t('includeEmpty');
+    model.splitError = false;
+    if (invalidSplit()) {
       render();
       return Promise.resolve();
     }
@@ -141,7 +142,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   const resetImporter = () => {bookmarkImporter.dispose(); bookmarkImporter = createImporter();};
   const {serverMarkup, serversStatus, listMarkup} = createServerViews({model, t, country, button, openCountries});
   const connectionMarkup = createConnectionView({model, t, status, active, country, button, serversStatus, listMarkup});
-  const featuresMarkup = createFeaturesView({model, t});
+  const featuresMarkup = createFeaturesView({model, t, invalidSplit});
   const accountMarkup = createAccountView({model, t, button, hasLanguage: () => Boolean(document.getElementById("language"))});
   function navigationMarkup() {
     if (!model.snapshot.signedIn) return "";
@@ -171,7 +172,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     const freeOpen = Boolean(root.querySelector("[data-free]")?.open);
     root.lang = model.locale;
     root.innerHTML = renderUi(
-      `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card ui-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t("loginHelp"))}</p>${button(t("login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card ui-card"><p>${e(t("blockedHelp"))}</p><a class="vpn-button ui-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</a>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
+      `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t("loginHelp"))}</p>${button(t("login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card"><p>${e(t("blockedHelp"))}</p><ui-button as="a" class="vpn-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</ui-button>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
     );
     const statusMessage = model.offline ? "offline" :
       model.snapshot.signedIn && model.incognitoAllowed === false ? "incognitoUnavailable" : "";
@@ -400,7 +401,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       return;
     }
     if (action === "retry-reconnect") { void reconnectSave.retry(); return; }
-    if (action === "retry-rules") { void saveRules(); return; }
+    if (action === "retry-rules") { if (model.splitError && !invalidSplit()) void autoSave.retry(); return; }
     if (action === "confirm-signout") {
       await autoSave.flush();
       if (model.dirty) return;

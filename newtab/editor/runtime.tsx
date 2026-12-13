@@ -57,7 +57,6 @@ export interface EditorServices {
     React.AriaAttributes & {
       children: React.ReactNode;
       onClick(): void;
-      primary?: boolean;
       title?: string;
     }
   >;

@@ -7,7 +7,7 @@ function createUi(document, catalog, name, options = {}, children = []) {
   const element = document.createElement(tag);
   element.className = [spec.class, options.className].filter(Boolean).join(' ');
   for (const [key, value] of Object.entries({ ...spec.attrs, ...options.attrs })) {
-    if (key === 'type' && tag !== 'button') continue;
+    if (key === 'type' && tag !== 'button' && tag !== 'input') continue;
     if (value === false || value == null) continue;
     element.setAttribute(key, value === true ? '' : String(value));
   }
@@ -15,4 +15,8 @@ function createUi(document, catalog, name, options = {}, children = []) {
   for (const child of [].concat(children)) if (child != null) element.append(child.nodeType ? child : document.createTextNode(String(child)));
   return element;
 }
-module.exports = { createUi };
+const catalog = require('./catalog.json');
+function create(name, options, children, doc = document) {
+  return createUi(doc, catalog, name, options, children);
+}
+module.exports = { createUi, create };

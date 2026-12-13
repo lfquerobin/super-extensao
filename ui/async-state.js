@@ -5,6 +5,13 @@
     return {className: `ui-async-state ui-notice${["error", "warning", "success"].includes(kind) ? " ui-notice-" + kind : ""}`, role: kind === "error" ? "alert" : "status", busy: kind === "loading"};
   }
   function progressValue(value) {return typeof value === "number" && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : undefined;}
+  // Validation errors need a changed value. Only a failed write can be retried.
+  function savePresentation({saving, error, invalid, saved, dirty}, labels) {
+    if (invalid) return {text: invalid, role: "alert", retry: false};
+    if (saving) return {text: labels.saving, role: "status", retry: false};
+    if (error) return {text: error, role: "alert", retry: true};
+    return {text: saved && !dirty ? labels.saved : labels.idle, role: "status", retry: false};
+  }
   function applyStatePresentation(host, kind) {
     const state = statePresentation(kind);
     host.classList.remove("ui-notice-error", "ui-notice-warning", "ui-notice-success");
@@ -20,7 +27,7 @@
     host.innerHTML = asyncStateMarkup(state);
     if (onRetry) host.querySelector("button")?.addEventListener("click", event => {event.stopPropagation(); onRetry(event);});
   }
-  const api = {asyncStateMarkup, renderAsyncState, escape, statePresentation, progressValue, applyStatePresentation};
+  const api = {asyncStateMarkup, renderAsyncState, escape, statePresentation, savePresentation, progressValue, applyStatePresentation};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SuperAsyncState = api;
 })(globalThis);

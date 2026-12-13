@@ -4,14 +4,14 @@
   <header v-if="!embedded" class="sync-heading">
     <UiField v-if="!embedded" class="sync-language"
       ><span class="sr-only">{{ t("SuperLanguage") }}</span
-      ><select
+      ><UiControl as="select"
         v-model="locale"
         :aria-label="t('SuperLanguage')"
         @change="changeLocale"
       >
         <option value="pt-BR">PT-BR</option>
         <option value="en">EN</option>
-      </select></UiField
+      </UiControl></UiField
     >
   </header>
   <UiNav
@@ -35,10 +35,10 @@
   <UiNotice
     v-if="loadError"
     role="alert"
-    class="ui-notice sync-notice sync-error ui-notice-error"
+    class="sync-notice sync-error" kind="error"
   >
     {{ loadError }}
-    <UiButton class="sync-button ui-button" @click="load" type="submit">
+    <UiButton class="sync-button" @click="load" type="submit">
       {{ t("UiRetry") }}
     </UiButton>
   </UiNotice>
@@ -51,22 +51,21 @@
     <UiForm @submit.prevent="onUnlock">
       <UiField
         >{{ t("LabelKey")
-        }}<input
+        }}<UiControl
           v-model="key"
           type="password"
           autocomplete="current-password"
           required
-          class="ui-control"
       /></UiField>
       <UiNotice
         v-if="unlockError"
         role="alert"
-        class="sync-error ui-notice-error ui-notice"
+        class="sync-error" kind="error"
       >
         {{ unlockError }}
       </UiNotice>
       <UiButton
-        class="sync-button sync-primary ui-button ui-button-primary"
+        class="sync-button sync-primary ui-button-primary"
         :disabled="unlocking"
        type="submit">
         {{ unlocking ? t("UiWorking") : t("LabelUnlock") }}

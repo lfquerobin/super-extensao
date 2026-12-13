@@ -6,6 +6,26 @@ const ts = require('typescript');
 const root = path.join(__dirname, '..', 'newtab');
 const catalog = require('../newtab/src/locales/ui-pt-BR.json');
 
+test('disabled new tab loads the shared theme and controls through one stylesheet chain', async () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { runScripts: 'outside-only' });
+  const w = dom.window;
+  try {
+    w.chrome = { storage: { onChanged: { addListener() {} } } };
+    w.SuperModules = { read: async () => ({ newtab: false }) };
+    w.SuperPreferences = { bindTheme() {} };
+    w.eval(fs.readFileSync(path.join(root, 'loader.js'), 'utf8'));
+    await new Promise(resolve => setImmediate(resolve));
+    const links = [...w.document.querySelectorAll('link[rel="stylesheet"]')];
+    assert.deepEqual(links.map(link => link.getAttribute('href')), ['integration.css']);
+    const integration = fs.readFileSync(path.join(root, 'integration.css'), 'utf8');
+    assert.equal(integration.match(/@import.*ui-theme\.css/g)?.length, 1);
+    assert.doesNotMatch(integration, /@import.*ui-components\.css|select\.primary/);
+    const theme = fs.readFileSync(path.join(root, '../ui-theme.css'), 'utf8');
+    assert.equal(theme.match(/@import.*ui-components\.css/g)?.length, 1);
+  } finally { w.close(); }
+});
+
 test('Portuguese covers static new tab messages, their placeholders, topics and bundled icon labels', () => {
   const variables = text => (text.match(/\{\w+\}/g) || []).sort();
   for (const [english, portuguese] of Object.entries(catalog)) {

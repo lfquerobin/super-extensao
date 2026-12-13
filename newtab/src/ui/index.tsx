@@ -6,42 +6,52 @@ import {openModal} from "../../../ui/modal";
 // React adapter for the same catalog used by the popup, Vue and native VPN.
 type Kind = keyof typeof catalog;
 type Spec = { tag: string; class: string; attrs?: Record<string, string>; tags?: string[] };
-function component<P extends React.HTMLAttributes<HTMLElement>>(kind: Kind, defaultTag?: string) {
+function component<P extends React.HTMLAttributes<HTMLElement>, Element extends HTMLElement = HTMLElement>(kind: Kind, defaultTag?: string) {
   const spec: Spec = catalog[kind];
-  const Component = ({ as, className, children, ...props }: P & { as?: string }) => {
+  const Component = React.forwardRef<Element, P & { as?: string }>((attributes, ref) => {
+    const { as, className, children, ...props } = attributes;
     const tag = as || defaultTag || spec.tag;
     if (!(spec.tags || [spec.tag]).includes(tag)) throw new Error(`Invalid tag for ${kind}: ${tag}`);
     const defaults = { ...spec.attrs };
-    if (tag !== "button") delete defaults.type;
+    if (tag === "a") delete defaults.type;
     const inputType = (props as React.InputHTMLAttributes<HTMLInputElement>).type;
     const controlClass = kind === "control" && tag === "input" && ["checkbox", "radio", "range", "color", "file"].includes(inputType || "")
       ? "ui-" + inputType : spec.class;
-    return React.createElement(tag, { ...defaults, ...props, className: [controlClass, className].filter(Boolean).join(" ") }, children);
-  };
+    return React.createElement(tag, { ...defaults, ...props, ref, className: [controlClass, className].filter(Boolean).join(" ") }, children);
+  });
   Component.displayName = "Ui" + kind[0].toUpperCase() + kind.slice(1);
   return Component;
 }
 
-export const UiButton = component<React.ButtonHTMLAttributes<HTMLButtonElement>>("button");
+export const UiButton = component<React.ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>("button");
 export const UiCard = component<React.FieldsetHTMLAttributes<HTMLFieldSetElement>>("card");
 export const UiField = component<React.LabelHTMLAttributes<HTMLLabelElement>>("field");
 export const UiCheck = component<React.LabelHTMLAttributes<HTMLLabelElement>>("check");
-export const UiInput = component<React.InputHTMLAttributes<HTMLInputElement>>("control");
-export const UiSelect = component<React.SelectHTMLAttributes<HTMLSelectElement>>("control", "select");
-export const UiTextarea = component<React.TextareaHTMLAttributes<HTMLTextAreaElement>>("control", "textarea");
+export const UiInput = component<React.InputHTMLAttributes<HTMLInputElement>, HTMLInputElement>("control");
+export const UiSelect = component<React.SelectHTMLAttributes<HTMLSelectElement>, HTMLSelectElement>("control", "select");
+export const UiTextarea = component<React.TextareaHTMLAttributes<HTMLTextAreaElement>, HTMLTextAreaElement>("control", "textarea");
+export const UiSwitch = component<Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">, HTMLInputElement>("switch");
+export const UiToggle = component<React.LabelHTMLAttributes<HTMLLabelElement>, HTMLLabelElement>("toggle");
+export const UiHeading = component<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>("heading");
+export const UiEmpty = component<React.HTMLAttributes<HTMLElement>>("empty");
+export const UiNav = component<React.HTMLAttributes<HTMLElement>>("nav");
+export const UiTab = component<React.ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>("tab");
+export const UiForm = component<React.FormHTMLAttributes<HTMLFormElement>, HTMLFormElement>("form");
+export const UiFieldset = component<React.FieldsetHTMLAttributes<HTMLFieldSetElement>, HTMLFieldSetElement>("fieldset");
+export const UiSr = component<React.HTMLAttributes<HTMLSpanElement>, HTMLSpanElement>("sr");
 export const UiActions = component<React.HTMLAttributes<HTMLDivElement>>("actions");
 export const UiStack = component<React.HTMLAttributes<HTMLDivElement>>("stack");
 export const UiNote = component<React.HTMLAttributes<HTMLParagraphElement>>("note");
 export const UiNotice = component<React.HTMLAttributes<HTMLParagraphElement>>("notice");
 export const UiTitle = component<React.HTMLAttributes<HTMLHeadingElement>>("title");
 
-export const UiAsyncState: React.FC<AsyncState & {onRetry?: () => void}> = ({kind = "", text, detail, retry, disabled, progress, onRetry}) => {
+export const UiAsyncState: React.FC<AsyncState & {className?: string; onRetry?: () => void}> = ({kind = "", text, detail, retry, disabled, progress, className, onRetry}) => {
   if (!kind) return null;
   const state = statePresentation(kind);
-  return <div className={state.className} role={state.role} aria-busy={state.busy} data-state={kind}>
+  return <div className={[state.className, className].filter(Boolean).join(" ")} role={state.role} aria-busy={state.busy} data-state={kind}>
     <p>{text}</p>{detail && <p>{detail}</p>}
     {progress !== undefined && <progress className="ui-progress" max={100} value={progressValue(progress)} aria-label={text} />}
-    {retry && <UiButton disabled={disabled} onClick={onRetry}>{retry}</UiButton>}
+    {retry && <UiButton className="ui-button-secondary" disabled={disabled} onClick={onRetry}>{retry}</UiButton>}
   </div>;
 };
 
@@ -61,12 +71,24 @@ export const UiEditorCard: React.FC<{as?: "div" | "fieldset"; title: string; des
   </UiCard>
 );
 
+type DialogProps = React.DialogHTMLAttributes<HTMLDialogElement> & {
+  onDismiss: () => void;
+  initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null;
+};
+export function UiDialog({onDismiss, initialFocus, ...props}: DialogProps) {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const dismiss = React.useRef(onDismiss);
+  dismiss.current = onDismiss;
+  React.useLayoutEffect(() => {
+    const element = dialog.current!;
+    return openModal(element, () => dismiss.current(), initialFocus?.(element));
+  }, []);
+  return <dialog ref={dialog} {...props} />;
+}
+
 export const UiModal: React.FC<{title: string; closeLabel: string; onClose: () => void; children: React.ReactNode}> = ({title, closeLabel, onClose, children}) => {
-  const dialog = React.useRef<HTMLDialogElement>(null), close = React.useRef(onClose);
-  close.current = onClose;
-  React.useEffect(() => openModal(dialog.current!, () => close.current()), []);
-  return <dialog ref={dialog} className="ui-modal" aria-label={title}>
+  return <UiDialog onDismiss={onClose} className="ui-modal" aria-label={title}>
     <UiActions className="ui-actions-end"><UiButton onClick={onClose}>{closeLabel}</UiButton></UiActions>
     {children}
-  </dialog>;
+  </UiDialog>;
 };

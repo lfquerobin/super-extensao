@@ -11,7 +11,7 @@
     </div>
     <UiButton
       v-if="accounts.length"
-      class="sync-button ui-button"
+      class="sync-button"
       :disabled="busy || loading"
       @click="syncAll"
      type="submit">
@@ -24,7 +24,7 @@
     <UiField class="sync-search ui-focus-within ui-search"
       ><span class="ui-icon ui-icon-search" aria-hidden="true"></span
       ><span class="sr-only">{{ t("UiSearch") }}</span
-      ><input v-model="query" type="search" :placeholder="t('UiSearch')"
+      ><UiControl v-model="query" type="search" :placeholder="t('UiSearch')"
     /></UiField>
     <div class="sync-profiles">
       <AccountCard
@@ -39,7 +39,7 @@
       >{{ t("UiNew") }}</router-link
     >
   </template>
-  <UiCard v-else-if="!loading" class="sync-empty sync-welcome ui-card">
+  <UiCard v-else-if="!loading" class="sync-empty sync-welcome">
     <div class="sync-empty-icon">
       <SyncIcon large aria-hidden="true">mdi-bookmark-multiple-outline</SyncIcon>
     </div>

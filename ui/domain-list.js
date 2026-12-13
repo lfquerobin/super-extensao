@@ -2,15 +2,13 @@
 (function (root) {
   "use strict";
   const lists = new WeakMap();
+  const ui = () => typeof module !== "undefined" ? require("./dom.cjs") : root.SuperUi;
 
   function createRow(doc, domain) {
     const row = doc.createElement("li");
     const text = doc.createElement("span");
     text.append(doc.createTextNode(domain));
-    const remove = doc.createElement("button");
-    remove.type = "button";
-    remove.className = "ui-button ui-button-compact ui-button-danger";
-    remove.textContent = "×";
+    const remove = ui().create("button", {className: "ui-button-compact ui-button-danger"}, "×", doc);
     row.append(text, remove);
     const entry = {row, text, remove, domain};
     remove.addEventListener("click", () => entry.options.onRemove?.(domain, remove));
@@ -48,8 +46,7 @@
     }
     const reuseChoices = sameLabels && entry.select;
     if (!entry.select) {
-      const select = entry.select = row.ownerDocument.createElement("select");
-      select.className = "ui-control ui-domain-choice";
+      const select = entry.select = ui().create("control", {as:"select", className:"ui-domain-choice"}, [], row.ownerDocument);
       select.addEventListener("change", () => entry.options.onChoice(entry.domain, select.value));
       row.insertBefore(select, remove);
     }

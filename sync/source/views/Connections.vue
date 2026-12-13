@@ -8,36 +8,34 @@
     </div>
   </UiHeading>
   <UiForm class="sync-form" @submit.prevent>
-    <UiNotice class="ui-notice sync-notice">{{ t("SuperOAuthHelp") }}</UiNotice>
+    <UiNotice class="sync-notice">{{ t("SuperOAuthHelp") }}</UiNotice>
     <UiField
       >{{ t("SuperRedirect")
-      }}<input
+      }}<UiControl
         :value="redirectUrl"
         readonly
         @focus="$event.target.select()"
-        class="ui-control"
     /></UiField>
     <UiFieldset :disabled="loading || loadError">
       <legend>Google Drive</legend>
       <UiField
         >{{ t("SuperGoogleId")
-        }}<input
+        }}<UiControl
           v-model.trim="oauth.googleClientId"
           autocomplete="off"
-          class="ui-control"
       /></UiField>
       <UiField
         >{{ t("SuperGoogleSecret")
-        }}<input
+        }}<UiControl
           v-model.trim="oauth.googleClientSecret"
           type="password"
           autocomplete="new-password"
-          class="ui-control"
       /></UiField>
     </UiFieldset>
-    <UiAsyncState :kind="error ? 'error' : loading ? 'loading' : ''" :text="error || t('UiWorking')" />
-    <UiAsyncState :kind="saving ? 'loading' : saved ? 'success' : ''" :text="saving ? t('UiWorking') : saved ? t('UiSaved') : ''" />
-    <UiButton v-if="error && !loading" @click="retry">{{ t('UiRetry') }}</UiButton>
+    <UiAsyncState v-if="loadError || loading" :kind="loadError ? 'error' : 'loading'" :text="error || t('UiWorking')"
+      :retry="loadError ? t('UiRetry') : ''" @retry="load" />
+    <UiSaveState v-else :saving="saving" :saved="saved" :error="error"
+      :labels="{ saving: t('UiWorking'), saved: t('UiSaved'), retry: t('UiRetry') }" @retry="retry" />
   </UiForm>
 </section>
 </template>

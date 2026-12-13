@@ -437,6 +437,9 @@ test('VPN refuses an empty active inclusion list without claiming it was saved',
     mode.value = 'include';mode.dispatchEvent(new ui.w.Event('change', {bubbles: true}));await tick();
     assert.equal(ui.calls.filter(call => call[0] === 'split').length, 0);
     assert.ok(ui.w.document.querySelector('[data-pending="true"]'));
+    assert.equal(ui.w.document.querySelector('[data-action="retry-rules"]'), null);
+    assert.equal(ui.w.document.querySelectorAll('[data-split] [role="alert"]').length, 1);
+    assert.equal((ui.w.document.body.textContent.match(/Adicione ao menos um domínio/g) || []).length, 1);
     const input = ui.w.document.querySelector('[data-field="split-enabled"]');
     input.checked = false;input.dispatchEvent(new ui.w.Event('change', {bubbles: true}));await tick();
     assert.equal(ui.calls.filter(call => call[0] === 'split').length, 1);
@@ -472,6 +475,9 @@ test("split tunneling autosaves each domain change and preserves both modes", as
     const toggle = ui.w.document.querySelector(
       '[data-feature="preventWebrtcLeak"]',
     );
+    assert.equal(toggle.type, "checkbox");
+    assert.equal(toggle.getAttribute("role"), "switch");
+    assert.ok(toggle.classList.contains("ui-switch"));
     assert.equal(toggle.checked, true);
     assert.equal(toggle.disabled, true);
   } finally {

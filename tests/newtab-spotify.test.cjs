@@ -137,7 +137,7 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     react: React,
     "react-dom": require("../newtab/node_modules/react-dom"),
     "../../../locales/ui": { t: value => value },
-    "../../../ui": { UiCheck: "label", UiInput: "input" },
+    "../../../ui": require("./newtab-ui-fixture.cjs"),
     "../../../views/shared": { Icon: () => null },
     "../../../../../ui/modal": require("../ui/modal"),
     "./spotify": {

@@ -25,13 +25,13 @@ export function createConnectionView({model, t, status, active, country, button,
           connectionStatus === "connected" ? fastest : "",
           button(t("choose"), "servers"),
         ];
-    return `<ui-card as="section" class="vpn-card ui-card vpn-status-card" data-status="${status()}"><span class="vpn-status-dot" aria-hidden="true"></span><p class="vpn-status" role="status">${e(t(status()))}</p><h2>${e(active() ? server?.name || t("connecting") : t("fastest"))}</h2><p>${e(active() ? [server?.exitCity, country(server?.exitCountry)].filter(Boolean).join(" · ") : t("fastestHelp"))}</p>${status() === "connected" && server?.exitIp ? `<p class="vpn-ip">${e(t("exitIp"))}: <strong>${e(server.exitIp)}</strong></p>` : ""}<ui-actions class="vpn-action-row">${controls.join("")}</ui-actions></ui-card>
+    return `<ui-card as="section" class="vpn-card vpn-status-card" data-status="${status()}"><span class="vpn-status-dot" aria-hidden="true"></span><p class="vpn-status" role="status">${e(t(status()))}</p><h2>${e(active() ? server?.name || t("connecting") : t("fastest"))}</h2><p>${e(active() ? [server?.exitCity, country(server?.exitCountry)].filter(Boolean).join(" · ") : t("fastestHelp"))}</p>${status() === "connected" && server?.exitIp ? `<p class="vpn-ip">${e(t("exitIp"))}: <strong>${e(server.exitIp)}</strong></p>` : ""}<ui-actions class="vpn-action-row">${controls.join("")}</ui-actions></ui-card>
   ${!active() ? `<div class="vpn-quick">${button(t("random"), "random")}</div>` : ""}
   ${!active() ? serversStatus() : ""}
   ${free.length ? `<details class="vpn-card ui-card vpn-free" data-free><summary>${e(t("free"))} <span class="vpn-count ui-count">${free.length}</span></summary>${listMarkup(free, "free")}</details>` : ""}
   ${
     recent.length
-      ? `<ui-card as="section" class="vpn-card ui-card"><h2>${e(t("recent"))}</h2><ui-actions class="vpn-recents">${recent
+      ? `<ui-card as="section" class="vpn-card"><h2>${e(t("recent"))}</h2><ui-actions class="vpn-recents">${recent
           .map((choice, index) => {
             const server = (model.snapshot.servers || []).find(
               (s) => String(s.id) === String(choice.logicalId),

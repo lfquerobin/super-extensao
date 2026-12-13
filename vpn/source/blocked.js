@@ -1,3 +1,4 @@
+import { renderUi } from "../../ui/render.cjs";
 import {confirmAction, cancelConfirmation} from "../../ui/confirmation.js";
 import { messages } from "./messages";
 const words = {
@@ -97,8 +98,21 @@ export function mountProtection(
     confirm = false;
   const t = (key) => words[key]?.[locale === "en" ? 1 : 0] || messages[key]?.[locale] || key;
   const find = (id) => root.querySelector("#" + id);
-  root.innerHTML =
-    '<img class="brand-mark" src="icons/super-icon.svg" width="32" height="40" alt=""><p class="brand" id="brand"></p><h1 id="title"></h1><p id="help"></p><p id="reason" class="muted"></p><p id="notice" role="status"></p><p id="error" class="error" role="alert"></p><p id="destination" class="muted" hidden></p><div class="actions"><button type="button" class="ui-button ui-button-primary" id="return" hidden></button><button type="button" class="ui-button ui-button-primary" id="connectFastest" hidden></button><button type="button" class="ui-button" id="retry" hidden></button><button type="button" class="ui-button" id="refresh"></button><a class="ui-button" id="open" target="_blank" rel="noopener"></a></div><div class="actions"><button type="button" class="ui-button ui-button-danger" id="release"></button></div><p class="muted" id="note"></p>';
+  root.innerHTML = renderUi(`
+    <img class="brand-mark" src="icons/super-icon.svg" width="32" height="40" alt="">
+    <p class="brand" id="brand"></p><h1 id="title"></h1>
+    <p id="help"></p><p id="reason" class="muted"></p>
+    <p id="notice" role="status"></p><p id="error" class="error" role="alert"></p>
+    <p id="destination" class="muted" hidden></p>
+    <ui-actions>
+      <ui-button class="ui-button-primary" id="return" hidden></ui-button>
+      <ui-button class="ui-button-primary" id="connectFastest" hidden></ui-button>
+      <ui-button id="retry" hidden></ui-button>
+      <ui-button id="refresh"></ui-button>
+      <ui-button as="a" id="open" target="_blank" rel="noopener"></ui-button>
+    </ui-actions>
+    <ui-actions><ui-button class="ui-button-danger" id="release"></ui-button></ui-actions>
+    <p class="muted" id="note"></p>`);
   find("open").href = chrome.runtime.getURL("popup.html") + "#vpn";
   function render() {
     if (disposed) return;

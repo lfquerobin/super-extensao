@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { UiCheck, UiButton, UiInput, UiField, UiSelect, UiActions } from "../../../ui";
+import { UiCheck, UiButton, UiInput, UiField, UiSelect, UiActions, UiForm } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t, iconLabel } from "../../../locales/ui";
 import icons from "feather-icons/dist/icons.json";
@@ -102,7 +102,7 @@ export default function LinksSettings({ data, setData }: Props) {
           </section>
         );
       })}
-      <form onSubmit={event => {
+      <UiForm onSubmit={event => {
         event.preventDefault();
         if (!destination(address)) return;
         replace([...links, {url: address.trim()}]);
@@ -114,7 +114,7 @@ export default function LinksSettings({ data, setData }: Props) {
           {address && !destination(address) && <small role="alert">{t("Enter a valid URL")}</small>}
         </UiField>
         <UiButton type="submit" disabled={!destination(address)}>{t("Add link")}</UiButton>
-      </form>
+      </UiForm>
     </div>
   );
 }

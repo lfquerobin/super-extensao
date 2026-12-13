@@ -230,10 +230,12 @@ test('profile autosave reports failure, retains input and retries without a Save
     };
     const options = ui.component('AccountOptions');options.data.label = 'Mantido';await tick();
     assert.equal(options.saving, false);assert.match(options.error, /gravação/);
+    assert.equal(ui.w.document.querySelectorAll('.sync-settings [role="alert"]').length, 1);
+    assert.ok(ui.w.document.querySelector('.sync-settings [role="alert"] button'));
     assert.equal(JSON.parse(ui.local['superSync:accounts']).saved.label, profile.label);
     await ui.route('/');assert.equal(ui.app.$route.path, '/options/saved');
     assert.equal(options.data.label, 'Mantido');
-    fail = false;await options.autoSave.retry();await tick();
+    fail = false;ui.w.document.querySelector('.sync-settings [role="alert"] button').click();await tick();
     assert.equal(options.error, '');assert.equal(JSON.parse(ui.local['superSync:accounts']).saved.label, 'Mantido');
     await ui.route('/');assert.equal(ui.app.$route.path, '/');assert.deepEqual(ui.warnings, []);
   } finally {ui.close();}
@@ -253,11 +255,67 @@ test('invalid profile input is not persisted and correcting it resumes autosave'
     release();await options.autoSave.flush();await tick();
     assert.equal(JSON.parse(ui.local['superSync:accounts']).saved.url, profile.url);
     assert.ok(options.error);assert.ok(ui.w.document.querySelector('input[aria-invalid="true"]'));
+    assert.equal(ui.w.document.querySelector('.sync-settings [role="alert"] button'), null);
     options.data.url = 'https://updated.example/repo.git';await tick();
     assert.equal(JSON.parse(ui.local['superSync:accounts']).saved.url, 'https://updated.example/repo.git');
     assert.equal(options.error, '');assert.deepEqual(ui.warnings, []);
   } finally {ui.close();}
 });
+test("catalog switch and textarea retain native attributes and two-way values", async () => {
+  const ui = require("./helpers/vue.cjs")();
+  try {
+    const vm = ui.mount({
+      data: () => ({ enabled: true, draft: "Initial" }),
+      template: '<UiToggle><UiSwitch v-model="enabled" /></UiToggle><UiControl as="textarea" v-model.lazy="draft" />',
+    });
+    const toggle = ui.w.document.querySelector(".ui-toggle input.ui-switch");
+    assert.equal(toggle.type, "checkbox");
+    assert.equal(toggle.getAttribute("role"), "switch");
+    assert.equal(toggle.checked, true);
+    toggle.click();
+    assert.equal(vm.enabled, false);
+    await vm.$nextTick();
+    const textarea = ui.w.document.querySelector("textarea.ui-control");
+    assert.equal(textarea.value, "Initial");
+    textarea.value = "Changed";
+    textarea.dispatchEvent(new ui.w.Event("input"));
+    assert.equal(vm.draft, "Initial");
+    textarea.dispatchEvent(new ui.w.Event("change"));
+    assert.equal(vm.draft, "Changed");
+    vm.enabled = true;
+    await vm.$nextTick();
+    assert.equal(toggle.checked, true);
+  } finally { ui.close(); }
+});
+
+test("catalog controls preserve native select, password, IME, trim and warning semantics", async () => {
+  const ui = await boot({local: {"superSync:accounts": JSON.stringify({saved: {...profile, failsafe: false}})}});
+  const { document, Event } = ui.w;
+  try {
+    const warning = document.querySelector(".sync-profile .ui-notice-warning");
+    assert.ok(warning);
+    assert.equal(warning.hasAttribute("kind"), false);
+    const language = document.querySelector(".sync-language select.ui-control");
+    assert.equal(language.value, "pt-BR");
+    language.value = "en";
+    language.dispatchEvent(new Event("change", {bubbles: true}));
+    await tick();
+    assert.equal(ui.app.locale, "en");
+    await ui.route("/connections");
+    const secret = document.querySelector(".sync-connections input.ui-control[type=password]");
+    assert.equal(secret.autocomplete, "new-password");
+    secret.dispatchEvent(new Event("compositionstart"));
+    secret.value = "  example  ";
+    secret.dispatchEvent(new Event("input"));
+    await tick();
+    assert.equal(ui.component("Connections").oauth.googleClientSecret, "");
+    secret.dispatchEvent(new Event("compositionend"));
+    await tick();
+    assert.equal(ui.local["superSync:oauthClients"].googleClientSecret, "example");
+    assert.deepEqual(ui.warnings, []);
+  } finally { ui.close(); }
+});
+
 test("sync interface navigates internally, switches language and isolates OAuth settings", async () => {
   const ui = await boot({
     local: { theme: "dark", excludedSites: ["example.com"] },
@@ -629,10 +687,10 @@ test("protected backup uses shared password controls and retries a failed unlock
   Object.defineProperty(picker, "files", {value:[{size:blob.size, text:async () => text}]});
   picker.dispatchEvent(new w.Event("change"));
   await tick();
-  assert.equal(w.document.activeElement, backup.$refs.filePassword);
+  assert.equal(w.document.activeElement, into.querySelector("input[type=password]"));
   await submit(into, "incorrect backup pass");
   assert.equal(backup.message, "BackupLocked");
-  assert.equal(backup.$refs.filePassword.value, "");
+  assert.equal(into.querySelector("input[type=password]").value, "");
   assert.deepEqual(Object.keys(JSON.parse(ui.local["superSync:accounts"])), ["saved"]);
   await submit(into, password);
   assert.equal(backup.message, "BackupDone");

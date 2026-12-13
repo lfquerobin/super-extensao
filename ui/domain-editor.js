@@ -6,7 +6,7 @@
   function domainEditorMarkup({ids = {}, labels, value = "", subdomains, count = 0, form = false, importLink = false, markers = {}}) {
     const id = key => ids[key] ? ` id="${e(ids[key])}"` : "";
     const marker = key => markers[key] ? ` data-i18n="${e(markers[key])}"` : "";
-    return `<${form ? "form" : "div"}${id("form")} class="ui-domain-editor" data-domain-editor>
+    return `<${form ? "form" : "div"}${id("form")} class="ui-domain-editor${form ? " ui-form" : ""}" data-domain-editor>
       <label class="ui-field"${ids.input ? ` for="${e(ids.input)}"` : ""}><span${marker("domain")}>${e(labels.domain)}</span><span class="ui-actions ui-domain-entry"><input${id("input")} class="ui-control" data-domain-input data-field="domain" value="${e(value)}" placeholder="example.com" autocomplete="off" spellcheck="false" ${form ? "required" : ""}><button type="button" class="ui-button" data-domain-add data-action="add-domain"${marker("add")}>${e(labels.add)}</button></span></label>
       ${subdomains !== undefined ? `<label class="ui-check"><input type="checkbox" data-field="subdomains" ${subdomains ? "checked" : ""}> ${e(labels.subdomains)}</label>` : ""}
       <div class="ui-domain-heading"><span${id("count")} data-domain-count>${e(labels.count || count)}</span>${importLink ? `<button type="button"${id("import")} class="ui-button ui-domain-import"${marker("import")}>${e(labels.import)}</button>` : ""}</div>

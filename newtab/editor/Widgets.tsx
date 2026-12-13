@@ -11,7 +11,7 @@ export default function WidgetList() {
   return <section>
     <h2>{t("Widgets")}</h2>
     <ui.UiField>
-      <ui.UiSelect className="primary" value="" aria-label={hint} onChange={e => actions.addWidget(e.target.value)}>
+      <ui.UiSelect value="" aria-label={hint} onChange={e => actions.addWidget(e.target.value)}>
         <option value="" disabled>{hint}</option>
         {choices.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
       </ui.UiSelect>

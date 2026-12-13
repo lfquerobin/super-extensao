@@ -24,50 +24,30 @@ html,body {background:var(--bg);}
 .Settings h4 {font-weight:650;line-height:1.5;}
 .Settings p {font-size:12px;color:var(--se-muted);line-height:1.6;}
 .Settings label {font-size:12px;color:var(--se-muted);margin:12px 0;}
-.Settings .Widget {box-sizing:border-box;margin:10px 0;padding:var(--card-padding);border:1px solid var(--se-line);border-radius:var(--card-radius,12px);background:var(--se-surface);}
-.Settings .Widget .settings {margin:14px 0 0;}
+.Settings .Widget {margin:10px 0;}
 .Settings .Widget .settings + .ui-disclosure {margin-top:var(--space-3);}
-.Settings .Widget .title--buttons {min-height:28px;}
-.Settings .Widget .title--buttons button {margin:0 0 0 6px;}
-.Settings .plane input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),.Settings .plane select,.Settings .plane textarea {box-sizing:border-box;background:var(--se-surface);border:1px solid var(--control-border);border-radius:var(--control-radius,8px);color:var(--se-text);padding:var(--control-padding);font:var(--font-control)/1.5 system-ui,sans-serif;min-width:0;min-height:var(--control-height);}
-.Settings .plane select.primary {border:1px solid var(--control-border);background:var(--se-raised);padding:10px 11px;}
-.Settings input[type=color] {width:48px;height:32px;padding:3px;background:var(--se-raised);border:1px solid var(--control-border);border-radius:7px;cursor:pointer;}
-.Settings input[type=range],.Settings input[type=checkbox],.Settings input[type=radio] {accent-color:var(--se-accent);}
-.Settings .plane input[type=file] {font-size:11px;}
-.Settings .plane input::file-selector-button {border:0;border-radius:5px;background:var(--se-accent-bg);color:var(--se-accent);padding:5px 7px;cursor:pointer;}
 .Settings a {color:var(--se-accent);text-underline-offset:3px;}
-.Settings .Widget .button--icon {border:1px solid var(--se-line);background:var(--se-raised);color:var(--se-text);border-radius:8px;width:28px;height:28px;padding:6px;}
-.Settings .Widget .button--icon svg {color:inherit;stroke:currentColor;}
-.Settings .button--icon:hover {background:var(--se-accent-bg) !important;color:var(--se-accent);}
-.Settings .plane .button--primary {background:var(--se-accent-bg) !important;color:var(--se-accent);border:1px solid var(--se-line);border-radius:8px;}
+.Settings .ui-button-icon {width:28px;height:28px;min-height:28px;padding:6px;line-height:1;}
+.Settings .Widget .ui-button-icon {background:var(--se-raised);color:var(--se-text);}
+.Settings .Widget .ui-button-icon:is(:hover,[aria-pressed="true"]) {background:var(--se-accent-bg);color:var(--se-accent);}
+.Settings .Widget .ui-button-icon svg {color:inherit;stroke:currentColor;}
 .Settings hr {border:0;border-top:1px solid var(--se-line);}
 
 /* Hide scrollbar chrome while preserving wheel, touch and keyboard scrolling. */
 * {scrollbar-width:none!important;}
 *::-webkit-scrollbar {display:none!important;width:0!important;height:0!important;}
 
-/* The settings panel shares the popup's component scale; dashboard widgets retain their own layouts. */
-.Settings .plane .button--primary { min-height: var(--button-height); padding: var(--button-padding); font: 600 var(--font-control)/1.5 system-ui,sans-serif; }
-.Settings .plane select.primary { padding: var(--control-padding); background: var(--se-surface); }
-
 .background-provider-status {position:fixed;left:20px;bottom:64px;max-width:min(440px,calc(100vw - 40px));padding:12px 16px;border:1px solid var(--line);border-radius:var(--card-radius);background:var(--surface);color:var(--text);font:12px/1.5 var(--ui-font);pointer-events:auto;z-index:5;}
 .background-provider-status p {margin:0 0 8px;}
 .Settings .provider-access {padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--se-line);margin-bottom:var(--space-4);}
 .Settings .provider-access .ui-actions {align-items:flex-start;flex-direction:column;gap:var(--space-3);}
 .Settings .provider-access a {max-width:100%;overflow-wrap:anywhere;}
-.Settings .ui-field {display:grid;gap:var(--field-gap);}
-.Settings .ui-field > .ui-control {margin:0;}
-.Settings .ui-check {display:flex;gap:var(--space-2);}
-.Settings .ui-card {padding:var(--card-padding);}
-.Settings .ui-stack > :is(label,p) {margin:0;}
-.Settings .ui-button-icon {min-height:28px;width:28px;padding:6px;}
+.Settings :is(.ui-form,.ui-stack) > :is(label,p) {margin:0;}
 .Settings .system-field {align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:var(--space-3);}
 
 /* Editor compositions use the shared layout, disclosure and state components. */
 .Settings .ui-editor .ui-editor-heading .ui-actions {gap: var(--space-1);}
 .Settings .ui-editor .ui-disclosure .ui-field {margin: 0;}
-.Settings .ui-editor .settings {margin: 0;}
-.Settings .ui-editor {border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface);}
 .Settings .settings-data-actions {margin: var(--space-5) 0;}
 .Settings .ui-async-state {font: var(--font-control)/1.5 var(--ui-font);}
 .ui-modal .Settings {color: var(--text);}

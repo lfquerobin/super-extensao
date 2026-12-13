@@ -4,4 +4,3 @@
   grid-template-columns: repeat(3, auto);
   gap: 2px;
 }
-.Settings .PositionInput .button--icon { min-height: 28px; padding: 6px; }

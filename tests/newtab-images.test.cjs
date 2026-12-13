@@ -65,6 +65,44 @@ test('React controls share the catalog and preserve controlled values, checkbox 
     assert.equal(d.querySelector('button').type, 'button');
   } finally { await ui.close(); }
 });
+test('React primitives preserve catalog semantics, input refs, and button defaults inside forms', async () => {
+  const ui = dom(), components = fixture().load('ui/index.tsx');
+  const { UiForm, UiToggle, UiSwitch, UiInput, UiButton, UiFieldset, UiHeading,
+    UiEmpty, UiNav, UiTab, UiSr, UiAsyncState } = components;
+  const input = React.createRef(), button = React.createRef(), form = React.createRef();
+  const h = React.createElement;
+  let submits = 0, retries = 0;
+  try {
+    await act(async () => ui.root.render(
+      h(UiForm, { ref: form, onSubmit: event => { event.preventDefault(); submits++; } },
+        h(UiHeading, null, 'Settings'),
+        h(UiFieldset, null,
+          h(UiToggle, null, 'Enabled', h(UiSwitch, { defaultChecked: true })),
+          h(UiInput, { ref: input, type: 'range', defaultValue: 30 }),
+          h(UiButton, { ref: button, onClick: () => input.current.focus() }, 'Focus')),
+        h(UiNav, null, h(UiTab, null, 'Tab'), h(UiTab, { as: 'a', href: '#panel' }, 'Link')),
+        h(UiEmpty, { as: 'section' }, h(UiSr, null, 'Nothing here')),
+        h(UiAsyncState, { className: 'bm-notice', kind: 'error', text: 'Error',
+          retry: 'Retry', onRetry: () => retries++ }))));
+    const doc = ui.d.window.document;
+    assert.equal(form.current, doc.querySelector('form.ui-form'));
+    assert.equal(button.current, doc.querySelector('fieldset.ui-fieldset button.ui-button'));
+    assert.equal(input.current, doc.querySelector('input.ui-range'));
+    assert.ok(doc.querySelector('label.ui-toggle input.ui-switch[type=checkbox][role=switch]:checked'));
+    assert.ok(doc.querySelector('.ui-section-heading'));
+    assert.ok(doc.querySelector('section.ui-empty .ui-sr-only'));
+    assert.ok(doc.querySelector('nav.ui-nav button.ui-tab[type=button]'));
+    assert.ok(doc.querySelector('a.ui-tab[href="#panel"]:not([type])'));
+    button.current.click();
+    assert.equal(doc.activeElement, input.current);
+    doc.querySelector('.bm-notice.ui-async-state[role=alert] button').click();
+    assert.equal(retries, 1);
+    assert.equal(submits, 0);
+  } finally { await ui.close(); }
+  assert.equal(input.current, null);
+  assert.equal(button.current, null);
+});
+
 test('missing provider keys stop before network requests instead of sending undefined credentials', async () => {
   const f = fixture(), api = f.load('plugins/backgrounds/unsplash/api.ts'), gif = f.load('plugins/backgrounds/giphy/api.ts');
   await assert.rejects(() => api.fetchImages(photoConfig), error => error.code === 'key');

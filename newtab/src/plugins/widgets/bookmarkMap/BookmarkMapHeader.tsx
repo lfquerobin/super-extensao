@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef } from "react";
 import type { AutoSave, AutoSaveState } from "../../../../../ui/autosave";
 import { t } from "../../../locales/ui";
-import { UiAsyncState, UiCheck, UiInput } from "../../../ui";
+import { UiAsyncState, UiButton, UiCard, UiCheck, UiField, UiInput, UiTitle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { defaultMapAppearance, defaultPointerSensitivity, MapAppearance } from "./browserBookmarks";
 import { SpotifyMapSettings } from "./SpotifyPlayer";
@@ -24,12 +24,12 @@ function MapAppearanceSettings({ appearance, update, blur, opacity, widgets, loa
     {([
       ["blur", "Background blur", 24, "px"],
       ["opacity", "Background opacity", 100, "%"],
-    ] as const).map(([setting, label, max, unit]) => <label className="bm-sensitivity-field" key={setting}>
+    ] as const).map(([setting, label, max, unit]) => <UiField className="bm-sensitivity-field" key={setting}>
       <span>{t(label)}</span><span aria-hidden="true">{current[setting]}{unit}</span>
-      <input type="range" min={0} max={max} step={1} value={current[setting]} disabled={!appearance}
+      <UiInput type="range" min={0} max={max} step={1} value={current[setting]} disabled={!appearance}
         aria-valuetext={`${current[setting]}${unit}`}
         onChange={event => update(setting, event.currentTarget.valueAsNumber)} />
-    </label>)}
+    </UiField>)}
     <UiCheck>
       <UiInput type="checkbox" checked={current.hideWidgets} disabled={!appearance}
         onChange={event => update("hideWidgets", event.currentTarget.checked)} />
@@ -86,23 +86,23 @@ export function BookmarkMapHeader({ active, dialog, mapSettingsOpen, mapSettings
   }, [active, dialog, mapSettingsOpen, mapSettingsButton, onOpenChange]);
   return (
     <header className="bm-header">
-      <h2 className="ui-title"><Icon name="star" size={17} />{t("Bookmark map")}</h2>
+      <UiTitle><Icon name="star" size={17} />{t("Bookmark map")}</UiTitle>
       <div className="bm-header-actions">
         <div className="bm-map-settings" ref={mapSettings}>
-          <button type="button" className="bm-icon-button ui-button ui-button-secondary" ref={mapSettingsButton}
+          <UiButton className="bm-icon-button ui-button-secondary" ref={mapSettingsButton}
             aria-label={t("Bookmark map settings")} title={t("Bookmark map settings")}
             aria-controls={mapSettingsId} aria-expanded={mapSettingsOpen} onClick={() => onOpenChange(!mapSettingsOpen)}>
             <Icon name="settings" size={17} />
-          </button>
-          <section className="bm-settings-panel ui-card" id={mapSettingsId} hidden={!mapSettingsOpen}
+          </UiButton>
+          <UiCard as="section" className="bm-settings-panel" id={mapSettingsId} hidden={!mapSettingsOpen}
             aria-label={t("Bookmark map settings")}>
-            <label className="bm-sensitivity-field">
+            <UiField className="bm-sensitivity-field">
               <span>{t("Mouse sensitivity")}</span>
               <span aria-hidden="true">{pointerSensitivity ?? defaultPointerSensitivity}%</span>
-              <input type="range" min={0} max={200} step={1} value={pointerSensitivity ?? defaultPointerSensitivity}
+              <UiInput type="range" min={0} max={200} step={1} value={pointerSensitivity ?? defaultPointerSensitivity}
                 aria-valuetext={`${pointerSensitivity ?? defaultPointerSensitivity}%`} disabled={pointerSensitivity === undefined}
                 onChange={event => sensitivity.set(event.currentTarget.valueAsNumber)} />
-            </label>
+            </UiField>
             {sensitivity.loadError ? (
               <UiAsyncState kind="error" text={t("Could not load the bookmark map setting.")} retry={t("Try again")}
                 onRetry={sensitivity.retryLoad} />
@@ -115,9 +115,9 @@ export function BookmarkMapHeader({ active, dialog, mapSettingsOpen, mapSettings
               <MapAppearanceSettings {...appearanceSettings} />
               <SpotifyMapSettings {...spotify} />
             </>}
-          </section>
+          </UiCard>
         </div>
-        <button type="button" className="bm-icon-button ui-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></button>
+        <UiButton className="bm-icon-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></UiButton>
       </div>
     </header>
   );
