@@ -516,7 +516,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(search().value, "");
     await searchFor("referencia");
     const matches = [...doc.querySelectorAll(".bm-search [role=option] strong")];
-    assert.deepEqual(matches.map(match => match.textContent), [reference.children[0].children[0].title, "Search Google for «referencia»", "Referência"]);
+    assert.deepEqual(matches.map(match => match.textContent), ["Referência", "Search Google for «referencia»", reference.children[0].children[0].title]);
+    await act(async () => key("ArrowUp"));
     await act(async () => { key("r"); key("f"); });
     assert.equal(doc.activeElement, search());
     const result = query('.bm-search [aria-selected="true"]');
@@ -545,7 +546,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(redirect(), null);
     assert.match(query(".bm-notice").textContent, /Could not open this bookmark/);
     await act(async () => key("f"));
-    await searchFor("referencia");
+    await searchFor("guia completo");
     let completeNavigation;
     pendingNavigation = new Promise(resolve => { completeNavigation = resolve; });
     await act(async () => { bookmarks.onChanged.fire("9", {}); key("Enter"); });
@@ -1843,7 +1844,17 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(options()[0], "Delta");
     await act(async () => key("Enter"));
     assert.equal(values[countsKey].Delta, 2);
+    links.push(
+      { id: "World", parentId: "1", title: "World", url: "https://world.test/x" },
+      { id: "Xbox", parentId: "1", title: "Xbox", url: "https://xbox.test/" },
+      { id: "X", parentId: "1", title: "X", url: "https://x.com/" },
+    );
     await act(async () => renderPage(5, false));
+    await searchFor("world");
+    await act(async () => auxClick(selectedOption()));
+    await searchFor("x");
+    assert.deepEqual(options(), ["X", "Xbox", "Search Google for «x»", "World"]);
+    assert.equal(selectedOption().querySelector("strong").textContent, "X");
     await searchFor("ranking");
     assert.deepEqual(options(), ["Delta", "Alpha", google, "Beta", "Gamma"]);
     await act(async () => doc.querySelectorAll(".bm-search [role=option]")[3].click());

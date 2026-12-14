@@ -29,18 +29,21 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
   const searchIndex = useMemo(() => Array.from(data.nodes.values())
     .filter(node => node.id !== top)
     .sort((a, b) => Number(a.url === undefined) - Number(b.url === undefined))
-    .map(node => ({
-      node,
-      text: normalizeSearch(`${bookmarkTitle(node)} ${node.url ?? ""}`),
-    })), [data, top]);
+    .map(node => {
+      const title = normalizeSearch(bookmarkTitle(node).trim());
+      return { node, title, text: `${title} ${normalizeSearch(node.url ?? "")}` };
+    }), [data, top]);
   return useMemo(() => {
     if (!query?.trim()) return [];
     const text = normalizeSearch(query.trim());
     const terms = text.split(/\s+/);
     const results: SearchResult[] = !googleOnly && text ? searchIndex
       .filter(entry => terms.every(term => entry.text.includes(term)))
-      .map(({ node }) => ({ id: node.id, node }))
-      .sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0)) : [];
+      .map(({ node, title }) => ({
+        id: node.id, node,
+        priority: title === text ? 2 : title.startsWith(text) ? 1 : 0,
+      }))
+      .sort((a, b) => b.priority - a.priority || (counts[b.id] ?? 0) - (counts[a.id] ?? 0)) : [];
     if (!data.repository) results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
     return results;
   }, [query, searchIndex, counts, googleOnly, data.repository]);
