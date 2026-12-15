@@ -43,7 +43,7 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
           npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1
-          "$NODE_PATH/.bin/playwright" install --with-deps --no-shell chromium
+          "$NODE_PATH/.bin/playwright" install --no-shell chromium
           browser=$(node -p "require('playwright').chromium.executablePath()")
           "$browser" --version
           echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
