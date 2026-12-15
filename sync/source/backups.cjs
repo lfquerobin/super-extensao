@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 const { assertSupportedProvider } = require("../providers.cjs");
 
+const { importId } = require("../engine/profiles.cjs");
+
 const maxBytes = 1024 * 1024;
 const iterations = 600000;
 const format = "super-sync";
@@ -85,9 +87,15 @@ function prepareImport(list) {
 // Keep the cursor separate from the view refresh. A failed reload must never
 // cause another Account.create for an already persisted profile.
 async function importBatch(list, create, reload) {
-  const pending = prepareImport(list);
+  // A distinct ID for each position preserves intentionally identical profiles.
+  // Retry the same position with the same ID until its write is acknowledged.
+  const pending = prepareImport(list).map(data => ({...data, [importId]: crypto.randomUUID()}));
   const ids = [];
-  async function resume() {
+  let running;
+  function resume() {
+    return running ||= run().finally(() => { running = undefined; });
+  }
+  async function run() {
     let refreshed = false;
     try {
       while (ids.length < pending.length) {

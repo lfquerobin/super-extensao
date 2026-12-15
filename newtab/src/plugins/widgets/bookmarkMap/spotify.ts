@@ -63,6 +63,16 @@ export function watchSpotifySettings(listener: () => void) {
   return () => changes?.removeListener(changed);
 }
 
+// This cache lives on the extension origin, separate from chrome.storage.
+function clearSpotifyPreview() {
+  const key = "bm.spotify.preview.v1";
+  try {
+    localStorage.removeItem(key);
+    localStorage.removeItem(key + ".image.url");
+    localStorage.removeItem(key + ".image");
+  } catch { /* Storage can be disabled. Authorization must still be revoked. */ }
+}
+
 export function saveSpotifySetting(patch: Partial<Pick<Config, "enabled" | "albumBackground" | "clientId">>) {
   return lock(async () => {
     const { config } = await read();
@@ -72,6 +82,7 @@ export function saveSpotifySetting(patch: Partial<Pick<Config, "enabled" | "albu
     if (next.clientId !== config.clientId) {
       next.session = crypto.randomUUID();
       await storage.set({ [settingsKey]: next });
+      clearSpotifyPreview();
       await storage.remove(grantKey);
     } else {
       await storage.set({ [settingsKey]: next });
@@ -84,6 +95,7 @@ export function disconnectSpotify() {
     const { config } = await read();
     const storage = chromeApi()!.storage.local;
     await storage.set({ [settingsKey]: { ...config, session: crypto.randomUUID() } });
+    clearSpotifyPreview();
     await storage.remove(grantKey);
   });
 }
@@ -93,15 +105,26 @@ const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
 const random = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
 let cooldown = 0;
 
+const cooldownKey = "bm.spotify.retryAt";
+function checkCooldown() {
+  try {
+    const shared = Number(localStorage.getItem(cooldownKey));
+    if (Number.isFinite(shared)) cooldown = Math.max(cooldown, shared);
+  } catch { /* Use the in-memory deadline if storage is unavailable. */ }
+  if (Date.now() < cooldown) throw new SpotifyError("rate", cooldown);
+}
+
 function rateLimited(response: Response) {
-  const seconds = Number(response.headers.get("Retry-After")) || 30;
+  const delay = Number(response.headers.get("Retry-After"));
+  const seconds = Number.isFinite(delay) && delay > 0 ? delay : 30;
   const retryAt = Date.now() + Math.max(seconds, 1) * 1000;
   cooldown = Math.max(cooldown, retryAt);
+  try { localStorage.setItem(cooldownKey, String(cooldown)); } catch { /* In-memory fallback. */ }
   return new SpotifyError("rate", cooldown);
 }
 
 async function exchange(params: URLSearchParams, signal?: AbortSignal, previous?: Grant) {
-  if (Date.now() < cooldown) throw new SpotifyError("rate", cooldown);
+  checkCooldown();
   const response = await fetch(accounts + "/api/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params, signal,
   });
@@ -110,7 +133,8 @@ async function exchange(params: URLSearchParams, signal?: AbortSignal, previous?
   if (!response.ok) throw new SpotifyError("network");
   const result: TokenResponse = await response.json();
   const refresh = result.refresh_token || previous?.refresh;
-  if (!result.access_token || !refresh || !result.expires_in || result.expires_in <= 0)
+  if (typeof result.access_token !== "string" || !result.access_token || typeof refresh !== "string" || !refresh
+    || typeof result.expires_in !== "number" || !Number.isSafeInteger(result.expires_in) || result.expires_in <= 0)
     throw new SpotifyError("network");
   return { access: result.access_token, refresh, expires: Date.now() + result.expires_in * 1000 };
 }
@@ -159,7 +183,10 @@ async function access(signal: AbortSignal, session: string, command: boolean, re
       await chromeApi()!.storage.local.set({ [grantKey]: { ...token, session } });
       return token.access;
     } catch (error) {
-      if (error instanceof SpotifyError && error.kind === "auth") await chromeApi()!.storage.local.remove(grantKey);
+      if (error instanceof SpotifyError && error.kind === "auth") {
+        clearSpotifyPreview();
+        await chromeApi()!.storage.local.remove(grantKey);
+      }
       throw error;
     }
   });
@@ -167,17 +194,29 @@ async function access(signal: AbortSignal, session: string, command: boolean, re
 
 export type SpotifyCommand = "pause" | "play" | "next" | "previous";
 async function request(signal: AbortSignal, session: string, command?: SpotifyCommand) {
-  if (Date.now() < cooldown) throw new SpotifyError("rate", cooldown);
+  checkCooldown();
   const method = !command ? "GET" : command === "play" || command === "pause" ? "PUT" : "POST";
   const url = command ? api + "/" + command : api;
   const send = (token: string) => fetch(url, { method, headers: { Authorization: "Bearer " + token }, signal });
-  const token = await access(signal, session, Boolean(command));
+  let token = await access(signal, session, Boolean(command));
   let response = await send(token);
-  if (response.status === 401) response = await send(await access(signal, session, Boolean(command), token));
+  if (response.status === 401) {
+    token = await access(signal, session, Boolean(command), token);
+    response = await send(token);
+  }
   if (response.status === 429) throw rateLimited(response);
   if (response.status === 404) throw new SpotifyError("device");
   if (response.status === 403) throw new SpotifyError("permission");
-  if (response.status === 401) throw new SpotifyError("auth");
+  if (response.status === 401) {
+    await lock(async () => {
+      const { grant } = await read();
+      // A different tab may already have renewed the grant or switched accounts.
+      if (grant?.session !== session || grant.access !== token) return;
+      clearSpotifyPreview();
+      await chromeApi()!.storage.local.remove(grantKey);
+    });
+    throw new SpotifyError("auth");
+  }
   if (!response.ok) throw new SpotifyError("network");
   return response;
 }
@@ -212,8 +251,10 @@ export async function spotifyPlayback(signal: AbortSignal, session: string): Pro
   if (response.status === 204) return null;
   const data = await response.json();
   const item = data?.item;
-  if (!item || item.type !== "track" || typeof item.name !== "string" || !Number.isFinite(item.duration_ms) || item.duration_ms <= 0)
-    return null;
+  if (item?.type && item.type !== "track") return null;
+  if (!item && data?.is_playing === false) return null;
+  if (item?.type !== "track" || typeof item.name !== "string" || !Number.isFinite(item.duration_ms)
+    || item.duration_ms <= 0) throw new SpotifyError("network");
   const url = httpsUrl(item.external_urls?.spotify, "open.spotify.com");
   if (!url) return null;
   return {

@@ -820,3 +820,24 @@ test('replanning preserves same-field conflicts and preview leaves the checkpoin
   assert.equal(f.d.tree.children[0].title, 'local-title');
   assert.equal(parseXbel(f.remote.file.content).children[0].title, 'remote-title');
 });
+
+test('a local edit or cancellation during validation prevents an outdated bookmark write', async () => {
+  for (const cancel of [false, true]) {
+    const d = device(root([bookmark('a', 'original')]));
+    const target = root([bookmark('1', 'original')]);
+    target.children[0].title = 'remote';
+    const journal = {root:'root', expectedLocal:clone(d.tree), target, mapping:{a:'1'}};
+    const controller = new AbortController();
+    const run = () => apply({
+      bookmarks:d.api, journal, signal:controller.signal, save:async () => {},
+      validate:async () => {
+        await Promise.resolve();
+        if (cancel) controller.abort();
+        else d.edit(tree => { tree.children[0].title = 'edited locally'; });
+      },
+    });
+    await assert.rejects(run, {code:cancel ? 'SyncCancelled' : 'SyncRecoveryConflict'});
+    assert.equal(d.tree.children[0].title, cancel ? 'original' : 'edited locally');
+    assert.deepEqual(d.calls, []);
+  }
+});

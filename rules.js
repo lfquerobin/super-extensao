@@ -5,14 +5,18 @@
     if (typeof value !== "string") throw new Error("Informe um domínio ou uma URL HTTP/HTTPS.");
     const input = value.trim();
     if (!input || /[\s*]/u.test(input)) throw new Error("Domínio inválido. Não use espaços nem curingas (*).");
-    const url = new URL(input.includes("://") ? input : `https://${input}`);
+    // Bare host:port entries may have come from either HTTP or HTTPS. Preserve
+    // their explicit port across repeated normalization, including port 443.
+    const bare = !input.includes("://");
+    const url = new URL(bare ? `https://${input}` : input);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || !url.hostname) {
       throw new Error("Use somente domínios ou URLs HTTP/HTTPS sem usuário e senha.");
     }
     const hostname = url.hostname.replace(/\.+$/u, "").toLowerCase();
     if (!hostname || hostname.startsWith(".") || hostname.includes("..")) throw new Error("Domínio inválido.");
     // Keep non-default ports for exact cache/localStorage origins.
-    return hostname + (url.port ? `:${url.port}` : "");
+    const port = url.port || (bare && /:0*443$/.test(input.split(/[/?#]/, 1)[0]) ? "443" : "");
+    return hostname + (port ? `:${port}` : "");
   }
   function normalizeList(values) {
     if (!Array.isArray(values)) throw new Error("Lista de exceções inválida; limpeza cancelada.");

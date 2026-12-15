@@ -84,8 +84,8 @@ export class SessionStore<T extends SessionRecord> {
         if (generation !== this.generation || !matches(latest)) return latest;
         if (
           next.uid !== original.uid ||
-          !next.accessToken ||
-          !next.refreshToken
+          typeof next.accessToken !== "string" || !next.accessToken.trim() ||
+          typeof next.refreshToken !== "string" || !next.refreshToken.trim()
         )
           throw new Error("VpnInvalidSessionResponse");
         delete next.expiresAt;

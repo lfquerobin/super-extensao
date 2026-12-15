@@ -18,6 +18,7 @@
         } catch (error) {
           failed = entry;
           if (!pending) report({error});
+          else failed = undefined;
         }
       }
       report({saving: false});
@@ -35,11 +36,16 @@
     return {
       set(value) {
         pending = {value: JSON.parse(JSON.stringify(value))};
+        // A later retry must never replay an edit superseded by this snapshot.
+        failed = undefined;
         report({saving: true, error: null});
         return start();
       },
       retry() {
-        if (failed && !pending) pending = failed;
+        if (failed && !pending) {
+          pending = failed;
+          failed = undefined;
+        }
         if (pending) {report({saving: true, error: null}); return start();}
         return running || Promise.resolve();
       },

@@ -34,6 +34,8 @@ export interface WidgetState {
   display: WidgetDisplay;
 }
 export interface State {
+  /** Internal checkpoint. Excluded from exports and cleared on import/reset. */
+  pendingLegacyCache?: boolean;
   background: BackgroundState;
   [key: `widget/${string}`]: WidgetState | null;
   [key: `data/${string}`]: unknown;

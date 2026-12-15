@@ -657,6 +657,9 @@
   "uiModulesWriteFailed": {
     "message": "Could not complete the change. The module was not marked as disabled. Try again."
   },
+  "uiModulesVpnStateUncertain": {
+    "message": "The change failed. The VPN may already be disconnected. Check the connection in the VPN panel and reconnect if needed."
+  },
   "uiModulesSyncBusy": {
     "message": "Wait for synchronization to finish or cancel it before changing modules."
   },

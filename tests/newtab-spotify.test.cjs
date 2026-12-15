@@ -4,7 +4,7 @@ const { webcrypto, createHash } = require("node:crypto");
 const { resolve } = require("node:path");
 const load = require("./helpers/load-ts.cjs");
 
-function fixture() {
+function fixture(cache = new Map()) {
   const values = {};
   const requests = [];
   const responses = [];
@@ -16,6 +16,11 @@ function fixture() {
     async remove(key) { delete values[key]; },
   };
   const app = load(resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/spotify.ts"), {
+    localStorage: {
+      getItem: key => cache.get(key) ?? null,
+      setItem: (key, value) => cache.set(key, value),
+      removeItem: key => cache.delete(key),
+    },
     chrome: { storage: { local }, identity: {
       getRedirectURL: () => redirect,
       async launchWebAuthFlow({ url, interactive }) {
@@ -104,14 +109,42 @@ test("playback is scoped to the active, enabled authorization and retries an exp
   assert.equal(f.requests.length, count + 1);
 });
 
-test("Spotify rate limits suspend subsequent reads and commands", async () => {
-  const f = fixture();
-  const session = await f.connect();
+test("Spotify rate limits suspend subsequent reads and commands across tabs", async () => {
+  const cache = new Map();
+  const f = fixture(cache), other = fixture(cache);
+  const session = await f.connect(), otherSession = await other.connect();
   const { signal } = new AbortController();
   f.responses.push(new Response(null, { status: 429, headers: { "Retry-After": "17" } }));
   await assert.rejects(f.app.spotifyPlayback(signal, session), error => error.kind === "rate" && error.retryAt > Date.now() + 15000);
   await assert.rejects(f.app.spotifyCommand("pause", signal, session), { kind: "rate" });
   assert.equal(f.requests.length, 2);
+  await assert.rejects(other.app.spotifyPlayback(signal, otherSession), { kind: "rate" });
+  assert.equal(other.requests.length, 1);
+});
+
+test("disconnecting clears cached artwork and playback without clearing unrelated settings", async () => {
+  const cache = new Map([["unrelated", "keep"]]);
+  const f = fixture(cache);
+  await f.connect();
+  for (const suffix of ["", ".image", ".image.url"]) cache.set("bm.spotify.preview.v1" + suffix, "cached");
+  await f.app.disconnectSpotify();
+  assert.deepEqual([...cache], [["unrelated", "keep"]]);
+});
+
+test("incomplete playback and invalid refresh data are errors, while repeated 401 invalidates the grant", async () => {
+  const f = fixture();
+  const session = await f.connect();
+  const poll = () => f.app.spotifyPlayback(new AbortController().signal, session);
+  const denied = () => new Response(null, { status: 401 });
+  f.responses.push(Response.json({ is_playing: true, item: { type: "track", name: "Incomplete" } }));
+  await assert.rejects(poll(), { kind: "network" });
+  f.responses.push(denied(), Response.json({ access_token: "bad-expiry", expires_in: "unknown" }));
+  await assert.rejects(poll(), { kind: "network" });
+  assert.equal((await f.app.readSpotifySettings()).connected, true);
+  f.responses.push(denied(), f.token("renewed"), denied());
+  await assert.rejects(poll(), { kind: "auth" });
+  assert.equal((await f.app.readSpotifySettings()).connected, false);
+  assert.equal(f.responses.length, 0);
 });
 
 test("the Spotify backdrop fades across album, playback, map and setting changes", async () => {
@@ -131,7 +164,7 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     playing: true, progress: 1000, duration: 240000, sampledAt: Date.now(),
   };
   let playback = fixtureTrack;
-  const stored = new Map();
+  const stored = new Map([["bm.spotify.preview.v1", "{"]]); // A live response must repair truncated JSON.
   const localStorage = {
     getItem: key => stored.get(key) ?? null,
     setItem: (key, value) => stored.set(key, value),

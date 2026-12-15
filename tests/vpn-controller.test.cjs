@@ -346,3 +346,20 @@ test('startup endpoint recognition requires exact inline PAC tokens and never tr
     assert.equal(ownsAuthEndpoint({levelOfControl:'controlled_by_this_extension',value},challenger),false);
   }
 });
+
+test('blank token responses preserve the previous VPN session and allow a later refresh', async () => {
+  const f = sessionFixture();
+  for (const field of ['accessToken', 'refreshToken']) {
+    for (const value of ['   ', '\t\n', 5, {}]) {
+      await assert.rejects(
+        f.store.refresh(async current => ({...current, [field]:value})),
+        /VpnInvalidSessionResponse/,
+      );
+    }
+  }
+  assert.deepEqual(f.events, []);
+  assert.equal((await f.store.read()).accessToken, 'old');
+  assert.equal((await f.store.read()).refreshToken, 'r');
+  await f.store.refresh(async current => ({...current, accessToken:'new', refreshToken:'next'}));
+  assert.deepEqual(f.events, ['write']);
+});

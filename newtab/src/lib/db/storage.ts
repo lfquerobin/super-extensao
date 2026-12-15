@@ -28,13 +28,19 @@ function lifecycle(session: Session): Session {
   const flush = () => {
     void session.flush().catch(() => {});
   };
+  const onVisibility = () => {
+    if (window.document.hidden) flush();
+  };
   const end = (event: PageTransitionEvent) => {
+    flush();
     if (!event.persisted) session.dispose();
   };
+  window.document?.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("beforeunload", flush);
   window.addEventListener("pagehide", end);
   const dispose = session.dispose;
   session.dispose = () => {
+    window.document?.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("beforeunload", flush);
     window.removeEventListener("pagehide", end);
     dispose();

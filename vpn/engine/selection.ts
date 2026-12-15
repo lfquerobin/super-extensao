@@ -97,11 +97,14 @@ export function bestCandidate<L extends Candidate>(
   tier: number,
   up: (item: L) => boolean,
 ): L | undefined {
-  return list
-    .filter((item) => eligible(item, tier, up) && Number.isFinite(item.Score))
-    .sort(
-      (a, b) => a.Score! - b.Score! || compare(String(a.ID), String(b.ID)),
-    )[0];
+  let best: L | undefined;
+  for (const item of list) {
+    if (!eligible(item, tier, up) || !Number.isFinite(item.Score)) continue;
+    if (!best || item.Score! < best.Score! ||
+        (item.Score === best.Score && String(item.ID) < String(best.ID)))
+      best = item;
+  }
+  return best;
 }
 function randomItem<T>(list: T[], random: () => number): T | undefined {
   if (!list.length) return undefined;

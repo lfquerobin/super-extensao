@@ -120,3 +120,80 @@ test('damaged persisted time zones fall back to a valid date so the dashboard ca
  assert.equal(zonedTime(absolute,'UTC',()=>new Date(NaN)),absolute);
  assert.equal(zonedTime(absolute,'UTC',()=>{throw Error('bad stored zone');}),absolute);
 });
+
+test('mixed-version backups and shared background/widget IDs cannot replace a layout or its cache', () => {
+  const f = setup(), before = f.actions.exportStore();
+  DB.put(f.cache, 'photo', 'saved');
+  const old = { backgrounds: [{ ...dump().background, active: true }], widgets: [], data: {} };
+  for (const input of [
+    { ...old, version: 4 },
+    { ...dump(), background: { ...dump().background, id: 'note' } },
+  ]) {
+    assert.throws(() => f.actions.importStore(input));
+    assert.equal(f.actions.exportStore(), before);
+    assert.equal(DB.get(f.cache, 'photo'), 'saved');
+  }
+});
+
+test('adjacent widget moves only publish changes to the affected pair', () => {
+  const f = setup(), changed = [];
+  f.actions.addWidget('widget/notes');
+  DB.listen(f.db, ([key]) => changed.push(key));
+  f.actions.reorderWidget(1, 2);
+  f.actions.reorderWidget(1, 1);
+  assert.deepEqual(changed, ['widget/own-1', 'widget/default-greeting']);
+});
+
+test('synchronous IndexedDB clone errors abort earlier writes in the same batch', async () => {
+  const factory = new IDBFactory(), first = indexedDBPort(factory, 'batch');
+  await first.read();
+  await first.write([['item', 'before']]);
+  await assert.rejects(first.write([['item', 'after'], ['invalid', () => {}]]));
+  first.close();
+  const next = indexedDBPort(factory, 'batch');
+  try { assert.equal(new Map(await next.read()).get('item'), 'before'); }
+  finally { next.close(); }
+});
+
+test('reopening an interrupted legacy transfer restores only missing images without reimporting the layout', async () => {
+  const first = setup(), second = setup(), id = dump().background.id;
+  let persisted, removed = false, flushed = false;
+  const source = {
+    read: async () => dump(), readCache: async () => ({ note: 'old', [id]: 'image' }),
+    remove: async () => { removed = true; },
+  };
+  await assert.rejects(migrateLegacy(first.db, first.cache, first.actions.importStore,
+    { flush: async () => { persisted = structuredClone([...first.db]); } },
+    { flush: async () => { throw Error('quota'); } }, source));
+  assert.equal(removed, false);
+  assert.equal('pendingLegacyCache' in JSON.parse(first.actions.exportStore()), false);
+  DB.replace(second.db, persisted);
+  DB.put(second.cache, 'note', 'newer');
+  DB.put(second.db, 'data/note', 'edited');
+  await migrateLegacy(second.db, second.cache, () => assert.fail('layout replaced'),
+    { flush: async () => {} }, { flush: async () => { flushed = true; } }, source);
+  assert.equal(DB.get(second.cache, id), 'image');
+  assert.equal(DB.get(second.cache, 'note'), 'newer');
+  assert.equal(DB.get(second.db, 'data/note'), 'edited');
+  assert.ok(flushed && removed);
+  assert.equal(DB.get(second.db, 'pendingLegacyCache'), undefined);
+});
+
+test('pagehide flushes unsaved edits even when beforeunload never ran', async () => {
+  const events = new Map(), saved = {};
+  const window = {
+    addEventListener: (name, callback) => events.set(name, callback),
+    removeEventListener: name => events.delete(name),
+  };
+  const sync = { get: async () => ({}), set: async values => Object.assign(saved, values) };
+  const store = load(path.join(root, 'newtab/src/lib/db/storage.ts'), {
+    window, structuredClone, browser: { storage: { sync } },
+  });
+  const db = DB.init();
+  await store.extension(db, 'test', 'sync');
+  DB.put(db, 'focus', true);
+  events.get('pagehide')({ persisted: false });
+  await tick();
+  assert.equal(saved['test/focus'], true);
+  assert.equal(events.size, 0);
+});

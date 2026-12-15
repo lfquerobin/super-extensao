@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function load(relative,mocks={}) {
  const file=path.resolve(__dirname,'..',relative),exports={};
- vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,Promise,Date,Math,Map,Set,JSON,Number,String,Error,Array,Object,encodeURIComponent,chrome:mocks.$chrome,require:id=>mocks[id]|| (id.startsWith('.')?load(path.relative(path.resolve(__dirname,'..'),path.resolve(path.dirname(file),id+'.ts')),mocks):{})},{filename:file});
+ vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,Promise,structuredClone,Date,Math,Map,Set,JSON,Number,String,Error,Array,Object,encodeURIComponent,chrome:mocks.$chrome,require:id=>mocks[id]|| (id.startsWith('.')?load(path.relative(path.resolve(__dirname,'..'),path.resolve(path.dirname(file),id+'.ts')),mocks):{})},{filename:file});
  return exports;
 }
 const {ServerCatalog}=load('vpn/engine/catalog.ts');
@@ -205,4 +205,60 @@ test('catalog status checks verify the active server for both manual and automat
 });
 test('real auto-connect restores the explicit server even when it is not eligible for automatic picks',async()=>{
  const f=stateAdapter({logicalId:'chosen',connected:true});await f.api.checkAutoConnect();assert.equal(f.connected().server.id,'chosen');assert.equal(f.connected().server.proxyHost,'chosen.test');
+});
+
+test('concurrent readers share storage, isolate mutable server records and reread after completion', async () => {
+ const f = fixture();
+ let reads = 0;
+ f.ports.read = async () => { reads++; return f.cache(); };
+ const [display, ...others] = await Promise.all([
+  f.client.forDisplay(), ...Array.from({length:99}, () => f.client.get()),
+ ]);
+ assert.equal(reads, 1);
+ display.value[0].Servers[0].Domain = 'changed.test';
+ others[0][0].Score = 100;
+ assert.equal(others[0][0].Servers[0].Domain, 'a.test');
+ assert.equal(others[1][0].Score, 1);
+ await f.client.get();
+ assert.equal(reads, 2);
+});
+
+test('shared read releases after storage failure and never spans a revision change', async () => {
+ const f = fixture();
+ const gate = defer();
+ let reads = 0;
+ f.ports.read = async () => {
+  if (++reads === 1) throw Error('unavailable');
+  if (reads === 2) return gate.promise;
+  return f.cache([logical('new')]);
+ };
+ const failed = await Promise.allSettled([f.client.get(), f.client.get()]);
+ assert.ok(failed.every(reply => reply.status === 'rejected' && reply.reason.message === 'unavailable'));
+ assert.equal(reads, 1);
+ const old = Promise.allSettled([f.client.get(), f.client.get()]);
+ await tick();
+ f.changeRevision();
+ assert.equal((await f.client.get())[0].ID, 'new');
+ gate.resolve(f.cache([logical('old')]));
+ assert.ok((await old).every(reply => reply.status === 'rejected' && reply.reason.message === 'VpnCatalogChanged'));
+ assert.equal(reads, 3);
+});
+
+test('a reader started after forget waits for durable removal and ignores the in-flight snapshot', async () => {
+ const f = fixture(), slow = defer(), removal = defer();
+ let reads = 0;
+ f.ports.read = async () => ++reads === 1 ? slow.promise : undefined;
+ f.ports.remove = () => removal.promise;
+ const old = assert.rejects(f.client.get(), /VpnCatalogChanged/);
+ await tick();
+ const deleting = f.client.forget();
+ const next = f.client.get();
+ await tick();
+ assert.equal(reads, 1);
+ removal.resolve();
+ await deleting;
+ assert.equal((await next)[0].ID, 'a');
+ slow.resolve(f.cache([logical('old')]));
+ await old;
+ assert.equal(reads, 2);
 });

@@ -20,7 +20,11 @@
       if (values['superModules:autoplay'] !== true) return stop();
       latest = {block:SuperTools.autoplayPolicy(hostname, autoplay).block};
       emit();
-    } catch { /* Invalidated extension contexts leave existing page state alone. */ }
+    } catch {
+      // The MAIN script may already be waiting for a decision. Keep the last
+      // known policy, defaulting to block until the first successful read.
+      if (id === generation) emit();
+    }
   }
   function stop() {
     generation++;

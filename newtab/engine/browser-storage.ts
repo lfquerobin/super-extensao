@@ -129,9 +129,15 @@ export function indexedDBPort(factory: IDBFactory, name: string): StoragePort {
           transaction.onabort = () =>
             reject(transaction.error || Error("IndexedDB write aborted"));
           const store = transaction.objectStore("changes");
-          for (const [key, value] of changes) {
-            if (value === undefined) store.delete(key);
-            else store.put(value, key);
+          try {
+            for (const [key, value] of changes) {
+              if (value === undefined) store.delete(key);
+              else store.put(value, key);
+            }
+          } catch (error) {
+            // Synchronous clone errors do not cancel requests already enqueued.
+            transaction.abort();
+            throw error;
           }
         } catch (error) {
           reject(error);

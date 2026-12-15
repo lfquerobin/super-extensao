@@ -93,3 +93,45 @@ test("retries continue at the failed profile and a failed refresh never repeats 
   assert.equal(done.retry, null);
   assert.deepEqual(saved, ["existing","git","google-drive"]);
 });
+
+test("a lost import acknowledgement and concurrent retries preserve one ID per input position", async () => {
+  const {profileStore} = require("../sync/engine/profiles.cjs");
+  const state = {};
+  const store = profileStore({
+    get:async key => ({[key]:state[key]}),
+    set:async patch => Object.assign(state,patch),
+  });
+  let lost = true;
+  const partial = await importBatch([drive,drive], async data => {
+    const id = await store.create({...data,refreshToken:null});
+    if (lost) { lost = false; throw Error("response lost after storage commit"); }
+    return {id};
+  }, async () => {});
+  const [first,second] = await Promise.all([partial.retry(),partial.retry()]);
+  assert.deepEqual(first.ids,second.ids);
+  assert.equal(new Set(first.ids).size,2);
+  assert.deepEqual(Object.keys(await store.read()),first.ids);
+});
+
+test("an interrupted profile removal never leaves the deleted profile's data behind", async () => {
+  const {profileStore} = require("../sync/engine/profiles.cjs");
+  const state = {"superSync:accounts":JSON.stringify({a:drive,b:git}),
+    "superSync:engine[a]":{backups:[{local:{title:"private"}}]},
+    "superSync:bookmarks[a].cache":{children:[{title:"private"}]}};
+  let interrupted = true;
+  const store = profileStore({
+    get:async key => ({[key]:state[key]}),
+    set:async patch => Object.assign(state,patch),
+    remove:async keys => {
+      if (interrupted) throw Error("cleanup unavailable");
+      for (const key of keys) delete state[key];
+    },
+  });
+  await assert.rejects(store.remove("a"),/cleanup unavailable/);
+  assert.deepEqual(await store.read(),{b:git});
+  assert.equal(state["superSync:engine[a]"],null);
+  assert.equal(state["superSync:bookmarks[a].cache"],null);
+  interrupted = false;
+  await store.remove("a");
+  assert.deepEqual(Object.keys(state),["superSync:accounts"]);
+});

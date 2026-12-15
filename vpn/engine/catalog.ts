@@ -36,7 +36,9 @@ export interface CatalogPorts<T> {
 export class ServerCatalog<T> {
   private generation = 0;
   private mutation: Promise<void> = Promise.resolve();
+  private reading?: { key: string; promise: Promise<CatalogCache<T> | undefined> };
   private mutate(run: () => Promise<void>): Promise<void> {
+    this.reading = undefined;
     const task = this.mutation.then(run);
     this.mutation = task.catch(() => {});
     return task;
@@ -122,7 +124,28 @@ export class ServerCatalog<T> {
     const generation = this.generation;
     const context = await this.ports.context();
     this.check(context, generation);
-    const saved = await this.ports.read();
+    // Only combine overlapping storage reads for the same account and revision.
+    // Scoring mutates individual server objects, so concurrent consumers need
+    // independent snapshots. Do not hold on to a completed or failed read.
+    const key = JSON.stringify([context.owner, context.revision, generation]);
+    const active = this.reading;
+    let saved: CatalogCache<T> | undefined;
+    if (active?.key === key) {
+      const snapshot = await active.promise;
+      this.check(context, generation);
+      saved = snapshot && structuredClone(snapshot);
+    } else {
+      const promise = this.mutation.then(() => {
+        this.check(context, generation);
+        return this.ports.read();
+      });
+      this.reading = { key, promise };
+      try {
+        saved = await promise;
+      } finally {
+        if (this.reading?.promise === promise) this.reading = undefined;
+      }
+    }
     this.check(context, generation);
     const cache = this.valid(saved, context) && await this.ports.compatible(saved) ? saved : undefined;
     this.check(context, generation);

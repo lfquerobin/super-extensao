@@ -4,10 +4,12 @@ import { httpsUrl, json, readProviderKey, request, ProviderError } from "../shar
 
 type Filters = Omit<Data, "timeout" | "paused">;
 
+const batchSize = 10;
+
 function criteria(filter: Filters) {
   const url = new URL("https://api.unsplash.com/photos/random");
   const fields = url.searchParams;
-  fields.set("count", "10");
+  fields.set("count", String(batchSize));
   if (filter.by === "topics" || filter.by === "search") {
     fields.set("orientation", "landscape");
     if (filter.by === "topics") fields.set("topics", filter.topics);
@@ -48,7 +50,7 @@ export async function fetchImages(filter: Filters): Promise<Image[]> {
   const result = await request(criteria(filter), json, { headers, cache: "no-cache", redirect: "error" });
   if (!Array.isArray(result)) throw new ProviderError("response");
   if (!result.length) throw new ProviderError("empty");
-  return result.map(photo);
+  return result.slice(0, batchSize).map(photo);
 }
 
 export function calculateWidth(screenWidth = 1920, pixelRatio = 1) {

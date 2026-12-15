@@ -131,9 +131,11 @@ export function createBookmarkItem(parentId: string, title: string, url?: string
     if (folderOrder(data, parentId).mode === "manual") return browser.bookmarks.create(details);
     const children = childrenOf(data, parentId);
     const sorted = children.slice().sort(compareBookmarks);
-    await applyOrder(nativeId, children, sorted);
-    const index = sorted.findIndex(child => compareBookmarks({ title, url }, child) < 0);
-    return browser.bookmarks.create({ ...details, index: index < 0 ? sorted.length : index });
+    return withOrderRollback(async changes => {
+      await applyOrder(nativeId, children, sorted, changes);
+      const index = sorted.findIndex(child => compareBookmarks({ title, url }, child) < 0);
+      return browser.bookmarks.create({ ...details, index: index < 0 ? sorted.length : index });
+    });
   });
 }
 
@@ -214,7 +216,7 @@ export class PrivateAccessRequired extends Error {}
 
 export function openBookmark(url: string, isPrivate: boolean, backgroundTab = false, id?: string) {
   const open = () => openLink(url, isPrivate, backgroundTab);
-  return id === undefined ? open() : countOpenings([id], open);
+  return isPrivate || id === undefined ? open() : countOpenings([id], open);
 }
 
 async function openLink(url: string, isPrivate: boolean, backgroundTab: boolean) {
@@ -239,13 +241,12 @@ async function openLink(url: string, isPrivate: boolean, backgroundTab: boolean)
 }
 
 export async function openBookmarkTabs(links: readonly { id: string; url: string; isPrivate: boolean }[]) {
-  const regular: { id: string; url: string }[] = [], privateUrls: string[] = [], privateIds: string[] = [];
+  const regular: { id: string; url: string }[] = [], privateUrls: string[] = [];
   for (const { id, url, isPrivate } of links) {
     const destination = bookmarkUrl(url);
     if (!destination) throw new Error("Unsupported bookmark URL");
     if (isPrivate) {
       privateUrls.push(destination);
-      privateIds.push(id);
     } else regular.push({ id, url: destination });
   }
   if (privateUrls.length && !await browser.extension.isAllowedIncognitoAccess()) throw new PrivateAccessRequired();
@@ -263,7 +264,6 @@ export async function openBookmarkTabs(links: readonly { id: string; url: string
   if (privateUrls.length) {
     try {
       await browser.windows.create({ incognito: true, focused: false, url: privateUrls });
-      opened.push(...privateIds);
     } catch {
       failed = true;
     }
@@ -448,6 +448,18 @@ async function restoreFolderOrders(changes: OrderChanges) {
   return errors;
 }
 
+// Only roll back preparatory sorts if no other editor has changed their result.
+async function withOrderRollback<T>(action: (changes: OrderChanges) => Promise<T>) {
+  const changes: OrderChanges = new Map();
+  try {
+    return await action(changes);
+  } catch (error) {
+    const restoreErrors = await restoreFolderOrders(changes);
+    if (restoreErrors.length) throw new AggregateError([error, ...restoreErrors], "Could not restore bookmark order");
+    throw error;
+  }
+}
+
 export function setFolderOrder(id: string, mode: OrderMode) {
   return serialWrite(treeLock, async () => {
     const data = await readBookmarks();
@@ -456,16 +468,11 @@ export function setFolderOrder(id: string, mode: OrderMode) {
       throw new Error("Bookmark folder cannot change its order");
     }
     const previous = folderOrder(data, id).mode;
-    const changes: OrderChanges = new Map();
-    try {
+    return withOrderRollback(async changes => {
       // Leaving automatic order retains the visible sequence as the starting manual order.
       await sortFolder(folder, previous === "recursive" || mode === "manual" ? previous : mode, changes);
       await browser.storage.local.set({ [orderKey(id)]: mode });
-    } catch (error) {
-      const restoreErrors = await restoreFolderOrders(changes);
-      if (restoreErrors.length) throw new AggregateError([error, ...restoreErrors], "Could not restore bookmark order");
-      throw error;
-    }
+    });
   });
 }
 
@@ -480,23 +487,25 @@ export function moveBookmark(id: string, drop: BookmarkDrop) {
     const previous = children.findIndex(child => child.id === id);
     const siblings = children.filter(child => child.id !== id);
     const mode = folderOrder(data, parentId).mode;
-    let index = siblings.length;
-    if (mode !== "manual") {
-      const sorted = siblings.slice().sort(compareBookmarks);
-      const existing = previous >= 0 ? children.slice().sort(compareBookmarks) : sorted;
-      await applyOrder(nativeId, children, existing);
-      if (previous >= 0) return;
-      const next = sorted.findIndex(child => compareBookmarks(node, child) < 0);
-      if (next >= 0) index = next;
-    } else if (referenceId !== undefined) {
-      index = siblings.findIndex(child => child.id === referenceId) + Number(side === "after");
-    }
-    if (node.url === undefined && (mode === "recursive" || folderOrder(data, node.id).inherited)) {
-      await sortFolder(node, "recursive");
-    }
-    if (index === previous) return;
-    // Chromium takes the destination index before removing the source sibling.
-    await browser.bookmarks.move(id, { parentId: nativeId, index: index + Number(previous >= 0 && previous < index) });
+    return withOrderRollback(async changes => {
+      let index = siblings.length;
+      if (mode !== "manual") {
+        const sorted = siblings.slice().sort(compareBookmarks);
+        const existing = previous >= 0 ? children.slice().sort(compareBookmarks) : sorted;
+        await applyOrder(nativeId, children, existing, changes);
+        if (previous >= 0) return;
+        const next = sorted.findIndex(child => compareBookmarks(node, child) < 0);
+        if (next >= 0) index = next;
+      } else if (referenceId !== undefined) {
+        index = siblings.findIndex(child => child.id === referenceId) + Number(side === "after");
+      }
+      if (node.url === undefined && (mode === "recursive" || folderOrder(data, node.id).inherited)) {
+        await sortFolder(node, "recursive", changes);
+      }
+      if (index === previous) return;
+      // Chromium takes the destination index before removing the source sibling.
+      await browser.bookmarks.move(id, { parentId: nativeId, index: index + Number(previous >= 0 && previous < index) });
+    });
   });
 }
 

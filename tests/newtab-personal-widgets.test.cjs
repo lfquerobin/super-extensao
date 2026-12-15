@@ -97,3 +97,26 @@ test("pre-v2 data retains task identities and position through deterministic imp
   assert.equal(first["data/legacy-1"].latitude, 0);
   assert.throws(() => decode({ ...source, dashboard: { ...source.dashboard, widgets: ["unknown"] } }));
 });
+
+test("weather rejects out-of-range humidity without discarding valid endpoints", async () => {
+  let humidity;
+  const api = widget("weather/api", { fetch: async () => Response.json({ hourly: {
+    time: [1], apparent_temperature: [0], temperature_2m: [1], weathercode: [2], relativehumidity_2m: [humidity],
+  } }) });
+  const location = { latitude: 0, longitude: 0 };
+  for (humidity of [-1, 101]) await assert.rejects(api.forecast(location));
+  for (humidity of [0, 100]) assert.equal((await api.forecast(location)).conditions[0].humidity, humidity);
+});
+
+test("invalid team logos cannot enter the NBA viewer from the API or cache", async () => {
+  const game = { period: { current: 1 }, hTeam: { triCode: "AAA" }, vTeam: { triCode: "BBB" } };
+  const api = widget("nba/api", { fetch: async () => Response.json({ data: { schedule: [game] } }) });
+  assert.ok(api.valid(game));
+  for (const team of [game.hTeam, game.vTeam]) {
+    team.logo = 42;
+    assert.equal(api.valid(game), false);
+    await assert.rejects(api.schedule());
+    team.logo = null;
+    assert.ok(api.valid(game));
+  }
+});

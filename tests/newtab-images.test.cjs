@@ -172,6 +172,10 @@ test('GIPHY loads valid image bytes, keeps attribution and does not pass API cre
 });
 function dom() {
   const d = new JSDOM('<div id="root"></div>', { url: 'https://extension.test/newtab/' });
+  // React DOM is loaded before the fixture window and uses its legacy input listener.
+  const input = d.window.HTMLInputElement.prototype;
+  input.attachEvent = function(name, fn) { this.addEventListener(name.slice(2), fn); };
+  input.detachEvent = function(name, fn) { this.removeEventListener(name.slice(2), fn); };
   const previous = { window: global.window, document: global.document, act: global.IS_REACT_ACT_ENVIRONMENT };
   global.window = d.window; global.document = d.window.document; global.IS_REACT_ACT_ENVIRONMENT = true;
   const root = createRoot(d.window.document.querySelector('#root'));
@@ -466,4 +470,38 @@ test('IP refresh failure keeps cached information and reports the failure withou
     assert.equal(saved.length, 0); assert.equal(pending, 0); assert.equal(errors.length, 1);
     assert.match(errors[0], /Unable to update IP information/); assert.ok(!errors[0].includes('private'));
   } finally { await ui.close(); }
+});
+
+test('independent tabs serialize both provider keys using one Web Lock', async () => {
+  let queue = Promise.resolve(), writes = 0;
+  const navigator = { locks: { request(key, callback) {
+    assert.equal(key, 'superNewtab:imageProviders');
+    writes++;
+    return queue = queue.then(callback);
+  } } };
+  const values = {};
+  const browser = { storage: { local: {
+    get: async () => structuredClone(values),
+    set: async updates => Object.assign(values, updates),
+  } } };
+  const tab = () => fixture({ globals: { browser, navigator } }).load('plugins/backgrounds/shared/provider.ts');
+  await Promise.all([tab().saveProviderKey('unsplash', 'one'), tab().saveProviderKey('giphy', 'two')]);
+  assert.equal(writes, 2);
+  assert.deepEqual(structuredClone(values['superNewtab:imageProviders']), { unsplash: 'one', giphy: 'two' });
+});
+
+test('Unsplash limits oversized responses to the ten requested photos', async () => {
+  const f = fixture({ keys: { unsplash: 'test' }, fetch: async () => Response.json([...Array(10).fill(photo), null]) });
+  const api = f.load('plugins/backgrounds/unsplash/api.ts');
+  assert.equal((await api.fetchImages(photoConfig)).length, 10);
+});
+
+test('IP widget validates address syntax before replacing cached data', async () => {
+  let ip;
+  const f = fixture({ fetch: async () => Response.json({ success: true, ip }) });
+  const api = f.load('plugins/widgets/ipInfo/api.ts'), loader = { push() {}, pop() {} };
+  for (ip of ['unknown', '999.0.0.1', '127.1', '2001:db8::1::2', '::1/path'])
+    await assert.rejects(api.getIpInfo(loader));
+  for (ip of ['0.0.0.0', '::1', '::ffff:192.0.2.1'])
+    assert.equal((await api.getIpInfo(loader)).ip, ip);
 });

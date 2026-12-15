@@ -3,13 +3,14 @@ import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
-import { chapters, Entry, github, markdown, relative, renderChapter, repository, repositoryTree } from "./githubRepository";
+import { chapters, Entry, github, markdown, relative, renderChapter, repository, repositoryTree, validTree } from "./githubRepository";
+import { readingPace, Step, textCounts, wheelReading } from "./reading";
 import "./GitHubLibrary.css";
 
 type Connection = { repo: string; token: string };
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
 const prefix = "bm.github.";
-const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700 };
+const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700, step: "line" as Step };
 function read<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(prefix + key) || "null") ?? fallback; }
   catch { return fallback; }
@@ -97,7 +98,9 @@ export default function GitHubLibrary({ active, children }: {
     search("");
     toggle(false);
     github(repo, token, "", signal).then(async ({ response, offline }) => {
-      const { tree, truncated } = await response.json();
+      const data = await response.json();
+      if (!validTree(data)) throw Error("Invalid GitHub tree");
+      const { tree, truncated } = data;
       if (signal.aborted) return;
       if (!tree.some((item: Entry) => item.type === "blob" && markdown.test(item.path))) {
         setError(t("No matching Markdown files."));
@@ -191,7 +194,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   const { repo, token } = book;
   const { path, sha } = list[index];
   const area = useRef<HTMLDivElement>(null);
-  const [settings, update] = useState(() => read("style", defaults));
+  const [settings, update] = useState(() => ({ ...defaults, ...read("style", defaults) }));
   const [options, customize] = useState(false);
   const [attempt, retry] = useState(0);
   const [state, change] = useState("loading");
@@ -254,6 +257,46 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     return () => { controller.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [attempt]);
 
+  const ready = state === "ready" || state === "offline";
+  useEffect(() => {
+    if (!ready) return;
+    const view = area.current!;
+    return wheelReading(view, view.querySelector("article")!, settings.step, settings.size * settings.spacing);
+  }, [ready, settings]);
+
+  // Persist once the wheel animation settles, or immediately on exit.
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const view = area.current!;
+    const blocks = view.querySelector("article")!.children;
+    let pending: number | undefined;
+    function persist() {
+      if (pending === undefined) return;
+      window.clearTimeout(pending);
+      pending = undefined;
+      if (!blocks.length) return;
+      const top = view.getBoundingClientRect().top;
+      let low = 0, high = blocks.length;
+      while (low + 1 < high) {
+        const mid = (low + high) >> 1;
+        if (blocks[mid].getBoundingClientRect().top <= top) low = mid;
+        else high = mid;
+      }
+      save(key, { block: low, anchor: anchor(blocks[low]), offset: top - blocks[low].getBoundingClientRect().top });
+    }
+    function schedule() {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(persist, 220);
+    }
+    view.addEventListener("scroll", schedule);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      view.removeEventListener("scroll", schedule);
+      window.removeEventListener("pagehide", persist);
+      persist();
+    };
+  }, [ready, key]);
+
   return <section className="gh-reader" data-theme={settings.theme}
     style={{ "--reading-width": settings.width + "px" } as React.CSSProperties}>
     <header>
@@ -264,6 +307,15 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
 
     </header>
     {options && <div className="gh-options">
+      <label>{t("Mouse wheel")}
+        <UiSelect aria-label={t("Mouse wheel")} value={settings.step} onChange={event => {
+          const next = { ...settings, step: event.target.value as Step };
+          update(next); save("style", next);
+        }}>
+          <option value="line">{t("Line")}</option>
+          <option value="paragraph">{t("Paragraph")}</option>
+        </UiSelect>
+      </label>
       <UiSelect aria-label={t("Theme")} value={settings.theme} onChange={e => {
         const next = { ...settings, theme: e.target.value };
         update(next); save("style", next);
@@ -281,22 +333,11 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     </div>}
     {state === "loading" && <p role="status">{t("Loading…")}</p>}
     {state === "failed" && <UiButton onClick={() => retry(attempt + 1)}>{t("Chapter unavailable. Retry")}</UiButton>}
-    <div className="gh-page" ref={area} tabIndex={0} onScroll={event => {
-      const view = event.currentTarget;
-      const blocks = view.querySelector("article")!.children;
-      if (!blocks.length) return;
-      const top = view.getBoundingClientRect().top;
-      let low = 0, high = blocks.length;
-      while (low + 1 < high) {
-        const mid = (low + high) >> 1;
-        if (blocks[mid].getBoundingClientRect().top <= top) low = mid;
-        else high = mid;
-      }
-      save(key, { block: low, anchor: anchor(blocks[low]), offset: top - blocks[low].getBoundingClientRect().top });
-    }}>
+    <div className="gh-page" ref={area} tabIndex={0}>
       <article style={{ fontSize: settings.size, lineHeight: settings.spacing, maxWidth: settings.width }} />
     </div>
     <footer>
+      {ready && <ReadingInfo area={area} />}
       <UiButton disabled={!index} onClick={() => select(list[index-1].path)}>← {t("Previous")}</UiButton>
       <span>{index+1} / {list.length} {state === "offline" && "· Offline"}{notice}</span>
       <UiButton disabled={!list[index+1]} onClick={() => select(list[index+1].path)}>{t("Next")} →</UiButton>
@@ -310,4 +351,51 @@ function anchor(block: Element) {
   let hash = 0;
   for (let i = 0; i < text.length; i++) hash = (Math.imul(31, hash) + text.charCodeAt(i)) | 0;
   return hash;
+}
+
+function ReadingInfo({ area }: { area: React.RefObject<HTMLDivElement> }) {
+  const [counts, setCounts] = useState({ words: 0, characters: 0 });
+  const [progress, setProgress] = useState<{ percent: number; remaining?: number }>({ percent: 0 });
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const view = area.current!;
+    const article = view.querySelector("article")!;
+    setCounts(textCounts(article));
+    const sample = readingPace();
+    const measure = () => {
+      const now = Date.now();
+      const next = sample(view.scrollTop, view.scrollHeight - view.clientHeight, view.clientHeight,
+        now, document.visibilityState !== "hidden");
+      setProgress(last => last.percent === next.percent && last.remaining === next.remaining ? last : next);
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(article);
+    resize.observe(view);
+    view.addEventListener("scroll", measure);
+    document.addEventListener("visibilitychange", measure);
+    return () => {
+      resize.disconnect();
+      view.removeEventListener("scroll", measure);
+      document.removeEventListener("visibilitychange", measure);
+    };
+  }, [area]);
+  useEffect(() => {
+    if (!progress.remaining) return;
+    setClock(Date.now());
+    const id = window.setInterval(() => setClock(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, [Boolean(progress.remaining)]);
+  const locale = document.documentElement.lang || "pt-BR";
+  const { percent, remaining } = progress;
+  const finish = remaining && new Date(clock + remaining * 60000).toLocaleTimeString(locale,
+    { hour: "2-digit", minute: "2-digit", hour12: false });
+  return <div className="gh-stats">
+    <progress max={100} value={percent} aria-label={t("Chapter progress")} />
+    <b>{percent}%</b>
+    <span>{counts.words.toLocaleString(locale)} {t(counts.words === 1 ? "word" : "words")}</span>
+    <span>{counts.characters.toLocaleString(locale)} {t(counts.characters === 1 ? "character" : "characters")}</span>
+    <span className="gh-eta">{percent === 100 ? t("Chapter complete") : remaining
+      ? `~${remaining} min · ${t("Finish at")} ${finish}` : t("Measuring reading pace…")}</span>
+  </div>;
 }

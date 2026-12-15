@@ -26,8 +26,8 @@ async function exchange(account: Session): Promise<Session> {
     const response = await fetchJson<{AccessToken:string; RefreshToken:string}>(
       "auth/refresh", jsonRequest("POST", body, {"x-pm-uid": uid}),
     );
-    if (typeof response?.AccessToken !== "string" || !response.AccessToken ||
-        typeof response.RefreshToken !== "string" || !response.RefreshToken)
+    if (typeof response?.AccessToken !== "string" || !response.AccessToken.trim() ||
+        typeof response.RefreshToken !== "string" || !response.RefreshToken.trim())
       throw new Error("VpnInvalidSessionResponse");
     return {...account, accessToken:response.AccessToken, refreshToken:response.RefreshToken};
   } catch (reason) {

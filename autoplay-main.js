@@ -10,6 +10,14 @@
   let configured = false;
   let resolveConfig;
   const configReady = new Promise(resolve => {resolveConfig = resolve;});
+  function ready() {
+    if (configured) return;
+    configured = true;
+    clearTimeout(configTimeout);
+    resolveConfig();
+  }
+  // A missing bridge must not leave play() pending indefinitely.
+  const configTimeout = setTimeout(ready, 1500);
   const blocked = new Map();
   const roots = new WeakSet();
   const observers = new Set();
@@ -78,6 +86,7 @@
   function interact(event) {
     if (!event.isTrusted) return;
     interacted = true;
+    ready();
     release(false);
   }
   for (const type of ["pointerdown","touchstart","keydown","click"]) window.addEventListener(type,interact,{capture:true,passive:true});
@@ -105,7 +114,7 @@
       if (typeof value.block !== "boolean") return;
       const wasBlocking = blocking;
       blocking = value.block;
-      if (!configured) {configured = true;resolveConfig();}
+      ready();
       if (value.disabled === true) {
         blocking = false;release(true);
         if (HTMLMediaElement.prototype.play === patchedPlay) HTMLMediaElement.prototype.play = nativePlay;

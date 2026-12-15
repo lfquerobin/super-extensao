@@ -1,0 +1,43 @@
+/* Execute from project root: node --test tests/audit-spotify.cjs. All traffic is simulated. */
+const {test}=require('node:test'),assert=require('node:assert/strict'),ts=require('typescript'),vm=require('node:vm'),fs=require('fs'),{JSDOM}=require('jsdom');
+const base='newtab/src/plugins/widgets/bookmarkMap/';
+const compile=(file,extra='')=>ts.transpileModule(fs.readFileSync(base+file,'utf8')+extra,{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020}}).outputText;
+const apiCode=compile('spotify.ts'),playerCode=compile('SpotifyPlayer.tsx','\nexport {readPreview,savePreview,previewImage};');
+const key='bm.spotify.preview.v1',cfg='bookmarkMap:spotify',grant='bookmarkMap:spotifyGrant';
+const track={title:'A',artists:'B',duration:100000,progress:1000,playing:true,sampledAt:Date.now(),url:'https://open.spotify.com/track/test',artwork:'https://i.scdn.co/image/test'};
+const settings={session:'demo',connected:true,enabled:true,albumBackground:true};
+const signal=new AbortController().signal;
+function fixture(){
+ const dom=new JSDOM('',{url:'https://extension.invalid'}),localStorage=dom.window.localStorage;
+ const db={[cfg]:{...settings,clientId:'a'.repeat(32)},[grant]:{session:'demo',access:'fake_access',refresh:'fake_refresh',expires:Date.now()+600000}};
+ const queue=[],requests=[],images=[];
+ let chain=Promise.resolve();
+ const shared={DOMException,crypto:require('node:crypto').webcrypto,URL,URLSearchParams,Date,localStorage,chrome:{storage:{local:{get:async()=>structuredClone(db),set:async object=>Object.assign(db,object),remove:async k=>delete db[k]}}},navigator:{locks:{request:(_,f)=>{const p=chain.then(f);chain=p.catch(()=>{});return p}}}};
+ const api=()=>{const exports={};vm.runInNewContext(apiCode,{...shared,exports,fetch:async(url,options)=>{requests.push({url,options});assert(queue.length);const next=queue.shift();if(next instanceof Error)throw next;return next}});return exports};
+ const app=api(),player={};
+ const image={size:3,type:'image/png'};
+ vm.runInNewContext(playerCode,{...shared,exports:player,require:()=>({}),fetch:async(url,options)=>{images.push({url,options});return {ok:true,blob:async()=>image}},FileReader:class{readAsDataURL(){this.result='data:image/png;base64,YWJj';this.onload()}}});
+ return {api,app,db,queue,requests,images,image,localStorage,...player,save:(t=track,n=1)=>player.savePreview(settings,t,n),poll:()=>app.spotifyPlayback(signal,settings.session),read:()=>player.readPreview(settings)};
+}
+const status=code=>new Response(null,{status:code});
+for(const [code,kind] of [[403,'permission'],[404,'device'],[500,'network'],[503,'network']])test('Spotify HTTP '+code+' → '+kind,async()=>{const f=fixture();f.queue.push(status(code));await assert.rejects(f.poll(),{kind});assert.equal(f.requests.length,1)});
+for(const [action,method] of [['play','PUT'],['pause','PUT'],['next','POST'],['previous','POST']])test('Comando '+action,async()=>{const f=fixture();f.queue.push(status(204));await f.app.spotifyCommand(action,signal,'demo');assert.equal(f.requests[0].options.method,method);assert.equal(f.requests[0].url,'https://api.spotify.com/v1/me/player/'+action)});
+test('Cancelamento prévio não envia consulta',async()=>{const f=fixture();await assert.rejects(f.app.spotifyPlayback(AbortSignal.abort(),'demo'),{name:'AbortError'});assert.equal(f.requests.length,0)});
+test('Renovação concorrente serializada, sem substituir refresh ausente',async()=>{const f=fixture();f.db[grant].expires=0;f.queue.push(Response.json({access_token:'renewed',expires_in:3600}),status(204),status(204));await Promise.all([f.poll(),f.poll()]);assert.equal(f.requests.length,3);assert.equal(f.requests.filter(x=>x.url.includes('token')).length,1);assert.equal(f.db[grant].refresh,'fake_refresh')});
+test('Renovação rejeitada invalida autorização local',async()=>{const f=fixture();f.db[grant].expires=0;f.queue.push(status(400));await assert.rejects(f.poll(),{kind:'auth'});assert.equal(f.db[grant],undefined)});
+test('Renovação incompleta não altera autorização',async()=>{const f=fixture();f.db[grant].expires=0;f.queue.push(Response.json({expires_in:3600}));await assert.rejects(f.poll(),{kind:'network'});assert.equal(f.db[grant].access,'fake_access')});
+test('Falha transitória de rede não apaga sessão',async()=>{const f=fixture();f.queue.push(new Error('offline'));await assert.rejects(f.poll(),/offline/);assert.equal((await f.app.readSpotifySettings()).connected,true)});
+test('Progresso permanece dentro da duração',async()=>{const f=fixture();for(const [progress_ms,expected] of [[-1,0],[900,100],[null,0]]){f.queue.push(Response.json({progress_ms,item:{type:'track',name:'demo',duration_ms:100,external_urls:{spotify:track.url}}}));assert.equal((await f.poll()).progress,expected)}});
+test('Cache isolado por sessão e sem dados de autorização',async()=>{const f=fixture();await f.save();assert.equal(f.read().title,'A');assert.equal(f.readPreview({...settings,session:'new'}),undefined);assert.equal(f.readPreview({...settings,connected:false}),undefined);assert.doesNotMatch(f.localStorage.getItem(key),/fake_access|fake_refresh/);assert.equal(f.images[0].options.credentials,'omit');assert.equal(f.images[0].options.referrerPolicy,'no-referrer')});
+test('Resultado mais antigo não substitui o atual',async()=>{const f=fixture();await f.save(track,2);await f.save({...track,title:'antiga'},1);assert.equal(f.read().title,'A')});
+test('204 ao vivo limpa arte e metadados',async()=>{const f=fixture();await f.save();await f.save(null,2);assert.equal(f.read(),undefined);assert.equal(f.previewImage(track),undefined);assert.equal(f.localStorage.length,1)});
+test('Capa grande ou formato incompatível não é persistido',async()=>{for(const data of [{size:1500001},{type:'text/plain'}]){const f=fixture();Object.assign(f.image,data);await f.save();assert.equal(f.previewImage(track),undefined);assert.equal(f.read().title,'A')}});
+test('Gravação da imagem interrompida preserva dados da faixa',async()=>{const f=fixture();const p=Object.getPrototypeOf(f.localStorage),original=p.setItem;try{p.setItem=function(k,v){if(k===key+'.image')throw Error('quota');return original.call(this,k,v)};await f.save();assert.equal(f.read().title,'A');assert.equal(f.previewImage(track),undefined)}finally{p.setItem=original}});
+test('1000 atualizações sequenciais da mesma arte baixam uma imagem',async()=>{const f=fixture();for(let i=0;i<1000;i++)await f.save(track,i);assert.equal(f.images.length,1);assert.equal(f.localStorage.length,3)});
+test('Cache truncado é substituído depois de nova leitura válida',async()=>{const f=fixture();f.localStorage.setItem(key,'{');await f.save();assert.equal(f.read()?.title,'A')});
+test('Desconexão remove a faixa e capa locais',async()=>{const f=fixture();await f.save();await f.app.disconnectSpotify();assert.equal((await f.app.readSpotifySettings()).connected,false);assert.equal(f.localStorage.length,0)});
+test('Segunda guia respeita o intervalo 429 da primeira',async()=>{const f=fixture();f.queue.push(new Response(null,{status:429,headers:{'Retry-After':'17'}}),status(204));await assert.rejects(f.poll(),{kind:'rate'});await assert.rejects(f.api().spotifyPlayback(signal,'demo'),{kind:'rate'})});
+test('Oito atualizações simultâneas da mesma capa deduplicam a leitura',async()=>{const f=fixture();await Promise.all(Array.from({length:8},(_,i)=>f.save(track,i)));assert.equal(f.images.length,1)});
+test('Faixa com dados parciais não equivale a reprodução encerrada',async()=>{const f=fixture();f.queue.push(Response.json({is_playing:true,item:{type:'track',name:'A'}}));await assert.rejects(f.poll())});
+test('Token com validade não numérica não é persistido',async()=>{const f=fixture();f.db[grant].expires=0;f.queue.push(Response.json({access_token:'new',expires_in:'indefinido'}),status(204));await assert.rejects(f.poll(),{kind:'network'});assert.equal(f.db[grant].access,'fake_access')});
+test('401 repetido após renovação não mantém sessão conectada inválida',async()=>{const f=fixture();f.queue.push(status(401),Response.json({access_token:'renewed',expires_in:3600}),status(401));await assert.rejects(f.poll(),{kind:'auth'});assert.equal(f.requests.length,3);assert.equal((await f.app.readSpotifySettings()).connected,false)});

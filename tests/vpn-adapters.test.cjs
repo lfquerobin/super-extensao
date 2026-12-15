@@ -76,6 +76,11 @@ test("session renewal honors the owner and preserves metadata",async () => {
     }}
   });
   assert.deepEqual({...await refreshToken()},{...profile,accessToken:"new",refreshToken:"next"});
+  for (const field of ["AccessToken", "RefreshToken"]) {
+    reply = {AccessToken:"new", RefreshToken:"next", [field]:"  "};
+    await assert.rejects(refreshToken(), /VpnInvalidSessionResponse/);
+  }
+  assert.equal(sent.length,0);
   reply = {Code:10013};
   latest = {...profile, refreshToken:"replaced"};
   await assert.rejects(refreshToken(),e=>e===reply);

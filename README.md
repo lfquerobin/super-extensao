@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão do projeto: 1.9.52.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
+**Versão do projeto: 1.9.60.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto.
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -70,6 +70,8 @@ A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar
 No canto inferior direito do mapa, clique em **GitHub**. Cole a URL do repositório ou digite `usuário/repositório`. Para um repositório privado, use um token de acesso refinado do GitHub limitado ao repositório escolhido, com **Contents** em modo de leitura. A extensão descarta o token ao sair do repositório ou fechar o mapa.
 
 Clique em **Abrir repositório** para navegar na branch padrão pelo próprio mapa. A raiz passa a ser o repositório e os ramos mostram as pastas com arquivos Markdown. Pressione **F** para buscar no repositório ou abra um capítulo pelo nó do arquivo. Os favoritos do navegador permanecem intactos.
+
+Em **Aa → Rolagem do mouse**, escolha **Linha** (padrão) ou **Parágrafo**. Cada passo da roda avança ou recua suavemente. A preferência fica salva no dispositivo. O rodapé conta as palavras e os caracteres do texto renderizado com os espaços normalizados. O percentual acompanha a posição no capítulo. A previsão de término usa o ritmo da rolagem e desconsidera pausas acima de 30 segundos, saltos grandes e períodos em outra guia.
 
 O leitor usa a aparência do mapa por padrão. Use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca capítulos favoritos. **Esc** volta ao mapa do repositório. Clique em **GitHub** para acessar a lista, continuar lendo ou trocar de repositório. **Mapa de favoritos** restaura a árvore do navegador.
 
@@ -161,7 +163,7 @@ A proteção da última aba mantém uma reserva criada pela extensão e preserva
 | `proxy`, `privacy`, `idle` | VPN, proteção WebRTC e recuperação da conexão |
 | `scripting`, `webRequest`, `webRequestAuthProvider` e acesso HTTP/HTTPS | Integração da VPN, autenticação do proxy e scripts de controle de mídia |
 
-Limpeza, autoplay e proteção de abas são locais. Sincronização, VPN e widgets online usam os serviços configurados. Os módulos preservam os espaços de armazenamento `superSync:`, `superVpn:` e `tabliss/config`, separados das preferências locais de limpeza/abas/autoplay. O núcleo Google Drive mantém tokens em memória e não os inclui nos backups, checkpoints ou logs de erro.
+Limpeza, autoplay e proteção de abas são locais. Sincronização, VPN e widgets online usam os serviços configurados. Os módulos preservam os espaços de armazenamento `superSync:`, `superVpn:` e `tabliss/config`, separados das preferências locais de limpeza/abas/autoplay. O Google Drive usa o token de acesso em memória e armazena o token de renovação no perfil local. Os backups, checkpoints e logs de erro omitem esses tokens.
 
 ## Desenvolvimento e testes
 
@@ -180,6 +182,7 @@ npm run build:sync-engine
 npm run build:vpn
 npm run check:ui
 npm test
+npm run test:audit
 npm run check:integrity
 ```
 

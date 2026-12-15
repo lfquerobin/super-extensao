@@ -64,7 +64,12 @@ export async function github(repo: string, token: string, sha: string, signal: A
     throw error;
   }
   if (!response.ok) throw Error(String(response.status));
-  if (cache) await cache.put(url, response.clone()).catch(() => undefined);
+  if (cache && !signal.aborted) {
+    // The caller still receives the original response, including any parse error.
+    const data = sha ? undefined : await response.clone().json().catch(() => undefined);
+    if (!signal.aborted && (sha || validTree(data)))
+      await cache.put(url, response.clone()).catch(() => undefined);
+  }
   return { response, offline: false };
 }
 
@@ -85,4 +90,11 @@ parser.renderer.rules.image = (tokens, index) => {
 };
 export function renderChapter(source: string) {
   return parser.render(source);
+}
+
+export function validTree(data: { tree?: Entry[] } | null | undefined) {
+  const tree = data?.tree;
+  return Array.isArray(tree) && tree.every(entry =>
+    typeof entry?.path === "string" && typeof entry.type === "string" &&
+    typeof entry.sha === "string" && /^[a-f0-9]{40}$/i.test(entry.sha));
 }

@@ -9,6 +9,7 @@ vm.runInContext(fs.readFileSync(path.join(base, 'rules.js'), 'utf8'), rulesConte
 const R = rulesContext.ClearRules;
 const plain = value => JSON.parse(JSON.stringify(value));
 const defaults = {enabled:true, clearHistory:true, clearCache:false, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false, excludedSites:[]};
+const popupSender = {id:'test', url:'chrome-extension://test/popup.html'};
 function worker(initial = {}, beforeWrite) {
   const state = {...defaults, ...initial};
   const calls = [];
@@ -29,7 +30,7 @@ function worker(initial = {}, beforeWrite) {
       async removeCookies(options) { calls.push({method:'removeCookies', options}); if (state.failCookies) throw new Error('simulated cookie failure'); }
     },
     windows: {async getAll() { return state.windows || []; }, async create() { return {id:50}; }, onCreated:event('created'), onRemoved:event('removed')},
-    runtime: {onStartup:event('startup'), onInstalled:event('installed'), onMessage:event('message'), getURL: x => x},
+    runtime: {id:'test', onStartup:event('startup'), onInstalled:event('installed'), onMessage:event('message'), getURL: x => 'chrome-extension://test/' + x},
     action: {async setBadgeText() {}, async setBadgeBackgroundColor() {}},
     alarms: {async getAll() { return []; }, async clear() {}, create() {}, onAlarm:event('alarm')},
     notifications: {async create(id, options) { notifications.push({id, options}); }, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
@@ -73,7 +74,7 @@ test('o worker serializa a preferência de notificações de janelas diferentes'
     writes.push(values.cleanupNotifications);
     if (writes.length === 1) { start(); await stalled; }
   });
-  const send = value => new Promise(resolve => w.listeners.message({action:'setCleanupNotifications', value}, {}, resolve));
+  const send = value => new Promise(resolve => w.listeners.message({action:'setCleanupNotifications', value}, popupSender, resolve));
   const first = send(false);
   await started;
   const second = send(true);
@@ -153,7 +154,7 @@ test('desativar entre etapas preserva os dados de login e registra o que já foi
 
 test('limpeza manual funciona durante pausa e usa as exceções confirmadas', async () => {
   const w = worker({paused:true, enabled:false});
-  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{...defaults, clearCookies:true, excludedSites:['keep.example']}}, {}, resolve));
+  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{...defaults, clearCookies:true, excludedSites:['keep.example']}}, popupSender, resolve));
   assert.equal(response.ok, true); assert.equal(response.cleared, true);
   assert.deepEqual(plain(w.calls[1].options.excludeOrigins), ['http://keep.example','https://keep.example']);
   assert.equal(w.state.lastClearReason, 'manual'); assert.ok(w.state.lastClearTime);
@@ -169,12 +170,12 @@ test('falha parcial preserva sessão pendente e não registra sucesso; próxima 
 });
 test('snapshot manual inválido retorna erro ao popup', async () => {
   const w = worker();
-  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{excludedSites:['*.example.com']}}, {}, resolve));
+  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{excludedSites:['*.example.com']}}, popupSender, resolve));
   assert.equal(response.ok, false); assert.equal(w.calls.length, 0);
 });
 test('uma lista não confirma a seleção manual e não pode apagar o histórico padrão', async () => {
   const w = worker();
-  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:[]}, {}, resolve));
+  const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:[]}, popupSender, resolve));
   assert.equal(response.ok, false);
   assert.equal(w.calls.length, 0);
   assert.equal(w.state.lastClearTime, undefined);
@@ -238,7 +239,7 @@ test('snapshot manual aplica as novas exceções e preserva listas armazenadas q
     const w=worker({excludedCacheSites:['stored-cache.example'],excludedLocalStorageSites:['stored-local.example']});
     const settings={...defaults,clearCache:true,clearLocalStorage:true};
     if(includeLists) Object.assign(settings,{excludedCacheSites:['manual-cache.example'],excludedLocalStorageSites:['manual-local.example']});
-    const response=await new Promise(resolve=>w.listeners.message({action:'clearNow',settings},{},resolve));
+    const response=await new Promise(resolve=>w.listeners.message({action:'clearNow',settings},popupSender,resolve));
     assert.equal(response.ok,true);
     assert.deepEqual(plain(w.calls.find(call=>call.data.cache).options.excludeOrigins),[`http://${includeLists?'manual':'stored'}-cache.example`,`https://${includeLists?'manual':'stored'}-cache.example`]);
     assert.deepEqual(plain(w.calls.find(call=>call.data.localStorage).options.excludeOrigins),[`http://${includeLists?'manual':'stored'}-local.example`,`https://${includeLists?'manual':'stored'}-local.example`]);
@@ -291,14 +292,14 @@ test('modo corrompido e listas de inclusão inválidas interrompem antes da prim
 test('snapshot confirmado usa inclusão mesmo quando a configuração armazenada é de exclusão',async()=>{
   const w=worker({excludedSites:['keep.example']});
   const settings={clearHistory:false,clearCookies:true,cookieCleanupMode:'include',includedSites:['target.example']};
-  const response=await new Promise(resolve=>w.listeners.message({action:'clearNow',settings},{},resolve));
+  const response=await new Promise(resolve=>w.listeners.message({action:'clearNow',settings},popupSender,resolve));
   assert.equal(response.cleared,true);
   assert.deepEqual(plain(w.calls),[{method:'removeCookies',options:{since:0,origins:['http://target.example','https://target.example']}}]);
 });
 
 test('popup antigo que omite o modo não amplia uma inclusão já armazenada',async()=>{
   const w=worker({cookieCleanupMode:'include',includedSites:['target.example']});
-  const response=await new Promise(resolve=>w.listeners.message({action:'clearNow',settings:{clearHistory:false,clearCookies:true,excludedSites:[]}},{},resolve));
+  const response=await new Promise(resolve=>w.listeners.message({action:'clearNow',settings:{clearHistory:false,clearCookies:true,excludedSites:[]}},popupSender,resolve));
   assert.equal(response.cleared,true);
   assert.deepEqual(plain(w.calls[0].options),{since:0,origins:['http://target.example','https://target.example']});
 });
@@ -347,7 +348,7 @@ test('prévia desatualizada exige outra confirmação antes de qualquer chamada 
   const expectedPlan = R.cleanupPlanToken(R.cleanupSteps(initial));
   const w = worker({...initial, excludedSites: ['new.example']});
   const result = await new Promise(resolve =>
-    w.listeners.message({action: 'clearNow', settings: initial, expectedPlan}, {}, resolve));
+    w.listeners.message({action: 'clearNow', settings: initial, expectedPlan}, popupSender, resolve));
   assert.equal(result.ok, false);
   assert.equal(result.error, 'CleanupSettingsChanged');
   assert.equal(w.calls.length, 0);
@@ -447,4 +448,21 @@ test('aviso pendente não atrasa a limpeza nem confirma o recibo seguinte', asyn
   unblock();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(w.state.pendingClearNotification.id,'next');
+});
+
+test('somente o popup desta extensão pode solicitar limpeza ou alterar a automação', async () => {
+  const w = worker();
+  await w.context.SuperModuleHost.ready;
+  const invalid = [undefined, {}, {id:'test'}, {id:'other', url:popupSender.url},
+    {id:'test',url:'https://site.example/'}, {id:'test',url:'chrome-extension://test/newtab/index.html'},
+    {id:'test',url:'chrome-extension://test/popup.html.other'}];
+  for (const sender of invalid) for (const action of ['pause','resume','clearNow','setCleanupNotifications']) {
+    const accepted = w.listeners.message({action, settings:defaults, value:false}, sender, () => assert.fail('unexpected response'));
+    assert.equal(accepted, undefined);
+  }
+  assert.equal(w.calls.length,0);
+  const result = await new Promise(resolve => w.listeners.message(
+    {action:'setCleanupNotifications', value:false}, {...popupSender,url:popupSender.url+'#modules'}, resolve));
+  assert.equal(result.ok, true);
+  assert.equal(w.state.cleanupNotifications, false);
 });

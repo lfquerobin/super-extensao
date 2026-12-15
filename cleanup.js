@@ -217,27 +217,13 @@ const SuperCleanup = (() => {
     const items = new Map(report.items.map((item) => [item.type, item]));
     for (const step of steps) items.get(step.type).status = "pending";
     await local.set({ activeCleanupReport: report });
-    if (expectedPlan !== undefined || trigger !== "manual") {
-      const planned = expectedPlan ?? ClearRules.cleanupPlanToken(steps);
-      const latest = await local.get(DEFAULT_SETTINGS);
-      let latestPlan;
-      try {
-        latestPlan = ClearRules.cleanupPlanToken(ClearRules.cleanupSteps(latest));
-      } catch {
-        /* Invalid rules also require a fresh confirmation. */
-      }
-      if (latestPlan !== planned || (trigger !== "manual" && (!latest.enabled || latest.paused))) {
-        await local.set({ activeCleanupReport: null });
-        throw Error("CleanupSettingsChanged");
-      }
-    }
-    if (
-      !SuperModuleHost.isEnabled("cleanup") ||
-      (trigger === "exit" && (await chrome.windows.getAll()).length)
-    ) {
-      await local.set({ activeCleanupReport: null });
-      return skip;
-    }
+    // Legacy manual requests use the popup snapshot. All other plans must still
+    // match the saved filters at each irreversible browser call.
+    const planned = expectedPlan ?? (trigger === "manual" ? undefined : ClearRules.cleanupPlanToken(steps));
+    const checks = {
+      ...ClearRules.filterDefaults(), ...selection,
+      [moduleKey]: true, enabled: true, paused: false,
+    };
     for (const step of steps) {
       const item = items.get(step.type);
       item.status = "running";
@@ -246,8 +232,20 @@ const SuperCleanup = (() => {
       await local.set({ activeCleanupReport: report });
       // Desativar o módulo pode iniciar a parada enquanto uma etapa anterior
       // ainda está no navegador. Confira os dois estados após o último await.
-      const current = await local.get({ [moduleKey]: true, enabled: true, paused: false });
+      const [current, windows] = await Promise.all([
+        local.get(checks),
+        trigger === "exit" ? chrome.windows.getAll() : [],
+      ]);
+      let changed = false;
+      if (planned !== undefined) {
+        try {
+          changed = ClearRules.cleanupPlanToken(ClearRules.cleanupSteps(current)) !== planned;
+        } catch {
+          changed = true;
+        }
+      }
       if (
+        changed || windows.length ||
         !SuperModuleHost.isEnabled("cleanup") ||
         current[moduleKey] !== true ||
         (trigger !== "manual" && (current.enabled !== true || current.paused))
@@ -262,6 +260,7 @@ const SuperCleanup = (() => {
           report.finishedAt = Date.now();
           await finishCleanupReport(report, reports);
         }
+        if (changed && (trigger === "manual" || step === steps[0])) throw Error("CleanupSettingsChanged");
         return skip;
       }
       try {
@@ -467,8 +466,11 @@ const SuperCleanup = (() => {
   });
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    if (sender?.id && sender.id !== chrome.runtime.id) return;
     if (!["pause", "resume", "clearNow", "setCleanupNotifications"].includes(msg?.action)) return;
+    // Content scripts also carry our runtime ID. Only the options/popup document
+    // may request cleanup or change its automation settings.
+    if (!sender?.id || sender.id !== chrome.runtime.id || typeof sender.url !== "string" ||
+        sender.url.split(/[?#]/, 1)[0] !== chrome.runtime.getURL("popup.html")) return;
     void SuperModuleHost.ready
       .then(() => {
         if (!SuperModuleHost.isEnabled("cleanup")) {

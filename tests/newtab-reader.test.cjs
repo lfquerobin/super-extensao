@@ -1,0 +1,74 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const load = require('./helpers/load-ts.cjs');
+const { JSDOM } = require('jsdom');
+const file = 'newtab/src/plugins/widgets/bookmarkMap/reading.ts';
+const { textCounts, readingPace, nextStop } = load(file);
+
+test('count readable text with normalized spaces and Unicode characters', () => {
+  const result = textCounts({innerText: ' Ação   e\n paz 🌱 ', textContent:'wrong'});
+  assert.equal(result.words, 3);
+  assert.equal(result.characters, 12);
+  assert.equal(textCounts({textContent:''}).words,0);
+});
+
+test('reading estimate excludes restoration, idle time and hidden tabs, and ends at 100%', () => {
+  const pace = readingPace();
+  const sample = (y, time, visible = true) => pace(y,1000,300,time,visible);
+  assert.equal(sample(300,0).remaining, undefined);
+  assert.equal(sample(310,1000).remaining, undefined);
+  assert.equal(sample(410,11000).remaining, 1);
+  assert.equal(sample(425,80000).remaining, 1);
+  assert.equal(sample(425,81000,false).percent, 42);
+  assert.equal(sample(430,150000).remaining, 1);
+  assert.equal(sample(1000,151000).percent, 100);
+  assert.equal(sample(1000,152000).remaining, undefined);
+  assert.equal(pace(0,0,300,160000).percent,100);
+});
+
+test('paragraph stops skip rounding noise and respect both ends', () => {
+  const stops = [0,75,200,450];
+  assert.equal(nextStop(stops,75.2,-1,370),0);
+  assert.equal(nextStop(stops,74.9,1,370),200);
+  assert.equal(nextStop(stops,370,-1,370),200);
+  assert.equal(nextStop(stops,0,-1,370),0);
+});
+
+test('smooth steps accumulate, change direction, preserve zoom and release listeners', () => {
+  const dom = new JSDOM('<div><article><p>A</p><p>B</p><p>C</p></article></div>');
+  const w = dom.window, view = w.document.querySelector('div'), article = view.firstElementChild;
+  Object.defineProperties(view, {clientHeight:{value:300},scrollHeight:{value:1000}});
+  [...article.children].forEach((el,i) => el.getBoundingClientRect = () => ({top:[24,115,294][i]-view.scrollTop}));
+  let id=0;
+  const frames=new Map();
+  const {wheelReading}=load(file,{
+    requestAnimationFrame(fn){ frames.set(++id,fn);return id; },
+    cancelAnimationFrame(key){frames.delete(key);},
+    ResizeObserver:class{observe(){} disconnect(){}}
+  });
+  function frame(time){const queue=[...frames.values()];frames.clear();queue.forEach(fn=>fn(time))}
+  function wheel(deltaY,options={}){
+    const event=new w.WheelEvent('wheel',{cancelable:true,deltaY,...options});
+    view.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  const stop=wheelReading(view,article,'line',36);
+  assert.equal(wheel(100,{ctrlKey:true}),false);
+  assert.equal(wheel(3,{deltaMode:1}),true);
+  frame(0);frame(45);
+  assert.ok(view.scrollTop>0 && view.scrollTop<36);
+  wheel(120);frame(60);frame(250);
+  assert.equal(view.scrollTop,72);
+  wheel(-120);frame(300);frame(480);
+  assert.equal(view.scrollTop,36);
+  stop();
+  assert.equal(wheel(100),false);
+  const release=wheelReading(view,article,'paragraph',36);
+  wheel(120);frame(500);frame(600);
+  assert.ok(view.scrollTop>36 && view.scrollTop<91);
+  frame(800);assert.equal(view.scrollTop,91);
+  wheel(120);frame(900);frame(1200);assert.equal(view.scrollTop,270);
+  wheel(-120);frame(1400);frame(1800);assert.equal(view.scrollTop,91);
+  wheel(100);release();assert.equal(frames.size,0);
+  dom.window.close();
+});

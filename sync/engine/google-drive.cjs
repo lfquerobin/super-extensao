@@ -1,5 +1,6 @@
 // Google Drive connector. Credentials stay in memory.
 const { LIMITS, fail } = require("./tree.cjs");
+const { driveChecksum } = require("./drive-checksum.cjs");
 const API = "https://www.googleapis.com/drive/v3/files";
 const CONSISTENCY_RETRY_DELAYS = [250, 750, 1500];
 function remoteFileChanged(stage) {
@@ -89,7 +90,7 @@ class GoogleDriveReader {
           fail("SyncFileTooLarge");
         return text;
       }
-      const decoder = new TextDecoder(),
+      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: stage === "download" }),
         parts = [];
       let size = 0;
       try {
@@ -128,7 +129,10 @@ class GoogleDriveReader {
   }
   async json(url, options) {
     try {
-      return JSON.parse(await this.request(url, options));
+      const value = JSON.parse(await this.request(url, options));
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        fail("SyncInvalidResponse");
+      return value;
     } catch (error) {
       if (error.code) throw error;
       fail("SyncInvalidResponse");
@@ -201,7 +205,10 @@ class GoogleDriveReader {
     if (!files.length) return { exists: false, content: null };
     const file = files[0];
     if (
-      typeof file.id !== "string" ||
+      !file || typeof file.id !== "string" ||
+      file.name !== name ||
+      (file.md5Checksum !== undefined && (typeof file.md5Checksum !== "string" ||
+        !/^[a-f0-9]{32}$/i.test(file.md5Checksum))) ||
       !file.id ||
       !file.version ||
       !/^\d+$/.test(String(file.size))
@@ -210,10 +217,13 @@ class GoogleDriveReader {
     if (Number(file.size) > LIMITS.bytes) fail("SyncFileTooLarge");
     const url = API + "/" + encodeURIComponent(file.id);
     const content = await this.request(url + "?alt=media", { headers });
-    if (new TextEncoder().encode(content).length !== Number(file.size))
+    const bytes = new TextEncoder().encode(content);
+    if (bytes.length !== Number(file.size) ||
+        (file.md5Checksum && driveChecksum(bytes) !== file.md5Checksum.toLowerCase()))
       remoteFileChanged("download");
     const after = await this.json(url + "?fields=" + fields, { headers });
     if (
+      after.id !== file.id || after.name !== file.name ||
       String(after.version) !== String(file.version) ||
       String(after.size) !== String(file.size) ||
       after.md5Checksum !== file.md5Checksum
@@ -246,7 +256,7 @@ class GoogleDriveClient extends GoogleDriveReader {
         { headers }
       );
       if (
-        !meta.etag ||
+        meta.id !== file.id || !meta.etag ||
         !meta.md5Checksum ||
         meta.md5Checksum !== file.md5Checksum ||
         String(meta.fileSize) !== String(file.size)
@@ -331,7 +341,7 @@ GoogleDriveClient.prototype.acquireLease = async function (file, owner) {
     if (!Number.isFinite(time) || Date.now() - time < 15 * 60 * 1000)
       fail("SyncRemoteLocked");
   }
-  if (!meta.etag) fail("SyncWritePrecondition");
+  if (meta.id !== file.id || !meta.etag) fail("SyncWritePrecondition");
   const next = properties
     .filter(
       (item) =>
@@ -383,7 +393,7 @@ GoogleDriveClient.prototype.releaseLease = async function () {
       headers: cleanup.headers,
     });
     if (
-      !meta.etag ||
+      meta.id !== lease.id || !meta.etag ||
       !(meta.properties || []).some(
         (item) =>
           item.key === "superSyncOwner" &&

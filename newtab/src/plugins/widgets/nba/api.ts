@@ -31,6 +31,8 @@ export function valid(game: Game) {
     !!game?.period &&
     typeof game.hTeam?.triCode === "string" &&
     typeof game.vTeam?.triCode === "string" &&
+    (game.hTeam.logo == null || typeof game.hTeam.logo === "string") &&
+    (game.vTeam.logo == null || typeof game.vTeam.logo === "string") &&
     Number.isFinite(game.period.current)
   );
 }

@@ -142,6 +142,10 @@ const importType = () => Object.hasOwn(EXCEPTION_LISTS, $("importTarget").value)
 const CLEANUP_TABS = ["cleanup", "exceptions", "cache", "local-storage", "bookmarks"];
 const NAV_TABS = [...CLEANUP_TABS, "autoplay", "tabs", "sync", "vpn", "modules"];
 let lastCleanupTab = "cleanup";
+const saveView = SuperAutoSave.createAutoSave({
+  write: popupView => chrome.storage.local.set({popupView}),
+  onState: state => { if (state.error && !state.saving) showError(state.error); },
+});
 function activateTab(tab, persist = true) {
   if (!NAV_TABS.includes(tab)) tab = "cleanup";
   const module = CLEANUP_TABS.includes(tab) ? 'cleanup' : tab;
@@ -168,7 +172,7 @@ function activateTab(tab, persist = true) {
     dismissPreferenceSuccess?.();
     document.querySelector("body > main").scrollTop = 0;
   }
-  if (persist) chrome.storage.local.set({popupView:{tab, lastCleanupTab}}).catch(showError);
+  if (persist) void saveView.set({tab, lastCleanupTab});
   document.dispatchEvent(new CustomEvent("super-extension:panel-selected", {detail:tab}));
 }
 function refreshPresets() {

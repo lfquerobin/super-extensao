@@ -51,7 +51,8 @@ export async function forecast(data: Data, signal?: AbortSignal): Promise<Cache>
       temperature: hourly.temperature_2m[i],
       apparentTemperature: hourly.apparent_temperature[i],
     };
-    if (!Number.isFinite(seconds) || !Object.values(row).every(Number.isFinite))
+    if (!Number.isFinite(seconds) || !Object.values(row).every(Number.isFinite)
+      || row.humidity < 0 || row.humidity > 100)
       throw Error("InvalidForecast");
     return row;
   });

@@ -6,7 +6,7 @@ const { inspectGoogleDriveProfile } = require('../sync/engine/index.cjs');
 const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<xbel><folder id="1"><title>Estudos &amp; trabalho</title><bookmark id="2" href="https://example.com/?a=1&amp;b=2"><title>Favorito</title></bookmark></folder></xbel>';
 const profile = { type: 'google-drive', refreshToken: 'private-refresh', bookmark_file: "Luiz's bookmarks.xbel", localRoot: '5' };
 const oauth = { googleClientId: 'client', googleClientSecret: 'private-secret' };
-const metadata = { id: 'file-id', name: profile.bookmark_file, size: String(Buffer.byteLength(xml)), version: '7', md5Checksum: 'checksum' };
+const metadata = { id: 'file-id', name: profile.bookmark_file, size: String(Buffer.byteLength(xml)), version: '7', md5Checksum: require("node:crypto").createHash("md5").update(xml).digest("hex") };
 const browserRoot = { id: '5', title: 'Minha pasta', children: [{ id: '6', title: 'Estudos & trabalho', children: [{ id: '7', title: 'Favorito', url: 'https://example.com/?a=1&b=2' }] }] };
 function fixture(options = {}) {
   const calls = [];
@@ -178,4 +178,32 @@ test('network diagnostics identify the failing stage without exposing exception 
 test('HTTP failures retain their numeric status and failing stage', async () => {
   const f = fixture({ fetch: async () => new Response('private', { status: 503 }) });
   await assert.rejects(() => f.reader.read('bookmarks.xbel'), error => error.code === 'SyncGoogleRequestFailed' && error.status === 503 && error.requestStage === 'oauth');
+});
+
+test('Drive checksums match independent digests including partial blocks and byte offsets', () => {
+  const {driveChecksum} = require('../sync/engine/drive-checksum.cjs');
+  const {createHash} = require('node:crypto');
+  for (const length of [0,1,55,56,57,63,64,65,119,120,127,128,129,65537]) {
+    const bytes = Buffer.alloc(length + 7, 0xa3).subarray(7);
+    assert.equal(driveChecksum(bytes), createHash('md5').update(bytes).digest('hex'));
+  }
+});
+
+test('Drive rejects null responses and metadata for a different file or different bytes', async () => {
+  const empty = fixture({fetch: async () => Response.json(null)});
+  await assert.rejects(empty.reader.read(profile.bookmark_file), {code:'SyncInvalidResponse'});
+  const changed = xml.replace('Favorito','Alterado');
+  assert.equal(Buffer.byteLength(changed), Number(metadata.size));
+  for (const mismatch of ['content','id']) {
+    let listings = 0;
+    const f = fixture({fetch: async url => {
+      if (url.includes('oauth2.googleapis.com')) return Response.json({access_token:'fake'});
+      if (url.includes('alt=media')) return new Response(mismatch === 'content' && listings === 1 ? changed : xml);
+      if (url.includes('/file-id?')) return Response.json(mismatch === 'id' && listings === 1 ? {...metadata,id:'different'} : metadata);
+      listings++;
+      return Response.json({files:[metadata]});
+    }});
+    assert.equal((await f.reader.read(profile.bookmark_file)).content,xml);
+    assert.equal(listings,2);
+  }
 });

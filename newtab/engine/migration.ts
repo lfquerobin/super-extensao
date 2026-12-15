@@ -34,45 +34,41 @@ async function performMigration(
   ports: LegacyPorts,
 ): Promise<void> {
   const previous = await ports.read();
-  if (!previous) return;
-  if (
-    [...db.cache.keys()].some(
-      (key) =>
-        key === "background" ||
-        key.startsWith("widget/") ||
-        key.startsWith("data/"),
-    )
-  ) {
+  const resuming = DB.get(db, "pendingLegacyCache") === true;
+  if (!previous) {
+    if (resuming) DB.del(db, "pendingLegacyCache");
+    return;
+  }
+  const hasLayout = () => [...db.cache.keys()].some(
+    key => key === "background" || key.startsWith("widget/") || key.startsWith("data/"),
+  );
+  if (hasLayout() && !resuming) {
     await configSession.flush();
     return;
   }
   const oldCache = await ports.readCache?.();
-  // A user edit or another initializer may have populated the layout while the cache was read.
-  if (
-    [...db.cache.keys()].some(
-      (key) =>
-        key === "background" ||
-        key.startsWith("widget/") ||
-        key.startsWith("data/"),
-    )
-  )
-    return;
-  load(previous);
-  if (oldCache)
-    for (const id of usedIds(db))
-      if (Object.prototype.hasOwnProperty.call(oldCache, id))
-        DB.put(cache, id, oldCache[id]);
-  clearDangling(db, cache);
+  if (resuming) {
+    // A reset or import while reading the old cache supersedes this migration.
+    if (!DB.get(db, "pendingLegacyCache") || !hasLayout()) return;
+    if (!oldCache) throw Error("Cannot migrate cached images");
+  } else {
+    if (hasLayout()) return;
+    load(previous);
+    if (oldCache) DB.put(db, "pendingLegacyCache", true);
+  }
+  const imageIds = oldCache
+    ? [...usedIds(db)].filter(id => Object.prototype.hasOwnProperty.call(oldCache, id))
+    : [];
+  if (oldCache) {
+    for (const id of imageIds)
+      if (DB.get(cache, id) === undefined) DB.put(cache, id, oldCache[id]);
+  }
+  if (!resuming) clearDangling(db, cache);
   await configSession.flush();
   if (cacheSession) await cacheSession.flush();
-  else if (
-    oldCache &&
-    [...usedIds(db)].some((id) =>
-      Object.prototype.hasOwnProperty.call(oldCache, id),
-    )
-  )
-    throw Error("Cannot migrate cached images");
+  else if (imageIds.length) throw Error("Cannot migrate cached images");
   await ports.remove();
+  if (oldCache) DB.del(db, "pendingLegacyCache");
 }
 
 const migrations = new WeakMap<DB.Database<State>, Promise<void>>();

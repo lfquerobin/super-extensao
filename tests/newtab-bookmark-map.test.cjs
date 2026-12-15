@@ -295,6 +295,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(".gh-reader article h1").textContent, "Chapter");
     assert.match(query(".gh-reader .footnotes").textContent, /Note/);
     assert.equal(query(".gh-reader script"), null);
+    assert.match(query(".gh-stats").textContent, /words/);
+    assert.match(query(".gh-stats").textContent, /characters/);
+    const preferences = () => query('.gh-reader [aria-label="Reading preferences"]');
+    await act(async () => preferences().click());
+    const scrollStep = () => query('.gh-options [aria-label="Mouse wheel"]');
+    assert.equal(scrollStep().value, "line");
+    await act(async () => {
+      scrollStep().value = "paragraph";
+      Simulate.change(scrollStep());
+    });
+    assert.equal(JSON.parse(w.localStorage.getItem("bm.github.style")).step, "paragraph");
+    await act(async () => preferences().click());
     assert.equal(requests.length, 2);
     assert.ok(requests.every(({ url, options }) => url.startsWith("https://api.github.com/repos/user/book/git/") &&
       options.headers.Authorization === "Bearer test-secret"));
@@ -302,6 +314,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(!JSON.stringify(w.localStorage).includes("test-secret"));
     await act(async () => query(".gh-reader footer button:last-child").click());
     assert.equal(query(".gh-reader strong").lastChild.textContent, "10.md");
+    await act(async () => preferences().click());
+    assert.equal(scrollStep().value, "paragraph");
+    await act(async () => preferences().click());
     await backToMap();
     await act(async () => query(".bm-search-trigger").click());
     await act(async () => {

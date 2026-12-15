@@ -72,21 +72,29 @@ function nextOperation(journal, current, settingsStorage) {
       Object.entries(journal.mapping).map(([local, remote]) => [remote, local])
     );
   inverse[ROOT] = current.id;
+  // Index this snapshot only. The next operation reads a fresh tree.
+  const byId = new Map(), parentById = new Map();
+  function visit(node, owner) {
+    byId.set(String(node.id), node);
+    if (owner) parentById.set(String(node.id), owner);
+    for (const child of node.children || []) visit(child, node);
+  }
+  visit(current);
   const queue = (folder) => {
     for (const item of folder.children || []) {
       const localId = inverse[item.id],
         desiredParent = inverse[target.nodes[item.id].parent];
       if (!desiredParent) fail("SyncInvalidIds");
-      const node = localId && find(current, localId);
+      const node = localId && byId.get(String(localId));
       if (current.id === "0" && desiredParent === "0" &&
-          (!node || node.kind !== "folder" || parent(current, localId)?.id !== "0" || node.title !== item.title))
+          (!node || node.kind !== "folder" || parentById.get(localId)?.id !== "0" || node.title !== item.title))
         fail("SyncRootLayoutChanged");
       if (!node)
         return {
           type: "create",
           canonical: item.id,
           parentId: desiredParent,
-          index: find(current, desiredParent).children.length,
+          index: byId.get(String(desiredParent)).children.length,
           item: {
             kind: item.kind,
             title: item.title,
@@ -94,7 +102,7 @@ function nextOperation(journal, current, settingsStorage) {
           },
         };
       if (node.kind !== item.kind) fail("SyncInvalidIds");
-      const oldParent = parent(current, localId);
+      const oldParent = parentById.get(localId);
       if (oldParent.id !== desiredParent)
         return { type: "move", id: localId, parentId: desiredParent, index: 0 };
       const details = {};
@@ -127,7 +135,7 @@ function nextOperation(journal, current, settingsStorage) {
   const removal = extras(current);
   if (removal) return removal;
   for (const [folder, ids] of Object.entries(target.order)) {
-    const actual = find(current, inverse[folder]);
+    const actual = byId.get(String(inverse[folder]));
     if (current.id === "0" && folder === ROOT) continue;
     for (let position = 0; position < ids.length; position++) {
       const localId = inverse[ids[position]];
@@ -227,15 +235,29 @@ async function apply({
       await save(journal);
     }
     check();
-    attempted=true;
     await validate();
+    check();
+    // Persisting the plan and verifying the account are asynchronous. Never
+    // apply an operation to a snapshot that changed while those calls ran.
+    if (journal.pending.type !== "settings") {
+      const fresh = await read(bookmarks, journal.root, settingsStorage);
+      check();
+      if (!same(fresh, journal.expectedLocal)) {
+        journal.pending = null;
+        await save(journal);
+        fail("SyncRecoveryConflict");
+      }
+    }
+    attempted=true;
     try {
       const op = journal.pending;
       if (op.type === "settings") {
         await mapSettings.withLocalLock(op, async () => {
           check();
           await validate();
+          check();
           const before = await read(bookmarks, journal.root, settingsStorage);
+          check();
           if (!same(before, journal.expectedLocal)) {
             journal.pending = null;
             await save(journal);

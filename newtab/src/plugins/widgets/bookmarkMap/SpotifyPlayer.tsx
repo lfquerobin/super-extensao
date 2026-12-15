@@ -195,32 +195,55 @@ function previewImage(track?: SpotifyTrack): string | undefined {
   } catch { return; }
 }
 
+const pendingArtwork = new Set<string>();
+
+async function cacheArtwork(session: string, artwork: string) {
+  const current = () => {
+    const latest = JSON.parse(localStorage.getItem(previewKey) || "null");
+    return latest?.session === session && latest.track?.artwork === artwork;
+  };
+  if (!current() || localStorage.getItem(imageKey + ".url") === artwork) return;
+  const response = await fetch(artwork, { cache: "force-cache", credentials: "omit", referrerPolicy: "no-referrer" });
+  if (!response.ok) return;
+  const blob = await response.blob();
+  if (blob.size > 1500000 || !/^image\/(jpeg|png|webp|avif)$/.test(blob.type)) return;
+  const image = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reader.onabort = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  if (!current()) return;
+  localStorage.setItem(imageKey, image);
+  localStorage.setItem(imageKey + ".url", artwork);
+}
+
 async function savePreview(settings: SpotifySettings, track: SpotifyTrack | null, started: number) {
   try {
-    const previous = JSON.parse(localStorage.getItem(previewKey) || "null");
-    if (previous?.started > started) return;
-    const sameAlbum = track?.artwork && previous?.session === settings.session
-      && previous.track?.artwork === track.artwork;
+    let previous;
+    try { previous = JSON.parse(localStorage.getItem(previewKey) || "null"); }
+    catch { /* Replace an unreadable preview with the live result. */ }
+    if (previous?.session === settings.session && previous.started > started) return;
+    const artwork = track?.artwork;
+    const sameAlbum = artwork && previous?.session === settings.session && previous.track?.artwork === artwork;
     if (!sameAlbum) {
       localStorage.removeItem(imageKey + ".url");
       localStorage.removeItem(imageKey);
     }
     localStorage.setItem(previewKey, JSON.stringify({ session: settings.session, started, track }));
-    if (!track?.artwork || (sameAlbum && localStorage.getItem(imageKey + ".url") === track.artwork)) return;
-    const response = await fetch(track.artwork, { cache: "force-cache", credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!response.ok) return;
-    const blob = await response.blob();
-    if (blob.size > 1500000 || !/^image\/(jpeg|png|webp|avif)$/.test(blob.type)) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const latest = JSON.parse(localStorage.getItem(previewKey) || "null");
-        if (latest?.session !== settings.session || latest.track?.artwork !== track.artwork) return;
-        localStorage.setItem(imageKey, String(reader.result));
-        localStorage.setItem(imageKey + ".url", track.artwork);
-      } catch { /* Storage is optional. */ }
-    };
-    reader.readAsDataURL(blob);
+    if (!artwork || (sameAlbum && localStorage.getItem(imageKey + ".url") === artwork)) return;
+    // Coalesce concurrent updates here and recheck the cache after another tab releases the lock.
+    const key = settings.session + ":" + artwork;
+    if (pendingArtwork.has(key)) return;
+    pendingArtwork.add(key);
+    try {
+      const load = () => cacheArtwork(settings.session, artwork);
+      const locks = (globalThis.navigator as Navigator & {
+        locks?: { request(name: string, action: () => Promise<void>): Promise<void> };
+      })?.locks;
+      if (locks) await locks.request(imageKey, load);
+      else await load();
+    } finally { pendingArtwork.delete(key); }
   } catch { /* Playback also works without storage or a cached image. */ }
 }
 

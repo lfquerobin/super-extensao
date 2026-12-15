@@ -453,6 +453,26 @@ template {
 .gh-page :is(td,th) { padding: .3em .6em; border: 1px solid; }
 .gh-page .footnotes { font-size: .85em; }
 
+.gh-reader footer { width: 100%; box-sizing: border-box; }
+.gh-reader footer .gh-stats {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  flex: 1 0 100%; gap: 4px 14px; color: var(--muted); font-size: 12px;
+}
+.gh-reader .gh-stats progress {
+  display: block; width: 100%; height: 3px; appearance: none; border: none;
+  border-radius: 2px; background: var(--line); overflow: hidden;
+}
+.gh-stats progress::-webkit-progress-bar { background: var(--line); }
+.gh-stats progress::-webkit-progress-value { background: var(--accent); }
+.gh-reader footer .gh-stats span { flex: none; min-width: 0; }
+.gh-stats b { color: var(--accent); }
+.gh-stats .gh-eta { color: var(--text); }
+.gh-reader .gh-page { scroll-behavior: auto; }
+@media (max-width: 520px) {
+  .gh-reader footer .gh-stats { gap: 3px 8px; font-size: 11px; }
+  .gh-reader footer .gh-eta { width: 100%; }
+}
+
 .bm-trigger {
   display: inline-grid;
   place-items: center;

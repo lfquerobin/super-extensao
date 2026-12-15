@@ -41,10 +41,12 @@ export function decode(input: unknown): Partial<State> {
   safeJson(input);
   if (JSON.stringify(input).length > 2 * 1024 * 1024) fail();
   const source = JSON.parse(JSON.stringify(input)) as Record<string, any>;
+  if (source.version > 3)
+    throw new TypeError("This backup requires a newer version of the extension.");
   let result: Record<string, any>;
   if (source.dashboard && (source.version === undefined || source.version === 1)) {
     result = legacyLayout(source);
-  } else if ("backgrounds" in source) {
+  } else if ("backgrounds" in source && (source.version === undefined || source.version === 2)) {
     if (
       !Array.isArray(source.backgrounds) ||
       !Array.isArray(source.widgets) ||
@@ -73,8 +75,6 @@ export function decode(input: unknown): Partial<State> {
       result["data/" + key] = value;
     if (source.locale) result.locale = source.locale;
   } else {
-    if (source.version > 3)
-      throw new TypeError("This backup requires a newer version of the extension.");
     if (source.version !== 3) throw new TypeError("This settings version is unsupported.");
     delete source.version;
     result = source;
@@ -85,6 +85,7 @@ export function decode(input: unknown): Partial<State> {
       if (value === null) continue;
       identity(value, "widget");
       if (
+        value.id === result.background.id ||
         key !== "widget/" + value.id ||
         !Number.isInteger(value.order) ||
         value.order < 0 ||

@@ -60,12 +60,14 @@ export function settings(
         to >= current.length
       )
         throw new RangeError("Invalid widget order");
+      if (from === to) return;
       current.splice(to, 0, current.splice(from, 1)[0]);
-      DB.atomic(db, (draft) =>
-        current.forEach((widget, order) =>
-          DB.put(draft, `widget/${widget.id}`, { ...widget, order }),
-        ),
-      );
+      DB.atomic(db, (draft) => {
+        current.forEach((widget, order) => {
+          if (widget.order !== order)
+            DB.put(draft, `widget/${widget.id}`, { ...widget, order });
+        });
+      });
     },
     setWidgetDisplay(value: string, display: Partial<WidgetDisplay>) {
       const current = DB.get(db, `widget/${value}`);
@@ -84,10 +86,9 @@ export function settings(
       DB.replace(cache);
     },
     exportStore() {
-      return JSON.stringify({
-        ...Object.fromEntries(DB.prefix(db, "")),
-        version: 3,
-      });
+      const snapshot = Object.fromEntries(DB.prefix(db, ""));
+      delete snapshot.pendingLegacyCache;
+      return JSON.stringify({ ...snapshot, version: 3 });
     },
     resetStore() {
       DB.replace(db);

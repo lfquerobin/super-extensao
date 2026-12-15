@@ -33,13 +33,28 @@ export async function readProviderKey(provider: Provider): Promise<string> {
   if (!key || key === "undefined") throw new ProviderError("key");
   return key;
 }
-// Both provider keys share one storage record. Serialize its read/modify/write.
+// One shared record, one origin-wide lock. Keep the local queue ordered even on failure.
+type ProviderLocks = { request(name: string, write: () => Promise<void>): Promise<void> };
 let providerWrites: Promise<void> = Promise.resolve();
 export function saveProviderKey(provider: Provider, key: string): Promise<void> {
+  const value = key.trim();
+  const write = async () => {
+    const values = (await browser.storage.local.get(providerKey))[providerKey] || {};
+    await browser.storage.local.set({ [providerKey]: { ...values, [provider]: value } });
+  };
   const pending = providerWrites.then(async () => {
     try {
-      const values = (await browser.storage.local.get(providerKey))[providerKey] || {};
-      await browser.storage.local.set({ [providerKey]: { ...values, [provider]: key.trim() } });
+      const locks = typeof navigator !== "undefined" && (navigator as Navigator & { locks?: ProviderLocks }).locks;
+      if (locks) {
+        await locks.request(providerKey, write);
+        return;
+      }
+      // If Web Locks are unavailable, retry a lost update once using a fresh snapshot.
+      await write();
+      if (await storedKey(provider) !== value) {
+        await write();
+        if (await storedKey(provider) !== value) throw new ProviderError("settings");
+      }
     } catch {
       throw new ProviderError("settings");
     }

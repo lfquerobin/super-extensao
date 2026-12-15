@@ -1,5 +1,7 @@
 const {decode} = require("./crypto.cjs");
 const {assertSupportedProvider} = require("../providers.cjs");
+// Created in memory by the backup importer. Never trust a profile ID from a file.
+const importId = Symbol("importId");
 const accounts = "superSync:accounts", locked = "superSync:accountsLocked";
 const key = (id,name) => "superSync:bookmarks["+id+"]."+name;
 const defaults = {enabled:false, syncIntervalEnabled:false, syncInterval:15, syncOnStartupEnabled:false, strategy:"default",
@@ -46,18 +48,28 @@ function profileStore(area) {
   function create(data) {
     assertSupportedProvider(data.type);
     return mutate(all=>{
-      const id=crypto.randomUUID();
-      all[id]=normalize(data);
+      const { [importId]: reserved, ...fields } = data;
+      const id=reserved || crypto.randomUUID();
+      // A previous attempt can have persisted even if its response was lost.
+      if (!Object.hasOwn(all,id)) all[id]=normalize(fields);
       return id;
     });
   }
   async function reset(id) {
     await area.remove(["cache","mappings","continuation"].map(name=>key(id,name)));
   }
-  async function remove(id) {
-    await mutate(all=>{ delete all[id]; });
-    await reset(id);
-    await area.remove(["superSync:engine["+id+"]"]);
+  function remove(id) {
+    return exclusive(async()=>{
+      if (await lock()) throw Error("SyncProfilesLocked");
+      const all=await read();
+      delete all[id];
+      const keys=["cache","mappings","continuation"].map(name=>key(id,name));
+      keys.push("superSync:engine["+id+"]");
+      // Clear the contents in the same write as the account. A failure in
+      // the subsequent key cleanup can only leave empty placeholders.
+      await area.set({[accounts]:JSON.stringify(all), ...Object.fromEntries(keys.map(k=>[k,null]))});
+      await area.remove(keys);
+    });
   }
   function unlock(password) {
     return exclusive(async()=>{
@@ -89,4 +101,4 @@ function profileStore(area) {
   }
   return {read,patch,legacy,create,reset,remove,unlock,lock};
 }
-module.exports = {profileStore,normalize};
+module.exports = {profileStore,normalize,importId};

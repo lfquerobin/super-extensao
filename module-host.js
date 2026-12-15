@@ -114,13 +114,19 @@
     const next = {...values, [id]:value}, undo = [];
     const alarms = await api.alarms.getAll();
     const badge = await api.action.getBadgeText?.({}) || '';
-    let clearedBadge = false;
+    let clearedBadge = false, vpnReleaseStarted = false;
     changing = true;
     modules.ids.forEach(item => stopping.add(item));
     try {
       // Reload stops all workers. Do not interrupt a synchronization or cleanup.
-      for (const [item, stop] of stops) if (values[item]) {
+      // Ask the other modules first. A busy sync must not disconnect the VPN.
+      for (const [item, stop] of stops) if (values[item] && item !== 'vpn') {
         const rollback = await stop(next[item]);
+        if (rollback) undo.push(rollback);
+      }
+      vpnReleaseStarted = values.vpn && !next.vpn;
+      if (values.vpn && stops.has('vpn')) {
+        const rollback = await stops.get('vpn')(next.vpn);
         if (rollback) undo.push(rollback);
       }
       if (!next.vpn) {await releaseVpn();await clearAlarms('vpn');}
@@ -154,8 +160,17 @@
       await updateContent(values).catch(() => {});
       if (clearedBadge) await api.action.setBadgeText({text:badge}).catch(() => {});
       stopping.clear();
-      for (const rollback of undo.reverse()) await rollback();
-      changing = false;
+      try {
+        for (const rollback of undo.reverse()) {
+          try { await rollback(); }
+          catch { console.warn('Could not fully restore a stopped module'); }
+        }
+      } finally {
+        changing = false;
+      }
+      // The old module flag alone cannot establish whether the proxy is active.
+      if (vpnReleaseStarted && error?.message !== 'ModuleVpnReleaseFailed')
+        throw Error('ModuleVpnStateUncertain');
       throw error;
     }
   }

@@ -657,6 +657,9 @@
   "uiModulesWriteFailed": {
     "message": "Não foi possível concluir a alteração. O módulo não foi marcado como desativado. Tente novamente."
   },
+  "uiModulesVpnStateUncertain": {
+    "message": "A alteração falhou. A VPN pode já estar desconectada. Confira a conexão no painel VPN e reconecte se necessário."
+  },
   "uiModulesSyncBusy": {
     "message": "Aguarde a sincronização terminar ou cancele-a antes de alterar os módulos."
   },

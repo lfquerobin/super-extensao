@@ -37,7 +37,9 @@
       if (response.reloading === false) location.reload();
     } catch (error) {
       saving = false;
-      notice(error.message === 'ModuleSyncBusy' ? 'uiModulesSyncBusy' : 'uiModulesWriteFailed','error');
+      const vpnUncertain = ['ModuleVpnReleaseFailed','ModuleVpnStateUncertain'].includes(error?.message);
+      notice(vpnUncertain ? 'uiModulesVpnStateUncertain' :
+        error?.message === 'ModuleSyncBusy' ? 'uiModulesSyncBusy' : 'uiModulesWriteFailed','error');
       render();controls().forEach(item => {item.disabled = false;});
     }
   }

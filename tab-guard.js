@@ -18,15 +18,20 @@
     const settings = SuperTools.tabSettings(data.tabGuard);
     const stored = await chrome.storage.session.get({[STATE_KEY]:{firstWindowId:null, owned:{}}});
     const session = stored[STATE_KEY];
+    const previousFirst = session.firstWindowId;
+    let pruned = false;
     const windows = await chrome.windows.getAll({populate:true, windowTypes:["normal"]});
     const live = new Set(windows.flatMap(window => (window.tabs || []).map(tab => String(tab.id))));
     const owned = session.owned || {};
-    for (const id of Object.keys(owned)) if (!live.has(id)) delete owned[id];
+    for (const id of Object.keys(owned)) if (!live.has(id)) {
+      delete owned[id];
+      pruned = true;
+    }
     if (!windows.some(window => window.id === session.firstWindowId)) session.firstWindowId = windows[0]?.id ?? null;
     session.owned = owned;
     // Save immediately after ownership changes so worker suspension can't lose it.
     async function save() { await chrome.storage.session.set({[STATE_KEY]:session}); }
-    await save();
+    if (pruned || previousFirst !== session.firstWindowId) await save();
     for (const window of windows) {
       if (closingWindows.has(window.id)) continue;
       let tabs = window.tabs || [];
@@ -43,7 +48,14 @@
       if (settings.enabled && settings.singleNewTab) {
         const blanks = tabs.filter(tab => !tab.pinned && !isOwned(tab) && SuperTools.isNewTab(tab, dashboardUrl));
         const keep = blanks.find(tab => tab.active) || blanks[blanks.length - 1];
+        const stillBlank = tab => tab && tab.windowId === window.id && !tab.pinned &&
+          !isOwned(tab) && SuperTools.isNewTab(tab, dashboardUrl);
         for (const blank of blanks) if (blank.id !== keep.id) {
+          // The snapshot may predate navigation, activation or a window transfer.
+          const [candidate, retained] = await Promise.all([chrome.tabs.get(blank.id), chrome.tabs.get(keep.id)]);
+          if (!stillBlank(candidate) || !stillBlank(retained) || candidate.active || closingWindows.has(window.id)) {
+            return;
+          }
           await chrome.tabs.remove(blank.id); tabs = tabs.filter(tab => tab.id !== blank.id);
         }
         if (settings.newTabLast && keep && keep.id !== tabs.at(-1)?.id) await chrome.tabs.move(keep.id,{index:-1});
