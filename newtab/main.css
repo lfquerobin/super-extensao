@@ -423,17 +423,22 @@ template {
 .gh-options { order: -1; margin-top: 6px; justify-content: center; gap: 12px; max-height: 25vh; overflow: auto; }
 .gh-options select { width: auto; }
 .gh-options label { display: grid; }
-.gh-page {
-  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
-  background: var(--surface); color: var(--text); user-select: text; padding: 0 clamp(16px,5vw,70px);
+/* Keep the top inset outside the scrolling area so earlier lines stay hidden. */
+.gh-paper {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--text); padding-top: clamp(14px, 2.5vh, 24px);
   border: 1px solid color-mix(in srgb, var(--line), var(--accent) 30%);
   border-radius: var(--control-radius); scrollbar-color: var(--muted) transparent;
   box-shadow: 0 12px 36px #0002;
 }
+.gh-page {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  user-select: text; padding: 0 clamp(16px,5vw,70px);
+}
 .gh-reader[data-theme=map] article { font-family: var(--ui-font); }
 .gh-reader[data-theme=map] article :is(a,h1,h2) { color: var(--accent); }
 .gh-reader[data-theme=map] blockquote { border-color: var(--accent); }
-.gh-reader[data-theme=dark] .gh-page { background: #181a20; color: #e1ded7; }
+.gh-reader[data-theme=dark] .gh-paper { background: #181a20; color: #e1ded7; }
 @media (max-width: 520px) {
   .gh-reader header strong { order: 1; flex-basis: 100%; }
   .gh-reader footer { align-self: stretch; gap: 3px; }
@@ -442,9 +447,9 @@ template {
   .gh-reader .ui-button { padding-inline: 6px; }
   .bm-dialog .bm-library-trigger { flex-direction: column; align-items: end; }
 }
-.gh-reader[data-theme=light] .gh-page { background: #fff; color: #25262b; }
-.gh-reader[data-theme=sepia] .gh-page { background: #f5ead3; color: #403124; }
-.gh-page article { margin: auto; padding: 3vh 0 10vh; font-family: Georgia, serif; }
+.gh-reader[data-theme=light] .gh-paper { background: #fff; color: #25262b; }
+.gh-reader[data-theme=sepia] .gh-paper { background: #f5ead3; color: #403124; }
+.gh-page article { margin: auto; padding: 1px 0 10vh; font-family: Georgia, serif; }
 .gh-page article :is(h1,h2,h3,h4) { line-height: 1.3; }
 .gh-page article a { color: inherit; text-decoration: underline; text-underline-offset: .16em; }
 .gh-page img { max-width: 100%; height: auto; }

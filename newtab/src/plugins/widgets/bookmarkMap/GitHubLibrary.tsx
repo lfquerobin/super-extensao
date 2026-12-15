@@ -333,8 +333,10 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     </div>}
     {state === "loading" && <p role="status">{t("Loading…")}</p>}
     {state === "failed" && <UiButton onClick={() => retry(attempt + 1)}>{t("Chapter unavailable. Retry")}</UiButton>}
-    <div className="gh-page" ref={area} tabIndex={0}>
-      <article style={{ fontSize: settings.size, lineHeight: settings.spacing, maxWidth: settings.width }} />
+    <div className="gh-paper">
+      <div className="gh-page" ref={area} tabIndex={0}>
+        <article style={{ fontSize: settings.size, lineHeight: settings.spacing, maxWidth: settings.width }} />
+      </div>
     </div>
     <footer>
       {ready && <ReadingInfo area={area} />}

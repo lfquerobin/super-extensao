@@ -18,8 +18,12 @@ async function main(){
     const page=await browser.newPage();
     const source=['**Título** e *subtítulo*','**Origem**','**Data**','**Tradução**'].join('\\\n')+
       '\n\n'+'Palavras de um parágrafo longo. '.repeat(10)+'\n\tNovo diálogo.\n\nFinal.\n\n'+'Mais texto.\n\n'.repeat(15);
-    await page.setContent('<style>main{height:180px;width:310px;overflow:auto;border:1px solid}article{padding:12px 0;font:19px/1.65 serif}p{margin:24px 0}</style><main><article>'+
-      repository.renderChapter(source)+'</article></main>');
+    await page.setContent('<style>section{height:210px;width:420px}article{font:19px/1.65 serif}p{margin:24px 0}</style>'+
+      '<section class="gh-paper"><main class="gh-page"><article>'+repository.renderChapter(source)+'</article></main></section>');
+    await page.addStyleTag({path:path.join(root,'GitHubLibrary.css')});
+    const inset=await page.evaluate(()=>document.querySelector('main').getBoundingClientRect().top-
+      document.querySelector('section').getBoundingClientRect().top);
+    assert.ok(inset>=14 && inset<=25,'fixed top inset: '+inset);
     await page.addScriptTag({content:'window.exports={};'+compile('reading.ts')});
     await page.evaluate(()=>{
       const view=document.querySelector('main'),article=view.firstElementChild;
@@ -42,17 +46,23 @@ async function main(){
         expected,{timeout:3000});
       await page.waitForTimeout(110);
       const actual=await page.locator('main').evaluate(el=>el.scrollTop);
+      const gap=await page.evaluate(target=>{
+        const view=document.querySelector('main');
+        return view.getBoundingClientRect().top-view.parentElement.getBoundingClientRect().top+target-view.scrollTop;
+      },expected);
+      assert.ok(Math.abs(gap-inset)<1,'top inset after wheel: '+gap);
       assert.ok(Math.abs(actual-expected)<1,JSON.stringify({expected,actual}));
     }
     const header=await page.evaluate(()=>[...document.querySelectorAll('strong')].map(el=>{
       const r=document.createRange();r.selectNodeContents(el);
-      return r.getBoundingClientRect().top-document.querySelector('main').getBoundingClientRect().top-1;
+      const view=document.querySelector('main');
+      return r.getBoundingClientRect().top-view.getBoundingClientRect().top-view.clientTop;
     }));
     for(const top of header.slice(1))await step(top);
     await step(await page.evaluate(()=>dest(1)));
     await step(await page.evaluate(()=>dest(1,1)));
     await step(await page.evaluate(()=>dest(1)),-1);
-    await page.evaluate(()=>{document.querySelector('main').style.width='440px';document.querySelector('article').style.fontSize='23px';});
+    await page.evaluate(()=>{document.querySelector('section').style.width='540px';document.querySelector('article').style.fontSize='23px';});
     await page.waitForTimeout(100);
     await page.evaluate(()=>{document.querySelector('main').scrollTop=0;mode('paragraph');});
     await step(await page.evaluate(()=>dest(1)));
