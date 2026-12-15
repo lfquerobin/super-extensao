@@ -83,7 +83,10 @@ async function evaluate(call, expression) {
     chrome.webRequest.onAuthRequired.addListener((details,done)=>handler(details,response=>{events.push({proxy:details.isProxy,canceled:response.cancel===true,credentialResponse:!!response.authCredentials});done(response);}),{urls:['<all_urls>']},['asyncBlocking']);
     globalThis.ready=new Promise((resolve,reject)=>chrome.proxy.settings.set({value:{mode:'fixed_servers',rules:{singleProxy:{scheme:'http',host:'127.0.0.1',port:${proxyPort}},bypassList:['localhost','127.0.0.1']}},scope:'regular'},()=>chrome.runtime.lastError?reject(Error(chrome.runtime.lastError.message)):resolve(true)));
   `);
-  proc=spawn(process.env.CHROMIUM_PATH||(process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/chromium'),['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--no-first-run','--disable-background-networking','--disable-component-update','--host-resolver-rules=EXCLUDE 127.0.0.1,MAP * ~NOTFOUND','--disable-extensions-except='+extension,'--load-extension='+extension,'about:blank'],{windowsHide:true,stdio:'ignore'});
+  proc=spawn(process.env.CHROMIUM_PATH||(process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/chromium'),['--headless=new',
+    // Match Playwright's launch mode only on disposable GitHub Linux runners.
+    ...(process.env.GITHUB_ACTIONS === "true" && process.env.TEST_RUNNER_ENVIRONMENT === "github-hosted" && process.platform === "linux" ? ["--no-sandbox"] : []),
+    '--remote-debugging-port=0','--user-data-dir='+profile,'--no-first-run','--disable-background-networking','--disable-component-update','--host-resolver-rules=EXCLUDE 127.0.0.1,MAP * ~NOTFOUND','--disable-extensions-except='+extension,'--load-extension='+extension,'about:blank'],{windowsHide:true,stdio:'ignore'});
   proc.on('error',error=>console.error(error.message));
   let port;for(let i=0;i<150;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break;}catch{}await pause(100);}
   assert.ok(port,'DevTools startup');

@@ -41,7 +41,7 @@ async function main() {
   await label.fill('Automatic native profile');
   await page.waitForFunction(()=>JSON.parse(window.auditStorage['superSync:accounts']).saved.label==='Automatic native profile');
   assert.equal(await page.getByRole('button',{name:'Save',exact:true}).count(),0);
-  const folder=page.locator('input[readonly]').first();await folder.waitFor();await folder.click();
+  const folder=page.locator('button.sync-folder-picker[aria-haspopup=dialog]');await folder.waitFor();await folder.click();
   await page.locator('dialog[open] .ui-folder-tree').waitFor();
   await page.locator('.ui-folder-tree summary').last().click();
   await page.screenshot({animations:"disabled",path:path.join(output,'sync-folders-dark.png')});
@@ -65,11 +65,20 @@ async function main() {
   const services=await page.locator('.sync-service').allTextContents();
   assert.ok(services[0].includes('Google Drive') && services[1].includes('Git'));
   await page.screenshot({animations:'disabled',path:path.join(output,'sync-providers-light.png')});
-  assert.equal(await page.locator('.ui-wizard-step:not([hidden])').count(),1);
+  const wizard=page.locator('.sync-wizard');
+  const name=wizard.locator('input[type=text]');
+  assert.equal(await wizard.locator('[aria-current=step]').count(),1);
+  assert.equal(await name.count(),0);
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.ui-steps [aria-current=step]')?.textContent.includes('Name'));
-  assert.equal(await page.locator('.ui-wizard-step:not([hidden])').count(),1);
-  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('role')),'heading');
+  await name.waitFor();
+  assert.equal(await wizard.locator('[aria-current=step]').count(),1);
+  assert.equal(await wizard.locator('.sync-service').count(),0);
+  assert.equal(await wizard.getByRole('heading',{name:'Profile name'}).count(),1);
+  await name.press('Tab');
+  assert.ok(await wizard.getByRole('button',{name:'Back',exact:true}).evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await name.evaluate(el=>el===document.activeElement));
   await page.screenshot({animations:"disabled",path:path.join(output,'sync-wizard-light.png')});
   await page.evaluate(()=>window.superSyncApp.$router.push('/importexport'));
   const backup = page.locator('.sync-backup');
@@ -111,7 +120,7 @@ async function main() {
   console.log('PASS keyboard backup, invalid file retry, protected round trip PT-BR/dark and EN/light');
   assert.deepEqual(errors,[]);
   console.log('PASS native folder hierarchy, exact selection, automatic saving, Escape and focus restoration');
-  console.log('PASS native wizard progression, lazy panels, heading focus and light/dark layouts');
+  console.log('PASS native wizard progression, lazy panels, heading, keyboard focus and light/dark layouts');
   console.log('BROWSER',browser.version());
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));});

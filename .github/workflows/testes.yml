@@ -52,6 +52,7 @@ jobs:
         shell: bash
         env:
           SUITE: ${{ matrix.suite }}
+          TEST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           failed=0
           check() {

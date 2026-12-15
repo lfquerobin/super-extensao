@@ -76,6 +76,9 @@ const proc = spawn(
       : "/usr/bin/chromium"),
   [
     "--headless=new",
+    // Match Playwright's launch mode only on disposable GitHub Linux runners.
+    ...(process.env.GITHUB_ACTIONS === "true" && process.env.TEST_RUNNER_ENVIRONMENT === "github-hosted" && process.platform === "linux" ? ["--no-sandbox"] : []),
+
     "--remote-debugging-port=0",
     "--user-data-dir=" + profile,
     "--no-first-run",

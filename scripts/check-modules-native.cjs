@@ -24,9 +24,30 @@ async function main(){
   }
   async function change(id,value){
     await settings();
-    const reload=context.waitForEvent('serviceworker',{timeout:30000});
-    await page.locator(`[data-module="${id}"]`).setChecked(value);
-    worker=await reload;await worker.evaluate(()=>SuperModuleHost.ready);
+    console.log('Changing module',id,value);
+    await worker.evaluate(()=>{globalThis.__beforeModuleReload=true;});
+    const control=page.locator(`[data-module="${id}"]`);
+    assert.equal(await control.isChecked(),!value);
+    await control.setChecked(value);
+    // Chromium can reuse a service worker target after runtime.reload().
+    // Require a fresh JS global even when Playwright keeps the same Worker.
+    const deadline=Date.now()+15000;
+    let fresh;
+    while(Date.now()<deadline){
+      await new Promise(resolve=>setTimeout(resolve,100));
+      for(const candidate of context.serviceWorkers()){
+        if(candidate.url()!==origin+'/background.js')continue;
+        if(await candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost).catch(()=>false)){
+          fresh=candidate;break;
+        }
+      }
+      if(fresh)break;
+      if(!page.isClosed() && await page.locator('#modulesStatus[data-kind="error"]').count().catch(()=>0))
+        throw Error(await page.locator('#modulesStatus').textContent());
+    }
+    assert.ok(fresh,`No new background context after changing ${id}`);
+    worker=fresh;
+    await worker.evaluate(()=>SuperModuleHost.ready);
     assert.equal(await worker.evaluate(id=>SuperModuleHost.isEnabled(id),id),value);
   }
   await settings();assert.equal(await page.locator('[data-module]').count(),6);
