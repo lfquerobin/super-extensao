@@ -3,8 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),asse
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'super-modules-native-'));
 const extension=path.join(temp,'extension');fs.mkdirSync(extension);
-for(const name of fs.readdirSync(root)) if(['icons','_locales','ui','newtab','sync','vpn'].includes(name)||/\.(js|css|html)$/.test(name)||name==='manifest.json')
-  fs.cpSync(path.join(root,name),path.join(extension,name),{recursive:true,filter:file=>!file.split(path.sep).includes('node_modules')});
+require('./installed-files.cjs').stage(root,extension);
 let context;
 async function main(){
   const errors=[];
@@ -16,6 +15,8 @@ async function main(){
   let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   const origin=worker.url().replace(/\/background\.js$/,'');
   await worker.evaluate(()=>SuperModuleHost.ready);
+  const anchor=await context.newPage();
+  await anchor.goto('about:blank');
   let page;
   async function settings(){
     if(page&&!page.isClosed())await page.close();
@@ -31,34 +32,19 @@ async function main(){
     const control=page.locator(`[data-module="${id}"]`);
     assert.equal(await control.isChecked(),!value);
     await control.setChecked(value);
-    // Chromium can reuse a service worker target after runtime.reload().
-    // Require a fresh JS global even when Playwright keeps the same Worker.
-    const deadline=Date.now()+15000;
-    let fresh,probed=false;
-    while(Date.now()<deadline){
+    // Verify the write acknowledgement, then close the popup like a toolbar popup.
+    await page.locator('#modulesStatus[data-kind="success"], #modulesStatus[data-kind="error"]').waitFor({state:'attached',timeout:8000});
+    assert.equal(await page.locator('#modulesStatus').getAttribute('data-kind'),'success',await page.locator('#modulesStatus').textContent());
+    await page.close();
+    const deadline=Date.now()+30000;
+    while(true){
+      if(Date.now()>deadline)throw Error('No fresh worker after changing '+id);
       await new Promise(resolve=>setTimeout(resolve,100));
-      for(const candidate of context.serviceWorkers()){
-        if(candidate.url()!==origin+'/background.js')continue;
-        if(await candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost).catch(()=>false)){
-          fresh=candidate;break;
-        }
-      }
-      if(fresh)break;
-      if(!probed && Date.now()>deadline-12500){
-        probed=true;
-        console.log('Checking reload',id,'workers',context.serviceWorkers().length,'popup',page.isClosed()?'closed':await page.locator('#modulesStatus').textContent({timeout:1000}).catch(()=>'unavailable'));
-        // A reloaded MV3 extension may wait for a message to start its worker.
-        const probe=await context.newPage();
-        try{
-          await probe.goto(origin+'/popup.html#modules',{timeout:5000});
-          console.log('Worker status',await probe.evaluate(()=>chrome.runtime.sendMessage({action:'modules:status'})));
-        }finally{await probe.close();}
-      }
-      if(!page.isClosed() && await page.locator('#modulesStatus[data-kind="error"]').count().catch(()=>0))
-        throw Error(await page.locator('#modulesStatus').textContent());
+      const candidate=context.serviceWorkers().find(item=>item.url()===origin+'/background.js');
+      if(!candidate || !await candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost).catch(()=>false))continue;
+      worker=candidate;
+      break;
     }
-    assert.ok(fresh,`No new background context after changing ${id}`);
-    worker=fresh;
     await worker.evaluate(()=>SuperModuleHost.ready);
     assert.equal(await worker.evaluate(id=>SuperModuleHost.isEnabled(id),id),value);
   }

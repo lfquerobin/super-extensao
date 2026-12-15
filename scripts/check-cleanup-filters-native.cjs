@@ -4,8 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'super-cleanup-filters-'));
 const extension=path.join(temp,'extension');fs.mkdirSync(extension);
-for(const name of fs.readdirSync(root))if(['icons','_locales','ui','newtab','sync','vpn'].includes(name)||/\.(js|css|html)$/.test(name)||name==='manifest.json')
-  fs.cpSync(path.join(root,name),path.join(extension,name),{recursive:true,filter:file=>!file.split(path.sep).includes('node_modules')});
+require('./installed-files.cjs').stage(root,extension);
 let context,server;
 async function main(){
   const hits={},errors=[];
@@ -22,22 +21,26 @@ async function main(){
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const port=server.address().port,a=`http://alpha.test:${port}`,b=`http://bravo.test:${port}`,domain=`alpha.test:${port}`;
-  context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:true,
-    ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
-      '--no-proxy-server','--host-resolver-rules=MAP alpha.test 127.0.0.1,MAP bravo.test 127.0.0.1']});
-  context.on('weberror',event=>errors.push(event.error().stack || event.error().message));
-  let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
-  const origin=worker.url().replace(/\/background\.js$/,'');await worker.evaluate(()=>SuperModuleHost.ready);
+  let worker;
+  async function launch(){
+    context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:true,
+      ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
+        '--no-proxy-server','--host-resolver-rules=MAP alpha.test 127.0.0.1,MAP bravo.test 127.0.0.1']});
+    context.on('weberror',event=>errors.push(event.error().stack || event.error().message));
+    worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+    await worker.evaluate(()=>SuperModuleHost.ready);
+  }
+  await launch();
+  const origin=worker.url().slice(0,-'/background.js'.length);
   await worker.evaluate(async domain=>{
     await chrome.storage.local.set({theme:'dark',enabled:false,cleanupNotifications:false,clearHistory:false,clearDownloads:false,clearFormData:false,
       clearCookies:true,clearCache:true,clearLocalStorage:true,excludedSites:[domain],excludedCacheSites:[domain],excludedLocalStorageSites:[domain],
       'superModules:autoplay':false,'superModules:tabs':false,'superModules:sync':false,'superModules:vpn':false,'superModules:newtab':false});
   },domain);
-  // Avoid invalidating the extension while its initial spare tab is still loading.
-  await waitForBrowser(worker,async()=> (await chrome.tabs.query({pinned:true})).some(
-    tab=>tab.url===chrome.runtime.getURL('spare-tab.html') && tab.status==='complete'));
-  const reload=context.waitForEvent('serviceworker');await worker.evaluate(()=>{setTimeout(()=>chrome.runtime.reload(),0);});
-  worker=await reload;await worker.evaluate(()=>SuperModuleHost.ready);
+  // Apply the disposable profile's module flags on a clean browser startup.
+  await context.close();
+  await launch();
+  assert.equal(await worker.evaluate(()=>SuperModuleHost.isEnabled('tabs')),false);
   const pages=[await context.newPage(),await context.newPage()];
   async function seed(){await pages[0].goto(a+'/seed');await pages[1].goto(b+'/seed');}
   async function cacheRead(){for(const page of pages)await page.evaluate(async()=>{const r=await fetch('/asset.png',{cache:'force-cache'});if(!r.ok)throw Error('Fixture cache failed');await r.arrayBuffer();});}
