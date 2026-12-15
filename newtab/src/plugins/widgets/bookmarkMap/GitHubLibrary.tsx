@@ -4,7 +4,7 @@ import { UiButton, UiInput, UiSelect } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { chapters, Entry, github, markdown, relative, renderChapter, repository, repositoryTree, validTree } from "./githubRepository";
-import { readingPace, Step, textCounts, wheelReading } from "./reading";
+import { readingPace, readingTop, Step, textCounts, wheelReading } from "./reading";
 import "./GitHubLibrary.css";
 
 type Connection = { repo: string; token: string };
@@ -250,7 +250,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       if (position.anchor && (!block || anchor(block) !== position.anchor)) {
         block = Array.from(article.children).find(node => anchor(node) === position.anchor) || block;
       }
-      view.scrollTop = block ? block.getBoundingClientRect().top - view.getBoundingClientRect().top + position.offset : 0;
+      view.scrollTop = block ? block.getBoundingClientRect().top - readingTop(view) + position.offset : 0;
       save(repo + ":last", path);
       change(offline ? "offline" : "ready");
     }).catch(() => { if (!signal.aborted) change("failed"); });
@@ -261,6 +261,8 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   useEffect(() => {
     if (!ready) return;
     const view = area.current!;
+    // The previous chapter’s navigation button may have been unmounted.
+    if (document.activeElement === document.body) view.focus({ preventScroll: true });
     return wheelReading(view, view.querySelector("article")!, settings.step);
   }, [ready, settings]);
 
@@ -275,7 +277,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       window.clearTimeout(pending);
       pending = undefined;
       if (!blocks.length) return;
-      const top = view.getBoundingClientRect().top;
+      const top = readingTop(view);
       let low = 0, high = blocks.length;
       while (low + 1 < high) {
         const mid = (low + high) >> 1;

@@ -19,10 +19,11 @@ async function main(){
     const source=['**Título** e *subtítulo*','**Origem**','**Data**','**Tradução**'].join('\\\n')+
       '\n\n'+'Palavras de um parágrafo longo. '.repeat(10)+'\n\tNovo diálogo.\n\nFinal.\n\n'+'Mais texto.\n\n'.repeat(15);
     await page.setContent('<style>section{height:210px;width:420px}article{font:19px/1.65 serif}p{margin:24px 0}</style>'+
-      '<section class="gh-paper"><main class="gh-page"><article>'+repository.renderChapter(source)+'</article></main></section>');
+      '<dialog open style="margin:0;padding:0;border:0"><section class="gh-paper"><main class="gh-page" tabindex="0"><article>'+
+      repository.renderChapter(source)+'</article></main></section><button>Aa</button><input type="range"></dialog>');
     await page.addStyleTag({path:path.join(root,'GitHubLibrary.css')});
-    const inset=await page.evaluate(()=>document.querySelector('main').getBoundingClientRect().top-
-      document.querySelector('section').getBoundingClientRect().top);
+    const inset=await page.locator('main').evaluate(view=>parseFloat(getComputedStyle(view).paddingTop));
+    assert.match(await page.locator('main').evaluate(view=>getComputedStyle(view).maskImage),/linear-gradient/);
     assert.ok(inset>=14 && inset<=25,'fixed top inset: '+inset);
     await page.addScriptTag({content:'window.exports={};'+compile('reading.ts')});
     await page.evaluate(()=>{
@@ -31,33 +32,37 @@ async function main(){
         window.stopWheel?.();
         window.stopWheel=window.exports.wheelReading(view,article,step);
       };
+      window.topEdge=()=>view.getBoundingClientRect().top+view.clientTop+parseFloat(getComputedStyle(view).paddingTop);
       window.dest=(index,line=0)=>{
         const range=document.createRange();
         range.selectNodeContents(article.children[index]);
         const rect=Array.from(range.getClientRects()).filter(r=>r.width>0)[line];
-        return rect.top-view.getBoundingClientRect().top-view.clientTop+view.scrollTop;
+        return rect.top-topEdge()+view.scrollTop;
       };
       window.mode('line');
     });
     await page.mouse.move(80,80);
-    async function step(expected, direction=1){
-      await page.mouse.wheel(0,direction*100);
+    async function step(expected, direction=1, keyboard=false){
+      if(keyboard)await page.keyboard.press(direction>0?'ArrowDown':'ArrowUp');
+      else await page.mouse.wheel(0,direction*100);
       await page.waitForFunction(target=>Math.abs(document.querySelector('main').scrollTop-target)<1,
         expected,{timeout:3000});
       await page.waitForTimeout(110);
       const actual=await page.locator('main').evaluate(el=>el.scrollTop);
       const gap=await page.evaluate(target=>{
         const view=document.querySelector('main');
-        return view.getBoundingClientRect().top-view.parentElement.getBoundingClientRect().top+target-view.scrollTop;
+        return topEdge()-view.getBoundingClientRect().top+target-view.scrollTop;
       },expected);
       assert.ok(Math.abs(gap-inset)<1,'top inset after wheel: '+gap);
       assert.ok(Math.abs(actual-expected)<1,JSON.stringify({expected,actual}));
     }
     const header=await page.evaluate(()=>[...document.querySelectorAll('strong')].map(el=>{
       const r=document.createRange();r.selectNodeContents(el);
-      const view=document.querySelector('main');
-      return r.getBoundingClientRect().top-view.getBoundingClientRect().top-view.clientTop;
+      return r.getBoundingClientRect().top-topEdge();
     }));
+    await page.locator('button').focus();
+    await step(header[1],1,true);
+    await step(0,-1,true);
     for(const top of header.slice(1))await step(top);
     await step(await page.evaluate(()=>dest(1)));
     await step(await page.evaluate(()=>dest(1,1)));
@@ -67,9 +72,16 @@ async function main(){
     await page.evaluate(()=>{document.querySelector('main').scrollTop=0;mode('paragraph');});
     await step(await page.evaluate(()=>dest(1)));
     await step(await page.evaluate(()=>dest(2)));
-    await step(await page.evaluate(()=>dest(3)));
-    await step(await page.evaluate(()=>dest(2)),-1);
-    console.log('PASS real wheel, inline styles, hard breaks, wrapping, blank lines, tabs and reverse',browser.version());
+    await page.locator('main').focus();
+    await step(await page.evaluate(()=>dest(3)),1,true);
+    await step(await page.evaluate(()=>dest(2)),-1,true);
+    await page.locator('input').focus();
+    const before=await page.locator('main').evaluate(el=>el.scrollTop);
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(320);
+    assert.equal(await page.locator('input').inputValue(),'49');
+    assert.equal(await page.locator('main').evaluate(el=>el.scrollTop),before);
+    console.log('PASS fade, keyboard, range controls, real wheel, inline styles, hard breaks, wrapping, blank lines, tabs and reverse',browser.version());
   } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -56,7 +56,20 @@ test('smooth steps accumulate, change direction, preserve zoom and release liste
     view.dispatchEvent(event);
     return event.defaultPrevented;
   }
+  function arrow(key, options={}){
+    const event=new w.KeyboardEvent('keydown',{key,cancelable:true,bubbles:true,...options});
+    view.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
   const stop=wheelReading(view,article,'line');
+  assert.equal(arrow('ArrowDown',{shiftKey:true}),false);
+  assert.equal(arrow('ArrowDown',{ctrlKey:true}),false);
+  assert.equal(arrow('ArrowLeft'),false);
+  assert.equal(arrow('ArrowDown'),true);
+  assert.equal(arrow('ArrowDown',{repeat:true}),true);
+  frame(0);frame(180);assert.equal(view.scrollTop,95);
+  arrow('ArrowUp');arrow('ArrowUp');frame(200);frame(380);
+  assert.equal(view.scrollTop,0);
   assert.equal(wheel(100,{ctrlKey:true}),false);
   assert.equal(wheel(3,{deltaMode:1}),true);
   frame(0);frame(45);
@@ -67,6 +80,7 @@ test('smooth steps accumulate, change direction, preserve zoom and release liste
   assert.equal(view.scrollTop,59.5);
   stop();
   assert.equal(wheel(100),false);
+  assert.equal(arrow('ArrowDown'),false);
   const release=wheelReading(view,article,'paragraph');
   wheel(120);frame(500);frame(600);
   assert.ok(view.scrollTop>59.5 && view.scrollTop<152);

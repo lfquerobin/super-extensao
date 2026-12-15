@@ -27,6 +27,12 @@ export function nextStop(points: number[], from: number, direction: number, end:
   return direction > 0 ? points[low] ?? end : points[low - 1] ?? 0;
 }
 
+// Scroll to the first fully opaque pixel, including when restoring a chapter.
+export function readingTop(view: HTMLElement) {
+  const padding = parseFloat(view.ownerDocument.defaultView!.getComputedStyle(view).paddingTop) || 0;
+  return view.getBoundingClientRect().top + view.clientTop + padding;
+}
+
 // Work in CSS pixels. Preserve queued notches even while an earlier step is animating.
 export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step) {
   let frame = 0, target = 0, residual = 0, last = 0;
@@ -41,7 +47,7 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
   }
   function measure() {
     const points = [0];
-    const origin = view.getBoundingClientRect().top + view.clientTop - view.scrollTop;
+    const origin = readingTop(view) - view.scrollTop;
     const doc = article.ownerDocument;
     const range = doc.createRange();
     const walker = doc.createTreeWalker(article, 5); // SHOW_ELEMENT | SHOW_TEXT
@@ -98,6 +104,23 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
       residual += event.deltaY;
       if (Math.abs(residual) < 24) return;
     }
+    move(direction, end);
+  }
+  function keydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
+        event.altKey || event.shiftKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.isContentEditable || target?.closest?.("input,textarea,select,.gh-options,[role=slider],[role=combobox]")) return;
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+      if (["Home", "End", "PageDown", "PageUp", " "].includes(event.key)) cancel();
+      return;
+    }
+    const end = view.scrollHeight - view.clientHeight;
+    if (end <= 0) return;
+    event.preventDefault();
+    move(event.key === "ArrowDown" ? 1 : -1, end);
+  }
+  function move(direction: number, end: number) {
     residual = 0;
     const start = view.scrollTop;
     const from = frame ? target : start;
@@ -118,7 +141,8 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
   }
   view.addEventListener("wheel", wheel, { passive: false });
   view.addEventListener("pointerdown", cancel);
-  view.addEventListener("keydown", cancel);
+  const keyboard = view.closest<HTMLElement>("dialog") ?? view;
+  keyboard.addEventListener("keydown", keydown);
   view.addEventListener("touchstart", cancel, { passive: true });
   const resize = new ResizeObserver(invalidate);
   resize.observe(article);
@@ -131,7 +155,7 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     article.ownerDocument.fonts?.removeEventListener("loadingdone", invalidate);
     article.removeEventListener("load", invalidate, true);
     view.removeEventListener("pointerdown", cancel);
-    view.removeEventListener("keydown", cancel);
+    keyboard.removeEventListener("keydown", keydown);
     view.removeEventListener("touchstart", cancel);
     view.removeEventListener("wheel", wheel);
   };
