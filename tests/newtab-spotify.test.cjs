@@ -131,6 +131,13 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     playing: true, progress: 1000, duration: 240000, sampledAt: Date.now(),
   };
   let playback = fixtureTrack;
+  const stored = new Map();
+  const localStorage = {
+    getItem: key => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value),
+    removeItem: key => stored.delete(key),
+  };
+  const cachedImage = "data:image/jpeg;base64,YWJj";
   const scheduled = new Map(), loading = new Map();
   let timer = 0;
   const dependencies = {
@@ -151,7 +158,11 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
   });
   vm.runInNewContext(code.outputText, {
-    exports, document, Date, AbortController, setInterval, clearInterval,
+    exports, document, Date, AbortController, setInterval, clearInterval, localStorage,
+    fetch: async () => ({ ok: true, blob: async () => ({ size: 3, type: "image/jpeg" }) }),
+    FileReader: class {
+      readAsDataURL() { this.result = cachedImage; this.onload(); }
+    },
     setTimeout(fn, delay) {
       scheduled.set(++timer, { fn, delay });
       return timer;
@@ -159,7 +170,7 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     clearTimeout(id) { scheduled.delete(id); },
     Image: class {
       set src(value) {
-        if (value === fixtureTrack.artwork) this.onload?.();
+        if (value === fixtureTrack.artwork || value === cachedImage) this.onload?.();
         else loading.set(value, this);
       }
     },
@@ -179,6 +190,29 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
   try {
     await act(async () => render(true));
     assert.equal(document.querySelector(".bm-spotify-cover img").src, fixtureTrack.cover);
+    // Mount another tab with the shared cache and hold its live request open.
+    await act(async () => root.render(null));
+    let respond;
+    playback = new Promise(resolve => { respond = resolve; });
+    await act(async () => render(true));
+    const preview = document.querySelector(".bm-spotify-backdrop");
+    assert.equal(preview.dataset.visible, "true");
+    assert.equal(preview.querySelector("img").src, cachedImage);
+    assert.equal(document.querySelector(".bm-spotify-cover img").src, cachedImage);
+    assert.equal(document.querySelector(".bm-spotify-info a").textContent, fixtureTrack.title);
+    await act(async () => respond(null));
+    assert.equal(preview.dataset.visible, "false");
+    assert.ok(preview.querySelector("img"), "keep the previous cover until opacity finishes");
+    await act(async () => {
+      const event = new dom.window.Event("transitionend", { bubbles: true });
+      Object.defineProperty(event, "propertyName", { value: "opacity" });
+      preview.dispatchEvent(event);
+    });
+    assert.equal(preview.querySelector("img"), null);
+    assert.ok(![...stored.values()].includes(cachedImage));
+    await act(async () => root.render(null));
+    playback = fixtureTrack;
+    await act(async () => render(true));
     const backdrop = document.querySelector(".bm-spotify-backdrop");
     assert.equal(backdrop.dataset.visible, "true");
     assert.ok(backdrop.matches(".Dashboard > .Background > .bm-spotify-backdrop"));

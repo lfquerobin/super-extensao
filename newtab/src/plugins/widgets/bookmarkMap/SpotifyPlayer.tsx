@@ -168,10 +168,71 @@ export function AlbumBackdrop({ src, visible, wallpaper }: { src?: string; visib
   );
 }
 
+// Keep one preview shared by new tabs. The live poll always remains authoritative.
+const previewKey = "bm.spotify.preview.v1";
+const imageKey = previewKey + ".image";
+
+function readPreview(settings: SpotifySettings): SpotifyTrack | undefined {
+  if (!settings.connected || !settings.session) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(previewKey) || "null");
+    if (saved?.session !== settings.session) return;
+    const track: SpotifyTrack = saved.track;
+    if (!track || typeof track.title !== "string" || typeof track.artists !== "string"
+      || !Number.isFinite(track.sampledAt) || !Number.isFinite(track.progress)
+      || !Number.isFinite(track.duration) || track.duration <= 0 || typeof track.playing !== "boolean"
+      || !/^https:\/\/open\.spotify\.com\//.test(track.url)
+      || [track.artwork, track.cover].some(url => url && !/^https:\/\/i\.scdn\.co\//.test(url))) return;
+    return track;
+  } catch { return; }
+}
+
+function previewImage(track?: SpotifyTrack): string | undefined {
+  try {
+    if (!track?.artwork || localStorage.getItem(imageKey + ".url") !== track.artwork) return;
+    const data = localStorage.getItem(imageKey);
+    if (data && /^data:image\/(jpeg|png|webp|avif);base64,/.test(data)) return data;
+  } catch { return; }
+}
+
+async function savePreview(settings: SpotifySettings, track: SpotifyTrack | null, started: number) {
+  try {
+    const previous = JSON.parse(localStorage.getItem(previewKey) || "null");
+    if (previous?.started > started) return;
+    const sameAlbum = track?.artwork && previous?.session === settings.session
+      && previous.track?.artwork === track.artwork;
+    if (!sameAlbum) {
+      localStorage.removeItem(imageKey + ".url");
+      localStorage.removeItem(imageKey);
+    }
+    localStorage.setItem(previewKey, JSON.stringify({ session: settings.session, started, track }));
+    if (!track?.artwork || (sameAlbum && localStorage.getItem(imageKey + ".url") === track.artwork)) return;
+    const response = await fetch(track.artwork, { cache: "force-cache", credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!response.ok) return;
+    const blob = await response.blob();
+    if (blob.size > 1500000 || !/^image\/(jpeg|png|webp|avif)$/.test(blob.type)) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const latest = JSON.parse(localStorage.getItem(previewKey) || "null");
+        if (latest?.session !== settings.session || latest.track?.artwork !== track.artwork) return;
+        localStorage.setItem(imageKey, String(reader.result));
+        localStorage.setItem(imageKey + ".url", track.artwork);
+      } catch { /* Storage is optional. */ }
+    };
+    reader.readAsDataURL(blob);
+  } catch { /* Playback also works without storage or a cached image. */ }
+}
+
 export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, onArtwork }: {
   settings: SpotifySettings; active: boolean; showPlayer: boolean; openSettings(): void; onArtwork(src?: string): void;
 }) {
-  const [track, setTrack] = useState<SpotifyTrack | null>();
+  const [preview] = useState(() => {
+    const track = active && (showPlayer || settings.albumBackground) ? readPreview(settings) : undefined;
+    return { track, image: previewImage(track) };
+  });
+  const [track, setTrack] = useState<SpotifyTrack | null | undefined>(preview.track);
+  const image = track?.artwork === preview.track?.artwork ? preview.image : undefined;
   const [viewer, setViewer] = useState<AlbumArtwork>();
   const listening = showPlayer || settings.albumBackground;
   useEffect(() => {
@@ -205,7 +266,11 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       if (signal.aborted) return;
       setError(errorMessage(reason));
       if (reason instanceof SpotifyError) {
-        if (reason.kind === "auth" || reason.kind === "permission") return;
+        if (reason.kind === "auth" || reason.kind === "permission") {
+          setTrack(undefined);
+          void savePreview(settings, null, Date.now());
+          return;
+        }
         if (reason.kind === "rate") { schedule(Math.max(reason.retryAt - Date.now(), 1000)); return; }
       }
       if (retryPoll) schedule(15000);
@@ -216,8 +281,10 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       const { signal } = controller;
       running = controller;
       try {
+        const started = Date.now();
         const playback = await spotifyPlayback(signal, settings.session);
         if (signal.aborted) return;
+        void savePreview(settings, playback, started);
         setTrack(playback);
         setNow(Date.now());
         setError("");
@@ -276,8 +343,8 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
     };
   }, [active, settings.connected, settings.session, listening]);
 
-  const backgroundArtwork = settings.albumBackground && settings.connected && track?.playing && !error
-    ? track.artwork : undefined;
+  const backgroundArtwork = settings.albumBackground && settings.connected && track?.playing
+    ? image ?? track.artwork : undefined;
   useEffect(() => { onArtwork(backgroundArtwork); }, [onArtwork, backgroundArtwork]);
   useEffect(() => () => { onArtwork(undefined); }, [onArtwork]);
 
@@ -288,8 +355,8 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   const openArtwork = artwork ? () => setViewer(artwork) : undefined;
   const cover = track && <>
     <Icon name="music" size={18} />
-    {track.cover && <img src={track.cover} alt="" width={44} height={44} referrerPolicy="no-referrer"
-      onError={event => { event.currentTarget.hidden = true; }} key={track.cover} />}
+    {track.cover && <img src={image ?? track.cover} alt="" width={44} height={44} referrerPolicy="no-referrer"
+      onError={event => { event.currentTarget.hidden = true; }} key={image ?? track.cover} />}
   </>;
   return <>
     {showPlayer && <UiCard as="section" className="bm-spotify" aria-label="Spotify">
