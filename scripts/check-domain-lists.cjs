@@ -100,7 +100,7 @@ async function cycles(page) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:"msedge",headless:true,args:["--host-resolver-rules=MAP * ~NOTFOUND"]});
+  const browser=await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:"msedge"}),headless:true,args:["--host-resolver-rules=MAP * ~NOTFOUND"]});
   try {
     console.log(browser.version());
     const page=await browser.newPage({viewport:{width:520,height:700}});

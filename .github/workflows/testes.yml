@@ -1,0 +1,81 @@
+name: Testes da extensão
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Chromium, Node]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # A regressão de atualização instala a versão anterior via git archive.
+          fetch-depth: ${{ matrix.suite == 'Chromium' && '0' || '1' }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Instalar dependências
+        run: |
+          for dir in . vpn sync newtab; do
+            npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund
+          done
+      - name: Preparar Chromium
+        if: matrix.suite == 'Chromium'
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1
+          "$NODE_PATH/.bin/playwright" install --with-deps --no-shell chromium
+          browser=$(node -p "require('playwright').chromium.executablePath()")
+          "$browser" --version
+          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
+          echo "CHROMIUM_PATH=$browser" >> "$GITHUB_ENV"
+      - name: Executar suítes e resumir resultados
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          failed=0
+          check() {
+            local label=$1
+            shift
+            echo "::group::$label"
+            if timeout --kill-after=10s 5m "$@"; then
+              echo "- ✅ $label" >> "$GITHUB_STEP_SUMMARY"
+            else
+              code=$?
+              echo "- ❌ $label (código $code)" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::$label falhou (código $code)"
+              failed=1
+            fi
+            echo "::endgroup::"
+          }
+          if [[ "$SUITE" == Chromium ]]; then
+            for file in scripts/check-*-native.cjs scripts/check-{popup-layout,domain-lists}.cjs; do
+              check "$file" node "$file"
+            done
+          else
+            for task in check:integrity check:ui test test:audit; do
+              check "$task" npm run "$task"
+            done
+            check "Nova guia" npm test --prefix newtab
+          fi
+          exit "$failed"
