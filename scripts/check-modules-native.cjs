@@ -7,14 +7,27 @@ require('./installed-files.cjs').stage(root,extension);
 let context;
 async function main(){
   const errors=[];
-  context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:true,
-    ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+  context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:!process.argv.includes('--visible'),
+    ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--load-extension=${extension}`]});
   context.on('weberror',event=>errors.push(event.error().message));
   let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   const origin=worker.url().replace(/\/background\.js$/,'');
   await worker.evaluate(()=>SuperModuleHost.ready);
   const anchor=await context.newPage();
-  await anchor.goto('about:blank');
+  await anchor.goto('chrome://extensions/');
+  const devMode=anchor.locator('extensions-toolbar #devMode');
+  if(await devMode.getAttribute('aria-pressed')==='false')await devMode.click();
+  async function diagnostics(){
+    const info=await anchor.evaluate(async()=>{
+      const extensions=await chrome.developerPrivate.getExtensionsInfo();
+      return extensions.filter(item=>item.name==='Super Extensão').map(item=>({
+        state:item.state,disableReasons:item.disableReasons,errors:item.runtimeErrors.map(e=>e.message),
+        warnings:item.installWarnings
+      }));
+    });
+    console.log('Extension state',JSON.stringify(info));
+  }
+  await diagnostics();
   let page;
   async function settings(){
     if(page&&!page.isClosed())await page.close();
@@ -53,6 +66,7 @@ async function main(){
         }catch(error){reason=error.message.split('\n')[0];}
         finally{await probe.close();}
         console.log('Wake check',id,context.serviceWorkers().length,reason);
+        await diagnostics();
       }
     }
     await worker.evaluate(()=>SuperModuleHost.ready);

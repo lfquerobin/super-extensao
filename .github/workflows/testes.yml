@@ -71,7 +71,11 @@ jobs:
           }
           if [[ "$SUITE" == Chromium ]]; then
             for file in scripts/check-*-native.cjs scripts/check-{popup-layout,domain-lists}.cjs; do
-              check "$file" node "$file"
+              if [[ "$file" == scripts/check-modules-native.cjs ]]; then
+                check "$file" xvfb-run -a node "$file" --visible
+              else
+                check "$file" node "$file"
+              fi
             done
           else
             for task in check:integrity check:ui test test:audit; do
