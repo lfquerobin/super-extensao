@@ -32,6 +32,9 @@ async function main(){
   }
   await launch();
   const origin=worker.url().slice(0,-'/background.js'.length);
+  // Host readiness precedes the asynchronous onInstalled default writes.
+  // Seed the test profile only once those writes have committed.
+  await waitForBrowser(worker,async()=>!!(await chrome.storage.local.get('installDate')).installDate);
   await worker.evaluate(async domain=>{
     await chrome.storage.local.set({theme:'dark',enabled:false,cleanupNotifications:false,clearHistory:false,clearDownloads:false,clearFormData:false,
       clearCookies:true,clearCache:true,clearLocalStorage:true,excludedSites:[domain],excludedCacheSites:[domain],excludedLocalStorageSites:[domain],
@@ -41,6 +44,8 @@ async function main(){
   await context.close();
   await launch();
   assert.equal(await worker.evaluate(()=>SuperModuleHost.isEnabled('tabs')),false);
+  const selection={clearHistory:false,clearCache:true,clearCookies:true,clearLocalStorage:true};
+  assert.deepEqual(await worker.evaluate(keys=>chrome.storage.local.get(keys),Object.keys(selection)),selection);
   const pages=[await context.newPage(),await context.newPage()];
   async function seed(){await pages[0].goto(a+'/seed');await pages[1].goto(b+'/seed');}
   async function cacheRead(){for(const page of pages)await page.evaluate(async()=>{const r=await fetch('/asset.png',{cache:'force-cache'});if(!r.ok)throw Error('Fixture cache failed');await r.arrayBuffer();});}
