@@ -8,10 +8,8 @@ let context;
 async function main(){
   const errors=[];
   context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:true,
-    ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+    ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   context.on('weberror',event=>errors.push(event.error().message));
-  await context.route(/^https?:\/\//,route=>route.request().url()==='https://modules-test.invalid/'
-    ? route.fulfill({contentType:'text/html',body:'<!doctype html><video autoplay></video>'}) : route.abort());
   let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   const origin=worker.url().replace(/\/background\.js$/,'');
   await worker.evaluate(()=>SuperModuleHost.ready);
@@ -36,14 +34,26 @@ async function main(){
     await page.locator('#modulesStatus[data-kind="success"], #modulesStatus[data-kind="error"]').waitFor({state:'attached',timeout:8000});
     assert.equal(await page.locator('#modulesStatus').getAttribute('data-kind'),'success',await page.locator('#modulesStatus').textContent());
     await page.close();
-    const deadline=Date.now()+30000;
+    const deadline=Date.now()+20000;
+    let lastProbe=Date.now(),reason='';
     while(true){
-      if(Date.now()>deadline)throw Error('No fresh worker after changing '+id);
+      if(Date.now()>deadline)throw Error('No fresh worker after changing '+id+' '+reason);
       await new Promise(resolve=>setTimeout(resolve,100));
       const candidate=context.serviceWorkers().find(item=>item.url()===origin+'/background.js');
-      if(!candidate || !await candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost).catch(()=>false))continue;
-      worker=candidate;
-      break;
+      if(candidate && await candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost).catch(()=>false)){
+        worker=candidate;
+        break;
+      }
+      if(Date.now()-lastProbe>2000){
+        lastProbe=Date.now();
+        const probe=await context.newPage();
+        try{
+          await probe.goto(origin+'/popup.html#modules',{timeout:3000});
+          reason=JSON.stringify(await probe.evaluate(()=>chrome.runtime.sendMessage({action:'modules:status'})));
+        }catch(error){reason=error.message.split('\n')[0];}
+        finally{await probe.close();}
+        console.log('Wake check',id,context.serviceWorkers().length,reason);
+      }
     }
     await worker.evaluate(()=>SuperModuleHost.ready);
     assert.equal(await worker.evaluate(id=>SuperModuleHost.isEnabled(id),id),value);
@@ -75,7 +85,9 @@ async function main(){
   assert.notEqual(off.proxy,'controlled_by_this_extension');assert.notEqual(off.privacy,'controlled_by_this_extension');
   assert.equal(off.rules.length,0);assert.equal(off.diagnostics,'undefined');assert.ok(off.scripts.every(id=>!id.startsWith('super-vpn')));
   console.log('PASS disabled VPN releases owned proxy/privacy/rules and does not initialize its engine');
-  const site=await context.newPage();await site.goto('https://modules-test.invalid/');
+  const site=await context.newPage();
+  await site.route('https://modules-test.invalid/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><video autoplay></video>'}));
+  await site.goto('https://modules-test.invalid/');
   assert.equal(await site.evaluate(()=>HTMLMediaElement.prototype.play.toString().includes('[native code]')),false);
   await change('autoplay',false);
   assert.equal(await site.evaluate(()=>HTMLMediaElement.prototype.play.toString().includes('[native code]')),true);
@@ -83,7 +95,7 @@ async function main(){
   await settings();
   await worker.evaluate(async()=>{
     await chrome.storage.local.set({tabGuard:{enabled:true,scope:'every'}});
-    await chrome.windows.create({url:'https://modules-test.invalid/',focused:false});
+    await chrome.windows.create({url:'about:blank',focused:false});
   });
   await require('./wait-for-browser.cjs')(page,async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html') && tab.status==='complete'));
   await change('cleanup',false);
