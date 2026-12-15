@@ -261,7 +261,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   useEffect(() => {
     if (!ready) return;
     const view = area.current!;
-    return wheelReading(view, view.querySelector("article")!, settings.step, settings.size * settings.spacing);
+    return wheelReading(view, view.querySelector("article")!, settings.step);
   }, [ready, settings]);
 
   // Persist once the wheel animation settles, or immediately on exit.

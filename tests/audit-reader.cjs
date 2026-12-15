@@ -17,3 +17,12 @@ test('Markdown trata HTML como texto, imagem só traz caminho e notas numeradas 
 test('Ordem natural e contagens para 10000 capítulos',()=>{const {api}=fixture();let files=Array.from({length:10000},(_,i)=>({type:'blob',path:'Parte/'+(10000-i)+'.md'}));let t=performance.now();let list=api.chapters(files),s=api.repositoryTree('example/book',list);console.log('10000 capítulos ms',Math.round(performance.now()-t));assert.equal(list[1].path,'Parte/2.md');assert.equal(s.linkCounts.get('repo/Parte'),10000);assert.equal(s.nodes.size,10002)});
 test('Origem externa não é confundida com arquivo interno',()=>{const {api}=fixture();assert.equal(api.relative('p/a.md','https://example.org/a.md'),'');assert.equal(api.relative('p/a.md','b%20c.md'),'p/b c.md')});
 test('Consultas com Unicode, acentos e espaços nos 12 provedores',()=>{const {navigate,destinations}=require('./helpers/load-ts.cjs')('newtab/src/plugins/local/search.ts', {}, {tlds:require('../newtab/node_modules/tlds')});for(let [key,,endpoint] of destinations)for(let q of ['あ & 你好','café + ação','100% & #01']){let url=navigate(q,key);assert.equal(url,'https://'+endpoint+encodeURIComponent(q))}});
+
+test('Tab inicia parágrafo na prosa, preservando quebras internas e código',()=>{
+  const {api}=fixture();
+  const html=api.renderChapter('Título\\\nAutor\n\nLinha\ncontinua\n\t**Nova** fala\n\nFim\n\n```\na\n\tb\n```');
+  assert.equal((html.match(/<p>/g)||[]).length,4);
+  assert.match(html,/<p>Título<br>\nAutor<\/p>/);
+  assert.match(html,/<p>Linha\ncontinua<\/p>\s*<p><strong>Nova<\/strong> fala<\/p>/);
+  assert.match(html,/<pre><code>a\n\tb/);
+});

@@ -28,7 +28,7 @@ export function nextStop(points: number[], from: number, direction: number, end:
 }
 
 // Work in CSS pixels. Preserve queued notches even while an earlier step is animating.
-export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step, line: number) {
+export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step) {
   let frame = 0, target = 0, residual = 0, last = 0;
   let stops: number[] | undefined;
   function cancel() {
@@ -36,15 +36,52 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     frame = 0;
     residual = 0;
   }
-  function invalidate() { stops = undefined; }
-  function paragraphs() {
-    const points: number[] = [0];
-    const blocks = article.querySelectorAll("p,h1,h2,h3,h4,h5,h6,li,pre,table,hr,dt,dd");
-    const origin = blocks[0]?.getBoundingClientRect().top ?? 0;
-    blocks.forEach(block => {
-      const offset = block.getBoundingClientRect().top - origin;
-      if (offset > points[points.length - 1] + 1) points.push(offset);
-    });
+  function invalidate() {
+    stops = undefined;
+  }
+  function measure() {
+    const points = [0];
+    const origin = view.getBoundingClientRect().top + view.clientTop - view.scrollTop;
+    const doc = article.ownerDocument;
+    const range = doc.createRange();
+    const walker = doc.createTreeWalker(article, 5); // SHOW_ELEMENT | SHOW_TEXT
+    const seen = new Set<Element>();
+    let lastCenter = -Infinity;
+    function record(rect: DOMRect) {
+      // Bold, links, footnotes and italics may yield several boxes on one line.
+      const center = rect.top + rect.height / 2;
+      if (rect.top > lastCenter && lastCenter !== -Infinity) {
+        const offset = rect.top - origin;
+        if (offset > points[points.length - 1] + 1) points.push(offset);
+      }
+      lastCenter = Math.max(lastCenter, center);
+    }
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeType === 3;
+      if (text ? !node.textContent?.trim() : !["IMG", "HR"].includes(node.nodeName)) continue;
+      const block = node.parentElement?.closest("p,h1,h2,h3,h4,h5,h6,li,pre,tr,dt,dd") ?? node.parentElement!;
+      if (step === "paragraph" && seen.has(block) && block !== article) continue;
+      if (step === "paragraph" && text && block.hasAttribute("data-tab-lines")) {
+        const content = node.textContent!;
+        for (const match of content.matchAll(/[^\n]+/g)) {
+          if (!match[0].trim()) continue;
+          range.setStart(node, match.index!);
+          range.setEnd(node, match.index! + match[0].length);
+          const rect = range.getClientRects()[0];
+          if (rect) record(rect);
+        }
+        seen.add(block);
+        continue;
+      }
+      if (text) range.selectNodeContents(node);
+      const rects = text ? range.getClientRects() : (node as Element).getClientRects();
+      for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
+        if (!rect.width || !rect.height) continue;
+        record(rect);
+        if (step === "paragraph") { seen.add(block); break; }
+      }
+    }
     return points;
   }
   function wheel(event: WheelEvent) {
@@ -64,9 +101,7 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     residual = 0;
     const start = view.scrollTop;
     const from = frame ? target : start;
-    const next = step === "paragraph"
-      ? nextStop(stops ??= paragraphs(), from, direction, end)
-      : from + direction * line;
+    const next = nextStop(stops ??= measure(), from, direction, end);
     const to = Math.min(end, Math.max(0, next));
     if (to === from) return;
     cancel();
@@ -85,12 +120,15 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
   view.addEventListener("pointerdown", cancel);
   view.addEventListener("keydown", cancel);
   view.addEventListener("touchstart", cancel, { passive: true });
-  const resize = new ResizeObserver(() => { stops = undefined; });
+  const resize = new ResizeObserver(invalidate);
   resize.observe(article);
+  resize.observe(view);
+  article.ownerDocument.fonts?.addEventListener("loadingdone", invalidate);
   article.addEventListener("load", invalidate, true);
   return () => {
     cancel();
     resize.disconnect();
+    article.ownerDocument.fonts?.removeEventListener("loadingdone", invalidate);
     article.removeEventListener("load", invalidate, true);
     view.removeEventListener("pointerdown", cancel);
     view.removeEventListener("keydown", cancel);
