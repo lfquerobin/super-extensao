@@ -33,6 +33,9 @@ async function main(){
       clearCookies:true,clearCache:true,clearLocalStorage:true,excludedSites:[domain],excludedCacheSites:[domain],excludedLocalStorageSites:[domain],
       'superModules:autoplay':false,'superModules:tabs':false,'superModules:sync':false,'superModules:vpn':false,'superModules:newtab':false});
   },domain);
+  // Avoid invalidating the extension while its initial spare tab is still loading.
+  await waitForBrowser(worker,async()=> (await chrome.tabs.query({pinned:true})).some(
+    tab=>tab.url===chrome.runtime.getURL('spare-tab.html') && tab.status==='complete'));
   const reload=context.waitForEvent('serviceworker');await worker.evaluate(()=>{setTimeout(()=>chrome.runtime.reload(),0);});
   worker=await reload;await worker.evaluate(()=>SuperModuleHost.ready);
   const pages=[await context.newPage(),await context.newPage()];

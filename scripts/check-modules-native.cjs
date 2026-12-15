@@ -25,6 +25,8 @@ async function main(){
   async function change(id,value){
     await settings();
     console.log('Changing module',id,value);
+    // Space out consecutive runtime.reload calls in the same test profile.
+    await require('./wait-for-browser.cjs')(worker,()=>performance.now()>2200);
     await worker.evaluate(()=>{globalThis.__beforeModuleReload=true;});
     const control=page.locator(`[data-module="${id}"]`);
     assert.equal(await control.isChecked(),!value);
@@ -32,7 +34,7 @@ async function main(){
     // Chromium can reuse a service worker target after runtime.reload().
     // Require a fresh JS global even when Playwright keeps the same Worker.
     const deadline=Date.now()+15000;
-    let fresh;
+    let fresh,probed=false;
     while(Date.now()<deadline){
       await new Promise(resolve=>setTimeout(resolve,100));
       for(const candidate of context.serviceWorkers()){
@@ -42,6 +44,16 @@ async function main(){
         }
       }
       if(fresh)break;
+      if(!probed && Date.now()>deadline-12500){
+        probed=true;
+        console.log('Checking reload',id,'workers',context.serviceWorkers().length,'popup',page.isClosed()?'closed':await page.locator('#modulesStatus').textContent({timeout:1000}).catch(()=>'unavailable'));
+        // A reloaded MV3 extension may wait for a message to start its worker.
+        const probe=await context.newPage();
+        try{
+          await probe.goto(origin+'/popup.html#modules',{timeout:5000});
+          console.log('Worker status',await probe.evaluate(()=>chrome.runtime.sendMessage({action:'modules:status'})));
+        }finally{await probe.close();}
+      }
       if(!page.isClosed() && await page.locator('#modulesStatus[data-kind="error"]').count().catch(()=>0))
         throw Error(await page.locator('#modulesStatus').textContent());
     }
@@ -87,7 +99,7 @@ async function main(){
     await chrome.storage.local.set({tabGuard:{enabled:true,scope:'every'}});
     await chrome.windows.create({url:'https://modules-test.invalid/',focused:false});
   });
-  await page.waitForFunction(async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html')));
+  await require('./wait-for-browser.cjs')(page,async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html') && tab.status==='complete'));
   await change('cleanup',false);
   await change('tabs',false);
   assert.equal(await worker.evaluate(async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html'))),false);
