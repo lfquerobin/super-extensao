@@ -4,6 +4,7 @@
   "use strict";
   let running = false;
   let dirty = false;
+  let needsRetry = true;
   let closingWindows = new Set();
   const STATE_KEY = "tabGuardSession";
   const spareUrl = chrome.runtime.getURL("spare-tab.html");
@@ -96,8 +97,9 @@
     try {
       while (dirty) {
         dirty = false;
-        try { await reconcile(); }
+        try { await reconcile(); needsRetry = false; }
         catch (error) {
+          needsRetry = true;
           // A tab/window can disappear while awaiting a Chrome API. The next
           // event retries from a fresh snapshot, without reopening closed windows.
           console.debug("Super Extensão: reconciliação de abas interrompida", String(error));
@@ -106,7 +108,9 @@
     } finally { running = false; }
   }
   listen(chrome.tabs.onCreated, schedule);
-  listen(chrome.tabs.onUpdated, (_id, change) => { if (change.url || change.pinned !== undefined || change.status === "complete") void schedule(); });
+  listen(chrome.tabs.onUpdated, (_id, change) => {
+    if (change.url || change.pinned !== undefined || (needsRetry && change.status === "complete")) void schedule();
+  });
   chrome.tabs.onRemoved.addListener((_id, info) => {
     // A closing window must be remembered before the first reconcile on cold start.
     if (host && !host.isLoading() && !host.isEnabled('tabs')) return;
@@ -116,7 +120,9 @@
   listen(chrome.tabs.onAttached, schedule);
   listen(chrome.tabs.onDetached, schedule);
   listen(chrome.tabs.onMoved, schedule);
-  listen(chrome.tabs.onActivated, schedule);
+  // Activation alone changes neither ownership nor tab count. Keep it as a
+  // recovery signal after transient errors and when a snapshot is in flight.
+  listen(chrome.tabs.onActivated, () => { if (needsRetry || running) void schedule(); });
   listen(chrome.windows.onCreated, schedule);
   listen(chrome.windows.onRemoved, id => { closingWindows.delete(id); void schedule(); });
   listen(chrome.storage.onChanged, (changes, area) => { if (area === "local" && changes.tabGuard) void schedule(); });

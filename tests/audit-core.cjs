@@ -109,10 +109,14 @@ test('tabs: keep user-pinned tab and pending navigation while deduplicating new 
 });
 test('tabs: no redundant session writes on 25 sequential activations without changes',async()=>{
  const h=guard();await h.settle();
+ let scans=0;const get=h.chrome.windows.getAll;
+ h.chrome.windows.getAll=async()=>{scans++;return get()};
  let writes=0;const set=h.chrome.storage.session.set;
  h.chrome.storage.session.set=async v=>{writes++;return set(v)};
  for(let i=0;i<25;i++){h.emit('activated',{windowId:1,tabId:1});await h.settle()}
- assert.equal(writes,0);
+ h.emit('updated',1,{status:'complete'});await h.settle();
+ assert.equal(writes,0);assert.equal(scans,0);
+ h.emit('updated',1,{pinned:true});await h.settle();assert.ok(scans>0);
 });
 function page(){
  const dom=new JSDOM('<body><video autoplay></video><div></div></body>',{url:'https://media.example/',runScripts:'outside-only'});
