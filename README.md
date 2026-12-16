@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, abas e configurações, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão 2.1.8.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
+**Versão 2.1.9.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -75,7 +75,13 @@ A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar
 
 #### Biblioteca do GitHub
 
-No canto inferior direito do mapa, clique em **GitHub**. Cole a URL do repositório ou digite `usuário/repositório`. Para um repositório privado, use um token de acesso refinado do GitHub limitado ao repositório escolhido, com **Contents** em modo de leitura. A extensão descarta o token ao sair do repositório ou fechar o mapa.
+No canto inferior direito do mapa, abra **GitHub → Adicionar**. Cole a URL ou digite `usuário/repositório`. O nome de exibição é opcional. Para um repositório privado, use um token de leitura do GitHub restrito ao repositório desejado e a **Contents**. Clique em **Salvar** para incluir o repositório na biblioteca. A notificação confirma a gravação local. A extensão verifica o acesso ao abrir o projeto. **Abrir uma vez** permite consultar o conteúdo sem guardar o token.
+
+Use a estrela para fixar um projeto no topo ou filtre por **Favoritos**. O menu de três pontos permite editar o nome, substituir ou esquecer a credencial e remover o cadastro da biblioteca. Remover um cadastro mantém os arquivos no GitHub. **Retomar leitura** usa o último capítulo registrado.
+
+O token salvo é criptografado com AES-GCM, com uma chave de 256 bits não exportável no IndexedDB da extensão. Cada registro está vinculado ao endereço do repositório. A chave permite abrir os repositórios sem digitar outra senha. Quem tiver acesso ao perfil desbloqueado do navegador também poderá usá-los. Para invalidar o token, revogue-o no GitHub.
+
+A categoria **Repositórios, progresso e capítulos favoritos** sincroniza o cadastro e os favoritos no arquivo configurado, inclusive nomes privados. Os tokens e a chave ficam no dispositivo. Em outra instalação, edite o cadastro para informar o token local. Atualize todas as instalações antes de sincronizar a biblioteca.
 
 Clique em **Abrir repositório** para navegar na branch padrão pelo próprio mapa. A raiz passa a ser o repositório e os ramos mostram as pastas com arquivos Markdown. Pressione **F** para buscar no repositório ou abra um capítulo pelo nó do arquivo. Os favoritos do navegador permanecem intactos.
 

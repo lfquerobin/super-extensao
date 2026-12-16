@@ -4,11 +4,12 @@ import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
-import { chapters, Entry, github, markdown, relative, repository, repositoryTree, validTree } from "./githubRepository";
+import { chapters, Entry, github, markdown, relative, repositoryTree, validTree } from "./githubRepository";
 import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, wheelReading } from "./reading";
+import RepositoryShelf from "./RepositoryShelf";
 import "./GitHubLibrary.css";
 
-type Connection = { repo: string; token: string };
+type Connection = { repo: string; token: string; resume?: string; temporary?: boolean };
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
 const prefix = "bm.github.";
 const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700, step: "line" as Step,
@@ -58,9 +59,7 @@ export default function GitHubLibrary({ active, children }: {
 }) {
   const [open, setOpen] = useState(false);
   const modal = useRef<HTMLDialogElement & { showModal(): void; close(): void }>(null);
-  const password = useRef<HTMLInputElement>(null);
   const [recent, setRecent] = useState(() => read<string[]>("recent", []));
-  const [input, setInput] = useState(recent[0] || "");
   const [request, connect] = useState<Connection>();
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState("");
@@ -118,14 +117,15 @@ export default function GitHubLibrary({ active, children }: {
       }
       setBook({ ...request, entries: tree, offline, truncated });
       star(read(repo + ":stars", []));
-      if (!token) {
+      if (!token && request.temporary) {
         const updated = [repo, ...recent.filter(item => item !== repo)].slice(0, 8);
         setRecent(updated);
         save("recent", updated);
       }
       close();
-    }).catch(reason => {
-      if (!signal.aborted) setError(t("Could not open repository. Check the address, access and connection.") + " " + reason.message);
+      if (request.resume && chapters(tree).some(item => item.path === request.resume)) select(request.resume);
+    }).catch(() => {
+      if (!signal.aborted) setError(t("Could not open repository. Check the address, access and connection."));
     });
     return () => controller.abort();
   }, [request]);
@@ -158,21 +158,16 @@ export default function GitHubLibrary({ active, children }: {
     <section className="gh-shelf">
       <header><Icon name="github" size={22} /><strong>{t("GitHub library")}</strong>
         <UiButton aria-label={t("Close")} onClick={close}><Icon name="x" size={17}/></UiButton></header>
-      <form onSubmit={e => {
-        e.preventDefault();
-        const repo = repository(input);
-        if (repo) connect({ repo, token: password.current!.value.trim() });
-        else setError(t("Enter owner/repository or a GitHub URL."));
-      }}>
-        <label>{t("Repository")}<UiInput required value={input} placeholder="owner/repository"
-          onChange={e => setInput(e.target.value)} /></label>
-        <label>{t("Read-only token for private repositories")}<UiInput type="password" ref={password} autoComplete="off" /></label>
-        <small>{t("Use Contents: read-only. The token is discarded when leaving the repository. Reading sync includes private chapter paths and favorites.")}</small>
-        <UiButton type="submit">{t("Open repository")}</UiButton>
-      </form>
-      {recent.length > 0 && <details><summary>{t("Recent public repositories")}</summary>
-        {recent.map(repo => <button key={repo} onClick={() => { setInput(repo); connect({ repo, token: "" }); }}>{repo}</button>)}
-      </details>}
+      <RepositoryShelf recent={recent} busy={!!request && !error} active={book?.repo}
+        open={(repo,token,resume,temporary) => connect({repo,token,resume,temporary})}
+        forget={repo => {
+          if (book?.repo === repo) { setBook(undefined); star([]); }
+          if (recent.includes(repo)) {
+            const next = recent.filter(item => item !== repo);
+            setRecent(next); save("recent",next,true);
+          }
+          connect(undefined); setError("");
+        }}/>
       {error ? <p role="alert">{error}</p> : request && <p role="status">{t("Loading…")}</p>}
       {book && !request && <>
         <strong>{book.repo} · {list.length} Markdown {book.offline && " · Offline"}</strong>
@@ -483,7 +478,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       <div className="gh-notice">{notice}</div>
     </div>
     <footer>
-      {ready && <ReadingInfo area={area} compact={settings.compact}
+      {ready && <ReadingInfo repo={repo} path={path} area={area} compact={settings.compact}
         toggle={() => changeSettings({ ...settings, compact: !settings.compact })} />}
       <UiButton disabled={!index} onClick={() => select(list[index-1].path)}>← {t("Previous")}</UiButton>
       <span>{index+1} / {list.length} {state === "offline" && "· Offline"}</span>
@@ -492,11 +487,16 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   </section>;
 }
 
-function ReadingInfo({ area, compact, toggle }: {
+function ReadingInfo({ area, compact, toggle, repo, path }: {
+  repo: string; path: string;
   area: React.RefObject<HTMLDivElement>; compact: boolean; toggle(): void;
 }) {
   const [counts, setCounts] = useState({ words: 0, characters: 0 });
   const [progress, setProgress] = useState<{ percent: number; remaining?: number }>({ percent: 0 });
+  useEffect(() => {
+    try { localStorage.setItem("bm.resume." + repo, JSON.stringify({path, percent:progress.percent, at:Date.now()})); }
+    catch { /* Progress preview is optional. */ }
+  }, [repo,path,progress.percent]);
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     const view = area.current!;

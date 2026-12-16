@@ -133,6 +133,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const storage = {
     onChanged: signal(),
     local: {
+      getKeys: async () => Object.keys(values),
       get: async keys => Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])),
       set: async changes => {
         if (stylesKey in changes) {
@@ -151,7 +152,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         Object.assign(values, changes);
         storage.onChanged.fire(Object.fromEntries(Object.entries(changes).map(([key, newValue]) => [key, { newValue }])), "local");
       },
-      remove: async key => { delete values[key]; storage.onChanged.fire({ [key]: {} }, "local"); },
+      remove: async keys => { for (const key of [keys].flat()) {delete values[key]; storage.onChanged.fire({ [key]: {} }, "local");} },
     },
   };
   const browser = {
@@ -214,7 +215,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
     }).outputText, {
       exports, document: doc, URL, navigator: w.navigator, CSS: { escape: value => value }, setTimeout, clearTimeout,
-      window: w, localStorage: w.localStorage, AbortController,
+      window: w, localStorage: w.localStorage, AbortController, crypto, TextEncoder, TextDecoder, indexedDB: require("fake-indexeddb").indexedDB,
       caches: { open: async () => ({
         put: async (url, value) => cached.set(url, value),
         match: async url => cached.get(url)?.clone(),
@@ -273,13 +274,14 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const openLibrary = () => act(async () => query('.bm-dialog button[aria-label="GitHub library"]').click());
     const openRepo = async (repo, token) => {
       await openLibrary();
+      await act(async () => query(".gh-add").click());
       await act(async () => {
-        const input = query(".gh-shelf input");
+        const input = query(".gh-shelf form input");
         input.value = repo;
         Simulate.change(input);
       });
       query(".gh-shelf input[type=password]").value = token;
-      await act(async () => Simulate.submit(query(".gh-shelf form")));
+      await act(async () => query(".gh-buttons .ui-button-secondary").click());
       assert.equal(query(".gh-library"), null);
       assert.equal(doc.querySelectorAll(".bm-library-trigger button").length, 1);
       const back = query(".bm-library-trigger .bm-icon-button");
@@ -372,6 +374,39 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query(".gh-library"), null);
     assert.equal(query(".bm-dialog").open, true);
     assert.equal(query(".bm-search input"), null);
+    offline = false;
+    await openLibrary();
+    await act(async () => query(".gh-add").click());
+    await act(async () => {
+      const field = query(".gh-shelf form input");
+      field.value = "user/saved";
+      Simulate.change(field);
+    });
+    query(".gh-shelf input[type=password]").value = "dummy-test-only";
+    await act(async () => {Simulate.submit(query(".gh-shelf form")); await settle();});
+    assert.equal(query(".gh-notice")?.textContent,"Repository and credential saved");
+    assert.equal(values["bm.github.user/saved:repository"].name,"saved");
+    assert.equal(values["githubVault:user/saved"].iv.length,12);
+    assert.ok(!JSON.stringify(values).includes("dummy-test-only"));
+    assert.ok(!JSON.stringify(w.localStorage).includes("dummy-test-only"));
+    await act(async () => query(".gh-star").click());
+    assert.equal(values["bm.github.user/saved:repository"].favorite,true);
+    await act(async () => query(".gh-library").dispatchEvent(new w.Event("cancel",{cancelable:true})));
+    await openLibrary();
+    await act(async () => {query(".gh-open").click(); await settle();});
+    assert.equal(requests.at(-1).options.headers.Authorization,"Bearer dummy-test-only");
+    assert.equal(query(".gh-library"),null);
+    await openLibrary();
+    await act(async () => query(".gh-row button[aria-expanded]").click());
+    await act(async () => query(".gh-menu button:nth-child(2)").click());
+    await act(async () => query(".gh-menu button:last-child").click());
+    assert.equal(values["githubVault:user/saved"],undefined);
+    assert.equal(query(".gh-access").textContent,"Token required");
+    await act(async () => query(".gh-row button[aria-expanded]").click());
+    await act(async () => query(".gh-menu button:last-child").click());
+    await act(async () => query(".gh-menu button:last-child").click());
+    assert.equal(values["bm.github.user/saved:repository"],undefined);
+    await act(async () => query(".gh-library").dispatchEvent(new w.Event("cancel",{cancelable:true})));
     const wallpaper = query(".Dashboard > .Background");
     const backgroundEffects = query(".bm-background-effects");
     assert.equal(backgroundEffects.dataset.active, "true");

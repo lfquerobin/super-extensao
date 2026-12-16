@@ -7,7 +7,7 @@ const mapPrefix = "superBookmarkMap/";
 const spotifyKey = "bookmarkMap:spotify";
 const github = "bm.github.";
 const styleKey = github + "style";
-const progress = /^[\w-]+\/[\w.-]+:(?:stars|last|position:[^\0]{1,4096})$/;
+const progress = /^[\w-]+\/[\w.-]+:(?:repository|stars|last|position:[^\0]{1,4096})$/;
 const fail = () => { throw Object.assign(new Error("SyncInvalidFile"), { code: "SyncInvalidFile" }); };
 const object = value => !!value && typeof value === "object" && !Array.isArray(value);
 const bool = value => typeof value === "boolean";
@@ -40,6 +40,10 @@ const readerRules = {
 };
 function validEntry(key,value) {
   if (!progress.test(key)) return false;
+  if (key.endsWith(":repository") && !key.includes(":position:")) {
+    return /^[a-z0-9_-]+\/[a-z0-9_.-]+:repository$/.test(key) && !/\/\.+:repository$/.test(key) &&
+      fields(value,{name:v=>str(v) && v.length>0 && v.length<=100,favorite:bool,restricted:bool},["name","favorite","restricted"]);
+  }
   if (key.includes(":position:")) return fields(value,{
     block:int(1e7), anchor:Number.isInteger, offset:num, character:int(1e8),
     inset:num, edge:one("start","end"),
@@ -198,7 +202,12 @@ async function apply(api,data) {
   if (data.map) await replace(local,extract(current,mapPrefix,k => Object.hasOwn(mapRules,k)),data.map,mapPrefix);
   if (data.reader) await replace(local,extract(current,github,k => k === "style"),
     Object.keys(data.reader).length ? {style:data.reader} : {},github);
-  if (data.reading) await replace(local,extract(current,github,k => progress.test(k)),data.reading,github);
+  if (data.reading) {
+    const before = extract(current,github,k => progress.test(k));
+    const removed = Object.keys(before).filter(k => /^[\w-]+\/[\w.-]+:repository$/.test(k) && !Object.hasOwn(data.reading,k));
+    await replace(local,before,data.reading,github);
+    if (removed.length) await local.remove(removed.map(k => "githubVault:" + k.slice(0,-11)));
+  }
   if (data.spotify) {
     // Same lock as the authorization flow. Preserve this device's current grant.
     const save = async () => {

@@ -1,4 +1,4 @@
-# Configurações entre dispositivos · 2.1.8
+# Configurações entre dispositivos · 2.1.9
 
 ## Usar o arquivo que já existe
 
@@ -9,6 +9,10 @@
 5. A sincronização normal combina alterações compatíveis. **Enviar uma vez** e **Receber uma vez** também substituem os favoritos ou abas na direção escolhida. Confira o sentido da transferência antes de confirmar.
 
 O perfil conserva o destino, o formato, a pasta e o agendamento. O motor insere uma seção criptografada no final do XBEL ou HTML, junto aos metadados de ordenação e abertura privada. Favoritos ou abas e configurações usam a mesma gravação remota. Desativar essa opção mantém intacta a seção que já foi enviada. O histórico de configurações restaura somente as preferências selecionadas e pausa os agendamentos do perfil inteiro.
+
+## Biblioteca do GitHub
+
+Atualize todos os dispositivos para a versão 2.1.9 ou posterior antes de sincronizar os cadastros. O nome e o endereço dos projetos privados fazem parte da categoria de leitura. Para mantê-los locais, desmarque essa categoria. O acesso autenticado exige cadastrar o token em cada dispositivo. Esquecer a credencial remove apenas o token local. A remoção de um cadastro sincronizado também remove a credencial local correspondente quando a exclusão chega a outro dispositivo. Uma restauração recupera o cadastro, mas exige informar novamente a credencial removida.
 
 ## Perfis separados
 
@@ -29,7 +33,7 @@ A gravação automática das opções do perfil é local. O envio de configuraç
 | Mapa | Velocidade, abertura automática, desfoque, opacidade e visibilidade dos widgets |
 | Spotify | Exibição do player e fundo de álbum |
 | Leitor | Tema, dimensões, espaçamento, rolagem e foco |
-| Leitura | Capítulo atual, posições e favoritos, inclusive caminhos privados |
+| Repositórios, progresso e capítulos favoritos | Identificadores, nomes, favoritos e indicação de acesso restrito, capítulo atual, posições e caminhos privados. O token e a chave ficam no dispositivo |
 | VPN, opcional | Preferências de conexão automática, Secure Core, notificações, recentes, reconexão e regras de túnel dividido |
 | Imagens, opcional | Galeria do fundo local ativo, até 256 imagens e 3 MiB somados antes da codificação. PNG, JPEG, GIF, BMP, WebP e AVIF preservam os metadados originais |
 

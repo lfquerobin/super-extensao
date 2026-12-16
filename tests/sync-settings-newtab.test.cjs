@@ -90,3 +90,20 @@ test("new-tab bridge migrates legacy progress and style and reflects remote rest
     assert.equal(w.localStorage.getItem("bm.github.a/b:last"),null);
   } finally { w.close(); }
 });
+
+test("saved library entries synchronize while credentials stay bound to their device", async()=>{
+  const key = "bm.github.team/project:repository", secret = "githubVault:team/project";
+  const entry = {name:"Team",favorite:true,restricted:true};
+  const a = {storage:{local:area({[key]:entry,[secret]:{iv:[1],data:[2]}})}};
+  const b = {storage:{local:area({[secret]:{iv:[3],data:[4]}})}};
+  const data = await read(a,["reading"]);
+  assert.deepEqual(data,{reading:{"team/project:repository":entry}});
+  assert.equal(matches({[secret]:{}},"local"),false);
+  assert.equal(matches({[key]:{}},"local"),true);
+  assert.throws(()=>validate({reading:{"team/project:repository":{...entry,token:"never"}}}));
+  await apply(b,data);
+  assert.deepEqual(b.storage.local.values[key],entry);
+  assert.deepEqual(b.storage.local.values[secret].data,[4]);
+  await apply(b,{reading:{}});
+  assert.deepEqual(b.storage.local.values,{});
+});
