@@ -27,6 +27,12 @@ Uma alteração prepara os módulos, aguarda limpezas pendentes e recusa o recar
 
 Scripts de conteúdo passam a ser registrados por `chrome.scripting` conforme Autoplay/VPN estejam ligados. O registro persiste entre sessões e é conferido sem reinstalação desnecessária a cada despertar. No Chromium 119 ou superior, Autoplay também usa `matchOriginAsFallback` para frames de origem herdada. Em versões anteriores, o registro mantém o suporte a frames HTTP/HTTPS; recarregar abas abertas é recomendado após qualquer mudança de módulo. [Contrato da API de scripts registrados](https://developer.chrome.com/docs/extensions/reference/api/scripting#type-RegisteredContentScript).
 
+## Armazenamento e Autoplay
+
+A cada inicialização, o worker pede ao navegador que restrinja `storage.local` e `storage.sync` às páginas da extensão e ao worker. Uma falha da API é registrada por área, sem incluir os valores salvos e sem interromper a recuperação da VPN e da limpeza.
+
+O script isolado de Autoplay solicita somente a decisão do próprio frame. O worker identifica o endereço pelos dados do remetente fornecidos pelo navegador e reutiliza as regras em memória até uma alteração. Uma mudança avisa as abas abertas para consultar novamente a decisão. A lista de domínios permanece no worker. Se a consulta falhar, o frame mantém a última decisão e, antes da primeira resposta, bloqueia a reprodução automática.
+
 ## Limites do pacote
 
 Desativar não apaga arquivos da pasta instalada, não reduz as permissões obrigatórias declaradas no manifesto e não desinstala parte de uma extensão. Uma distribuição fisicamente menor, com menos permissões, exige gerar outro pacote/manifesto.

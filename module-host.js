@@ -1,6 +1,12 @@
 /* Module lifetime belongs to the worker. Preference changes are transactions. */
 (() => {
   const api = chrome, modules = SuperModules;
+  // Reapply on each worker start, including browser restarts. Never let a
+  // failure in one area skip the other or interrupt VPN/cleanup recovery.
+  for (const area of ['local','sync']) {
+    api.storage[area]?.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'})
+      .catch(() => console.error('Could not restrict storage access', area));
+  }
   const eventRoutes = new Map();
   let externalRoute, authRoute;
   const factories = [], stopping = new Set(), stops = new Map(), routes = new Map();
@@ -49,7 +55,7 @@
   }
   const content = [
     {id:'super-autoplay-main', module:'autoplay', js:['autoplay-main.js'], world:'MAIN', allFrames:true, matchOriginAsFallback:true},
-    {id:'super-autoplay-bridge', module:'autoplay', js:['modules.js','navigation-rules.js','autoplay-bridge.js'], allFrames:true, matchOriginAsFallback:true},
+    {id:'super-autoplay-bridge', module:'autoplay', js:['autoplay-bridge.js'], allFrames:true, matchOriginAsFallback:true},
     {id:'super-vpn-auth', module:'vpn', js:['vpn-auth-bridge.js'], world:'MAIN'},
     {id:'super-vpn-relay', module:'vpn', js:['vpn/js/browser-polyfill.min.js','vpn/js/transmit.js']},
   ];
@@ -199,7 +205,52 @@
     return {...values};
   });
   host.ready.catch(() => console.warn('Module initialization failed'));
+  // Frames share a single read. Resolve the domain from Chrome's sender
+  // metadata, never from a URL or hostname supplied in the message.
+  let autoplayRules;
+  async function autoplayDecision(sender) {
+    const url = new URL(sender.url);
+    let hostname = '';
+    if (['http:', 'https:'].includes(url.protocol)) hostname = url.hostname;
+    else if (['about:', 'blob:', 'data:', 'filesystem:'].includes(url.protocol)) {
+      for (const candidate of [sender.origin, sender.tab.url]) {
+        if (candidate && /^https?:\/\//.test(candidate)) { hostname = new URL(candidate).hostname; break; }
+      }
+    }
+    if (!hostname) return {block:true};
+    await host.ready;
+    if (!values.autoplay) return {block:false,disabled:true};
+    const pending = autoplayRules ??= api.storage.local.get({autoplay:SuperTools.AUTOPLAY_DEFAULTS})
+      .then(data => SuperTools.autoplaySettings(data.autoplay));
+    try {
+      const settings = await pending;
+      return {block:SuperTools.policyForSettings(hostname, settings).block};
+    } catch (error) {
+      if (autoplayRules === pending) autoplayRules = undefined;
+      throw error;
+    }
+  }
+  api.storage.onChanged?.addListener((changes, area) => {
+    if (area !== 'local') return;
+    const disabled = changes[modules.key('autoplay')]?.newValue === false;
+    if (!disabled && !changes.autoplay) return;
+    autoplayRules = undefined;
+    if (!disabled && values?.autoplay === false) return;
+    // Broadcast only invalidation. Each frame asks for its own policy.
+    void api.tabs.query({discarded:false}).then(tabs => {
+      for (const tab of tabs) {
+        if (Number.isInteger(tab.id) && /^https?:\/\//.test(tab.url || ''))
+          void api.tabs.sendMessage(tab.id, {action:'autoplay:refresh', disabled}).catch(() => {});
+      }
+    }).catch(() => console.warn('Could not refresh autoplay'));
+  });
   api.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message?.action === 'autoplay:decision') {
+      if (sender?.id !== api.runtime.id || !Number.isInteger(sender.tab?.id) || !sender.url) return;
+      // Missing policy keeps the last decision in the frame, initially block.
+      void autoplayDecision(sender).then(reply, () => reply({}));
+      return true;
+    }
     const control = ['modules:status','modules:set'].includes(message?.action);
     const id = message?.channel === 'super-sync' ? 'sync' : message?.channel === 'super-vpn' ? 'vpn' : null;
     if (!control && (!id || message.respondTo === 'none' || message.type === 'status:update')) return;

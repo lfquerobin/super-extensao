@@ -1,5 +1,5 @@
-/* Only this isolated script reads extension settings. The page receives one
-   boolean, never cookie exceptions, bookmarks, or other extension settings. */
+/* The worker resolves this frame's policy. Neither world on the page needs
+   access to storage or the list of exceptions. */
 (function () {
   "use strict";
   let generation = 0;
@@ -10,15 +10,10 @@
   async function refresh() {
     const id = ++generation;
     try {
-      const values = await chrome.storage.local.get({autoplay:SuperTools.AUTOPLAY_DEFAULTS,'superModules:autoplay':true});
-      const {autoplay} = values;
+      const result = await chrome.runtime.sendMessage({action:"autoplay:decision"});
       if (id !== generation) return;
-      let hostname = location.hostname;
-      if (!hostname && document.referrer) {
-        try { hostname = new URL(document.referrer).hostname; } catch { }
-      }
-      if (values['superModules:autoplay'] !== true) return stop();
-      latest = {block:SuperTools.autoplayPolicy(hostname, autoplay).block};
+      if (result?.disabled) return stop();
+      if (typeof result?.block === "boolean") latest = {block:result.block};
       emit();
     } catch {
       // The MAIN script may already be waiting for a decision. Keep the last
@@ -31,14 +26,19 @@
     latest = {block:false,disabled:true};
     emit();
     document.removeEventListener("super-extensao:autoplay-ready", emit);
-    chrome.storage.onChanged.removeListener(onChange);
+    chrome.runtime.onMessage.removeListener(onChange);
+    window.removeEventListener("pageshow", restore);
   }
-  function onChange(changes, area) {
-    if (area !== "local") return;
-    if (changes['superModules:autoplay']?.newValue === false) return stop();
-    if (changes.autoplay || changes['superModules:autoplay']) void refresh();
+  function restore(event) {
+    if (event.isTrusted && event.persisted) void refresh();
+  }
+  function onChange(message, sender) {
+    if (sender?.id !== chrome.runtime.id || sender.tab || message?.action !== "autoplay:refresh") return;
+    if (message.disabled) return stop();
+    void refresh();
   }
   document.addEventListener("super-extensao:autoplay-ready", emit);
-  chrome.storage.onChanged.addListener(onChange);
+  window.addEventListener("pageshow", restore);
+  chrome.runtime.onMessage.addListener(onChange);
   void refresh();
 })();

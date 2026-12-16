@@ -131,17 +131,17 @@ test('autoplay: malformed setting does not release, closed shadow root covered, 
 });
 test('autoplay: bridge exposes only policy and drops stale result',async t=>{
  const p=page();t.after(()=>p.w.close());let changed;const pending=[],events=[];
- p.w.chrome={storage:{local:{get:()=>new Promise(r=>pending.push(r))},onChanged:{addListener:f=>changed=f}}};
+ p.w.chrome={runtime:{id:'test',sendMessage:()=>new Promise(r=>pending.push(r)),onMessage:{addListener:f=>changed=f}}};
  p.w.document.addEventListener('super-extensao:autoplay-config',e=>events.push(JSON.parse(e.detail)));
- p.w.eval(source('navigation-rules.js'));p.w.eval(source('autoplay-bridge.js'));changed({autoplay:{}},'local');
- pending[1]({'superModules:autoplay':true,autoplay:{siteSettings:{'media.example':'allow','private.example':'block'}}});await pause();
- pending[0]({'superModules:autoplay':true,autoplay:{globalBehavior:'block'}});await pause();
+ p.w.eval(source('autoplay-bridge.js'));changed({action:'autoplay:refresh'},{id:'test'});
+ pending[1]({block:false,siteSettings:{'media.example':'allow','private.example':'block'}});await pause();
+ pending[0]({block:true});await pause();
  assert.deepEqual(events,[{block:false}]);
 });
 test('autoplay: page started before bridge receives a decision after failed settings read',async t=>{
  const p=page();t.after(()=>p.w.close());
- p.w.chrome={storage:{local:{get:async()=>{throw Error('read failure')}},onChanged:{addListener(){}}}};
- p.w.eval(source('navigation-rules.js'));p.w.eval(source('autoplay-main.js'));p.w.eval(source('autoplay-bridge.js'));
+ p.w.chrome={runtime:{id:'test',sendMessage:async()=>{throw Error('read failure')},onMessage:{addListener(){}}}};
+ p.w.eval(source('autoplay-main.js'));p.w.eval(source('autoplay-bridge.js'));
  const decision=p.video.play().then(()=> 'allow',()=> 'block');
  assert.equal(await Promise.race([decision,new Promise(r=>setTimeout(()=>r('pending'),100))]),'block');
 });

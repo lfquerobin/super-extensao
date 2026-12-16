@@ -11,7 +11,10 @@ function worker(initial = {}, options = {}) {
   const chrome = {
     runtime:{id:'test',getURL: p => 'chrome-extension://test/'+p,onMessage:{addListener: fn => events.push(fn)},
       onMessageExternal:{addListener:fn=>{wake.external=fn;}},onStartup:{addListener:fn=>{wake.startup=fn;}},reload:()=>calls.push('reload')},
-    storage:{local:{get:async defaults => {if(options.readFail) throw Error('storage');return {...defaults,...state};},
+    storage:{onChanged:{addListener:fn=>{wake.storage=fn;}},
+      sync:{setAccessLevel:async details=>options.access?.('sync',details)},
+      local:{setAccessLevel:async details=>options.access?.('local',details),
+      get:async defaults => {if(options.readFail) throw Error('storage');return {...defaults,...state};},
       set:async values => {if(options.writeFail) throw Error('storage');Object.assign(state,values);calls.push('write');}},
       session:{get:async defaults=>({...defaults,...session}),set:async values=>Object.assign(session,values)}},
     alarms:{onAlarm:{addListener:fn=>{wake.alarm=fn;}},create:async name=>calls.push('restore:'+name),getAll:async()=>[{name:'superVpn:recovery'},{name:'super-sync:checkSync'},{name:'pause-resume'},{name:'unrelated'}],clear:async name=>calls.push('alarm:'+name)},
@@ -30,7 +33,7 @@ function worker(initial = {}, options = {}) {
       registerContentScripts:async list=>{scripts.push(...plain(list));},executeScript:async()=>{}},
   };
   const context = vm.createContext({chrome,console,URL,setTimeout:fn=>{timers.push(fn);return timers.length;},navigator:{userAgent:'Chrome/157.0'}});
-  for (const file of ['modules.js','module-host.js']) vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context,{filename:file});
+  for (const file of ['modules.js','module-host.js','navigation-rules.js']) vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context,{filename:file});
   const host = context.SuperModuleHost;
   const message = async (data,sender={id:'test',url:'chrome-extension://test/popup.html'}) => {
     return new Promise(resolve => {
@@ -165,18 +168,47 @@ test('disabled tabs recover a restored spare without session ownership or closin
   assert.deepEqual(actions,[1,2].map(id=>[id,{pinned:false,url:'chrome://newtab/'}]));
 });
 
-test('autoplay disable wins over pending storage reads and removes the isolated listener',async()=>{
+test('storage is restricted even without active modules and autoplay returns only the sender frame decision',async()=>{
+  const levels = {};
+  const off = worker(Object.fromEntries(modules.ids.map(id=>[modules.key(id),false])), {
+    access:(area,details)=>{levels[area]=plain(details);},
+  });
+  await off.host.ready;
+  assert.deepEqual(levels,{local:{accessLevel:'TRUSTED_CONTEXTS'},sync:{accessLevel:'TRUSTED_CONTEXTS'}});
+  const sender = {id:'test',url:'https://media.site.test/video',tab:{id:1,url:'https://another.test/'}};
+  const request = {action:'autoplay:decision',hostname:'another.test'};
+  assert.deepEqual(plain(await off.message(request,sender)),{disabled:true,block:false});
+  const w = worker({autoplay:{siteSettings:{'site.test':'allow'}},private:'secret'});
+  assert.deepEqual(plain(await w.message(request,sender)),{block:false});
+  assert.deepEqual(plain(await w.message(request,{...sender,url:'about:blank',origin:'https://media.site.test'})),{block:false});
+  assert.deepEqual(plain(await w.message({...request,hostname:'site.test'},{...sender,url:sender.tab.url})),{block:true});
+  assert.equal(await w.message(request,{...sender,id:'foreign'}),undefined);
+  assert.equal(await w.message(request),undefined);
+  assert.deepEqual(w.scripts.find(script=>script.id==='super-autoplay-bridge').js,['autoplay-bridge.js']);
+  const sent = [];
+  w.chrome.tabs.query = async()=>[sender.tab];
+  w.chrome.tabs.sendMessage = async (id,message)=>sent.push([id,plain(message)]);
+  w.state.autoplay = {};
+  w.wake.storage({autoplay:{newValue:{}}},'local');
+  await tick();
+  assert.deepEqual(sent,[[1,{action:'autoplay:refresh',disabled:false}]]);
+  assert.deepEqual(plain(await w.message(request,sender)),{block:true});
+});
+
+test('autoplay disable wins over pending decisions and removes the isolated listener',async()=>{
   const dom=new JSDOM('',{url:'https://site.test/',runScripts:'outside-only'});
   try {
     const w=dom.window, events=[];
     let listener,resolve;
-    w.chrome={storage:{local:{get:()=>new Promise(done=>{resolve=done;})},onChanged:{
+    w.chrome={runtime:{id:'test',sendMessage:()=>new Promise(done=>{resolve=done;}),onMessage:{
       addListener:fn=>{listener=fn;},removeListener:fn=>{assert.equal(fn,listener);listener=null;},
     }}};
     w.document.addEventListener('super-extensao:autoplay-config',event=>events.push(JSON.parse(event.detail)));
-    for(const file of ['navigation-rules.js','autoplay-bridge.js'])w.eval(fs.readFileSync(path.join(root,file),'utf8'));
-    listener({'superModules:autoplay':{newValue:false}},'local');
-    resolve({'superModules:autoplay':true});await tick();
+    w.eval(fs.readFileSync(path.join(root,'autoplay-bridge.js'),'utf8'));
+    listener({action:'autoplay:refresh',disabled:true},{id:'foreign'});
+    assert.equal(events.length,0);
+    listener({action:'autoplay:refresh',disabled:true},{id:'test'});
+    resolve({block:true});await tick();
     w.document.dispatchEvent(new w.Event('super-extensao:autoplay-ready'));
     assert.equal(listener,null);assert.deepEqual(events,[{block:false,disabled:true}]);
   } finally {dom.window.close();}
