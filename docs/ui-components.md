@@ -1,4 +1,23 @@
-# Componentes da interface — referência 1.9.51
+# Componentes da interface — 1.10.0
+
+## Ciclo 01 · Sistema visual compartilhado
+
+A paleta, a fonte, os raios e as sombras ficam em `ui-theme.css`. A escala de medidas e os estados ficam em `ui-components.css`, importado pelo tema. Ao criar uma tela, use os componentes do catálogo e deixe os estilos do módulo cuidarem da disposição e dos tamanhos específicos da tela.
+
+| Uso | Referência |
+| --- | --- |
+| Texto | 10 px em legendas, 11 em descrições, 12 em controles, 13 no corpo e 14 em títulos de seção |
+| Títulos maiores | 16 px em cabeçalhos, 19 em destaques e 28 em páginas avulsas |
+| Espaçamento | `--space-1` a `--space-5` correspondem a 4, 8, 12, 16 e 24 px. O rótulo fica a 6 px do campo. |
+| Ações | 36 px de altura mínima, 30 em ações compactas e 40 em campos e atalhos principais do mapa. O ícone da ação mede 16 px. |
+| Cantos | 8 px em controles, 12 em cartões e 16 em diálogos |
+| Profundidade | Cartões comuns usam borda. Use `--shadow` em controles flutuantes, `--shadow-menu` em menus e `--shadow-dialog` em diálogos. |
+
+A aba selecionada usa sublinhado e destaque violeta. Os estados de passar o mouse e pressionar têm fundos próprios. Controles desabilitados preservam seu estado, e campos com `aria-invalid="true"` ou `:user-invalid` recebem borda reforçada. Os avisos de sucesso, atenção e erro usam fundo tonal e faixa lateral. Mantenha a mensagem em texto para explicar o estado.
+
+A escala se aplica aos controles do leitor. O tamanho, a largura e a entrelinha do capítulo continuam sob controle do leitor. O mapa mantém o tamanho dos nós e a geometria dos atalhos.
+
+Depois de alterar estilos compartilhados, regenere os painéis com `npm run build:panels`. Para mudanças nos módulos, use `npm run build:interfaces`. Os testes em `tests/ui-components.test.cjs` medem o contraste e comparam os módulos. A CI executa `scripts/check-design-system-native.cjs` para validar os estados reais do popup nos navegadores.
 
 ## Integração dos controles na 1.9.51
 

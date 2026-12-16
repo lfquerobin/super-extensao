@@ -10,7 +10,7 @@ body {
   color: var(--text);
 }
 .sync-workspace {
-  font: 13px/1.5 var(--ui-font) !important;
+  font: var(--font-body)/var(--leading-body) var(--ui-font) !important;
   background: var(--bg) !important;
   color: var(--text) !important;
 }
@@ -29,13 +29,13 @@ body {
 .sync-heading {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
   justify-content: space-between;
-  padding: 6px 0 16px;
+  padding: 6px 0 var(--space-4);
 }
 .sync-eyebrow {
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--font-caption);
   font-weight: 700;
   letter-spacing: 1.4px;
   text-transform: uppercase;
@@ -44,14 +44,14 @@ body {
 .sync-language select {
   background: var(--surface);
   color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
   padding: 6px;
-  font: 11px var(--ui-font);
+  font: var(--font-description) var(--ui-font);
 }
 .sync-navigation {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
   border-bottom: 1px solid var(--line);
   margin-bottom: 20px;
 }
@@ -62,15 +62,16 @@ body {
   gap: 6px;
   flex: 1;
   color: var(--muted);
-  font-weight: 600;
-  font-size: 12px;
-  padding: 10px 4px;
+  font-weight: var(--weight-action);
+  font-size: var(--font-control);
+  padding: 10px var(--space-1);
   border-bottom: 2px solid transparent;
   text-decoration: none;
 }
 .sync-workspace .sync-navigation a.active {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--interactive);
+  border-color: currentColor;
+  background: var(--accent-bg);
 }
 .sync-workspace a {
   color: var(--accent);
@@ -79,7 +80,7 @@ body {
   color: inherit;
 }
 .sync-workspace .sync-main {
-  padding: 0 0 16px !important;
+  padding: 0 0 var(--space-4) !important;
 }
 .sync-workspace .sync-main > .container {
   padding: 0 !important;
@@ -88,10 +89,10 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .sync-section-title h2 {
-  font: 650 15px/1.4 var(--ui-font);
+  font: var(--weight-title) var(--font-title)/var(--leading-body) var(--ui-font);
   margin: 0;
 }
 .sync-section-title p {
@@ -123,7 +124,7 @@ body {
 .sync-search input {
   width: 100%;
   color: var(--text);
-  font: 12px var(--ui-font);
+  font: var(--font-control) var(--ui-font);
   min-width: 0;
   outline: 0;
 }
@@ -134,28 +135,28 @@ body {
 }
 .sync-profiles {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .sync-profile-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 .sync-provider {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-caption);
   font-weight: 700;
   letter-spacing: 1px;
   text-transform: uppercase;
 }
 .sync-status {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
-  font-size: 11px;
+  font-size: var(--font-description);
   color: var(--muted);
 }
 [data-state="ok"] .sync-status {
@@ -173,7 +174,7 @@ body {
   color: var(--accent);
 }
 .sync-profile h3 {
-  font: 650 16px/1.4 var(--ui-font);
+  font: var(--weight-title) var(--font-heading)/1.4 var(--ui-font);
   margin: 0 0 5px;
   overflow-wrap: anywhere;
 }
@@ -195,14 +196,14 @@ body {
 }
 .sync-destination {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-description);
   overflow-wrap: anywhere;
-  margin: 5px 0 12px !important;
+  margin: 5px 0 var(--space-3) !important;
 }
 .sync-profile-actions {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 14px;
   flex-wrap: wrap;
 }
@@ -214,13 +215,13 @@ body {
 .sync-advanced summary {
   cursor: pointer;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-description);
 }
 .sync-advanced > div {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .sync-add-profile {
   display: flex;
@@ -228,11 +229,11 @@ body {
   justify-content: center;
   gap: 6px;
   padding: 13px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
   border: 1px dashed var(--line);
   border-radius: var(--card-radius);
   text-decoration: none;
-  font-size: 12px;
+  font-size: var(--font-control);
 }
 .sync-empty {
   padding: 32px 20px;
@@ -246,23 +247,23 @@ body {
   place-items: center;
   background: var(--accent-bg);
   color: var(--accent);
-  border-radius: 18px;
+  border-radius: var(--dialog-radius);
   margin: 0 auto 18px;
 }
 .sync-welcome h2 {
   color: var(--text);
-  font-size: 17px;
+  font-size: var(--font-heading);
 }
 .sync-welcome p {
-  font-size: 12px;
+  font-size: var(--font-control);
   margin: 10px auto 22px;
   max-width: 290px;
 }
 .sync-welcome > a {
   display: flex !important;
   width: max-content;
-  margin: 12px auto 0;
-  font-size: 12px;
+  margin: var(--space-3) auto 0;
+  font-size: var(--font-control);
 }
 .sync-workspace .sync-error {
   color: var(--danger) !important;
@@ -275,12 +276,12 @@ body {
   color: var(--muted);
 }
 .sync-form legend {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-body);
+  font-weight: var(--weight-action);
   padding: 0 6px;
 }
 .sync-unlock {
-  padding: 24px;
+  padding: var(--space-5);
   text-align: center;
 }
 .sync-workspace .ui-form {
@@ -291,10 +292,10 @@ body {
 }
 .sync-workspace .headline,
 .sync-workspace .text-h6 {
-  font: 650 16px/1.5 var(--ui-font) !important;
+  font: var(--weight-title) var(--font-heading)/var(--leading-body) var(--ui-font) !important;
 }
 .sync-workspace .caption {
-  font: 11px/1.5 var(--ui-font) !important;
+  font: var(--font-description)/var(--leading-body) var(--ui-font) !important;
   color: var(--muted);
 }
 .sync-workspace .options {
@@ -303,29 +304,33 @@ body {
 }
 .sync-wizard-help {
   color: var(--muted);
-  margin: 6px 0 16px !important;
+  margin: 6px 0 var(--space-4) !important;
 }
 .sync-service-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  gap: var(--space-2);
   margin: 14px 0 20px;
 }
 .sync-workspace .sync-service {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   text-align: left;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
   cursor: pointer;
   min-width: 0;
-  font: 11px/1.5 var(--ui-font);
+  font: var(--font-description)/var(--leading-body) var(--ui-font);
+}
+.sync-workspace .sync-service:enabled:hover {
+  border-color: var(--interactive);
+  background: var(--hover-bg);
 }
 .sync-workspace .sync-service.selected {
-  border-color: var(--accent);
+  border-color: var(--interactive);
   background: var(--accent-bg);
 }
 .sync-service-heading {
@@ -334,7 +339,7 @@ body {
   flex-wrap: wrap;
   gap: 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-control);
 }
 .sync-service-heading .mdi-check-circle {
   color: var(--accent);
@@ -378,12 +383,12 @@ body {
 .sync-workspace .form-buttons {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 0;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
   flex-wrap: wrap;
 }
 .sync-workspace .ui-wizard-step .headline {
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 
 /* Module layout; control appearance is owned by ui-components.css. */

@@ -10,6 +10,9 @@
   --control-border: #887e94;
   --accent: #e8e5ec;
   --accent-bg: #302936;
+  --interactive: #cbbafb;
+  --hover-bg: #393143;
+  --pressed-bg: #463956;
   --success: #8cdbb6;
   --warning: #ffd59c;
   --danger: #ffb7b7;
@@ -19,13 +22,18 @@
   --select-menu-line: var(--line);
   --select-menu-raised: var(--raised);
   --select-menu-active: var(--accent-bg);
-  --select-menu-accent: var(--accent);
+  --select-menu-accent: var(--interactive);
   --select-menu-muted: var(--muted);
   --shadow: 0 6px 24px #0002;
+  --shadow-menu: 0 12px 32px #09061052, 0 2px 6px #09061024;
+  --shadow-dialog: 0 20px 64px #09061066;
+  --scrim: #09061080;
   --ui-font: system-ui, "Segoe UI", sans-serif;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23b5aebf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --control-radius: 8px;
   --card-radius: 12px;
+  --dialog-radius: 16px;
+  --pill-radius: 999px;
 }
 
 :root[data-theme="light"],
@@ -40,10 +48,16 @@
   --control-border: #786d84;
   --accent: #3e324c;
   --accent-bg: #e9e2ef;
+  --interactive: #644695;
+  --hover-bg: #e1d8ee;
+  --pressed-bg: #ddd4e9;
   --success: #19724e;
   --warning: #805100;
   --danger: #a52c36;
   --shadow: 0 6px 24px #1210150a;
+  --shadow-menu: 0 12px 32px #23152f1f, 0 2px 6px #23152f0d;
+  --shadow-dialog: 0 20px 64px #23152f33;
+  --scrim: #19112359;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%2362596d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
@@ -65,7 +79,7 @@
     position: fixed;
     inset: 0;
     z-index: 2147483646;
-    background: #0008;
+    background: var(--scrim);
     pointer-events: none;
   }
   @media (forced-colors: active) {

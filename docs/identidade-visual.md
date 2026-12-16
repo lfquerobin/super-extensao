@@ -1,4 +1,4 @@
-# Identidade visual — 1.9.40
+# Identidade visual — 1.10.0
 
 A identidade aprovada usa o símbolo S integrado ao escudo, sem título no ícone, e base quase preta com leve fundo violeta.
 
@@ -13,6 +13,11 @@ A identidade aprovada usa o símbolo S integrado ao escudo, sem título no ícon
 | Limite de campo (`--control-border`) | #887E94 | #786D84 |
 | Destaque | #E8E5EC | #3E324C |
 | Fundo de seleção | #302936 | #E9E2EF |
+| Seleção e ícones ativos (`--interactive`) | #CBBAFB | #644695 |
+| Fundo ao passar o mouse (`--hover-bg`) | #393143 | #E1D8EE |
+| Fundo ao pressionar (`--pressed-bg`) | #463956 | #DDD4E9 |
+
+O [sistema de componentes](ui-components.md) aplica a mesma escala visual aos módulos. Os testes de contraste exigem 4,5:1 para texto nos fundos sólidos previstos de cada estado e 3:1 para as bordas dos campos. Esses limites medidos em cores sólidas não cobrem superfícies translúcidas sobre fotografias.
 
 Sucesso, aviso e erro mantêm cores semânticas. O indicador por aba preserva verde, azul e vermelho e os símbolos correspondentes; a nova marca não indica, por si, que a VPN está conectada. Preferências de tema/idioma e configurações de widgets não são migradas nem apagadas.
 

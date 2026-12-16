@@ -39,17 +39,24 @@ function luminance(hex) {
   });
   return 0.2126*r + 0.7152*g + 0.0722*b;
 }
-for (const theme of ["dark", "light"]) {
-  test(`contraste de campos, foco e texto em superfícies do tema ${theme}`, () => {
-    const tokens = themeTokens(theme);
-    for (const background of ["--bg", "--surface", "--raised", "--accent-bg"]) {
-      for (const foreground of ["--control-border", "--accent", "--text", "--muted"]) {
-        const a = luminance(tokens[foreground]), b = luminance(tokens[background]);
-        const ratio = (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
-        assert.ok(ratio >= (["--text", "--muted"].includes(foreground) ? 4.5 : 3),
-          `${foreground} / ${background} = ${ratio}`);
-      }
+function checkContrast(tokens, backgrounds, foregrounds) {
+  for (const background of backgrounds) {
+    for (const foreground of foregrounds) {
+      const a = luminance(tokens[foreground]), b = luminance(tokens[background]);
+      const ratio = (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
+      assert.ok(ratio >= (foreground === "--control-border" ? 3 : 4.5),
+        `${foreground} / ${background} = ${ratio}`);
     }
+  }
+}
+for (const theme of ["dark", "light"]) {
+  test(`contraste das ações durante hover e clique no tema ${theme}`, () => {
+    checkContrast(themeTokens(theme), ["--hover-bg", "--pressed-bg"],
+      ["--text", "--muted", "--accent", "--interactive", "--danger"]);
+  });
+  test(`contraste de campos, foco e texto em superfícies do tema ${theme}`, () => {
+    checkContrast(themeTokens(theme), ["--bg", "--surface", "--raised", "--accent-bg"],
+      ["--control-border", "--accent", "--text", "--muted", "--interactive", "--success", "--warning", "--danger"]);
     const css = postcss.parse(read("ui-components.css"));
     for (const selector of [".ui-control", ".ui-select", ".ui-search", ".ui-color", ".ui-switch", ".ui-card"]) {
       const rule = css.nodes.find(node => node.selector === selector);
