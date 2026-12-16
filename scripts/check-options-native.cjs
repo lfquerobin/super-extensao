@@ -65,6 +65,33 @@ async function test() {
     await popup.click("#quickClear");
     await popup.locator('[data-confirm="cancel"]').click();
     assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get("popupHeight")).popupHeight),400);
+    await popup.click("#tab-sync");
+    await popup.locator("#syncSubmenu a").nth(1).click();
+    await popup.locator(".sync-service").nth(1).click();
+    const next = popup.locator(".sync-wizard .form-buttons button.ui-button-primary");
+    await next.click();
+    await popup.fill(".sync-wizard input","Draft Git");
+    await next.click();
+    const fields = popup.locator(".sync-wizard input");
+    const values = ["https://example.test/repo.git","draft-user","fixture-secret-273"];
+    for (const [index,value] of values.entries()) await fields.nth(index).fill(value);
+    const [wizard] = await Promise.all([context.waitForEvent("page"),popup.click("#openOptions")]);
+    const inputs = wizard.locator(".sync-wizard input");
+    await wizard.locator('.sync-wizard input[type="password"]').waitFor();
+    assert.deepEqual(await inputs.evaluateAll(nodes=>nodes.map(node=>node.value)),values);
+    assert.equal(new URL(wizard.url()).search,"");
+    assert.equal(new URL(wizard.url()).hash,"#/new");
+    assert.ok(await wizard.evaluate(async secret => {
+      const data = await Promise.all([chrome.storage.local.get(null),chrome.storage.sync.get(null),
+        chrome.storage.session.get(null)]);
+      return !JSON.stringify([data,localStorage,sessionStorage,history.state,location.href]).includes(secret);
+    },values[2]));
+    await wizard.click(".sync-wizard .form-buttons button:not(.ui-button-primary)");
+    assert.equal(await inputs.first().inputValue(),"Draft Git");
+    await wizard.reload();
+    await wizard.locator(".sync-service").first().waitFor();
+    assert.equal(await wizard.locator(".sync-service").first().getAttribute("aria-pressed"),"true");
+    console.log("PASS one-time profile draft transfer, masked password and reload");
     assert.deepEqual(errors,[]);
     console.log("PASS settings handoff, 100 sites, sidebar, search, focus, persistence, pause and quick confirmation");
   } finally { await context.close(); }

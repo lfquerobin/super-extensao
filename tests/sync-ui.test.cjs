@@ -897,3 +897,46 @@ test("legacy file retries a failed second write without duplicating Git or resto
     assert.deepEqual(ui.warnings,[]);
   } finally { ui.close(); }
 });
+
+test("only the requested options tab can take a wizard draft, once and in memory", async t => {
+  const ui = await boot();
+  t.after(() => ui.close());
+  const {document,chrome} = ui.w;
+  document.body.dataset.activeTab = "sync";
+  const link = document.createElement("a");
+  link.id = "openOptions";
+  document.body.append(link);
+  let launch;
+  chrome.tabs.create = async options => { launch = options; return {id:42}; };
+  await ui.route("/new");
+  const wizard = ui.component("NewAccount");
+  Object.assign(wizard,{currentStep:3,refreshToken:"private-refresh",passphrase:"private-pass",visible:true});
+  link.click();
+  await tick();
+  assert.equal(launch.active,false);
+  const url = new URL(launch.url);
+  const id = url.searchParams.get("handoff");
+  assert.ok(id);
+  assert.equal(url.hash,"#/new");
+  assert.doesNotMatch(JSON.stringify([launch,ui.local,ui.sync]),/private-/);
+  const replies = [];
+  const take = async (tabId,frameId,source,token=id) => {
+    chrome.runtime.onMessage.emit({action:"sync:takeDraft",id:token},
+      {id:chrome.runtime.id,frameId,url:chrome.runtime.getURL(source),tab:{id:tabId}},
+      draft => { if (draft) replies.push(draft); });
+    await tick();
+  };
+  await take(41,0,"options.html");
+  await take(42,1,"options.html");
+  await take(42,0,"popup.html");
+  await take(42,0,"options.html","wrong");
+  assert.equal(replies.length,0);
+  await take(42,0,"options.html#/new");
+  await take(42,0,"options.html#/new");
+  assert.equal(replies.length,1);
+  assert.equal(replies[0].currentStep,3);
+  assert.equal(replies[0].refreshToken,"private-refresh");
+  assert.equal(replies[0].passphrase,"private-pass");
+  assert.ok(!("visible" in replies[0]));
+  assert.deepEqual(ui.warnings,[]);
+});

@@ -50,8 +50,30 @@ module.exports = async function checkMapActions(page) {
   await page.mouse.wheel(0, 150);
   await page.waitForFunction(id => document.querySelector(`[data-tools-for="${id}"]`)?.scrollTop > 0, folder.id);
   assert.equal(await frame.evaluate(el => el.scrollTop), offset);
+  const clearOfCorner = el => {
+    const rect = el.getBoundingClientRect();
+    const corner = document.querySelector(".bm-library-trigger button").getBoundingClientRect();
+    return (rect.right <= corner.left || rect.bottom <= corner.top) &&
+      el.contains(document.elementFromPoint(rect.right - 8, rect.top + rect.height / 2));
+  };
+  await page.setViewportSize({width:360,height:400});
+  await page.waitForFunction(() => document.querySelector(".bm-viewport").clientWidth === 360);
+  await tools.evaluate(el => el.scrollTop = el.scrollHeight);
+  assert.ok(await tools.locator(".bm-remove-action").evaluate(clearOfCorner), "last action covered");
   await page.keyboard.press("Escape");
   await tools.waitFor({state: "hidden"});
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("f");
+  await page.locator(".bm-search input").fill("Map");
+  const locate = page.locator(".bm-locate");
+  await locate.waitFor();
+  for (const [width,height] of [[320,360],[360,400]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await locate.evaluate(clearOfCorner), "locate covered at "+width);
+  }
+  await page.keyboard.press("Escape");
+  await locate.waitFor({state:"hidden"});
+  console.log("PASS search and folder actions clear the GitHub corner");
   await page.setViewportSize(viewport);
   await page.mouse.move(0, 0);
   await page.keyboard.press("r");

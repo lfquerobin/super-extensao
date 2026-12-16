@@ -59,7 +59,9 @@
       if (tab === "vpn") prefetchVpn();
       // The selected VPN panel can hydrate before first paint. Other modules
       // retain lazy loading so opening Cleanup/Sync is not held by VPN requests.
-      const eager = tab === "vpn" && document.body.dataset.activeTab === "vpn";
+      // A background tab waiting for a draft has no animation frames until activated.
+      const eager = (tab === "vpn" && document.body.dataset.activeTab === "vpn") ||
+        (tab === "sync" && document.getElementById("syncApp")?.dataset.handoff);
       const loaded = (eager ? Promise.resolve() : firstPaint).then(async () => {
         await loadStyles();
         for (const path of assets[tab]) {

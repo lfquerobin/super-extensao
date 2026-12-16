@@ -59,6 +59,7 @@ body[data-active-tab="sync"] > main > footer { display:none!important; }
 #autoplayForm { gap:6px; margin-top:var(--space-3); }
 .input-row input { flex:1; width:0; }
 .scope, .message { margin:var(--section-gap) 0; }
+.ui-domain-editor > .message { margin:var(--space-1) 0 0; }
 .empty { padding-inline:var(--space-2); border:1px dashed var(--line); border-radius:var(--control-radius); }
 body > main > footer { padding:14px 0 var(--space-2); border-top:1px solid var(--line); margin-top:var(--space-4); }
 #clearNow { width:100%; min-height:44px; padding:11px; }

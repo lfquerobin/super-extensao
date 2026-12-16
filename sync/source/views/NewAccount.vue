@@ -68,6 +68,7 @@
   </UiCard>
 </template>
 <script>
+import {openWizardTab} from "../wizardTransfer";
 import {authorizeDrive} from "../../engine/authorize.cjs";
 import OptionSyncFolder from "../components/OptionSyncFolder";
 import OptionPassphrase from "../components/OptionPassphrase";
@@ -78,9 +79,15 @@ import {
 } from "../components/profileControls";
 
 const defaultConnection=()=>({
-  username:"",password:"",passphrase:"",refreshToken:"",visible:false,
+  username:"",password:"",passphrase:"",refreshToken:"",
   server:"https://",branch:"main",bookmark_file:"bookmarks.xbel",bookmark_file_type:"xbel",
 });
+const defaultDraft=()=>({
+  adapter:"google-drive",label:"",currentStep:0,
+  localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
+  notifyOnly:false,notificationsEnabled:false,strategy:"default",nestedSync:true,...defaultConnection(),
+});
+const draftFields=Object.keys(defaultDraft());
 export default {
   name:"NewAccount",
   components:{OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
@@ -88,10 +95,28 @@ export default {
   data:()=>({
     providers:[{id:"google-drive",icon:"mdi-google-drive",label:"Google Drive"},{id:"git",icon:"mdi-git",label:"Git"}],
     steps:["UiProvider","UiName","UiAccess","UiFolder","UiDone"],
-    adapter:"google-drive",label:"",currentStep:0,busy:false,createError:"",
-    localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
-    notifyOnly:false,notificationsEnabled:false,strategy:"default",nestedSync:true,...defaultConnection(),
+    ...defaultDraft(),busy:false,visible:false,createError:"",
   }),
+  async mounted(){
+    document.getElementById("openOptions")?.addEventListener("click",this.openInTab);
+    const host=document.getElementById("syncApp");
+    const id=host?.dataset.handoff;
+    if(!id) return;
+    delete host.dataset.handoff;
+    this.busy=true;
+    try {
+      const draft=await chrome.runtime.sendMessage({action:"sync:takeDraft",id});
+      if(!draft) throw Error();
+      for(const key of draftFields) this[key]=draft[key];
+      const tab=await chrome.tabs.getCurrent();
+      await chrome.tabs.update(tab.id,{active:true});
+    } catch {this.createError=this.t("UiDraftTransferFailed");}
+    finally {this.busy=false;}
+  },
+  beforeUnmount(){
+    document.getElementById("openOptions")?.removeEventListener("click",this.openInTab);
+    this.transfer?.abort();
+  },
   computed:{
     git(){return this.adapter==="git";},
     title(){return ["LabelChooseadapter","LabelAccountlabel",this.git?"LabelServersetup":"LabelGoogledrivesetup",
@@ -107,6 +132,18 @@ export default {
   },
   methods:{
     repositoryUrl,
+    async openInTab(event){
+      if(document.body.dataset.activeTab!=="sync" || this.currentStep===5) return;
+      event.preventDefault();
+      if(this.busy) return;
+      this.busy=true;
+      this.transfer=new AbortController();
+      try {
+        const draft=Object.fromEntries(draftFields.map(key=>[key,this[key]]));
+        await openWizardTab(draft,this.transfer.signal);
+      } catch {this.createError=this.t("UiDraftTransferFailed");}
+      finally {this.busy=false;this.transfer=null;}
+    },
     choose(id){
       if(id!==this.adapter) Object.assign(this,defaultConnection(),{adapter:id});
     },

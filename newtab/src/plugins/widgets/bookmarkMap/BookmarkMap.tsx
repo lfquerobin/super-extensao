@@ -779,6 +779,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     const frame = viewport.current;
     const owner = buttonFor(menu.dataset.toolsFor);
     if (!frame || !owner) return;
+    const corner = frame.closest(".bm-dialog")?.querySelector(".bm-library-trigger");
     const folder = menu.classList.contains("bm-folder-tools");
     const ancestors = pathTo(data, menu.dataset.toolsFor).slice(0, -1).map(buttonFor);
     const place = () => {
@@ -786,7 +787,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       const row = owner.getBoundingClientRect();
       if (view.width && view.height && row.width) {
         const width = menu.getBoundingClientRect().width;
-        const position = menuPlacement(view, row, width, menu.scrollHeight * mapZoom, folder);
+        const position = menuPlacement(view, row, width, menu.scrollHeight * mapZoom, folder, corner?.getBoundingClientRect());
         menu.dataset.side = position.side;
         menu.style.left = (position.x - row.left) / mapZoom + "px";
         menu.style.top = (position.y - row.top) / mapZoom + "px";
@@ -809,6 +810,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     frame.addEventListener("scroll", place);
     const observer = new ResizeObserver(place);
     observer.observe(menu);
+    observer.observe(frame);
+    if (corner) observer.observe(corner);
     return () => {
       frame.removeEventListener("scroll", place);
       observer.disconnect();

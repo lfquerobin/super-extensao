@@ -24,7 +24,7 @@ function mock() {
     };
   }
   window.db = db;
-  Object.assign(window.chrome,{storage:{local:area("local"),sync:area("sync"),
+  Object.assign(window.chrome ??= {},{storage:{local:area("local"),sync:area("sync"),
     onChanged:{addListener:f=>listeners.add(f),removeListener:f=>listeners.delete(f)}},
     tabs:{query:async()=>[{url:"https://demo.example"}]},runtime:{sendMessage:async()=>({ok:true})}});
 }
@@ -108,6 +108,17 @@ async function cycles(page) {
     await page.route(/^https?:/,r=>r.abort());
     await page.addInitScript(mock);
     await page.goto(pathToFileURL(resolve("popup.html")).href);
+    await page.click("#tab-exceptions");
+    await page.fill("#domainInput","invalid domain");
+    await page.click("#domainForm [data-domain-add]");
+    await page.waitForSelector("#error");
+    assert.ok(await page.evaluate(() => {
+      const main = document.querySelector("main").getBoundingClientRect();
+      const input = document.querySelector("#domainInput").getBoundingClientRect();
+      const error = document.querySelector("#error").getBoundingClientRect();
+      return input.top >= main.top-1 && error.top >= input.bottom-1 && error.bottom <= main.bottom+1;
+    }));
+    console.log("PASS invalid domain feedback visible beside the input");
     await page.click("#tab-autoplay");
     await page.evaluate(()=>chrome.storage.local.set({autoplay:{enabled:true,globalBehavior:"block",
       siteSettings:{"a.test":"allow","b.test":"block","c.example":"block"}}}));

@@ -453,6 +453,10 @@ export const messages = {
     "pt-BR": "Descartar as alterações nas regras?",
     en: "Discard changes to website rules?",
   },
+  VpnCatalogChanged: {
+    "pt-BR": "A lista de servidores mudou. Atualize a lista e tente novamente.",
+    en: "The server list changed. Refresh it and try again.",
+  },
   requestFailed: {
     "pt-BR": "Não foi possível concluir a ação. Tente novamente.",
     en: "Unable to complete the action. Try again.",

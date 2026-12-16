@@ -42,3 +42,14 @@ test("a diagonal across adjacent rows survives until the pointer turns away from
   assert.ok(approachingTools({ x: 275, y: 45 }, { x: 240, y: 75 }, bounds, "below", 6));
   assert.ok(approachingTools({ x: 275, y: 395 }, { x: 302, y: 370 }, bounds, "above", 6));
 });
+
+test("the corner control only limits menus that cross its column", () => {
+  const frame = {left:0,top:68,right:360,bottom:400};
+  const corner = {left:304,right:344,top:348,bottom:388};
+  const row = {left:80,right:340,top:170,bottom:202};
+  const menu = menuPlacement(frame,row,280,350,true,corner);
+  assert.ok(menu.x+280 > corner.left && menu.maxHeight > 0);
+  assert.ok(menu.y+menu.maxHeight <= corner.top-6);
+  const left = {...row,left:10,right:210};
+  assert.deepEqual(menuPlacement(frame,left,240,350,true,corner),menuPlacement(frame,left,240,350,true));
+});

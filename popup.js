@@ -20,9 +20,12 @@ let mutationQueue = Promise.resolve();
 
 let lastNotice;
 const modeNotices = new Map();
-function showError(error, tab) {
-  lastNotice = {literal: error?.message || String(error), kind: "error", tab};
+function showError(error, tab, field) {
+  lastNotice = {literal: error?.message || String(error), kind: "error", tab, field};
   renderNotice();
+  if (field?.getAttribute("aria-invalid") === "true") {
+    $("error").scrollIntoView?.({block:"nearest", behavior:"instant"});
+  }
 }
 function renderNotice() {
   const tab = document.body.dataset.activeTab;
@@ -31,6 +34,15 @@ function renderNotice() {
   const notice = modeNotice || (lastNotice?.tab && lastNotice.tab !== document.body.dataset.activeTab ? undefined : lastNotice);
   const message = notice?.key ? SuperI18n.t(notice.key, notice.values) : notice ? SuperI18n.text(notice.literal) : "";
   const error = $("error");
+  const previous = document.querySelector('[data-domain-input][aria-describedby="error"]');
+  if (previous !== (notice?.field || null)) {
+    previous?.removeAttribute("aria-invalid");
+    previous?.removeAttribute("aria-describedby");
+    const field = notice?.field;
+    (field?.closest("label") || $("preferenceFeedback")).after(error);
+    field?.setAttribute("aria-invalid", "true");
+    field?.setAttribute("aria-describedby", "error");
+  }
   error.hidden = notice?.kind !== "error";
   error.textContent = error.hidden ? "" : message;
   if (notice?.retry) {
@@ -478,6 +490,8 @@ async function init() {
   const direct = NAV_TABS.includes(section) ? section : location.hash.slice(1);
   const linked = NAV_TABS.includes(direct);
   if (section && $("settingsSearch")) {
+    const handoff = new URLSearchParams(location.search).get("handoff");
+    if (section === "sync" && location.hash === "#/new" && handoff) $("syncApp").dataset.handoff = handoff;
     // Consume the launch target once so reloading follows the latest selection.
     history.replaceState(history.state, "", location.pathname + location.hash);
   }
@@ -581,9 +595,15 @@ async function init() {
       notifyMessage('uiCleanupListReady', undefined, 'success', tab);
     }, tab));
     listElement(type,'listMode').addEventListener('change',handle(event => changeListMode(type, event.target.value, tab), tab));
+    const input = listElement(type, "domainInput");
+    input.addEventListener("input", () => {
+      if (lastNotice?.field !== input) return;
+      lastNotice = undefined;
+      renderNotice();
+    });
     domainEditors.push(SuperDomainEditor.bindDomainEditor(listElement(type,"domainForm"), {
       normalize: ClearRules.normalizeDomain,
-      onError: error => showError(error, tab),
+      onError: (error, field) => showError(error, tab, field),
       async onAdd(domain) {
         const previousKey = filterTarget(type).key;
         const count = await addDomains([domain], type);

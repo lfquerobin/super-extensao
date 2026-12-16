@@ -1574,3 +1574,20 @@ test("VPN preserves the active removal action across autosave renders", async ()
     assert.equal(ui.calls.filter(call=>call[0]==="split").length,3);
   } finally {await ui.close();}
 });
+
+test("catalog changes give a localized recovery action and disappear after refresh", async t => {
+  const ui = await boot(snapshot());
+  t.after(() => ui.close());
+  await ui.app.navigate("servers");
+  ui.engine.load = async () => { throw new Error("VpnCatalogChanged"); };
+  for (const [locale, message] of [["pt-BR",/Atualize a lista/],["en",/Refresh it and try again/]]) {
+    await ui.preferences.locale.set(locale);
+    await tick();
+    await ui.app.refresh();
+    assert.match(ui.w.document.body.textContent,message);
+    assert.doesNotMatch(ui.w.document.body.textContent,/VpnCatalogChanged/);
+  }
+  ui.engine.load = async () => snapshot();
+  await ui.app.refresh();
+  assert.doesNotMatch(ui.w.document.body.textContent,/Refresh it and try again/);
+});

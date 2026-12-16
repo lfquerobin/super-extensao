@@ -130,6 +130,11 @@ async function run() {
     await page.fill('#domainInput','invalid domain');
     await page.press('#domainInput','Enter');
     await page.waitForSelector('#error');
+    assert.ok(await page.evaluate(() => {
+      const main = document.querySelector("main").getBoundingClientRect();
+      const error = document.querySelector("#error").getBoundingClientRect();
+      return error.top >= main.top-1 && error.bottom <= main.bottom+1;
+    }), "error must be visible without scrolling the minimum-height popup");
     await verify('error');
     await page.evaluate(() => chrome.storage.local.set({
       excludedSites:Array.from({length:30},(_,i) => 'site'+i+'.'+'a'.repeat(60)+'.example.test')

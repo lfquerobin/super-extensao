@@ -24,7 +24,10 @@
       busy = true; button.disabled = true;
       const value = input.value;
       try {
-        await onAdd(normalize(value));
+        let domain;
+        try { domain = normalize(value); }
+        catch (error) { onError(error, input); return; }
+        await onAdd(domain);
         if (!disposed && input.value === value) input.value = "";
       } catch (error) { if (!disposed) onError(error); }
       finally { busy = false; if (!disposed) button.disabled = false; }

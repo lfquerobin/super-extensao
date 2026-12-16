@@ -506,3 +506,28 @@ test("autoplay combina permissão e busca, e abas indica o efeito da proteção 
   assert.match(byId("tabGuardEffect").textContent,/Each regular window/);
   assert.deepEqual(f.errors,[]);
 });
+
+test("domínio inválido fica junto ao campo até a edição, sem alterar as três listas", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  const error = f.d.getElementById("error");
+  for (const [tab, key] of [["exceptions","excludedSites"],["cache","excludedCacheSites"],["local-storage","excludedLocalStorageSites"]]) {
+    f.d.getElementById("tab-"+tab).click();
+    const input = f.d.querySelector("#panel-"+tab+" [data-domain-input]");
+    const before = f.local[key];
+    input.value = "invalid domain";
+    input.dispatchEvent(new f.w.KeyboardEvent("keydown", {key:"Enter", bubbles:true}));
+    await tick();
+    assert.equal(error.hidden,false);
+    assert.equal(input.closest("label").nextElementSibling,error);
+    assert.equal(input.getAttribute("aria-invalid"),"true");
+    assert.equal(input.getAttribute("aria-describedby"),"error");
+    assert.deepEqual(f.local[key],before);
+    input.value = "example.test";
+    input.dispatchEvent(new f.w.Event("input",{bubbles:true}));
+    assert.equal(error.hidden,true);
+    assert.equal(error.previousElementSibling.id,"preferenceFeedback");
+    assert.equal(input.hasAttribute("aria-invalid"),false);
+    assert.equal(input.hasAttribute("aria-describedby"),false);
+  }
+});

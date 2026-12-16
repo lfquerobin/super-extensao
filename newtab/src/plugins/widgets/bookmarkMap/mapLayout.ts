@@ -298,23 +298,26 @@ export function mapLayout(
 type Bounds = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 export type MenuSide = "left" | "right" | "above" | "below";
 export const folderToggleWidth = 26;
-export function menuPlacement(frame: Bounds, row: Bounds, width: number, height: number, folder: boolean) {
+export function menuPlacement(frame: Bounds, row: Bounds, width: number, height: number, folder: boolean, corner?: Bounds) {
   const inset = 6;
   const left = frame.left + inset, right = frame.right - inset;
-  const top = frame.top + inset, bottom = frame.bottom - inset;
+  const top = frame.top + inset;
   const before = row.left - (folder ? folderToggleWidth * mapZoom : 0);
   const fitsLeft = before - width >= left;
   const fitsRight = row.right + width <= right;
-  const side: MenuSide = fitsLeft && (folder || !fitsRight) ? "left" : fitsRight ? "right"
-    : row.top - top > bottom - row.bottom ? "above" : "below";
-  const x = side === "left" ? before - width : side === "right" ? row.right : (row.left + row.right - width) / 2;
+  const lateral = fitsLeft && (folder || !fitsRight) ? "left" : fitsRight ? "right" : undefined;
+  const start = lateral === "left" ? before - width : lateral === "right" ? row.right : (row.left + row.right - width) / 2;
+  const x = Math.max(left, Math.min(start, right - width));
+  const overlapsCorner = corner && x + width > corner.left && x < corner.right;
+  const bottom = (overlapsCorner ? Math.min(frame.bottom, corner.top) : frame.bottom) - inset;
+  const side: MenuSide = lateral ?? (row.top - top > bottom - row.bottom ? "above" : "below");
   const available = side === "above" ? row.top - top : side === "below" ? bottom - row.bottom : bottom - top;
   const maxHeight = Math.max(0, Math.min(bottom - top, available));
   const visible = Math.min(height, maxHeight);
   const y = side === "above" ? row.top - visible : side === "below" ? row.bottom : (row.top + row.bottom - visible) / 2;
   return {
     side,
-    x: Math.max(left, Math.min(x, right - width)),
+    x,
     y: Math.max(top, Math.min(y, bottom - visible)),
     maxHeight,
   };

@@ -216,6 +216,10 @@ export const uiMessages = {
     "pt-BR": "Concluir",
     en: "Finish",
   },
+  UiDraftTransferFailed: {
+    "pt-BR": "Não foi possível transferir o perfil. Tente abrir a guia novamente pelo popup.",
+    en: "Could not transfer the profile. Try opening the tab again from the popup.",
+  },
   UiWizardHelp: {
     "pt-BR": "Onde você quer guardar seus favoritos?",
     en: "Where would you like to store your bookmarks?",
