@@ -80,14 +80,14 @@ async function run() {
       await page.selectOption('#language',locale);
       await page.selectOption('#theme',theme);
       await page.waitForFunction(([l,t]) => document.documentElement.lang === l && document.documentElement.dataset.superTheme === t,[locale,theme]);
-      for (const zoom of [1,1.25]) {
+      for (const zoom of [1,1.25,1.5,1.75,2]) {
         const actual = await page.evaluate(async z => {
           const {id} = await chrome.tabs.getCurrent();
           await chrome.tabs.setZoom(id,z);
           return chrome.tabs.getZoom(id);
         },zoom);
-        assert.equal(actual,zoom);
-        for (const width of [360,416,425,520,620,880]) {
+        assert.ok(Math.abs(actual-zoom)<0.001);
+        for (const width of zoom <= 1.25 ? [360,416,425,520,620,880] : [360,520]) {
           await page.setViewportSize({width:Math.round(width*zoom),height:700});
           await page.waitForFunction(w => innerWidth === w,width);
           console.log(locale,theme,actual,await page.evaluate(() => [innerWidth,innerHeight,devicePixelRatio,document.body.offsetWidth]));

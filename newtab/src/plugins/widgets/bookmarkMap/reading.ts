@@ -129,6 +129,10 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     if (to === from) return;
     cancel();
     target = to;
+    if (view.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      view.scrollTop = to;
+      return;
+    }
     const duration = step === "paragraph" ? 265 : 155;
     let began: number | undefined;
     const tick = (time: number) => {

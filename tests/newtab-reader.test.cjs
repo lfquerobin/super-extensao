@@ -88,5 +88,11 @@ test('smooth steps accumulate, change direction, preserve zoom and release liste
   wheel(120);frame(900);frame(1200);assert.equal(view.scrollTop,352);
   wheel(-120);frame(1400);frame(1800);assert.equal(view.scrollTop,152);
   wheel(100);release();assert.equal(frames.size,0);
+  w.matchMedia = query => ({matches:query.includes('prefers-reduced-motion')});
+  const instant = wheelReading(view,article,'paragraph');
+  arrow('ArrowDown');assert.equal(view.scrollTop,352);
+  wheel(-120);assert.equal(view.scrollTop,152);
+  assert.equal(frames.size,0);
+  instant();
   dom.window.close();
 });
