@@ -49,7 +49,9 @@ function handle(action, tab) {
   };
 }
 function serializeMutation(action) {
-  const result = mutationQueue.catch(() => {}).then(action);
+  // Popup and options page can edit the same list from different windows.
+  const result = mutationQueue.catch(() => {}).then(() =>
+    navigator.locks?.request ? navigator.locks.request("super-extension:popup-settings", () => action()) : action());
   mutationQueue = result.catch(() => {});
   return result;
 }

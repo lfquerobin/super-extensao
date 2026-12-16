@@ -2,6 +2,21 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {fixture} = require('./popup-fixture.cjs');
 const settle = () => new Promise(resolve => setImmediate(resolve));
+test('duas janelas preservam domínios adicionados em paralelo', async t => {
+  const a = await fixture(), b = await fixture();
+  t.after(a.close); t.after(b.close);
+  b.w.chrome.storage.local = a.w.chrome.storage.local;
+  let queue = Promise.resolve();
+  const locks = { request(name, run) {
+    assert.equal(name, 'super-extension:popup-settings');
+    queue = queue.then(run);
+    return queue;
+  }};
+  for (const f of [a,b]) Object.defineProperty(f.w.navigator, 'locks', {value:locks});
+  assert.deepEqual(await Promise.all([a.w.addDomains(['left.test']), b.w.addDomains(['right.test'])]), [1,1]);
+  assert.deepEqual([...a.local.excludedSites].sort(), ['cookie.example','left.test','right.test']);
+  await settle();
+});
 function change(f, id, value) {
   const input = f.d.getElementById(id);
   input.value = value;
