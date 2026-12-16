@@ -21,7 +21,7 @@ A versão de referência é 1.9.46, commit `31867d1`. A origem histórica do Flo
 | htmlparser2 | Eventos do leitor de favoritos HTML | MIT |
 | fast-xml-parser, instalado na raiz | Leitura e escrita XBEL | MIT |
 | buffer, stream-browserify, process | APIs requeridas pelo Git no navegador | MIT |
-| webpack, webpack-cli | Empacotamento local | MIT |
+| webpack | Empacotamento local pela API Node | MIT |
 | vue-loader, @vue/compiler-sfc | Compilação dos componentes Vue | MIT |
 | css-loader, mini-css-extract-plugin | Resolução e extração dos estilos | MIT |
 

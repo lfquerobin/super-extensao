@@ -157,13 +157,18 @@ A proteção da última aba mantém uma reserva criada pela extensão e preserva
 | Permissão | Uso |
 | --- | --- |
 | `browsingData` | Limpeza selecionada |
-| `storage`, `alarms`, `notifications`, `background` | Preferências, agendamentos, recuperação, avisos e execução em segundo plano |
+| `storage`, `alarms`, `notifications` | Preferências, agendamentos, recuperação e avisos |
+| `background` | Permite que o navegador continue em segundo plano após fechar a última janela para realizar a limpeza |
+| `favicon` | Ícones dos sites no Mapa de favoritos pela API interna do navegador |
+| `declarativeNetRequest` | Regras de bloqueio durante a proteção e a recuperação da VPN |
 | `tabs`, `tabGroups`, `bookmarks` | Abas, site atual, indicador VPN, sincronização e importação manual de domínios |
 | `unlimitedStorage`, `identity` | Cache e autenticação OAuth |
 | `proxy`, `privacy`, `idle` | VPN, proteção WebRTC e recuperação da conexão |
 | `scripting`, `webRequest`, `webRequestAuthProvider` e acesso HTTP/HTTPS | Integração da VPN, autenticação do proxy e scripts de controle de mídia |
 
 Limpeza, autoplay e proteção de abas são locais. Sincronização, VPN e widgets online usam os serviços configurados. Os módulos preservam os espaços de armazenamento `superSync:`, `superVpn:` e `tabliss/config`, separados das preferências locais de limpeza/abas/autoplay. O Google Drive usa o token de acesso em memória e armazena o token de renovação no perfil local. Os backups, checkpoints e logs de erro omitem esses tokens.
+
+O worker restringe o armazenamento local e sincronizado aos contextos confiáveis da extensão. O script do Autoplay recebe somente a decisão de bloqueio para o quadro atual. O leitor do GitHub mantém até 96 entradas públicas de até 2 MiB cada. Requisições com token não consultam nem alimentam esse cache.
 
 ## Desenvolvimento e testes
 
