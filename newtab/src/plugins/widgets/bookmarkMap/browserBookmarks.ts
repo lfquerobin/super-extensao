@@ -517,13 +517,15 @@ export function useBookmarkTree(active: boolean) {
   useLayoutEffect(() => {
     if (!active) return;
     let disposed = false;
+    let importing = false;
     let generation = 0;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       const request = ++generation;
       try {
-        const next = await serialWrite(treeLock, () => readBookmarks(true));
-        if (!disposed && request === generation) {
+        const next = await serialWrite(treeLock, async () =>
+          !disposed && request === generation ? readBookmarks(true) : undefined);
+        if (next && !disposed && request === generation) {
           current.current = orderBookmarkView(next);
           setData(current.current);
           setFailed(false);
@@ -533,10 +535,21 @@ export function useBookmarkTree(active: boolean) {
       }
     };
     const refresh = () => {
+      if (importing) return;
       generation += 1;
       current.current = undefined;
       clearTimeout(timer);
       timer = setTimeout(load, 55);
+    };
+    const beginImport = () => {
+      importing = true;
+      generation += 1;
+      current.current = undefined;
+      clearTimeout(timer);
+    };
+    const endImport = () => {
+      importing = false;
+      refresh();
     };
     const changed = (changes: Record<string, unknown>, area: string) => {
       if (area === "local" && Object.keys(changes).some(key => key === stylesKey || key.startsWith(privatePrefix) || key.startsWith(orderPrefix))) refresh();
@@ -544,6 +557,7 @@ export function useBookmarkTree(active: boolean) {
     type BookmarkEvent = { addListener(listener: () => void): void; removeListener(listener: () => void): void };
     const events = browser.bookmarks as typeof browser.bookmarks & {
       onChildrenReordered?: BookmarkEvent;
+      onImportBegan?: BookmarkEvent;
       onImportEnded?: BookmarkEvent;
     };
     events.onCreated.addListener(refresh);
@@ -551,7 +565,8 @@ export function useBookmarkTree(active: boolean) {
     events.onChanged.addListener(refresh);
     events.onMoved.addListener(refresh);
     events.onChildrenReordered?.addListener(refresh);
-    events.onImportEnded?.addListener(refresh);
+    if (events.onImportEnded) events.onImportBegan?.addListener(beginImport);
+    events.onImportEnded?.addListener(endImport);
     browser.storage.onChanged.addListener(changed);
     void load();
     return () => {
@@ -563,7 +578,8 @@ export function useBookmarkTree(active: boolean) {
       events.onChanged.removeListener(refresh);
       events.onMoved.removeListener(refresh);
       events.onChildrenReordered?.removeListener(refresh);
-      events.onImportEnded?.removeListener(refresh);
+      if (events.onImportEnded) events.onImportBegan?.removeListener(beginImport);
+      events.onImportEnded?.removeListener(endImport);
       browser.storage.onChanged.removeListener(changed);
     };
   }, [active, retry]);

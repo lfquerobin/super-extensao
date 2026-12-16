@@ -990,6 +990,9 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-search-field input:focus { outline: none !important; }
 .bm-search-field input::placeholder { color: var(--muted); opacity: 1; }
 .bm-search-panel ul { max-height: min(55vh, 400px, max(48px, 100vh - 180px)); overflow: auto; overscroll-behavior: contain; padding: var(--space-1); border-top: 1px solid var(--line); }
+.bm-search-panel .bm-search-window { position: relative; overflow-anchor: none; }
+.bm-search-window::before { content: ""; display: block; height: var(--bm-results-height); }
+.bm-search-window li { position: absolute; inset-inline: var(--space-1); box-sizing: border-box; }
 .bm-search-panel li {
   display: flex;
   align-items: center;

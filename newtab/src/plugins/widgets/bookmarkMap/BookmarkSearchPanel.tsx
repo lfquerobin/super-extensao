@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../../locales/ui";
 import { UiButton, UiCard } from "../../../ui";
 import { Icon } from "../../../views/shared";
@@ -23,21 +23,28 @@ function normalizeSearch(text: string) {
 
 type SearchResult = { id: string; node?: Bookmark };
 
-export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string | undefined, googleOnly: boolean) {
-  const counts = useOpenCounts();
-  const top = data.root.id;
-  const searchIndex = useMemo(() => Array.from(data.nodes.values())
-    .filter(node => node.id !== top)
+function buildSearchIndex(data: BookmarkSnapshot) {
+  return Array.from(data.nodes.values())
+    .filter(node => node.id !== data.root.id)
     .sort((a, b) => Number(a.url === undefined) - Number(b.url === undefined))
     .map(node => {
       const title = normalizeSearch(bookmarkTitle(node).trim());
       return { node, title, text: `${title} ${normalizeSearch(node.url ?? "")}` };
-    }), [data, top]);
+    });
+}
+
+export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string | undefined, googleOnly: boolean) {
+  const counts = useOpenCounts();
+  // First local query pays for normalization; subsequent queries share this snapshot.
+  const searchIndex = useMemo(() => {
+    let index: ReturnType<typeof buildSearchIndex> | undefined;
+    return () => index ??= buildSearchIndex(data);
+  }, [data]);
   return useMemo(() => {
     if (!query?.trim()) return [];
     const text = normalizeSearch(query.trim());
     const terms = text.split(/\s+/);
-    const results: SearchResult[] = !googleOnly && text ? searchIndex
+    const results: SearchResult[] = !googleOnly && text ? searchIndex()
       .filter(entry => terms.every(term => entry.text.includes(term)))
       .map(({ node, title }) => ({
         id: node.id, node,
@@ -48,6 +55,10 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
     return results;
   }, [query, searchIndex, counts, googleOnly, data.repository]);
 }
+
+const rowHeight = 56;
+// The list is at most 400px high. Keep extra rows on both sides for scrolling.
+const rowsPerWindow = 22;
 
 export function BookmarkSearchPanel({ data, query, googleOnly, results, selectedIndex, faviconRevision, searchButton,
   searchInput, selectedResult, startSearch, closeSearch, onQueryChange, onSelect, onLocate, onOpen }: {
@@ -75,6 +86,16 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   useEffect(() => cancelHover, [results, selectedIndex]);
   const resultsId = useId();
   const resultId = (index: number) => `${resultsId}-${index}`;
+  const [scrollRow, setScrollRow] = useState(0);
+  const windowed = results.length > rowsPerWindow;
+  useLayoutEffect(() => {
+    if (!windowed) setScrollRow(0);
+  }, [windowed]);
+  const start = Math.max(0, Math.min(scrollRow - 6, results.length - rowsPerWindow));
+  const indices = Array.from({ length: Math.min(rowsPerWindow, results.length) }, (_, index) => start + index);
+  // Keep the active descendant mounted for assistive technology and scrollIntoView.
+  if (selectedIndex >= 0 && selectedIndex < start) indices.unshift(selectedIndex);
+  else if (selectedIndex >= start + rowsPerWindow) indices.push(selectedIndex);
   return (
     <div className="bm-search">
       <UiButton className="bm-search-trigger bm-icon-button ui-button-secondary" ref={searchButton} hidden={searching}
@@ -93,11 +114,20 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
             <Icon name="x" size={17} />
           </UiButton>
         </div>
-        <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}>
-          {results.map(({ id, node }, index) => {
+        <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}
+          className={windowed ? "bm-search-window" : undefined}
+          style={windowed ? { "--bm-results-height": `${results.length * rowHeight}px` } as React.CSSProperties : undefined}
+          onScroll={event => {
+            cancelHover();
+            if (windowed) setScrollRow(Math.floor(event.currentTarget.scrollTop / rowHeight));
+          }}>
+          {indices.map(index => {
+            const { id, node } = results[index];
             const folders = node && pathTo(data, id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
             const selected = index === selectedIndex;
             return <li key={id} id={resultId(index)} role="option" aria-selected={selected}
+              aria-posinset={index + 1} aria-setsize={results.length}
+              style={windowed ? { height: rowHeight, top: index * rowHeight } : undefined}
               onPointerMove={event => {
                 cancelHover();
                 if (!selected && event.pointerType === "mouse") {

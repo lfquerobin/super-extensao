@@ -49,6 +49,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectRemove = false;
   let rejectMove = false;
   let rejectTree = false;
+  let treeReads = 0;
   let rejectUpdate = false;
   let pendingUpdate;
   let pendingNavigation;
@@ -56,8 +57,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const findBookmark = (id, node = tree) => node.id === id ? node :
     node.children?.map(child => findBookmark(id, child)).find(Boolean);
   const bookmarks = {
-    onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(), onImportEnded: signal(),
+    onCreated: signal(), onRemoved: signal(), onMoved: signal(), onChanged: signal(), onChildrenReordered: signal(),
+    onImportBegan: signal(), onImportEnded: signal(),
     getTree: async () => {
+      treeReads++;
       if (rejectTree) throw Error("Bookmark tree unavailable");
       return structuredClone([tree]);
     },
@@ -443,7 +446,16 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     checkCount("4", 2);
     checkCount("6", 1);
     archive.children = Array.from({ length: 1234 }, (_, i) => duplicate("bulk-" + i, "2"));
+    const readsBeforeImport = treeReads;
+    await act(async () => {
+      bookmarks.onChanged.fire("2");
+      bookmarks.onImportBegan.fire();
+      for (const node of archive.children) bookmarks.onCreated.fire(node.id, node);
+      await settle();
+    });
+    assert.equal(treeReads, readsBeforeImport);
     await act(async () => { bookmarks.onImportEnded.fire(); await settle(); });
+    assert.equal(treeReads, readsBeforeImport + 1);
     checkCount("2", 1234);
     archive.children = [];
     await act(async () => { bookmarks.onRemoved.fire("bulk-0"); await settle(); });
@@ -1474,7 +1486,24 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(current(), "Bookmark root");
     await updateArchive(archiveLinks);
     await act(async () => key("f"));
+    await searchFor("favorito titulo");
+    const listbox = query(".bm-search [role=listbox]");
+    assert.ok(listbox.querySelectorAll("[role=option]").length <= 24);
+    assert.equal(selectedOption().getAttribute("aria-setsize"), "401");
+    assert.equal(selectedOption().getAttribute("aria-posinset"), "1");
+    await act(async () => key("ArrowUp"));
+    assert.equal(selectedOption().getAttribute("aria-posinset"), "401");
+    assert.equal(search().getAttribute("aria-activedescendant"), selectedOption().id);
+    await act(async () => {
+      listbox.scrollTop = 200 * 56;
+      Simulate.scroll(listbox);
+    });
+    assert.match(listbox.querySelector('[aria-posinset="201"]').textContent, /Search Google/);
+    assert.equal(selectedOption().getAttribute("aria-posinset"), "401");
+    await act(async () => key("ArrowDown"));
+    assert.equal(selectedOption().getAttribute("aria-posinset"), "1");
     await searchFor("favorito 399 titulo");
+    assert.equal(listbox.querySelectorAll("[role=option]").length, 2);
     assert.equal(node("409"), null);
     await act(async () => locate().click());
     assert.equal(doc.activeElement, node("409"));
@@ -1772,6 +1801,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => key("Escape"));
     assert.equal(query("dialog").open, false);
     assert.equal(bookmarks.onChanged.count(), 0);
+    assert.equal(bookmarks.onImportBegan.count(), 0);
+    assert.equal(bookmarks.onImportEnded.count(), 0);
 
     await act(async () => query(".bm-trigger").click());
     await act(async () => settingsToggle().click());

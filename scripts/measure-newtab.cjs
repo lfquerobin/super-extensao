@@ -47,6 +47,34 @@ async function measure() {
     const warm = samples.slice(1).map(s => s.fcp).sort((a, b) => a - b);
     console.log(JSON.stringify({ version: require("../manifest.json").version, browser: context.browser()?.version(),
       samples, warmMedianFcpMs: warm[2], requestOrigins: [...requests], errors }));
+    if (process.argv.includes("--map")) {
+      // Synthetic native API response. Keep the real rendering pipeline and storage.
+      await page.evaluate(() => chrome.storage.local.set({"superBookmarkMap/openOnNewTab":true}));
+      await page.addInitScript(() => {
+        chrome.bookmarks.getTree = callback => {
+          const tree = [{ id:"0", title:"", children:[{ id:"2", parentId:"0", title:"Folder",
+            children:Array.from({length:10000}, (_, i) => ({
+              id:String(i+3), parentId:"2", title:"Example " + i, url:"https://example.invalid/" + i
+            })) }] }];
+          if (callback) queueMicrotask(() => callback(tree));
+          else return Promise.resolve(tree);
+        };
+      });
+      await page.reload();
+      const input = page.locator(".bm-search input");
+      await input.waitFor();
+      const result = await input.evaluate(async el => {
+        const start = performance.now();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el, "example");
+        el.dispatchEvent(new Event("input", {bubbles:true}));
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const rows = document.querySelectorAll(".bm-search [role=option]");
+        return { ms:Math.round(performance.now()-start), rendered:rows.length,
+          total:Number(rows[0]?.getAttribute("aria-setsize")) || rows.length };
+      });
+      console.log(JSON.stringify({ search: result }));
+      require("node:assert/strict").equal(result.total, 10001);
+    }
     if (errors.length) process.exitCode = 1;
   } finally {
     await context?.close();
