@@ -204,6 +204,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     const controller = new AbortController();
     const { signal } = controller;
     const urls: string[] = [];
+    let observer: IntersectionObserver | undefined;
     const view = area.current!;
     const article = view.querySelector("article")!;
     change("loading");
@@ -229,22 +230,49 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
           }
         };
       });
-      article.querySelectorAll<HTMLImageElement>("img").forEach(async img => {
+      const images = new Map<string, Promise<string>>();
+      let queue = Promise.resolve();
+      const loadImage = async (img: HTMLImageElement) => {
+        if (signal.aborted) return;
         const file = img.dataset.file || "";
         if (/^https:\/\//i.test(file)) {
           img.referrerPolicy = "no-referrer";
           img.src = file;
           return;
         }
-        const target = book.entries.find(item => item.path === relative(path, file) && item.type === "blob");
+        const name = relative(path, file);
+        const target = book.entries.find(item => item.path === name && item.type === "blob");
         if (!target) return;
         try {
-          const result = await github(repo, token, target.sha, signal);
-          const blob = await result.response.blob();
-          if (signal.aborted) return;
-          img.src = URL.createObjectURL(blob);
-          urls.push(img.src);
+          let source = images.get(target.sha);
+          if (!source) {
+            source = queue.then(async () => {
+              if (signal.aborted) return "";
+              const result = await github(repo, token, target.sha, signal);
+              const blob = await result.response.blob();
+              if (signal.aborted) return "";
+              const url = URL.createObjectURL(blob);
+              urls.push(url);
+              return url;
+            });
+            images.set(target.sha, source);
+            queue = source.then(() => {}, () => {});
+          }
+          const url = await source;
+          if (!signal.aborted && url) img.src = url;
         } catch { img.alt ||= t("Image unavailable"); }
+      };
+      if (typeof IntersectionObserver !== "undefined") {
+        observer = new IntersectionObserver(entries => {
+          for (const entry of entries) if (entry.isIntersecting) {
+            observer?.unobserve(entry.target);
+            void loadImage(entry.target as HTMLImageElement);
+          }
+        }, {root: view, rootMargin: "400px"});
+      }
+      article.querySelectorAll<HTMLImageElement>("img").forEach(img => {
+        if (observer) observer.observe(img);
+        else void loadImage(img);
       });
       const position = read(key, { block: 0, offset: 0, anchor: 0 });
       let block = article.children[position.block];
@@ -253,9 +281,9 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       }
       view.scrollTop = block ? block.getBoundingClientRect().top - readingTop(view) + position.offset : 0;
       save(repo + ":last", path);
-      change(offline ? "offline" : "ready");
+      change(offline || book.offline ? "offline" : "ready");
     }).catch(() => { if (!signal.aborted) change("failed"); });
-    return () => { controller.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
+    return () => { controller.abort(); observer?.disconnect(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [attempt]);
 
   const ready = state === "ready" || state === "offline";

@@ -41,32 +41,59 @@ export function chapters(entries: Entry[]) {
     .sort((a, b) => order.compare(a.path, b.path));
 }
 
+// Cache only small public files. CacheStorage keeps insertion order and has no TTL.
+async function remember(cache: Cache, url: string, response: Response, signal: AbortSignal) {
+  const limit = 2 * 1024 * 1024;
+  if (Number(response.headers.get("Content-Length")) > limit) return;
+  const reader = response.clone().body?.getReader();
+  if (!reader) return;
+  let size = 0;
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit || signal.aborted) {
+      void reader.cancel().catch(() => {});
+      return;
+    }
+  }
+  if (signal.aborted) return;
+  await cache.put(url, response.clone());
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - 96)).map(key => cache.delete(key)));
+}
+
 export async function github(repo: string, token: string, sha: string, signal: AbortSignal) {
   if (!repository(repo) || (sha && !/^[a-f0-9]{40}$/i.test(sha))) throw Error();
   const url = "https://api.github.com/repos/" + repo + "/git/" +
     (sha ? "blobs/" + sha : "trees/HEAD?recursive=1");
   const cache = await (token ? undefined : caches.open("bookmark-map-public-v1").catch(() => undefined));
   if (signal.aborted) throw Error("Aborted");
+  const saved = await cache?.match(url).catch(() => undefined);
+  if (signal.aborted) throw Error("Aborted");
+  if (sha && saved) return { response: saved, offline: false };
+  const etag = saved?.headers.get("ETag");
   let response: Response;
   try {
     response = await fetch(url, {
       signal, credentials: "omit", redirect: "error", cache: "no-store",
       headers: {
         Accept: sha ? "application/vnd.github.raw+json" : "application/vnd.github+json",
+        ...(etag ? { "If-None-Match": etag } : {}),
         ...(token ? { Authorization: "Bearer " + token } : {}),
       },
     });
   } catch (error) {
-    const saved = !signal.aborted && await cache?.match(url);
-    if (saved) return { response: saved, offline: true };
+    if (saved && !signal.aborted) return { response: saved, offline: true };
     throw error;
   }
+  if (response.status === 304 && saved) return { response: saved, offline: false };
   if (!response.ok) throw Error(String(response.status));
   if (cache && !signal.aborted) {
     // The caller still receives the original response, including any parse error.
     const data = sha ? undefined : await response.clone().json().catch(() => undefined);
     if (!signal.aborted && (sha || validTree(data)))
-      await cache.put(url, response.clone()).catch(() => undefined);
+      await remember(cache, url, response, signal).catch(() => undefined);
   }
   return { response, offline: false };
 }
