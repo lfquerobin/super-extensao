@@ -10,7 +10,7 @@ async function measure() {
   try {
     stage(path.resolve(__dirname, ".."), extension);
     context = await chromium.launchPersistentContext(path.join(temp, "profile"), {
-      executablePath: process.env.CHROMIUM_PATH, headless: true,
+      executablePath: process.env.CHROMIUM_PATH, headless: !process.argv.includes("--visible"),
       ignoreDefaultArgs: ["--disable-extensions"],
       args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--load-extension=" + extension],
     });
@@ -100,7 +100,46 @@ async function measure() {
       assert.equal(readerLoads, 1);
       console.log("PASS reader loaded once on demand");
     }
-    if (errors.length) process.exitCode = 1;
+    if (process.argv.includes("--tabs")) {
+      await page.evaluate(() => chrome.storage.local.set({"superBookmarkMap/openOnNewTab":false}));
+      const pages = [page];
+      await page.reload();
+      await page.locator(".Dashboard").waitFor();
+      for (let i = 1; i < 10; ++i) {
+        const [next] = await Promise.all([
+          context.waitForEvent("page"),
+          page.evaluate(async url => {
+            const {windowId} = await chrome.tabs.getCurrent();
+            await chrome.tabs.create({windowId, url, active:false});
+          }, url),
+        ]);
+        await next.locator(".Dashboard").waitFor();
+        pages.push(next);
+      }
+      await page.bringToFront();
+      const sample = async tab => {
+        const session = await context.newCDPSession(tab);
+        try {
+          // Playwright emulates focus in every page unless explicitly disabled.
+          await session.send("Emulation.setFocusEmulationEnabled", {enabled:false});
+          await session.send("Performance.enable");
+          const read = async () => Object.fromEntries((await session.send("Performance.getMetrics")).metrics
+            .map(m => [m.name, m.value]));
+          const before = await read();
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          const after = await read();
+          return { hidden: await tab.evaluate(() => document.hidden),
+            nodes: await tab.evaluate(() => document.getElementsByTagName("*").length),
+            scriptMs: Math.round((after.ScriptDuration - before.ScriptDuration) * 1000) };
+        } finally { await session.detach(); }
+      };
+      // Renderer heaps may be shared, so don't sum per-target heap sizes.
+      console.log(JSON.stringify({ tabs: await Promise.all(pages.map(sample)), requestOrigins: [...requests] }));
+    }
+    if (errors.length) {
+      console.error(errors);
+      process.exitCode = 1;
+    }
   } finally {
     await context?.close();
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
