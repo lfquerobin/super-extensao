@@ -14,6 +14,6 @@
   applyLanguage();
   button.addEventListener("click", async () => {
     try { await chrome.runtime.openOptionsPage(); }
-    catch { window.open(chrome.runtime.getURL("popup.html"),"_blank","noopener"); }
+    catch { window.open(chrome.runtime.getURL("options.html"),"_blank","noopener"); }
   });
 })();

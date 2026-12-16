@@ -299,6 +299,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       assert.equal(query(".gh-reader"), null);
       assert.ok(query('[data-bookmark-id="repo/Arc/2.md"]'));
     };
+    w.localStorage.setItem("bm.github.style", JSON.stringify({width:1000, size:16, spacing:1.8, theme:"map", step:"line"}));
     await openRepo("https://github.com/user/book.git", "test-secret");
     assert.equal(query(".gh-reader strong").lastChild.textContent, "2.md");
     assert.equal(query(".gh-reader article h1").textContent, "Chapter");
@@ -310,6 +311,13 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => preferences().click());
     const scrollStep = () => query('.gh-options [aria-label="Mouse wheel"]');
     assert.equal(scrollStep().value, "line");
+    const proportional = () => query('.gh-options [role="switch"]');
+    assert.equal(proportional().checked, false);
+    assert.equal(query(".gh-reader article").style.maxWidth, "1000px");
+    await act(async () => proportional().click());
+    assert.equal(query(".gh-reader article").style.maxWidth, "60ch");
+    await act(async () => proportional().click());
+    assert.equal(query(".gh-reader article").style.maxWidth, "1000px");
     await act(async () => {
       scrollStep().value = "paragraph";
       Simulate.change(scrollStep());
@@ -321,8 +329,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       options.headers.Authorization === "Bearer test-secret"));
     assert.equal(cached.size, 0);
     assert.ok(!JSON.stringify(w.localStorage).includes("test-secret"));
+    await act(async () => query(".gh-details").click());
+    assert.doesNotMatch(query(".gh-stats").textContent, /words|characters/);
+    assert.ok(query(".gh-stats progress"));
+    await act(async () => query(".gh-immersive").click());
+    assert.equal(query(".gh-reader").dataset.immersive,"true");
+    await act(async () => query(".gh-immersive").dispatchEvent(new w.KeyboardEvent("keydown", {key:"Escape", bubbles:true})));
+    assert.equal(query(".gh-reader").dataset.immersive,"false");
+    assert.equal(doc.activeElement,query(".gh-immersive"));
     await act(async () => query(".gh-reader footer button:last-child").click());
     assert.equal(query(".gh-reader strong").lastChild.textContent, "10.md");
+    assert.equal(query(".gh-reader").dataset.compact,"true");
+    assert.equal(query(".gh-reader article").style.maxWidth,"1000px");
     await act(async () => preferences().click());
     assert.equal(scrollStep().value, "paragraph");
     await act(async () => preferences().click());
@@ -392,7 +410,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       assert.equal(button.querySelector(".bm-link-count").textContent, String(count));
       const label = `${findBookmark(id).title} · ${count} ${count === 1 ? "link" : "links"} in this folder and its subfolders`;
       assert.equal(button.title, label + " · Ctrl + click or Ctrl + Enter to keep other folders open");
-      assert.equal(button.getAttribute("aria-keyshortcuts"), "Control+Enter");
+      assert.equal(button.getAttribute("aria-keyshortcuts"), id === "2" ? "Control+Enter" : "Control+Enter M");
       assert.equal(button.getAttribute("aria-label"), label);
     };
     checkCount("2", 0);
@@ -831,6 +849,23 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => mapFrame.dispatchEvent(new w.Event("scroll")));
     assert.deepEqual(camera(), [right[0], right[1] + 60]);
 
+    // A 25% browser zoom rounds scroll positions in four CSS pixel increments.
+    const lowZoomStart = mapFrame.scrollTop;
+    const ratio = w.devicePixelRatio;
+    w.devicePixelRatio = .25;
+    mapFrame.scrollTo = function ({left, top}) {
+      this.scrollLeft = left;
+      this.scrollTop = lowZoomStart + Math.round((top - lowZoomStart) / 4) * 4;
+    };
+    wheel(25.5);
+    finishCameraAnimation();
+    assert.equal(mapFrame.scrollTop, lowZoomStart + 24);
+    wheel(-24);
+    finishCameraAnimation();
+    assert.equal(mapFrame.scrollTop, lowZoomStart);
+    delete mapFrame.scrollTo;
+    w.devicePixelRatio = ratio;
+
     mapFrame.setPointerCapture = () => {};
     const mouse = { pointerType: "mouse", pointerId: 1, button: 0, clientY: 420 };
     await act(async () => Simulate.pointerDown(background, { ...mouse, clientX: 770 }));
@@ -987,6 +1022,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.deepEqual([hoveredRow.style.width, hoveredRow.style.height], rowSize);
     assert.match(hoveredToggle.getAttribute("aria-label"), /^Close folder actions/);
     query('[data-tools-for="4"]').getBoundingClientRect = () => ({ left: 100, right: 320, top: 168, bottom: 232 });
+    // Travelling diagonally through a sibling keeps the source branch and its actions.
+    await pointerAt(node("8"), 338, 225);
+    assert.equal(hoveredToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(hoveredRow.dataset.hovered, "true");
     await pointerAt(background, 314, 198);
     assert.ok(node("3"));
     assert.equal(node("4").closest(".bm-point").dataset.hovered, "true");
@@ -1648,6 +1687,57 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.match(tools("7").textContent, /Sort order inherited from.*Documentação/);
     await act(async () => key("Backspace"));
 
+    // Move picker and keyboard actions work independently of pointer drags.
+    assert.equal(action("2", "Move to…"), undefined);
+    await act(async () => action("4", "Move to…").click());
+    const movePanel = () => query(".bm-move");
+    const moveSearch = () => movePanel().querySelector('[role="combobox"]');
+    const filterDestinations = value => act(async () => {
+      moveSearch().value = value;
+      Simulate.change(moveSearch());
+    });
+    assert.equal(doc.activeElement, moveSearch());
+    await filterDestinations("Documentacao");
+    assert.equal(movePanel().querySelector('[role="option"]'), null); // Descendant of 4.
+    assert.ok(movePanel().querySelector(".ui-button-primary").disabled);
+    await act(async () => key("Escape"));
+    assert.equal(movePanel(), null);
+    await act(async () => node("501").focus());
+    await act(async () => key("End"));
+    assert.equal(doc.activeElement, node("500"));
+    await act(async () => key("Home"));
+    assert.equal(doc.activeElement, node("502"));
+    await act(async () => node("500").focus());
+    await act(async () => key("m"));
+    await filterDestinations("Documentacao");
+    assert.equal(movePanel().querySelectorAll('[role="option"]').length, 2);
+    await act(async () => key("ArrowDown"));
+    assert.match(movePanel().querySelector('[aria-selected="true"]').textContent, /Referência/);
+    assert.match(movePanel().textContent, /Alphabetical order/);
+    assert.equal(movePanel().querySelector('input[type=number]'), null);
+    await filterDestinations("arquivo vazio");
+    rejectMove = true;
+    await act(async () => { key("Enter"); await settle(); });
+    assert.ok(movePanel().querySelector('[role="alert"]'));
+    assert.equal(moveSearch().value, "arquivo vazio");
+    assert.equal(findBookmark("500").parentId, folder.id);
+    rejectMove = false;
+    await act(async () => { key("Enter"); await settle(); });
+    assert.equal(movePanel(), null);
+    assert.equal(findBookmark("500").parentId, empty.id);
+    assert.equal(doc.activeElement, node("500"));
+    assert.match(query(".bm-move-confirmed").textContent, /Arquivo vazio/);
+    await act(async () => key("m"));
+    await filterDestinations(folder.title);
+    const position = movePanel().querySelector('input[type=number]');
+    await act(async () => { position.value = "0"; Simulate.change(position); });
+    assert.ok(movePanel().querySelector(".ui-button-primary").disabled);
+    await act(async () => { position.value = position.max; Simulate.change(position); });
+    assert.equal(movePanel().querySelector(".ui-button-primary").disabled, false);
+    await act(async () => { movePanel().querySelector(".ui-button-primary").click(); await settle(); });
+    assert.equal(findBookmark("500").parentId, folder.id);
+    assert.equal(doc.activeElement, node("500"));
+
     const layout = query(".bm-layout");
     let captured = false;
     layout.setPointerCapture = () => { captured = true; };
@@ -1667,6 +1757,24 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       itemPointer("pointermove", layout, 30, y, 1);
     };
     const releaseItem = (y = 20) => itemPointer("pointerup", layout, 30, y, 0);
+    const frameBounds = frame.getBoundingClientRect;
+    frame.getBoundingClientRect = () => ({left: 0, top: 0, width: 800, height: 600});
+    const startScroll = frame.scrollTop;
+    await act(async () => {
+      startItem("500");
+      hit = () => canvas;
+      itemPointer("pointermove", layout, 400, 594, 1);
+      stepCameraAnimation();
+    });
+    assert.ok(frame.scrollTop > startScroll);
+    assert.equal(captured, true);
+    assert.ok(query(".bm-drop-hint"));
+    await act(async () => w.dispatchEvent(new w.Event("blur")));
+    assert.equal(captured, false);
+    assert.equal(query(".bm-drop-hint"), null);
+    assert.equal(animationFrames.size, 0);
+    assert.equal(findBookmark("500").parentId, folder.id);
+    frame.getBoundingClientRect = frameBounds;
     await act(async () => key("r"));
     await hover("4");
     await act(async () => {

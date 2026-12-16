@@ -313,6 +313,7 @@ async function main() {
   await editor.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
   assert.ok(await editor.evaluate(el => el.open && el.contains(document.activeElement)));
   console.log("PASS editor Escape, focus restoration and immediate reopen");
+  await require("./newtab-map-actions.cjs")(reopened);
   console.log("BROWSER", browser.browser().version());
   assert.deepEqual(errors, []);
 }

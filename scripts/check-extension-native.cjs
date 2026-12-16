@@ -14,6 +14,8 @@ for (const name of fs.readdirSync(root)) {
     });
 }
 async function checkReaderPreferences(page) {
+  // The restored spare tab may be active; exercise the actual reader in front.
+  await page.bringToFront();
   await page.route("https://api.github.com/**", route =>
     route.request().url().includes("/trees/")
       ? route.fulfill({json: {tree: [{path: "chapter.md", type: "blob", sha: "a".repeat(40)}]}})
@@ -49,7 +51,8 @@ async function checkReaderPreferences(page) {
   await panel.locator("input").first().press("ArrowRight");
   assert.equal(await panel.locator(".gh-adjust span").first().textContent(), "21 px");
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("bm.github.style")));
-  assert.deepEqual(await saved(), {step:"paragraph",theme:"sepia",size:21,spacing:1.8,width:700});
+  const modes = {proportional:true, compact:false, focusLines:false};
+  assert.deepEqual(await saved(), {step:"paragraph",theme:"sepia",size:21,spacing:1.8,width:700,...modes});
   await page.keyboard.press("Escape");
   await panel.waitFor({state:"hidden"});
   assert.ok(await toggle.evaluate(el => el === document.activeElement));
@@ -66,10 +69,57 @@ async function checkReaderPreferences(page) {
     assert.ok(fits, "Reading preferences overflow at " + width);
   }
   await panel.locator(".gh-reset").click();
-  assert.deepEqual(await saved(), {step:"line",theme:"map",size:20,spacing:1.8,width:700});
+  assert.deepEqual(await saved(), {step:"line",theme:"map",size:20,spacing:1.8,width:700,...modes});
   await page.setViewportSize({width:1280,height:720});
   await paper.click({position:{x:20,y:60}});
   await panel.waitFor({state:"hidden"});
+  const view = page.locator(".gh-page");
+  const line = view.locator("article p").nth(12);
+  const lineY = (target = line) => target.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const view = el.closest(".gh-page");
+    return range.getBoundingClientRect().top - view.getBoundingClientRect().top - parseFloat(getComputedStyle(view).paddingTop);
+  });
+  await view.evaluate((el,delta) => { el.scrollTop += delta; }, await lineY());
+  await toggle.click();
+  await panel.locator("input[type=range]").first().press("ArrowRight");
+  assert.ok(Math.abs(await lineY()) < 1.5, "Font changes preserve the same line");
+  const switches = panel.locator('[role="switch"]');
+  await switches.first().click();
+  await panel.locator("input[type=range]").last().press("ArrowRight");
+  assert.equal((await saved()).width,720);
+  await switches.first().click();
+  assert.equal(await line.evaluate(el=>el.parentElement.style.maxWidth),"60ch");
+  await switches.first().click();
+  assert.equal(await line.evaluate(el=>el.parentElement.style.maxWidth),"720px");
+  await switches.last().click();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>parseFloat(document.querySelector(".gh-page").style.getPropertyValue("--focus-depth"))>0);
+  assert.ok(Math.abs(await lineY()) < 1.5, "Width and focus changes preserve the same line");
+  const footer = page.locator(".gh-reader footer");
+  const fullHeight = (await footer.boundingBox()).height;
+  await footer.locator(".gh-details").click();
+  assert.ok((await footer.boundingBox()).height < fullHeight);
+  await footer.locator("progress").waitFor();
+  await page.locator(".gh-immersive").click();
+  await footer.waitFor({state:"hidden"});
+  await page.keyboard.press("Escape");
+  await footer.waitFor();
+  assert.ok(await page.locator(".gh-immersive").evaluate(el => el === document.activeElement));
+  assert.ok(Math.abs(await lineY()) < 1.5, "Immersive reading preserves the same line");
+  await view.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem("bm.github.example/book:position:chapter.md"))?.block===14);
+  const nextLine = view.locator("article p").nth(13);
+  assert.ok(Math.abs(await lineY(nextLine)) < 1.5, "First arrow after layout changes advances one line");
+  await page.locator(".gh-reader header button").first().click();
+  await chapter.click();
+  await nextLine.waitFor();
+  assert.ok(Math.abs(await lineY(nextLine)) < 1.5,"Reopening restores the next line");
+  assert.equal((await saved()).focusLines,true);
+  assert.equal((await saved()).compact,true);
+  console.log("PASS proportional/manual width, three-line focus, compact footer, immersive Escape, position after reflow and reopening");
   await page.locator(".gh-reader header button").first().click();
   await chapter.waitFor();
   await corner.click();

@@ -9,7 +9,8 @@
     return `<${form ? "form" : "div"}${id("form")} class="ui-domain-editor${form ? " ui-form" : ""}" data-domain-editor>
       <label class="ui-field"${ids.input ? ` for="${e(ids.input)}"` : ""}><span${marker("domain")}>${e(labels.domain)}</span><span class="ui-actions ui-domain-entry"><input${id("input")} class="ui-control" data-domain-input data-field="domain" value="${e(value)}" placeholder="example.com" autocomplete="off" spellcheck="false" ${form ? "required" : ""}><button type="button" class="ui-button" data-domain-add data-action="add-domain"${marker("add")}>${e(labels.add)}</button></span></label>
       ${subdomains !== undefined ? `<label class="ui-check"><input type="checkbox" data-field="subdomains" ${subdomains ? "checked" : ""}> ${e(labels.subdomains)}</label>` : ""}
-      <div class="ui-domain-heading"><span${id("count")} data-domain-count>${e(labels.count || count)}</span>${importLink ? `<button type="button"${id("import")} class="ui-button ui-domain-import"${marker("import")}>${e(labels.import)}</button>` : ""}</div>
+      <div class="ui-domain-heading"><span${id("count")} data-domain-count aria-live="polite">${e(labels.count || count)}</span>${importLink ? `<button type="button"${id("import")} class="ui-button ui-domain-import"${marker("import")}>${e(labels.import)}</button>` : ""}</div>
+      ${ids.search ? `<input type="search"${id("search")} class="ui-control search-input" aria-controls="${e(ids.list)}" aria-label="${e(labels.search)}" placeholder="${e(labels.search)}" data-i18n-aria-label="${e(markers.search)}" data-i18n-placeholder="${e(markers.search)}" autocomplete="off" spellcheck="false" hidden>` : ""}
       <ul${id("list")} data-domain-list class="domain-list"></ul><p${id("empty")} class="ui-empty" data-domain-empty${marker("empty")}>${e(labels.empty)}</p>
     </${form ? "form" : "div"}>`.replace(/[ \t]+$/gm, "");
   }

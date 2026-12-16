@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 import { getCurrentInstance, h, mergeProps, vModelDynamic, withDirectives } from "vue";
-import { asyncStateMarkup, savePresentation } from "./async-state.js";
+import { asyncStateMarkup, savePresentation, statePresentation } from "./async-state.js";
 import catalog from "./catalog.json";
 import { installStructures } from "./vue-structures.js";
 
@@ -50,8 +50,13 @@ export function installUi(app) {
           if (key === "notice") {
             const kind = data.kind;
             delete data.kind;
-            if (["warning", "error", "success"].includes(kind)) data.class += " ui-notice-" + kind;
-            if (kind === "error" && !attrs.role) data.role = "alert";
+            if (kind) {
+              const state = statePresentation(kind);
+              data.class = [attrs.class, state.className];
+              data.role = attrs.role || state.role;
+              data["aria-busy"] = state.busy;
+              data["data-state"] = kind;
+            }
           }
           if (control && Object.hasOwn(instance.vnode.props || {}, "modelValue")) {
             data["onUpdate:modelValue"] = value => emit("update:modelValue", value);

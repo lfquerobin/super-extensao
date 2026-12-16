@@ -17,7 +17,7 @@ function GoogleIcon() {
   </i>;
 }
 
-function normalizeSearch(text: string) {
+export function normalizeSearch(text: string) {
   if (/^[\x00-\x7f]*$/.test(text)) return text.toLowerCase();
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
@@ -68,6 +68,16 @@ const rowHeight = 56;
 // The list is at most 400px high. Keep extra rows on both sides for scrolling.
 const rowsPerWindow = 22;
 
+export function resultWindow(count: number, selectedIndex: number, scrollRow: number) {
+  const windowed = count > rowsPerWindow;
+  const start = Math.max(0, Math.min(scrollRow - 6, count - rowsPerWindow));
+  const indices = Array.from({ length: Math.min(rowsPerWindow, count) }, (_, index) => start + index);
+  // Keep the active descendant mounted for assistive technology and scrollIntoView.
+  if (selectedIndex >= 0 && selectedIndex < start) indices.unshift(selectedIndex);
+  else if (selectedIndex >= start + rowsPerWindow) indices.push(selectedIndex);
+  return { windowed, indices };
+}
+
 export function BookmarkSearchPanel({ data, query, googleOnly, results, selectedIndex, faviconRevision, searchButton,
   searchInput, selectedResult, startSearch, closeSearch, onQueryChange, onSelect, onLocate, onOpen }: {
   data: BookmarkSnapshot;
@@ -95,15 +105,10 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   const resultsId = useId();
   const resultId = (index: number) => `${resultsId}-${index}`;
   const [scrollRow, setScrollRow] = useState(0);
-  const windowed = results.length > rowsPerWindow;
+  const { windowed, indices } = resultWindow(results.length, selectedIndex, scrollRow);
   useLayoutEffect(() => {
     if (!windowed) setScrollRow(0);
   }, [windowed]);
-  const start = Math.max(0, Math.min(scrollRow - 6, results.length - rowsPerWindow));
-  const indices = Array.from({ length: Math.min(rowsPerWindow, results.length) }, (_, index) => start + index);
-  // Keep the active descendant mounted for assistive technology and scrollIntoView.
-  if (selectedIndex >= 0 && selectedIndex < start) indices.unshift(selectedIndex);
-  else if (selectedIndex >= start + rowsPerWindow) indices.push(selectedIndex);
   return (
     <div className="bm-search">
       <UiButton className="bm-search-trigger bm-icon-button ui-button-secondary" ref={searchButton} hidden={searching}

@@ -355,6 +355,7 @@
 .ui-inline-status[data-pending="true"] {
   color: var(--muted);
 }
+.ui-inline-status[role="alert"] { color: var(--danger); }
 .ui-icon {
   display: inline-block;
   width: var(--icon-size);
@@ -448,6 +449,7 @@
 :focus-visible {
   outline: var(--focus-width) solid var(--accent) !important;
   outline-offset: calc(-1 * var(--focus-width)) !important;
+  scroll-margin-block: var(--space-2);
 }
 /* The accent is already the fill of primary actions and checked switches. */
 .ui-button-primary:focus-visible {
@@ -458,6 +460,9 @@
   outline-offset: var(--focus-width) !important;
 }
 @media (forced-colors: active) {
+  :focus-visible, .ui-button-primary:focus-visible, .ui-focus-within:focus-within { outline-color: Highlight !important; }
+  .ui-notice { border-color: CanvasText; }
+  .ui-icon { forced-color-adjust: none; background: ButtonText; }
   .ui-switch {
     forced-color-adjust: none;
     background: Canvas;
@@ -467,12 +472,16 @@
   .ui-switch:checked { background: Highlight; box-shadow: none; }
   .ui-switch:checked::before { background: HighlightText; }
   .ui-switch:disabled { opacity: 1; box-shadow: inset 0 0 0 1px GrayText; }
-  .ui-switch:focus-visible, .ui-button-primary:focus-visible { outline-color: Highlight !important; }
 }
 @media (max-width: 420px) {
   .ui-header-controls {
     gap: 6px;
   }
+  .ui-section-heading, .ui-editor-heading > .ui-actions { flex-wrap: wrap; }
+  .ui-editor-heading > .ui-actions { max-width: 100%; }
+  .ui-modal, .ui-confirmation { overflow-wrap: anywhere; }
+  .ui-steps { flex-wrap: wrap; }
+  .ui-steps > li { flex-basis: 5em; }
 }
 
 /* Compound controls use the same inset focus ring as native fields. */
@@ -481,8 +490,8 @@
   outline-offset: calc(-1 * var(--focus-width)) !important;
 }
 
-/* Compound fields own the ring; avoid drawing a second ring on their input. */
-.ui-focus-within :focus-visible {
+/* The field owns the input ring. Nested buttons still need their own focus. */
+.ui-focus-within :is(input:not([type="button"], [type="submit"]), textarea):focus-visible {
   outline: none !important;
 }
 
@@ -559,10 +568,29 @@ select:not([multiple]):not([size]) {
 .ui-bookmark-importer > button, .ui-bookmark-importer [data-bookmark-apply] { width: 100%; }
 .ui-bookmark-importer .ui-field { margin-top: var(--space-3); }
 .ui-bookmark-importer .ui-check { margin-top: 10px; }
-.ui-async-state { margin: var(--space-3) 0; }
-.ui-async-state > p { margin: 0; }
+.ui-async-state { margin: var(--space-3) 0; min-width: 0; }
+.ui-async-state > p { margin: 0; min-width: 0; }
+/* Include a distinct shape even when the operating system replaces colors.
+   Empty alternative text keeps the decoration out of live announcements. */
+.ui-async-state[data-state="success"] { --state-symbol: "✓"; }
+.ui-async-state[data-state="warning"] { --state-symbol: "!"; }
+.ui-async-state[data-state="error"] { --state-symbol: "×"; }
+.ui-async-state:is([data-state="success"], [data-state="warning"], [data-state="error"]):not(:has(> :is(p,.ui-title):first-child))::before,
+.ui-async-state:is([data-state="success"], [data-state="warning"], [data-state="error"]) > :is(p,.ui-title):first-child::before {
+  content: var(--state-symbol) / "";
+  display: inline-grid;
+  place-items: center;
+  width: 1.1em;
+  height: 1.1em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 700 1em/1 var(--ui-font);
+  margin-inline-end: var(--field-gap);
+  vertical-align: middle;
+}
 /* Reserve the spinner immediately, but don't flash it on quick saves. */
-.ui-async-state[aria-busy="true"]:not(:has(.ui-progress)) > p:first-child::before,
+.ui-async-state[aria-busy="true"]:not(:has(.ui-progress, > :is(p,.ui-title):first-child))::before,
+.ui-async-state[aria-busy="true"]:not(:has(.ui-progress)) > :is(p,.ui-title):first-child::before,
 .ui-button[aria-busy="true"]::before {
   content: "";
   display: inline-block;
@@ -576,7 +604,8 @@ select:not([multiple]):not([size]) {
   opacity: 0;
   animation: ui-busy .8s linear var(--motion-enter) infinite;
 }
-.ui-async-state[aria-busy="true"] > p:first-child::before { margin-inline-end: var(--field-gap); }
+.ui-async-state[aria-busy="true"]::before,
+.ui-async-state[aria-busy="true"] > :is(p,.ui-title):first-child::before { margin-inline-end: var(--field-gap); }
 @keyframes ui-busy {
   from { opacity: 1; transform: rotate(0); }
   to { opacity: 1; transform: rotate(1turn); }
@@ -669,7 +698,10 @@ select:not([multiple]):not([size]) {
 .ui-disclosure {min-width: 0; border-top: 1px solid var(--line); padding: var(--space-3) 0;}
 .ui-disclosure > summary {cursor: pointer; color: var(--accent); font: var(--weight-action) var(--font-control)/var(--leading-body) var(--ui-font); overflow-wrap: anywhere;}
 .ui-disclosure-body {margin-top: var(--space-3);}
-.ui-disclosure > summary, .ui-folder-tree summary { transition: color var(--motion-control) ease-out; }
+.ui-disclosure > summary, .ui-folder-tree summary {
+  min-height: 24px;
+  transition: color var(--motion-control) ease-out;
+}
 :is(.ui-disclosure, .ui-folder-tree) summary:hover { color: var(--interactive); }
 .ui-disclosure[open] > .ui-disclosure-body, .ui-wizard-step:not([hidden]) {
   animation: ui-reveal var(--motion-enter) var(--motion-ease);

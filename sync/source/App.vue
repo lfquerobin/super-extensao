@@ -32,17 +32,20 @@
       >{{ t(item.label) }}</router-link
     >
   </UiNav>
+  <UiAsyncState v-if="!initialized" kind="loading" :text="t('UiWorking')" />
   <UiNotice
     v-if="loadError"
     role="alert"
     class="sync-notice sync-error" kind="error"
   >
-    {{ loadError }}
-    <UiButton class="sync-button" @click="load" type="submit">
-      {{ t("UiRetry") }}
+    {{ t("SyncLoadFailed") }}
+    <UiButton class="sync-button" @click="load" :disabled="retrying">
+      {{ t(retrying ? "UiWorking" : "UiRetry") }}
     </UiButton>
   </UiNotice>
-  <main class="sync-main" v-if="initialized && !locked && !loadError"
+  <!-- Preserve unsaved drafts across transient refresh errors. A lock still
+       unmounts the profile and credentials screens immediately. -->
+  <main class="sync-main" v-if="profilesReady && !locked" v-show="!loadError"
     ><router-view :key="$route.path"
   /></main>
   <section v-if="initialized && locked" class="sync-unlock">
@@ -90,6 +93,8 @@ export default {
       unlockError: "",
       loadError: "",
       initialized: false,
+      profilesReady: false,
+      retrying: false,
       unlocking: false,
       navigation: [
         {
@@ -144,7 +149,7 @@ export default {
     try {
       const controller = await Controller.getSingleton();
       unregister = controller.onStatusChange(() => {
-        if (!this.locked) this.loadAccounts();
+        if (this.profilesReady && !this.locked && !this.retrying) this.loadAccounts();
       });
     } catch (error) {
       this.loadError = error.message;
@@ -163,20 +168,32 @@ export default {
     async loadAccounts() {
       try {
         await this.$store.dispatch(actions.LOAD_ACCOUNTS);
+        this.profilesReady = true;
         this.loadError = "";
       } catch (error) {
+        if (error.message === "SyncProfilesLocked") {
+          this.profilesReady = false;
+          this.$store.commit("SET_LOCKED", true);
+          this.loadError = "";
+          return;
+        }
         this.loadError = error.message || String(error);
       }
     },
     async load() {
-      this.loadError = "";
+      if (this.retrying) return;
+      this.retrying = true;
       try {
         await this.$store.dispatch(actions.LOAD_LOCKED);
-        if (!this.locked) await this.loadAccounts();
+        if (this.locked) {
+          this.profilesReady = false;
+          this.loadError = "";
+        } else await this.loadAccounts();
       } catch (error) {
         this.loadError = error.message || String(error);
       } finally {
         this.initialized = true;
+        this.retrying = false;
       }
     },
     async onUnlock() {

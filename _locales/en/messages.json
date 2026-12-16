@@ -775,5 +775,113 @@
   },
   "uiCleanupReportInclude": {
     "message": "Limited to selected origins"
+  },
+  "uiOpenOptions": {
+    "message": "Open in a tab"
+  },
+  "uiFullSettings": {
+    "message": "Settings"
+  },
+  "uiFindSettings": {
+    "message": "Search settings"
+  },
+  "uiSettingsNoMatch": {
+    "message": "No settings found. Try another search."
+  },
+  "uiSettingsOne": {
+    "message": "One setting found"
+  },
+  "uiSettingsMany": {
+    "message": "{count} settings found"
+  },
+  "uiSyncSearchTerms": {
+    "message": "profiles backup import export connections accounts Google Drive Git sync bookmarks"
+  },
+  "uiVpnSearchTerms": {
+    "message": "servers connection network protection split tunneling location countries Proton"
+  },
+  "uiCleanupSearchTerms": {
+    "message": "automatic cleanup history downloads forms browsing data pause resume"
+  },
+  "uiDomainSearchTerms": {
+    "message": "websites domains exceptions exclusions inclusions"
+  },
+  "uiCleanupTypes": {
+    "message": "Data to clear"
+  },
+  "uiCleanupAutomation": {
+    "message": "Automatic cleanup"
+  },
+  "uiCleanupPresetHelp": {
+    "message": "Choosing a preset changes the selected data types. Manual cleanup asks for confirmation."
+  },
+  "uiCleanupAllExcept": {
+    "message": "All sites except {domains}"
+  },
+  "uiCleanupOnly": {
+    "message": "Only {domains}"
+  },
+  "uiCleanupNone": {
+    "message": "No sites · empty inclusion list"
+  },
+  "uiCleanupFilterUnavailable": {
+    "message": "Review the list before clearing"
+  },
+  "uiCleanupSeeOrigins": {
+    "message": "View {type} origins ({count})"
+  },
+  "uiCleanupExpandScope": {
+    "message": "How this rule works"
+  },
+  "uiCleanupFilterDisabled": {
+    "message": "Cleanup for this type is off in General. You can still edit the list."
+  },
+  "uiCleanupManageScope": {
+    "message": "Manage sites for {type}"
+  },
+  "uiCleanupScopeStatus": {
+    "message": "Pausing affects automatic cleanup only. You can still use Clear now."
+  },
+  "uiDomainResults": {
+    "message": "{count} of {total}"
+  },
+  "uiDomainNoMatches": {
+    "message": "No domains match your search."
+  },
+  "uiAutoplayBySite": {
+    "message": "Site rules"
+  },
+  "uiAutoplayShowPolicy": {
+    "message": "Filter by permission"
+  },
+  "uiAutoplayAnyPolicy": {
+    "message": "All rules"
+  },
+  "uiAutoplayInactive": {
+    "message": "Autoplay control is off. Saved rules will apply when you turn it back on."
+  },
+  "uiAutoplayRuleHelp": {
+    "message": "Rules also apply to subdomains. The most specific rule takes priority."
+  },
+  "uiAutoplayImportHelp": {
+    "message": "Importing replaces permissions for matching domains and keeps all other rules."
+  },
+  "uiTabGuardInactive": {
+    "message": "Protection is off. Closing the last tab may close the window. New Tab options are paused."
+  },
+  "uiTabGuardLast": {
+    "message": "When several windows are open, only the last one remaining will be protected."
+  },
+  "uiTabGuardFirst": {
+    "message": "The first window is protected, as is any window that becomes the last one open."
+  },
+  "uiTabGuardEvery": {
+    "message": "Each regular window gets a spare tab when needed."
+  },
+  "uiTabGuardNewTab": {
+    "message": "New Tab organization"
+  },
+  "uiTabGuardDuplicates": {
+    "message": "Closes duplicate New Tab pages and keeps pinned tabs and pages in use."
   }
 }

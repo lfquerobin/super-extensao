@@ -89,13 +89,14 @@
   function renderAutoplay(settings, persisted) {
     currentAutoplay = persisted;
     $("autoplayEnabled").checked = settings.enabled;
+    $("autoplayInactive").hidden = persisted.enabled;
     $("autoplayDefault").value = settings.globalBehavior;
     $("currentAutoplayRule").value = settings.siteSettings[currentHost] || "default";
     $("currentAutoplayRule").disabled = !currentHost;
-    if (currentHost) {
+    if (currentHost && persisted.enabled) {
       const policy = SuperTools.policyForSettings(currentHost,persisted);
-      $("currentAutoplayEffective").textContent = !persisted.enabled ? SuperI18n.text("Controle desativado.") : SuperI18n.t(policy.matched?"uiAutoplayMatched":"uiAutoplayGlobal",{action:SuperI18n.text(policy.block?"Bloqueando":"Permitindo"),domain:policy.matched});
-    }
+      $("currentAutoplayEffective").textContent = SuperI18n.t(policy.matched?"uiAutoplayMatched":"uiAutoplayGlobal",{action:SuperI18n.text(policy.block?"Bloqueando":"Permitindo"),domain:policy.matched});
+    } else $("currentAutoplayEffective").textContent = "";
     renderRules(settings.siteSettings);
   }
   let displayedRules = {};
@@ -103,12 +104,18 @@
     displayedRules = rules;
     const list = $("autoplayRules");
     const filter = $("autoplaySearch").value.trim().toLowerCase();
-    const entries = Object.keys(rules).filter(domain => domain.includes(filter)).sort((a,b) => a.localeCompare(b));
+    const policy = $("autoplayFilter").value;
+    const domains = Object.keys(rules);
+    const entries = domains.filter(domain => domain.includes(filter) && (policy === "all" || rules[domain] === policy))
+      .sort((a,b) => a.localeCompare(b));
+    const filtered = Boolean(filter) || policy !== "all";
+    $("autoplayCount").textContent = SuperI18n.t(filtered ? "uiDomainResults" :
+      entries.length === 1 ? "uiDomainsOne" : "uiDomainsMany", {count:entries.length,total:domains.length});
     const choices = [
       {value: "allow", label: SuperI18n.text("Permitir")}, {value: "block", label: SuperI18n.text("Bloquear")},
     ];
     SuperDomainList.renderDomainList(list, entries.map(domain => ({domain, value:rules[domain], choices})), {
-      fallback: $("autoplayDomain"),
+      fallback: filter ? $("autoplaySearch") : policy !== "all" ? $("autoplayFilter") : $("autoplayDomain"),
       labelRevision: SuperI18n.locale,
       removeLabel: domain => SuperI18n.t("uiRemoveRule", {domain}),
       choiceLabel: domain => SuperI18n.t("uiAutoplayLabel", {domain}),
@@ -116,14 +123,18 @@
       onRemove: handle(domain => changeAutoplay(rulesPatch({[domain]:null})), "autoplay"),
     });
     $("autoplayEmpty").hidden=entries.length>0;
-    $("autoplayEmpty").textContent=filter?SuperI18n.text("Nenhuma regra corresponde à busca."):SuperI18n.text("Nenhuma regra por site.");
+    $("autoplayEmpty").textContent=filtered?SuperI18n.text("Nenhuma regra corresponde à busca."):SuperI18n.text("Nenhuma regra por site.");
   }
-  function renderTabs(settings) {
+  function renderTabs(settings, persisted) {
     $("tabGuardEnabled").checked=settings.enabled;
     $("tabGuardScope").value=settings.scope;
     $("singleNewTab").checked=settings.singleNewTab;
     $("newTabLast").checked=settings.newTabLast;
     $("newTabLast").disabled=!settings.singleNewTab;
+    const effect = {last:"uiTabGuardLast", first:"uiTabGuardFirst", every:"uiTabGuardEvery"};
+    $("tabGuardEffect").textContent = SuperI18n.t(persisted.enabled ? effect[persisted.scope] : "uiTabGuardInactive");
+    $("tabGuardEffect").classList.toggle("filter-inactive", !persisted.enabled);
+    $("tabExitHelp").hidden = !persisted.enabled;
   }
   async function initAutoplay() {
     autoplayEditor = settingsEditor("autoplay", "autoplay", SuperTools.AUTOPLAY_DEFAULTS, SuperTools.autoplaySettings,
@@ -151,6 +162,7 @@
       if (await changeAutoplay(rulesPatch({[domain]:permission})) && input.value === raw) input.value = "";
     }, "autoplay"));
     $("autoplaySearch").addEventListener("input",() => renderRules(displayedRules));
+    $("autoplayFilter").addEventListener("change",() => renderRules(displayedRules));
     $("exportAutoplay").addEventListener("click",() => {
       const json=JSON.stringify({siteSettings:currentAutoplay.siteSettings,globalBehavior:currentAutoplay.globalBehavior},null,2);
       const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));
@@ -185,6 +197,7 @@
   async function initTabs() {
     const editor = settingsEditor("tabs", "tabGuard", SuperTools.TAB_DEFAULTS, SuperTools.tabSettings,
       (settings, patch) => SuperTools.tabSettings({...settings, ...patch}), renderTabs, differences);
+    SuperI18n.watch(editor.redraw);
     await editor.refresh();
     for (const [id, key] of Object.entries({tabGuardEnabled:"enabled",tabGuardScope:"scope",singleNewTab:"singleNewTab",newTabLast:"newTabLast"})) {
       $(id).addEventListener("change", handle(event => {

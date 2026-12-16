@@ -398,3 +398,111 @@ test("Limpeza mantém as linhas e o foco ao remover por teclado", async t => {
     assert.equal(f.d.activeElement,list.querySelector("button") || f.d.querySelector("#domainInput"));
   }
 });
+
+test("buscar domínios não grava nem lê o storage e esconde a ação de apagar a lista toda", async t => {
+  let reads=0, writes=0;
+  const f=await fixture({excludedSites:["alpha.test","beta.test","other.test"]}, {
+    get(){reads++;}, set(){writes++;}
+  });
+  t.after(f.close);
+  const byId = id => f.d.getElementById(id);
+  byId("cookiesScope").click();
+  assert.equal(f.d.activeElement,byId("listMode"));
+  await tick();
+  const before=[reads,writes];
+  const search=byId("domainSearch");
+  search.focus();
+  const filter=value=>{
+    search.value=value;
+    search.dispatchEvent(new f.w.Event("input"));
+  };
+  filter("BETA");
+  assert.equal(byId("listCount").textContent,"1 de 3");
+  assert.equal(byId("domainList").children.length,1);
+  assert.match(byId("domainList").textContent,/beta.test/);
+  assert.equal(byId("clearExclusions").hidden,true);
+  assert.equal(byId("clearExclusions").disabled,true);
+  byId("domainInput").value="draft.test";
+  assert.equal(search.dispatchEvent(new f.w.KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true})),false);
+  filter("none");
+  assert.match(byId("emptyList").textContent,/Nenhum domínio corresponde/);
+  filter("");
+  assert.equal(byId("clearExclusions").hidden,false);
+  assert.equal(byId("listCount").textContent,"3 domínios");
+  assert.equal(f.d.activeElement,search);
+  assert.deepEqual([reads,writes],before);
+  filter("beta");
+  const remove=byId("domainList").querySelector("button");
+  remove.focus();
+  remove.click();
+  await tick();
+  assert.deepEqual(f.local.excludedSites,["alpha.test","other.test"]);
+  assert.equal(f.d.activeElement,search);
+  await select(f,"listMode","include");
+  assert.equal(search.value,"");
+  assert.equal(byId("domainInput").value,"draft.test");
+  assert.equal(byId("clearExclusions").hidden,true);
+  assert.deepEqual(f.errors,[]);
+});
+
+test("a prévia diferencia domínios e origens, preserva todos os detalhes e a confirmação explícita", async t => {
+  const excludedSites=Array.from({length:100},(_,i)=>"site"+i+".example");
+  const f=await fixture({clearCookies:true,excludedSites,clearCache:true,cacheCleanupMode:"include",
+    includedCacheSites:["demo.test:8080"], localStorageCleanupMode:"include"});
+  t.after(f.close);
+  const byId=id=>f.d.getElementById(id);
+  assert.equal(byId("cookiesScope").textContent,"Todos os sites, exceto 100 domínios");
+  assert.equal(byId("cacheScope").textContent,"Somente 1 domínio");
+  assert.match(byId("localStorageScope").textContent,/Nenhum site/);
+  assert.equal(byId("localStorageFilterInactive").hidden,false);
+  assert.equal(byId("cacheFilterInactive").hidden,true);
+  byId("clearNow").click();
+  await tick();
+  const dialog=f.d.querySelector("dialog[open]");
+  const summary=dialog.querySelector("p").textContent;
+  assert.match(summary,/100 domínios/);
+  assert.match(summary,/desconectar/);
+  assert.doesNotMatch(summary,/site0.example/);
+  const [cache,cookies]=dialog.querySelectorAll("details");
+  assert.equal(cookies.open,false);
+  assert.equal(cache.querySelectorAll("li").length,2);
+  assert.match(cache.textContent,/https:\/\/demo.test:8080/);
+  assert.equal(cookies.querySelectorAll("li").length,200);
+  cookies.querySelector("summary").click();
+  assert.ok(cookies.open);
+  assert.equal(f.requests.length,0);
+  dialog.querySelector("[data-confirm=cancel]").click();
+  assert.equal(f.requests.length,0);
+  await f.w.SuperPreferences.locale.set("en");
+  await tick();
+  assert.equal(byId("cookiesScope").textContent,"All sites except 100 domains");
+  assert.equal(byId("cacheScope").textContent,"Only 1 domain");
+  assert.deepEqual(f.errors,[]);
+});
+
+test("autoplay combina permissão e busca, e abas indica o efeito da proteção persistida", async t => {
+  const f=await fixture({autoplay:{enabled:false,siteSettings:{"a.test":"allow","b.test":"block","c.demo":"block"}},
+    tabGuard:{enabled:false,scope:"every",singleNewTab:true,newTabLast:true}});
+  t.after(f.close);
+  const byId=id=>f.d.getElementById(id);
+  assert.equal(byId("autoplayInactive").hidden,false);
+  assert.equal(byId("tabExitHelp").hidden,true);
+  assert.match(byId("tabGuardEffect").textContent,/desativada/);
+  byId("autoplaySearch").value="test";
+  byId("autoplaySearch").dispatchEvent(new f.w.Event("input"));
+  await select(f,"autoplayFilter","block");
+  assert.equal(byId("autoplayCount").textContent,"1 de 3");
+  assert.equal(byId("autoplayRules").children.length,1);
+  assert.match(byId("autoplayRules").textContent,/b.test/);
+  assert.equal(f.local.autoplay.siteSettings["a.test"],"allow");
+  byId("tabGuardEnabled").click();
+  await tick();
+  assert.equal(byId("tabExitHelp").hidden,false);
+  assert.match(byId("tabGuardEffect").textContent,/Cada janela normal/);
+  assert.equal(f.local.tabGuard.newTabLast,true);
+  await f.w.SuperPreferences.locale.set("en");
+  await tick();
+  assert.equal(byId("autoplayCount").textContent,"1 of 3");
+  assert.match(byId("tabGuardEffect").textContent,/Each regular window/);
+  assert.deepEqual(f.errors,[]);
+});

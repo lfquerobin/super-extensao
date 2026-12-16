@@ -3,6 +3,7 @@ import {normalizeBookmarkDomain} from "./bookmarks";
 import {confirmAction, cancelConfirmation} from "../../ui/confirmation.js";
 import {createServerViews} from "./screens/servers";
 import {createConnectionView} from "./screens/connection";
+import {bindActiveRoute} from "./activeRoute";
 import {createFeaturesView} from "./screens/features";
 import {createAccountView} from "./screens/account";
 import { renderUi } from "../../ui/render.cjs";
@@ -61,6 +62,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   let disposeDomainEditor;
   let bookmarkImporter;
   const t = (key) => messages[key]?.[model.locale] || messages[key]?.en || key;
+  const activeRoute = bindActiveRoute(root, browser, t);
   const button = (label, action, extra = "", kind = "") =>
     `<ui-button type="button" class="vpn-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${model.busy || (model.serversLoading && action === "refresh") || ((model.serversLoading || model.serversError) && ["fastest", "random", "connect", "recent"].includes(action)) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
   const errorText = (error) =>
@@ -207,6 +209,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     root.innerHTML = renderUi(
       `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t("loginHelp"))}</p>${button(t("login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card"><p>${e(t("blockedHelp"))}</p><ui-button as="a" class="vpn-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</ui-button>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
     );
+    activeRoute.sync(model.page === "connection" && model.snapshot.signedIn && !model.offline &&
+      !model.networkBlocked && status() === "connected" ? model.state : undefined);
     const statusMessage = model.offline ? "offline" :
       model.snapshot.signedIn && model.incognitoAllowed === false ? "incognitoUnavailable" : "";
     if (statusMessage) {
@@ -412,6 +416,10 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     )
       return;
     const action = button.dataset.action;
+    if (action === "check-route") {
+      activeRoute.refresh();
+      return;
+    }
     if (action === "navigate") {
       void navigate(button.dataset.page);
       return;
@@ -609,6 +617,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   root.addEventListener("submit", submit);
   root.addEventListener("scroll", scroll, { passive: true });
   const show = () => {
+    activeRoute.refresh();
     if (!started) {
       started = true;
       void refresh();
@@ -655,6 +664,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   if (!root.closest("[hidden]")) show();
   const dispose = () => {
     disposed = true;
+    activeRoute.dispose();
     bookmarkImporter.dispose(); disposeDomainEditor?.(); cancelConfirmation(root.ownerDocument);
     stopChecking();
     clearTimeout(scrollTimer);

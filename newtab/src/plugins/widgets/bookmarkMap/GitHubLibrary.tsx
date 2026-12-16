@@ -1,16 +1,17 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { UiButton, UiInput, UiSelect } from "../../../ui";
+import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { chapters, Entry, github, markdown, relative, repository, repositoryTree, validTree } from "./githubRepository";
-import { readingPace, readingTop, Step, textCounts, wheelReading } from "./reading";
+import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, wheelReading } from "./reading";
 import "./GitHubLibrary.css";
 
 type Connection = { repo: string; token: string };
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
 const prefix = "bm.github.";
-const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700, step: "line" as Step };
+const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700, step: "line" as Step,
+  proportional: true, focusLines: false, compact: false };
 function read<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(prefix + key) || "null") ?? fallback; }
   catch { return fallback; }
@@ -21,23 +22,24 @@ function useLibraryStorage() {
   const [status, setStatus] = useState("");
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  function flush() {
-    window.clearTimeout(timer.current);
+  function flush(quiet = false) {
     try {
       pending.current.forEach((value, key) => {
         localStorage.setItem(prefix + key, value);
         pending.current.delete(key);
       });
+      if (quiet) { setStatus(last => last === "failed" ? "" : last); return; }
+      window.clearTimeout(timer.current);
       setStatus("ok");
       timer.current = window.setTimeout(() => setStatus(""), 1400);
-    } catch { setStatus("failed"); }
+    } catch { window.clearTimeout(timer.current); setStatus("failed"); }
   }
-  function save(key: string, value: unknown) {
+  function save(key: string, value: unknown, quiet = false) {
     pending.current.set(key, JSON.stringify(value));
-    flush();
+    flush(quiet);
   }
   return { save, notice: status === "failed" ?
-    <UiButton role="alert" onClick={flush}>{t("Save failed. Retry")}</UiButton> :
+    <UiButton role="alert" onClick={() => flush()}>{t("Save failed. Retry")}</UiButton> :
     <small role="status">{status && t("Saved locally")}</small> };
 }
 
@@ -250,6 +252,7 @@ function ReaderPreferences({ settings, onChange }: {
       <div className="gh-options-heading"><Icon name="type" size={16} />{t("Typography")}</div>
       {([["size", t("Font size"), 14, 36, 1], ["spacing", t("Line spacing"), 1.2, 2.4, .1],
         ["width", t("Text width"), 460, 1000, 20]] as const).map(([field, label, min, max, step]) => {
+        if (field === "width" && settings.proportional) return null;
         const value = settings[field];
         const display = field === "spacing" ? value.toFixed(1) : value + " px";
         return <label className="gh-adjust" key={field}>
@@ -259,6 +262,14 @@ function ReaderPreferences({ settings, onChange }: {
             onChange={e => onChange({ ...settings, [field]: Number(e.target.value) })} />
         </label>;
       })}
+      <UiToggle>
+        <span>{t("Proportional width")}<small>{t("Adjust to font size")} · 60 ch</small></span>
+        <UiSwitch checked={settings.proportional} onChange={event => onChange({ ...settings, proportional: event.target.checked })} />
+      </UiToggle>
+      <UiToggle>
+        <span>{t("Focus on three lines")}</span>
+        <UiSwitch checked={settings.focusLines} onChange={event => onChange({ ...settings, focusLines: event.target.checked })} />
+      </UiToggle>
       <UiButton className="gh-reset" onClick={() => onChange(defaults)}>
         <Icon name="rotate-ccw" size={14} />{t("Restore defaults")}
       </UiButton>
@@ -274,11 +285,18 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   const { repo, token } = book;
   const { path, sha } = list[index];
   const area = useRef<HTMLDivElement>(null);
-  const [settings, update] = useState(() => ({ ...defaults, ...read("style", defaults) }));
+  const [settings, update] = useState(() => {
+    const saved = read<Partial<typeof defaults>>("style", {});
+    // Before proportional sizing every saved width was a manual choice.
+    return { ...defaults, ...saved, proportional: saved.proportional ?? saved.width === undefined };
+  });
+  const [immersive, setImmersive] = useState(false);
+  const immersiveButton = useRef<HTMLButtonElement>(null);
   const [attempt, retry] = useState(0);
   const [state, change] = useState("loading");
   const { save, notice } = storage;
   const key = repo + ":position:" + path;
+  const position = useRef<ReadingPosition>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -353,46 +371,53 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
         if (observer) observer.observe(img);
         else void loadImage(img);
       });
-      const position = read(key, { block: 0, offset: 0, anchor: 0 });
-      let block = article.children[position.block];
-      if (position.anchor && (!block || anchor(block) !== position.anchor)) {
-        block = Array.from(article.children).find(node => anchor(node) === position.anchor) || block;
-      }
-      view.scrollTop = block ? block.getBoundingClientRect().top - readingTop(view) + position.offset : 0;
-      save(repo + ":last", path);
+      position.current = read<ReadingPosition | undefined>(key, undefined);
+      save(repo + ":last", path, true);
       change(offline || book.offline ? "offline" : "ready");
     }).catch(() => { if (!signal.aborted) change("failed"); });
     return () => { controller.abort(); observer?.disconnect(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [attempt]);
 
   const ready = state === "ready" || state === "offline";
+  function capture() {
+    const view = area.current;
+    if (ready && view) position.current = readingPosition(view, view.querySelector("article")!);
+  }
+  function changeSettings(next: typeof defaults) {
+    capture();
+    update(next);
+    save("style", next);
+  }
+  function toggleImmersive() {
+    capture();
+    setImmersive(!immersive);
+    immersiveButton.current?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const view = area.current!;
+    restoreReadingPosition(view, view.querySelector("article")!, position.current);
+  }, [ready, settings, immersive]);
   useEffect(() => {
     if (!ready) return;
     const view = area.current!;
     // The previous chapter’s navigation button may have been unmounted.
     if (document.activeElement === document.body) view.focus({ preventScroll: true });
-    return wheelReading(view, view.querySelector("article")!, settings.step);
-  }, [ready, settings]);
+    return wheelReading(view, view.querySelector("article")!, settings.step, settings.focusLines);
+  }, [ready, settings, immersive]);
 
   // Persist once the wheel animation settles, or immediately on exit.
   useLayoutEffect(() => {
     if (!ready) return;
     const view = area.current!;
-    const blocks = view.querySelector("article")!.children;
+    const article = view.querySelector("article")!;
     let pending: number | undefined;
     function persist() {
       if (pending === undefined) return;
       window.clearTimeout(pending);
       pending = undefined;
-      if (!blocks.length) return;
-      const top = readingTop(view);
-      let low = 0, high = blocks.length;
-      while (low + 1 < high) {
-        const mid = (low + high) >> 1;
-        if (blocks[mid].getBoundingClientRect().top <= top) low = mid;
-        else high = mid;
-      }
-      save(key, { block: low, anchor: anchor(blocks[low]), offset: top - blocks[low].getBoundingClientRect().top });
+      position.current = readingPosition(view, article) ?? position.current;
+      if (position.current) save(key, position.current, true);
     }
     function schedule() {
       window.clearTimeout(pending);
@@ -400,49 +425,68 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     }
     view.addEventListener("scroll", schedule);
     window.addEventListener("pagehide", persist);
+    // A closing dialog loses its geometry before a pending debounce can run.
+    const dialog = view.closest("dialog");
+    dialog?.addEventListener("cancel", persist, true);
+    dialog?.addEventListener("click", persist, true);
+    const resize = new ResizeObserver(() => {
+      if (pending === undefined && position.current) restoreReadingPosition(view, article, position.current);
+    });
+    resize.observe(article);
+    resize.observe(view);
     return () => {
+      resize.disconnect();
       view.removeEventListener("scroll", schedule);
       window.removeEventListener("pagehide", persist);
+      dialog?.removeEventListener("cancel", persist, true);
+      dialog?.removeEventListener("click", persist, true);
       persist();
     };
   }, [ready, key]);
 
-  return <section className="gh-reader" data-theme={settings.theme}
-    style={{ "--reading-width": settings.width + "px" } as React.CSSProperties}>
+  const immersionLabel = immersive ? t("Exit immersive reading") : t("Immersive reading");
+  return <section className="gh-reader" data-theme={settings.theme} data-immersive={immersive}
+    data-compact={settings.compact} data-focus-lines={settings.focusLines}
+    onKeyDown={event => {
+      if (immersive && event.key === "Escape" && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleImmersive();
+      }
+    }}
+    style={{ "--reading-width": (settings.proportional ? settings.size * 40 : settings.width) + "px" } as React.CSSProperties}>
     <header>
       <UiButton className="ui-button-secondary" onClick={close}><Icon name="arrow-left" size={16}/>{t("Back to map")}</UiButton>
       <strong title={repo + "/" + path}><small>{repo} / {path.slice(0, path.lastIndexOf("/") + 1)}</small>{path.split("/").pop()}</strong>
       <UiButton aria-label={t("Favorites")} aria-pressed={favorite} onClick={onStar}>{favorite ? "★" : "☆"}</UiButton>
-      <ReaderPreferences settings={settings} onChange={next => {
-        update(next);
-        save("style", next);
-      }} />
+      <UiButton ref={immersiveButton} className="gh-immersive" aria-label={immersionLabel} title={immersionLabel}
+        aria-pressed={immersive} onClick={toggleImmersive}>
+        <Icon name={immersive ? "minimize" : "maximize"} size={16} />
+      </UiButton>
+      <ReaderPreferences settings={settings} onChange={changeSettings} />
     </header>
     {state === "loading" && <p role="status">{t("Loading…")}</p>}
     {state === "failed" && <UiButton onClick={() => retry(attempt + 1)}>{t("Chapter unavailable. Retry")}</UiButton>}
     <div className="gh-paper">
       <div className="gh-page" ref={area} tabIndex={0}>
-        <article style={{ fontSize: settings.size, lineHeight: settings.spacing, maxWidth: settings.width }} />
+        <article style={{ fontSize: settings.size, lineHeight: settings.spacing,
+          maxWidth: settings.proportional ? "60ch" : settings.width }} />
       </div>
+      <div className="gh-notice">{notice}</div>
     </div>
     <footer>
-      {ready && <ReadingInfo area={area} />}
+      {ready && <ReadingInfo area={area} compact={settings.compact}
+        toggle={() => changeSettings({ ...settings, compact: !settings.compact })} />}
       <UiButton disabled={!index} onClick={() => select(list[index-1].path)}>← {t("Previous")}</UiButton>
-      <span>{index+1} / {list.length} {state === "offline" && "· Offline"}{notice}</span>
+      <span>{index+1} / {list.length} {state === "offline" && "· Offline"}</span>
       <UiButton disabled={!list[index+1]} onClick={() => select(list[index+1].path)}>{t("Next")} →</UiButton>
     </footer>
   </section>;
 }
 
-// Keep the paragraph identifiable after insertions without storing the translation.
-function anchor(block: Element) {
-  const text = (block.textContent || "").slice(0, 160);
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) hash = (Math.imul(31, hash) + text.charCodeAt(i)) | 0;
-  return hash;
-}
-
-function ReadingInfo({ area }: { area: React.RefObject<HTMLDivElement> }) {
+function ReadingInfo({ area, compact, toggle }: {
+  area: React.RefObject<HTMLDivElement>; compact: boolean; toggle(): void;
+}) {
   const [counts, setCounts] = useState({ words: 0, characters: 0 });
   const [progress, setProgress] = useState<{ percent: number; remaining?: number }>({ percent: 0 });
   const [clock, setClock] = useState(Date.now);
@@ -481,10 +525,15 @@ function ReadingInfo({ area }: { area: React.RefObject<HTMLDivElement> }) {
     { hour: "2-digit", minute: "2-digit", hour12: false });
   return <div className="gh-stats">
     <progress max={100} value={percent} aria-label={t("Chapter progress")} />
+    <UiButton className="gh-details" onClick={toggle} aria-expanded={!compact}>
+      <Icon name={compact ? "chevron-up" : "chevron-down"} size={14} />{t("Details")}
+    </UiButton>
     <b>{percent}%</b>
-    <span>{counts.words.toLocaleString(locale)} {t(counts.words === 1 ? "word" : "words")}</span>
-    <span>{counts.characters.toLocaleString(locale)} {t(counts.characters === 1 ? "character" : "characters")}</span>
+    {!compact && <>
+      <span>{counts.words.toLocaleString(locale)} {t(counts.words === 1 ? "word" : "words")}</span>
+      <span>{counts.characters.toLocaleString(locale)} {t(counts.characters === 1 ? "character" : "characters")}</span>
+    </>}
     <span className="gh-eta">{percent === 100 ? t("Chapter complete") : remaining
-      ? `~${remaining} min · ${t("Finish at")} ${finish}` : t("Measuring reading pace…")}</span>
+      ? compact ? `~${remaining} min` : `~${remaining} min · ${t("Finish at")} ${finish}` : t("Measuring reading pace…")}</span>
   </div>;
 }

@@ -10,6 +10,13 @@ type WheelPan = { target: CameraPosition; base: CameraPosition; request?: number
 
 type PointerPosition = { target?: EventTarget | null } & Pick<PointerEvent, "pointerType" | "clientX" | "clientY">;
 
+// At low browser zoom, one CSS pixel can round back to the current
+// scroll offset. Advance by at least one device pixel without overshooting.
+function cameraStep(frame: HTMLDivElement, progress: number) {
+  const quantum = Math.max(1, 1 / (frame.ownerDocument.defaultView?.devicePixelRatio || 1));
+  return (delta: number) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(quantum, Math.abs(delta) * progress));
+}
+
 export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX, rootScrollTop,
   pointerSensitivity, panningDisabled, onDragStart, canFollowPointer }: {
   active: boolean;
@@ -87,7 +94,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     const dy = targetTop - top;
     const elapsed = motion.lastFrame === undefined ? 16 : Math.min(50, time - motion.lastFrame);
     const progress = 1 - Math.exp(-elapsed / 55);
-    const step = (delta: number) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(1, Math.abs(delta) * progress));
+    const step = cameraStep(frame, progress);
     frame.scrollTo({
       left: left + step(dx),
       top: top + step(dy),
@@ -95,7 +102,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     });
     if (frame.scrollLeft !== left) manualOffset.current.left = frame.scrollLeft - motion.base.left;
     if (frame.scrollTop !== top) manualOffset.current.top = frame.scrollTop - motion.base.top;
-    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+    if ((Math.abs(dx) <= 1 && Math.abs(dy) <= 1) || (frame.scrollLeft === left && frame.scrollTop === top)) {
       wheelPan.current = undefined;
     } else {
       motion.lastFrame = time;
@@ -105,6 +112,8 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
 
   const startWheelPan = useCallback((event: WheelEvent) => {
     if (event.ctrlKey || event.defaultPrevented || !event.cancelable || drag.current || itemDrag.current) return;
+    // A compact menu consumes its own wheel gestures, including at its edges.
+    if ((event.target as Element)?.closest?.(".bm-node-tools[data-scroll]")) return;
     const frame = event.currentTarget as HTMLDivElement;
     const mode = event.deltaMode;
     const horizontal = event.shiftKey && event.deltaX === 0;
@@ -200,7 +209,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     // Gradually pick up speed after reentry, then slow down as the camera approaches the latest target.
     const ramp = Math.min(1, (previousElapsed + elapsed / 2) / accelerationTime);
     const progress = 1 - Math.exp(-elapsed * ramp / responseTime);
-    const step = (delta: number) => Math.sign(delta) * Math.max(1, Math.abs(delta) * progress);
+    const step = cameraStep(frame, progress);
     if (dx || dy) {
       frame.scrollTo({
         left: settleX ? left : currentLeft + step(dx),
@@ -208,7 +217,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
         behavior: "auto",
       });
     }
-    if (settleX && settleY) {
+    if ((settleX && settleY) || (frame.scrollLeft === currentLeft && frame.scrollTop === currentTop)) {
       motion.elapsed = undefined;
       motion.lastFrame = undefined;
     } else {

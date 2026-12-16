@@ -48,7 +48,7 @@ export const UiTitle = component<React.HTMLAttributes<HTMLHeadingElement>>("titl
 export const UiAsyncState: React.FC<AsyncState & {className?: string; onRetry?: () => void}> = ({kind = "", text, detail, retry, disabled, progress, className, onRetry}) => {
   if (!kind) return null;
   const state = statePresentation(kind);
-  return <div className={[state.className, className].filter(Boolean).join(" ")} role={state.role} aria-busy={state.busy} data-state={kind}>
+  return <div className={[state.className, className].filter(Boolean).join(" ")} role={state.role} aria-atomic="true" aria-busy={state.busy} data-state={kind}>
     <p>{text}</p>{detail && <p>{detail}</p>}
     {progress !== undefined && <progress className="ui-progress" max={100} value={progressValue(progress)} aria-label={text} />}
     {retry && <UiButton className="ui-button-secondary" disabled={disabled} onClick={onRetry}>{retry}</UiButton>}

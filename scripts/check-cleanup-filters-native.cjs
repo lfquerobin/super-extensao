@@ -63,12 +63,28 @@ async function main(){
     await page.locator('#tab-'+editor.tab).click();await page.locator('#'+editor.mode).selectOption('include');
     await page.locator('#'+editor.input).fill(domain);await page.locator('#'+editor.form+' [data-domain-add]').click();
     await waitForBrowser(page, async ({key,domain})=>(await chrome.storage.local.get(key))[key]?.includes(domain),{key:editor.key,domain});
+    const filter=page.locator('#'+editor.form+' [type=search]');
+    await filter.fill('no-match.invalid');
+    await filter.press('Enter');
+    assert.equal(await page.locator('#'+editor.list+' li').count(),0);
+    await filter.fill(domain.toUpperCase());
+    assert.equal(await page.locator('#'+editor.list+' li').count(),1);
+    assert.deepEqual(await worker.evaluate(async key=>(await chrome.storage.local.get(key))[key],editor.key),[domain]);
+    await filter.fill('');
   }
+  console.log('PASS cleanup list filters preserve all three saved inclusion lists');
   const review=path.join(root,'work/ui-review');fs.mkdirSync(review,{recursive:true});
   await page.screenshot({path:path.join(review,'cleanup-inclusion-dark.png'),animations:'disabled'});
   async function clear(target){
     const before = await worker.evaluate(async()=> (await chrome.storage.local.get({successfulClearCount:0})).successfulClearCount);
     await page.locator('#tab-cleanup').click();await page.locator('#clearNow').click();
+    const details=page.locator('dialog[open] details');
+    await details.first().waitFor();
+    assert.equal(await details.count(),3);
+    assert.equal(await page.locator('dialog[open] details[open]').count(),0);
+    await details.first().locator('summary').click();
+    assert.deepEqual(await details.first().locator('li').allTextContents(),['http://'+domain,'https://'+domain]);
+    assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get({successfulClearCount:0})).successfulClearCount),before);
     await page.locator('dialog [data-confirm="accept"]').click();
     await waitForBrowser(page, async count=>
       document.getElementById('popupStatus').textContent.includes('Limpeza concluída') &&

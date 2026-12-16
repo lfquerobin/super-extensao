@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão 1.9.77.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
+**Versão 2.0.0.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -26,7 +26,9 @@ Os arquivos compilados já estão no repositório: instalar a extensão não exi
 
 | Para fazer isso | Onde encontrar |
 | --- | --- |
-| Escolher tema e idioma | Cabeçalho do popup |
+| Escolher tema e idioma | Cabeçalho do popup ou das configurações |
+| Abrir a seção atual em uma página completa | **Abrir em uma guia** no popup |
+| Buscar uma configuração | **Ctrl + K** na página de opções, depois **↑**, **↓** e **Enter** |
 | Ativar ou desativar recursos | **Módulos** |
 | Escolher o que apagar ao sair ou pausar a limpeza | **Limpeza → Geral** |
 | Proteger sites ou limpar só os sites selecionados | **Limpeza → Cookies**, **Cache** ou **Armazenamento local**. Cada tipo tem sua própria lista |
@@ -47,6 +49,10 @@ Em **Módulos**, ative somente o que você usa: Limpeza, Autoplay, Abas, Sincron
 
 Desligar a VPN desconecta e libera proxy, WebRTC e bloqueios de tráfego controlados pela extensão. Sincronização desligada não inicia o motor nem os agendamentos. Uma sincronização em andamento precisa terminar ou ser cancelada antes de mudar módulos. A Nova guia desligada abre uma página simples, sem dashboard, widgets ou conexões externas; a substituição da guia pelo manifesto permanece. Arquivos e permissões fixas continuam no pacote. [Funcionamento e limites](docs/modulos.md).
 
+O atalho de limpeza no popup abre a prévia das categorias e dos sites afetados. A limpeza só começa depois da confirmação. Use **Pausar** para suspender a limpeza automática.
+
+Na página de opções, a navegação fica na lateral quando houver espaço. A pesquisa aceita termos sem acentos, como `ultima aba`. Pressione **Esc** para voltar sem mudar de seção. A altura ajustável vale apenas para o popup.
+
 Tema e idioma ficam no cabeçalho e atendem toda a extensão. Limpeza, Sincronização e VPN têm submenus fixos; o conteúdo interno continua rolável sem barras visíveis. Arraste a alça inferior para ajustar a altura do popup. A seção selecionada é preservada; a VPN também guarda sua página e rolagem.
 
 A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botões, campos, grupos de ações, cartões, avisos e espaçamento. Popup, sincronização, VPN, editor da nova guia e aba de reserva consomem essa base por seus adaptadores. A sincronização usa Vue 3 e controles HTML nativos; a Nova guia usa React. Os motores existentes permanecem. Detalhes da migração e das dependências em [docs/sync-migration.md](docs/sync-migration.md).
@@ -55,7 +61,9 @@ A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botõ
 
 Na **Nova guia**, abra o editor e selecione **Adicionar widget → Mapa de favoritos**. Posicione a estrela pelos ajustes de exibição do widget e passe o mouse sobre ela ou clique para abrir a árvore. Use as setas para percorrer os nós, **Enter** para ativar e **R** para voltar à raiz.
 
-O mapa abre com os filhos diretos da pasta atual. Os títulos ficam completos em uma linha. Passe o ponteiro sobre um item para destacá-lo em primeiro plano, com o fundo escurecido. Passe sobre pastas sucessivas para seguir a prévia até o link desejado. Clique numa pasta para entrar nela. Para voltar, use a trilha, **Backspace** para subir um nível ou **R** para voltar à raiz. A câmera acompanha o deslocamento do mouse, inclusive sobre a pesquisa e o cabeçalho. Ao retornar à página, a câmera se alinha ao cursor em relação à raiz atual. Arrastar o fundo ou rolar com a roda do mouse ou o trackpad ajusta essa referência. Com movimento reduzido, a câmera faz uma transição mais curta e com menor deslocamento.
+O mapa abre com os filhos diretos da pasta atual. Os títulos ficam completos em uma linha. Passe o ponteiro sobre um item para destacá-lo em primeiro plano, com o fundo escurecido. Passe sobre pastas sucessivas para seguir a prévia até o link desejado. Clique numa pasta para entrar nela. Para voltar, use a trilha, **Backspace** para subir um nível ou **R** para voltar à raiz. A câmera acompanha o deslocamento do mouse, inclusive sobre a pesquisa e o cabeçalho. Ao retornar à página, a câmera se alinha ao cursor em relação à raiz atual. Arrastar o fundo ou rolar com a roda do mouse ou o trackpad ajusta essa referência. A extensão mantém as animações quando o sistema está com movimento reduzido.
+
+Use **Mover para…** ou pressione **M** sobre um favorito editável. Busque o destino pelo caminho, selecione com as setas e confirme com **Enter**. Em pastas de ordem manual, você pode escolher a posição de inserção. Em ordem alfabética, o mapa posiciona o item. **Esc** cancela a operação. **Home** e **End** levam ao primeiro e ao último item do nível.
 
 Clique com o botão do meio em uma pasta para abrir em segundo plano apenas os links que estão diretamente nela. Acima de 5 desses links, o mapa pede confirmação antes de abrir as guias.
 
@@ -73,7 +81,9 @@ Clique em **Abrir repositório** para navegar na branch padrão pelo próprio ma
 
 Em **Aa → Rolagem do mouse**, escolha **Linha** (padrão) ou **Parágrafo**. Cada passo da roda avança ou recua suavemente. A preferência fica salva no dispositivo. O rodapé conta as palavras e os caracteres do texto renderizado com os espaços normalizados. O percentual acompanha a posição no capítulo. A previsão de término usa o ritmo da rolagem e desconsidera pausas acima de 30 segundos, saltos grandes e períodos em outra guia.
 
-O leitor usa a aparência do mapa por padrão. Use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca capítulos favoritos. **Esc** volta ao mapa do repositório. Clique em **GitHub** para acessar a lista, continuar lendo ou trocar de repositório. **Mapa de favoritos** restaura a árvore do navegador.
+Em **Aa**, a largura proporcional acompanha o tamanho da fonte. A largura manual anterior continua disponível. O foco em três linhas é opcional. Use **Detalhes** para alternar o rodapé e **Esc** para sair da leitura imersiva. A posição é retomada pelo trecho mesmo se a largura mudar.
+
+O leitor usa a aparência do mapa por padrão. Use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca capítulos favoritos. **Esc** volta ao mapa do repositório. Clique em **GitHub** para acessar a lista, continuar lendo ou trocar de repositório. A seta no mesmo canto restaura a árvore do navegador.
 
 O dispositivo guarda as preferências, os caminhos dos favoritos e a posição de leitura, inclusive para repositórios privados. Somente consultas sem token entram no histórico de repositórios e no cache offline. Para ler sem conexão, abra antes os capítulos públicos desejados. Imagens externas podem exigir conexão.
 
@@ -211,7 +221,7 @@ npm run check:integrity
 
 Consulte os [resultados e o checklist manual](docs/validacao.md) para distinguir a cobertura automatizada das verificações com serviços reais.
 
-As fontes das páginas estáticas ficam em `ui/templates/`; `popup.html`, `spare-tab.html`, `newtab/index.html` e `ui.js` são gerados por `build:ui`. Consulte [os contratos e adaptadores](docs/ui-components.md) antes de alterar componentes. Incremente a versão conforme `AGENTS.md` ao entregar alterações instaláveis.
+As fontes das páginas estáticas ficam em `ui/templates/`; `popup.html`, `options.html`, `spare-tab.html`, `newtab/index.html` e `ui.js` são gerados por `build:ui`. Consulte [os contratos e adaptadores](docs/ui-components.md) antes de alterar componentes. Incremente a versão conforme `AGENTS.md` ao entregar alterações instaláveis.
 
 ## Documentação
 

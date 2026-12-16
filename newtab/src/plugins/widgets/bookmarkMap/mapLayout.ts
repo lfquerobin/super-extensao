@@ -292,3 +292,46 @@ export function mapLayout(
     height: Math.max(viewport.height, bottom + 16),
   };
 }
+
+// Position the tools in screen pixels. Only the final offsets are converted
+// to the zoomed canvas. A short viewport scrolls the menu independently.
+type Bounds = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+export type MenuSide = "left" | "right" | "above" | "below";
+export const folderToggleWidth = 26;
+export function menuPlacement(frame: Bounds, row: Bounds, width: number, height: number, folder: boolean) {
+  const inset = 6;
+  const left = frame.left + inset, right = frame.right - inset;
+  const top = frame.top + inset, bottom = frame.bottom - inset;
+  const before = row.left - (folder ? folderToggleWidth * mapZoom : 0);
+  const fitsLeft = before - width >= left;
+  const fitsRight = row.right + width <= right;
+  const side: MenuSide = fitsLeft && (folder || !fitsRight) ? "left" : fitsRight ? "right"
+    : row.top - top > bottom - row.bottom ? "above" : "below";
+  const x = side === "left" ? before - width : side === "right" ? row.right : (row.left + row.right - width) / 2;
+  const available = side === "above" ? row.top - top : side === "below" ? bottom - row.bottom : bottom - top;
+  const maxHeight = Math.max(0, Math.min(bottom - top, available));
+  const visible = Math.min(height, maxHeight);
+  const y = side === "above" ? row.top - visible : side === "below" ? row.bottom : (row.top + row.bottom - visible) / 2;
+  return {
+    side,
+    x: Math.max(left, Math.min(x, right - width)),
+    y: Math.max(top, Math.min(y, bottom - visible)),
+    maxHeight,
+  };
+}
+
+export function approachingTools(from: Position, pointer: Position, bounds: Bounds, side: MenuSide, margin: number) {
+  // Transpose the corridor when the menu has to open vertically.
+  if (side === "above" || side === "below") {
+    return isInPointerCorridor({ x: from.y, y: from.x }, { x: pointer.y, y: pointer.x }, {
+      nearX: side === "above" ? bounds.bottom : bounds.top,
+      farX: side === "above" ? bounds.top : bounds.bottom,
+      top: bounds.left, bottom: bounds.right,
+    }, margin);
+  }
+  return isInPointerCorridor(from, pointer, {
+    nearX: side === "left" ? bounds.right : bounds.left,
+    farX: side === "left" ? bounds.left : bounds.right,
+    top: bounds.top, bottom: bounds.bottom,
+  }, margin);
+}

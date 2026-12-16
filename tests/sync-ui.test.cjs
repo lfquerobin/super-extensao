@@ -197,6 +197,79 @@ const profile = {
   syncInterval: 15,
   nestedSync: true,
 };
+test('sync progress uses actual milestones including zero and keeps retry scoped to one profile', async () => {
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
+  try {
+    const card=ui.component("AccountCard"), doc=ui.w.document;
+    assert.equal(card.status,"ready");
+    for(const [value,label] of [[0,"Comparando"],[0.6,"Aplicando"],[1,"Finalizando"]]) {
+      card.data.syncing=value;
+      await tick();
+      const progress=doc.querySelector(".sync-profile progress");
+      assert.equal(progress.value,value*100);
+      assert.ok(progress.getAttribute("aria-label").includes(label));
+      assert.equal(card.available,false);
+    }
+    card.data.syncing=true;await tick();
+    assert.equal(doc.querySelector(".sync-profile progress").hasAttribute("value"),false);
+    card.data.syncing=false;
+    card.data.error="Failed to read file";await tick();
+    const retry=doc.querySelector('.sync-profile [data-action="retry"]');
+    assert.match(retry.textContent,/Tentar novamente/);
+    retry.click();await tick();
+    const calls=ui.calls.filter(item=>item.type==="syncAccount");
+    assert.equal(calls.length,1);
+    assert.deepEqual(Array.from(calls[0].params),["saved"]);
+    assert.deepEqual(ui.warnings,[]);
+  } finally {ui.close();}
+});
+test('refresh retry retains the open form and unsaved input but a lock unmounts the form', async () => {
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
+  try {
+    await ui.route("/options/saved");
+    const form=ui.component("AccountOptions");
+    const dispatch=ui.app.$store.dispatch.bind(ui.app.$store);
+    ui.app.$store.dispatch=async(type,value)=>{
+      if(type==="STORE_ACCOUNT" || type==="LOAD_ACCOUNTS") throw Error("SyncStorageFailed");
+      return dispatch(type,value);
+    };
+    form.data.label="Retained input";await tick();
+    assert.ok(form.saveError);
+    await ui.app.loadAccounts();await tick();
+    assert.match(ui.w.document.querySelector(".sync-error").textContent,/atualizar os perfis/);
+    ui.app.$store.dispatch=dispatch;
+    ui.w.document.querySelector(".sync-error button").click();await tick();
+    assert.equal(ui.component("AccountOptions"),form);
+    assert.equal(form.data.label,"Retained input");
+    await form.autoSave.retry();await tick();
+    assert.equal(JSON.parse(ui.local["superSync:accounts"]).saved.label,"Retained input");
+    ui.local["superSync:accountsLocked"]=true;
+    await ui.app.loadAccounts();await tick();
+    assert.equal(ui.component("AccountOptions"),undefined);
+    assert.ok(ui.w.document.querySelector(".sync-unlock"));
+    assert.deepEqual(ui.warnings,[]);
+  } finally {ui.close();}
+});
+test('sync retry never repeats a one-way replacement or prints a raw service error',async()=>{
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
+  try {
+    const card=ui.component("AccountCard"),doc=ui.w.document,actions=[];
+    const retry=()=>doc.querySelector('.sync-profile [data-action="retry"]');
+    ui.app.$store.dispatch=async action=>{
+      actions.push(action);
+      if(actions.length<3) throw Error("https://private:secret@example.test/failure");
+    };
+    card.confirmDirection="up";
+    await card.runDirection();await tick();
+    assert.equal(retry(),null);
+    assert.doesNotMatch(doc.body.textContent,/private:secret/);
+    await card.onTriggerSync();await tick();
+    retry().click();await tick();
+    assert.equal(retry(),null);
+    assert.deepEqual(actions,["TRIGGER_SYNC_UP","TRIGGER_SYNC","TRIGGER_SYNC"]);
+    assert.deepEqual(ui.warnings,[]);
+  } finally {ui.close();}
+});
 test('profile autosave keeps the latest edit during a slow write and waits before leaving', async () => {
   const ui = await boot({local: {'superSync:accounts': JSON.stringify({saved: profile})}});
   try {

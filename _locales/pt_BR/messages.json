@@ -775,5 +775,113 @@
   },
   "uiCleanupReportInclude": {
     "message": "Limitada às origens selecionadas"
+  },
+  "uiOpenOptions": {
+    "message": "Abrir em uma guia"
+  },
+  "uiFullSettings": {
+    "message": "Configurações"
+  },
+  "uiFindSettings": {
+    "message": "Buscar configurações"
+  },
+  "uiSettingsNoMatch": {
+    "message": "Nenhuma configuração encontrada. Tente outro termo."
+  },
+  "uiSettingsOne": {
+    "message": "Uma configuração encontrada"
+  },
+  "uiSettingsMany": {
+    "message": "{count} configurações encontradas"
+  },
+  "uiSyncSearchTerms": {
+    "message": "perfis backup importar exportar conexões contas Google Drive Git sincronizar favoritos"
+  },
+  "uiVpnSearchTerms": {
+    "message": "servidores conexão rede proteção túnel dividido localização países Proton"
+  },
+  "uiCleanupSearchTerms": {
+    "message": "limpeza automática histórico downloads formulários dados navegação pausar retomar"
+  },
+  "uiDomainSearchTerms": {
+    "message": "sites domínios exceções exclusões inclusões"
+  },
+  "uiCleanupTypes": {
+    "message": "O que limpar"
+  },
+  "uiCleanupAutomation": {
+    "message": "Limpeza automática"
+  },
+  "uiCleanupPresetHelp": {
+    "message": "Escolher um modo muda os tipos de dados selecionados. A limpeza manual pede confirmação."
+  },
+  "uiCleanupAllExcept": {
+    "message": "Todos os sites, exceto {domains}"
+  },
+  "uiCleanupOnly": {
+    "message": "Somente {domains}"
+  },
+  "uiCleanupNone": {
+    "message": "Nenhum site · lista de inclusão vazia"
+  },
+  "uiCleanupFilterUnavailable": {
+    "message": "Confira a lista antes de limpar"
+  },
+  "uiCleanupSeeOrigins": {
+    "message": "Ver origens de {type} ({count})"
+  },
+  "uiCleanupExpandScope": {
+    "message": "Como a regra se aplica"
+  },
+  "uiCleanupFilterDisabled": {
+    "message": "A limpeza deste tipo está desativada em Geral. Você pode preparar a lista agora."
+  },
+  "uiCleanupManageScope": {
+    "message": "Gerenciar sites de {type}"
+  },
+  "uiCleanupScopeStatus": {
+    "message": "A pausa afeta apenas a limpeza automática. Você ainda pode usar Limpar agora."
+  },
+  "uiDomainResults": {
+    "message": "{count} de {total}"
+  },
+  "uiDomainNoMatches": {
+    "message": "Nenhum domínio corresponde à busca."
+  },
+  "uiAutoplayBySite": {
+    "message": "Regras por site"
+  },
+  "uiAutoplayShowPolicy": {
+    "message": "Filtrar por permissão"
+  },
+  "uiAutoplayAnyPolicy": {
+    "message": "Todas as regras"
+  },
+  "uiAutoplayInactive": {
+    "message": "Controle desativado. As regras ficam salvas e voltam a valer ao reativá-lo."
+  },
+  "uiAutoplayRuleHelp": {
+    "message": "A regra vale também para subdomínios. A mais específica tem prioridade."
+  },
+  "uiAutoplayImportHelp": {
+    "message": "A importação mantém as outras regras e substitui as permissões dos domínios repetidos."
+  },
+  "uiTabGuardInactive": {
+    "message": "Proteção desativada. Fechar a última aba pode fechar a janela. As opções de Nova guia ficam suspensas."
+  },
+  "uiTabGuardLast": {
+    "message": "Com várias janelas abertas, apenas a última que restar será protegida."
+  },
+  "uiTabGuardFirst": {
+    "message": "A primeira janela fica protegida, assim como qualquer janela que for a última a permanecer aberta."
+  },
+  "uiTabGuardEvery": {
+    "message": "Cada janela normal recebe uma aba de reserva quando necessário."
+  },
+  "uiTabGuardNewTab": {
+    "message": "Organização da Nova guia"
+  },
+  "uiTabGuardDuplicates": {
+    "message": "Fecha Novas guias duplicadas, preservando as fixadas e as páginas em uso."
   }
 }

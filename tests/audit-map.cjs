@@ -65,6 +65,29 @@ test('Destino circular, pasta permanente, item gerenciado e referência de outro
  for(const [id,d] of [['a',{parentId:'b'}],['2',{parentId:'a'}],['m',{parentId:'b'}],['z',{parentId:'b',referenceId:'a'}]]) await f.app.moveBookmark(id,d);
  assert.equal(f.moves.length,0);
 });
+test('Arraste entre níveis desloca o mapa apenas na borda, acelerando até o limite',()=>{
+ const {edgeSpeed}=load('useBookmarkDrag.ts');
+ assert.equal(edgeSpeed(0,640),-680);
+ assert.equal(edgeSpeed(640,640),680);
+ assert.equal(edgeSpeed(320,640),0);
+ assert.equal(edgeSpeed(640,640),-edgeSpeed(0,640));
+ assert.equal(edgeSpeed(20,640),-edgeSpeed(620,640));
+ assert.ok(edgeSpeed(5,640)<edgeSpeed(20,640));
+ assert.equal(edgeSpeed(36,640),0);
+ assert.equal(edgeSpeed(-1,640),0);
+ assert.equal(edgeSpeed(641,640),0);
+ assert.equal(edgeSpeed(2,48),0);
+});
+test('Mover para confere a origem e o destino novamente antes da escrita',async()=>{
+ const f=fixture([folder('a',[link('l')]),folder('b')]);
+ await assert.rejects(f.app.moveBookmark('l',{parentId:'b'},'other'),/destination changed/);
+ await assert.rejects(f.app.moveBookmark('l',{parentId:'gone'},'a'),/destination changed/);
+ assert.equal(f.moves.length,0);
+ assert.equal(await f.app.moveBookmark('l',{parentId:'0'},'a'),true);
+ assert.equal(f.map.get('l').parentId,'1');
+ await assert.rejects(f.app.moveBookmark('l',{parentId:'b'},'a'),/destination changed/);
+ assert.deepEqual(f.moves,['l']);
+});
 test('Arraste manual preserva ordem e quantidade em 112 combinações antes/depois',async()=>{
  for(let a=0;a<8;a++)for(let b=0;b<8;b++)if(a!==b)for(const side of ['before','after']){
    const list=Array.from('abcdefgh'),f=fixture(list.map(x=>link(x)));

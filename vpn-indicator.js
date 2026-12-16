@@ -1,6 +1,18 @@
 "use strict";
 // Host-owned icon overlay. Reads only confirmed connection state and effective
 // routing rules, never session tokens, proxy passwords or browsing traffic.
+// Register synchronously so an already open popup can wake a suspended worker.
+chrome.runtime.onMessage?.addListener((message, sender, reply) => {
+  if (message?.action !== "vpn:activeRoute" || !sender?.id || sender.id !== chrome.runtime.id) return;
+  const page = sender.url?.split(/[?#]/, 1)[0];
+  if (!["popup.html", "options.html"].some(path => page === chrome.runtime.getURL(path))) return;
+  const host = globalThis.SuperModuleHost;
+  void Promise.resolve(host?.ready).then(() => {
+    if (host && !host.isEnabled("vpn")) return "unavailable";
+    return globalThis.SuperVpnIndicator.activeRoute();
+  }).then(reply, () => reply("unavailable"));
+  return true;
+});
 (function register(start) {if (globalThis.SuperModuleHost) SuperModuleHost.register('vpn',start);else start();})(() => {
   const COLORS = { direct: "#287de0", protected: "#18a568", blocked: "#d64b5b" };
   const BASE = { 16: "icons/icon16.png", 32: "icons/icon32.png" };
@@ -43,10 +55,23 @@
       if (!chrome.proxy?.settings?.get) return resolve(false);
       chrome.proxy.settings.get({ incognito }, (details) => {
         if (chrome.runtime.lastError) return resolve(false);
-        const proxy = details?.value?.rules?.singleProxy;
-        resolve(details?.levelOfControl === "controlled_by_this_extension" && !(proxy?.host === "localhost" && proxy?.port === 9));
+        const config = details?.value, proxy = config?.rules?.singleProxy;
+        const routed = config?.mode === "fixed_servers" && proxy?.host && !(proxy.host === "localhost" && proxy.port === 9)
+          || config?.mode === "pac_script" && config.pacScript?.mandatory && config.pacScript.data;
+        resolve(details?.levelOfControl === "controlled_by_this_extension" && !!routed);
       });
     });
+  }
+  // The popup gets just the routing verdict. Do not expose the URL, policy
+  // or session, or infer the route from uncommitted settings in the form.
+  async function activeRoute() {
+    const ticket = revision;
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab || tab.pendingUrl || !/^https?:$/.test(new URL(tab.url).protocol)) return "unavailable";
+    if (!await controlsProxy(!!tab.incognito)) return "unavailable";
+    const snapshot = reader();
+    if (ticket !== revision || !snapshot?.connected || snapshot.blocked) return "unavailable";
+    return usesVpn(tab.url, snapshot) ? "protected" : "direct";
   }
   function setTabAction(method, details) {
     return new Promise((resolve, reject) => {
@@ -91,6 +116,7 @@
     attach(getSnapshot) { reader = getSnapshot; void refresh(); },
     refresh,
     usesVpn,
+    activeRoute,
   };
   function refreshTab(id) {
     // Chromium clears tab-specific action values on a committed navigation.

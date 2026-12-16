@@ -28,21 +28,26 @@ function cleanupPanel(type) {
     form: true, importLink: true,
     ids: {
       form: id('domainForm'), input: id('domainInput'), count: id('listCount'),
-      list: id('domainList'), empty: id('emptyList'), import: id('goImport'),
+      list: id('domainList'), empty: id('emptyList'), import: id('goImport'), search:id('domainSearch'),
     },
     labels: {
       domain: 'Domínio ou URL', add: 'Adicionar', count: '0 domínios',
-      empty: 'Nenhum domínio nesta lista.', import: 'Importar de favoritos →',
+      empty: 'Nenhum domínio nesta lista.', import: 'Importar de favoritos →', search:text('uiFilterbydomain39fd8'),
     },
     markers: {
       domain: 'uiDomainorURL10cc7', add: 'uiAddfadcf',
-      empty: 'uiNodomainsinthislist5b710', import: 'uiImportfrombookmarksa9c2c',
+      empty: 'uiNodomainsinthislist5b710', import: 'uiImportfrombookmarksa9c2c', search:'uiFilterbydomain39fd8',
     },
   });
   return `<section id="panel-${tab}" aria-labelledby="tab-${tab}" hidden>
     <ui-heading class="section-heading"><ui-title id="${id('filterTitle')}" data-i18n="${title}">${text(title)}</ui-title></ui-heading>
-    <ui-note class="note" data-i18n="${description}">${text(description)}</ui-note>
-    <ui-notice class="scope ui-notice-warning" data-i18n="${scope}">${text(scope)}</ui-notice>
+    <ui-note id="${id('filterInactive')}" class="filter-inactive" data-i18n="uiCleanupFilterDisabled" hidden>${text('uiCleanupFilterDisabled')}</ui-note>
+    <details class="cleanup-scope-help"${type === 'cookies' ? ' open' : ''}>
+      <summary data-i18n="uiCleanupExpandScope">${text('uiCleanupExpandScope')}</summary>
+      <ui-note data-i18n="${description}">${text(description)}</ui-note>
+      <ui-note class="scope" data-i18n="${scope}">${text(scope)}</ui-note>
+      <ui-note data-i18n="${reminder}">${text(reminder)}</ui-note>
+    </details>
     <ui-fieldset id="${id('filterEditor')}" class="cleanup-site-filter" aria-labelledby="${id('filterTitle')}">
       <ui-field for="${id('listMode')}"><span data-i18n="uiCleanupListMode">${text('uiCleanupListMode')}</span>
         <ui-control as="select" id="${id('listMode')}" aria-describedby="${id('listModeHelp')}">
@@ -55,7 +60,6 @@ function cleanupPanel(type) {
       <ui-actions><ui-button class="ui-button-danger" id="${id('clearExclusions')}" data-i18n="uiCleanupClearList">${text('uiCleanupClearList')}</ui-button></ui-actions>
     </ui-fieldset>
     <ui-button id="${id('filterRetry')}" data-i18n="uiCleanupRetry" hidden>${text('uiCleanupRetry')}</ui-button>
-    <ui-note class="note" data-i18n="${reminder}">${text(reminder)}</ui-note>
   </section>`;
 }
 

@@ -7,7 +7,7 @@ const { cleanupPanel } = require('../ui/cleanup-editors.cjs');
 const { bookmarkImporterMarkup } = require('../ui/bookmark-importer.js');
 const root = path.resolve(__dirname, '..');
 const templates = path.join(root, 'ui/templates');
-const entries = { 'popup.html': 'popup.html', 'spare-tab.html': 'spare-tab.html', 'newtab/index.html': 'newtab.html' };
+const entries = { 'options.html': 'options.html', 'popup.html': 'popup.html', 'spare-tab.html': 'spare-tab.html', 'newtab/index.html': 'newtab.html' };
 
 function readTemplate(file, parents = []) {
   const absolute = path.resolve(templates, file);

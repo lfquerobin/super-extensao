@@ -23,7 +23,24 @@
     cancel.dataset.confirm = "cancel"; confirm.dataset.confirm = "accept";
     if (options.cancelAction) cancel.dataset.action = options.cancelAction;
     if (options.confirmAction) confirm.dataset.action = options.confirmAction;
-    actions.append(cancel, confirm); dialog.append(title, text, actions);
+    dialog.append(title, text);
+    for (const section of options.details || []) {
+      const details = doc.createElement("details");
+      const summary = doc.createElement("summary");
+      summary.textContent = section.summary;
+      const list = doc.createElement("ul");
+      list.tabIndex = 0;
+      list.setAttribute("aria-label", section.summary);
+      for (const item of section.items) {
+        const row = doc.createElement("li");
+        row.textContent = item;
+        list.append(row);
+      }
+      details.append(summary, list);
+      dialog.append(details);
+    }
+    actions.append(cancel, confirm);
+    dialog.append(actions);
     return new Promise(resolve => {
       let dispose;
       const settle = accepted => {

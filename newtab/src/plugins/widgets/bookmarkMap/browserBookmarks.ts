@@ -379,7 +379,7 @@ function nativeParent(data: BookmarkSnapshot, id: string) {
   return id === data.root.id ? data.barId : id;
 }
 
-function childrenOf(data: BookmarkSnapshot, id: string) {
+export function childrenOf(data: BookmarkSnapshot, id: string) {
   const children = data.nodes.get(id)?.children ?? [];
   return id === data.root.id ? children.filter(node => !data.permanentIds.has(node.id)) : children;
 }
@@ -476,10 +476,13 @@ export function setFolderOrder(id: string, mode: OrderMode) {
   });
 }
 
-export function moveBookmark(id: string, drop: BookmarkDrop) {
+export function moveBookmark(id: string, drop: BookmarkDrop, expectedParent?: string) {
   return serialWrite(treeLock, async () => {
     const data = await readBookmarks();
-    if (!canDropBookmark(data, id, drop)) return;
+    if (!canDropBookmark(data, id, drop) || (expectedParent !== undefined && data.nodes.get(id)?.parentId !== expectedParent)) {
+      if (expectedParent !== undefined) throw new Error("Bookmark or destination changed");
+      return false;
+    }
     const node = data.nodes.get(id)!;
     const { parentId, referenceId, side } = drop;
     const nativeId = nativeParent(data, parentId)!;
@@ -493,7 +496,7 @@ export function moveBookmark(id: string, drop: BookmarkDrop) {
         const sorted = siblings.slice().sort(compareBookmarks);
         const existing = previous >= 0 ? children.slice().sort(compareBookmarks) : sorted;
         await applyOrder(nativeId, children, existing, changes);
-        if (previous >= 0) return;
+        if (previous >= 0) return false;
         const next = sorted.findIndex(child => compareBookmarks(node, child) < 0);
         if (next >= 0) index = next;
       } else if (referenceId !== undefined) {
@@ -502,9 +505,10 @@ export function moveBookmark(id: string, drop: BookmarkDrop) {
       if (node.url === undefined && (mode === "recursive" || folderOrder(data, node.id).inherited)) {
         await sortFolder(node, "recursive", changes);
       }
-      if (index === previous) return;
+      if (index === previous) return false;
       // Chromium takes the destination index before removing the source sibling.
       await browser.bookmarks.move(id, { parentId: nativeId, index: index + Number(previous >= 0 && previous < index) });
+      return true;
     });
   });
 }

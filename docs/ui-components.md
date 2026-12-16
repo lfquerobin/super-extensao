@@ -1,4 +1,16 @@
-# Componentes da interface — 1.12.0
+# Componentes da interface — 2.0.0
+
+## Ciclos 04 a 10
+
+O mapa usa alvos de 28 px e protege o trajeto diagonal até o menu. O seletor de destino usa o caminho da pasta e confirma o movimento pela API de favoritos. A árvore de repositórios permanece somente para leitura.
+
+O leitor preserva o trecho por bloco e posição no texto. A largura proporcional usa 60 ch. Foco em três linhas, rodapé compacto e imersão funcionam com o carregamento sob demanda.
+
+Os componentes compartilhados diferenciam avisos por símbolo e texto. A VPN consulta a rota da aba em separado da conexão, sem expor a URL na resposta. A sincronização preserva os campos editados durante falhas transitórias.
+
+O popup e a página de opções compartilham os formulários, validações e avisos. Edite os parciais em `ui/templates/popup/` e gere as páginas com `npm run build:ui`. Apenas o popup carrega o controle de altura. A página de opções usa a janela inteira e indexa rótulos locais. Nomes de contas, sites, favoritos e valores digitados ficam fora do índice.
+
+A matriz nativa inclui navegação por teclado, cores forçadas, movimentação entre pastas, leitura após mudança de largura, estado da aba, confirmação de limpeza e abertura de uma lista de 100 sites nas configurações.
 
 ## Ciclo 03 · Microinterações
 

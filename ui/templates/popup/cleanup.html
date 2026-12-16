@@ -1,14 +1,31 @@
 <section id="panel-cleanup" aria-labelledby="tab-cleanup">
-      <ui-heading class="section-heading"><ui-title data-i18n="uiWhattoclear08caf">Geral</ui-title></ui-heading>
+      <ui-heading class="section-heading"><ui-title data-i18n="uiCleanupAutomation">Limpeza automática</ui-title></ui-heading>
       <div id="cleanupSave"></div>
+      <ui-card class="cleanup-automatic">
+      <div class="automation"><ui-toggle for="enabled"><span data-i18n="uiClearwhenthelastwindow0250c">Limpar ao fechar a última janela</span><ui-switch id="enabled" /></ui-toggle><ui-button id="pauseToggle" class="ui-button-secondary ui-button-compact" aria-expanded="false" aria-controls="pauseMenu" data-i18n="uiPause8e0f5">Pausar</ui-button></div>
+      <ui-actions id="pauseMenu" class="pause-menu" hidden=""><ui-button data-duration="30" data-i18n="ui30minutes75eae" class="ui-button-compact">30 minutos</ui-button><ui-button data-duration="60" data-i18n="ui1houreed75" class="ui-button-compact">1 hora</ui-button><ui-button data-duration="today" data-i18n="uiUntiltomorrow7286d" class="ui-button-compact">Até amanhã</ui-button><ui-button data-duration="0" data-i18n="uiUntilresumedd56d7" class="ui-button-compact">Sem prazo</ui-button></ui-actions>
+      <ui-notice id="pauseRow" class="message pause ui-notice-warning" hidden="" as="div"><span id="pauseStatus"></span><ui-button id="resume" data-i18n="uiResumedaaa7" class="ui-button-compact">Retomar</ui-button></ui-notice>
+        <ui-note id="pauseHelp" hidden data-i18n="uiCleanupScopeStatus">A pausa afeta apenas a limpeza automática. Você ainda pode usar Limpar agora.</ui-note>
+      </ui-card>
+      <ui-title as="h3" class="settings-subtitle" data-i18n="uiCleanupTypes">O que limpar</ui-title>
       <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><ui-button class="ui-button-secondary" data-preset="safe"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></ui-button><ui-button class="ui-button-secondary" data-preset="standard"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></ui-button><ui-button class="ui-button-secondary" data-preset="strong"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></ui-button></div>
+      <ui-note class="preset-help" data-i18n="uiCleanupPresetHelp">Escolher um modo muda os tipos de dados selecionados. A limpeza manual pede confirmação.</ui-note>
       <ui-card class="options">
         <ui-toggle><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><ui-switch id="clearHistory" /></ui-toggle>
-        <ui-toggle><span data-i18n="uiBrowsercache18f9e">Cache do navegador</span><ui-switch id="clearCache" /></ui-toggle>
-        <ui-toggle><span>Cookies<small data-i18n="uiMaysignoutaccountsoutside23482">Pode desconectar contas nos sites limpos</small></span><ui-switch id="clearCookies" /></ui-toggle>
+        <div class="cleanup-rule">
+          <ui-toggle><span data-i18n="uiBrowsercache18f9e">Cache do navegador</span><ui-switch id="clearCache" /></ui-toggle>
+          <ui-button id="cacheScope" class="cleanup-rule-link ui-button-compact" hidden></ui-button>
+        </div>
+        <div class="cleanup-rule">
+          <ui-toggle><span>Cookies<small data-i18n="uiMaysignoutaccountsoutside23482">Pode desconectar contas nos sites limpos</small></span><ui-switch id="clearCookies" /></ui-toggle>
+          <ui-button id="cookiesScope" class="cleanup-rule-link ui-button-compact" hidden></ui-button>
+        </div>
         <ui-toggle><span><span data-i18n="uiDownloadhistorya142a">Histórico de downloads</span><small data-i18n="uiDownloadedfilesarepreserved42e52">Os arquivos baixados são preservados</small></span><ui-switch id="clearDownloads" /></ui-toggle>
         <ui-toggle><span data-i18n="uiFormdata06d50">Dados de formulários</span><ui-switch id="clearFormData" /></ui-toggle>
-        <ui-toggle><span><span data-i18n="uiLocalstorage3d640">Armazenamento local</span><small data-i18n="uiWebsitelocalStorage2e49d">localStorage dos sites</small></span><ui-switch id="clearLocalStorage" /></ui-toggle>
+        <div class="cleanup-rule">
+          <ui-toggle><span><span data-i18n="uiLocalstorage3d640">Armazenamento local</span><small data-i18n="uiWebsitelocalStorage2e49d">localStorage dos sites</small></span><ui-switch id="clearLocalStorage" /></ui-toggle>
+          <ui-button id="localStorageScope" class="cleanup-rule-link ui-button-compact" hidden></ui-button>
+        </div>
       </ui-card>
       <ui-card class="options">
         <ui-toggle><span data-i18n="uiCleanupNotifications">Notificações de conclusão</span><ui-switch id="cleanupNotifications" /></ui-toggle>

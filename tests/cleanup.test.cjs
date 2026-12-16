@@ -14,7 +14,12 @@ function worker(initial = {}, beforeWrite) {
   const state = {...defaults, ...initial};
   const calls = [];
   const notifications = [];
-  const listeners = {};
+  // Module host, cleanup and VPN observe the same message stream.
+  const messageListeners = [];
+  const listeners = {message(...args) {
+    const results = messageListeners.map(listener => listener(...args));
+    if (results.includes(true)) return true;
+  }};
   const event = name => ({addListener(fn) { listeners[name] = fn; }});
   const chrome = {
     storage: {local: {
@@ -30,7 +35,8 @@ function worker(initial = {}, beforeWrite) {
       async removeCookies(options) { calls.push({method:'removeCookies', options}); if (state.failCookies) throw new Error('simulated cookie failure'); }
     },
     windows: {async getAll() { return state.windows || []; }, async create() { return {id:50}; }, onCreated:event('created'), onRemoved:event('removed')},
-    runtime: {id:'test', onStartup:event('startup'), onInstalled:event('installed'), onMessage:event('message'), getURL: x => 'chrome-extension://test/' + x},
+    runtime: {id:'test', onStartup:event('startup'), onInstalled:event('installed'),
+      onMessage:{addListener(fn) {messageListeners.push(fn);}}, getURL: x => 'chrome-extension://test/' + x},
     action: {async setBadgeText() {}, async setBadgeBackgroundColor() {}},
     alarms: {async getAll() { return []; }, async clear() {}, create() {}, onAlarm:event('alarm')},
     notifications: {async create(id, options) { notifications.push({id, options}); }, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
@@ -450,12 +456,13 @@ test('aviso pendente não atrasa a limpeza nem confirma o recibo seguinte', asyn
   assert.equal(w.state.pendingClearNotification.id,'next');
 });
 
-test('somente o popup desta extensão pode solicitar limpeza ou alterar a automação', async () => {
+test('somente o popup ou a página de opções desta extensão pode solicitar limpeza ou alterar a automação', async () => {
   const w = worker();
   await w.context.SuperModuleHost.ready;
   const invalid = [undefined, {}, {id:'test'}, {id:'other', url:popupSender.url},
     {id:'test',url:'https://site.example/'}, {id:'test',url:'chrome-extension://test/newtab/index.html'},
-    {id:'test',url:'chrome-extension://test/popup.html.other'}];
+    {id:'test',url:'chrome-extension://test/popup.html.other'},
+    {id:'test',url:'chrome-extension://test/options.html.other'}, {id:'other',url:'chrome-extension://test/options.html'}];
   for (const sender of invalid) for (const action of ['pause','resume','clearNow','setCleanupNotifications']) {
     const accepted = w.listeners.message({action, settings:defaults, value:false}, sender, () => assert.fail('unexpected response'));
     assert.equal(accepted, undefined);
@@ -465,4 +472,8 @@ test('somente o popup desta extensão pode solicitar limpeza ou alterar a automa
     {action:'setCleanupNotifications', value:false}, {...popupSender,url:popupSender.url+'#modules'}, resolve));
   assert.equal(result.ok, true);
   assert.equal(w.state.cleanupNotifications, false);
+  const options = await new Promise(resolve => w.listeners.message(
+    {action:'setCleanupNotifications', value:true}, {id:'test',url:'chrome-extension://test/options.html?section=cleanup#/'}, resolve));
+  assert.equal(options.ok, true);
+  assert.equal(w.state.cleanupNotifications, true);
 });

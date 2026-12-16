@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 export const messages = {
+  tabChecking: {"pt-BR": "Verificando esta aba…", en: "Checking this tab…"},
+  tabProtected: {"pt-BR": "Esta aba usa a VPN", en: "This tab uses the VPN"},
+  tabDirect: {"pt-BR": "Esta aba está fora do túnel", en: "This tab bypasses the VPN"},
+  tabUnavailable: {"pt-BR": "Estado da aba indisponível", en: "Tab status unavailable"},
   offline: {"pt-BR": "O dispositivo está sem conexão de rede.", en: "Your device is offline."},
   incognitoUnavailable: {"pt-BR": "Permita esta extensão no modo anônimo para proteger essas janelas.", en: "Allow this extension in incognito to protect those windows."},
   reconnectFastest: {"pt-BR": "Reconectar ao mais rápido quando cair", en: "Reconnect to fastest after a drop"},

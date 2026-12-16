@@ -22,7 +22,7 @@ export function installStructures(app) {
     props: { active: Boolean }, data() { return { visited: this.active }; },
     watch: { active(value) { if (!value) return; this.visited = true; this.$nextTick(() => {
       const heading = this.$el.querySelector('h2,h3,[role="heading"]');
-      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+      if (heading) { heading.tabIndex = -1; heading.focus(); }
     }); } },
     render() { return h("section", { class: "ui-wizard-step", hidden: !this.active }, this.visited ? this.$slots.default?.() : []); },
   });

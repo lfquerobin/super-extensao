@@ -5,60 +5,23 @@
   <title>Super Extensão</title>
   <link rel="icon" href="icons/icon32.png">
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="popup-domains.css">
 </head>
 <body>
   <header>
-    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><ui-title as="h1">Super Extensão</ui-title><p data-i18n="uiCleanupmediaandtabsf4faa">Limpeza, mídia e abas.</p></div></div>
-    <div class="ui-header-controls"><ui-field class="theme-label ui-field-compact"><span data-i18n="uiTheme6ae1b">Tema</span><ui-control id="theme" class="ui-select" as="select"><option value="dark" data-i18n="uiDark0d7f9">Escuro</option><option value="light" data-i18n="uiLight21f72">Claro</option><option value="system" data-i18n="uiSystemc0041">Sistema</option></ui-control></ui-field><ui-field class="theme-label ui-field-compact"><span data-i18n="uiLanguage00943">Idioma</span><ui-control id="language" class="ui-select" as="select"><option value="pt-BR">PT-BR</option><option value="en">EN</option></ui-control></ui-field></div>
+    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><ui-title as="h1">Super Extensão</ui-title><a id="openOptions" href="options.html" target="_blank" rel="noopener" data-i18n-title="uiOpenOptions" data-i18n-aria-label="uiOpenOptions"><span data-i18n="uiOpenOptions">Abrir em uma guia</span><i class="ui-icon ui-icon-external" aria-hidden="true"></i></a></div></div>
+    <ui-button id="quickClear" class="ui-button-secondary" hidden data-i18n-aria-label="uiClearnow139b3" data-i18n-title="uiClearnow139b3">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20h15M7 20l-4-4a2 2 0 0 1 0-3L14 2.8a2 2 0 0 1 2.8 0l4.3 4.3a2 2 0 0 1 0 2.8L11 20M7 9l8 7"/></svg>
+      <span data-i18n="uiClearnow139b3">Limpar agora</span>
+    </ui-button>
+    <!-- include:popup/preferences.html -->
   </header>
-  <div class="popup-navigation">
-    <ui-nav class="main-nav" aria-label="Seções" data-i18n-aria-label="uiSectionscec5a">
-      <ui-tab class="tab active" id="section-cleanup" aria-pressed="true" aria-controls="cleanupSubmenu" data-i18n="uiCleanup5e061">Limpeza</ui-tab>
-      <ui-tab class="tab" id="tab-autoplay" data-tab="autoplay" aria-pressed="false">Autoplay</ui-tab>
-      <ui-tab class="tab" id="tab-tabs" data-tab="tabs" aria-pressed="false" data-i18n="uiTabs3cc23">Abas</ui-tab>
-      <ui-tab class="tab" id="tab-sync" data-tab="sync" aria-pressed="false" data-i18n="uiSyncda8aa">Sincronização</ui-tab>
-      <ui-tab class="tab" id="tab-vpn" data-tab="vpn" aria-pressed="false">VPN</ui-tab>
-      <ui-tab class="tab" id="tab-modules" data-tab="modules" aria-pressed="false" data-i18n="uiModules">Módulos</ui-tab>
-    </ui-nav>
-    <ui-nav id="cleanupSubmenu" class="sub-nav ui-submenu" aria-label="Opções de limpeza" data-i18n-aria-label="uiCleanupoptions18c23">
-      <ui-tab class="tab active" id="tab-cleanup" data-tab="cleanup" aria-pressed="true" data-i18n="uiWhattoclear08caf">Geral</ui-tab>
-      <ui-tab class="tab" id="tab-exceptions" data-tab="exceptions" aria-pressed="false">Cookies</ui-tab>
-      <ui-tab class="tab" id="tab-cache" data-tab="cache" aria-pressed="false" data-i18n="cache">Cache</ui-tab>
-      <ui-tab class="tab" id="tab-local-storage" data-tab="local-storage" aria-pressed="false" data-i18n="uiLocalStorageShort" title="Armazenamento local" data-i18n-title="uiLocalstorage3d640">Arm. Local</ui-tab>
-      <ui-tab class="tab" id="tab-bookmarks" data-tab="bookmarks" aria-pressed="false" data-i18n="uiBookmarks33b33">Favoritos</ui-tab>
-    </ui-nav>
-    <div id="syncSubmenu" class="module-submenu" hidden=""></div>
-    <div id="vpnSubmenu" class="module-submenu" hidden=""></div>
-  </div>
+  <!-- include:popup/navigation.html -->
   <main>
-    <div id="preferenceFeedback"><div id="themeSave"></div><div id="languageSave"></div></div>
-    <ui-notice id="error" class="message ui-notice-error" role="alert" hidden="" as="div"></ui-notice>
-    <!-- include:popup/modules.html -->
-    <!-- include:popup/cleanup.html -->
-    <!-- cleanup-panel:cookies -->
-    <!-- cleanup-panel:cache -->
-    <!-- cleanup-panel:localStorage -->
-    <!-- include:popup/bookmarks.html -->
-    <!-- include:popup/autoplay.html -->
-    <!-- include:popup/tabs.html -->
-    <!-- include:popup/vpn.html -->
-    <!-- include:popup/sync.html -->
-    <div id="popupStatus" aria-live="polite"></div>
-    <!-- include:popup/footer.html -->
+    <!-- include:popup/forms.html -->
   </main>
   <div id="popupHeightSave"></div>
   <div id="popupResize" role="separator" tabindex="0" aria-label="Ajustar altura do popup" aria-orientation="horizontal" aria-valuemin="360" aria-valuemax="600" aria-valuenow="580" title="Arraste para ajustar a altura. Use ↑ e ↓ ou dê dois cliques para restaurar." data-i18n-title="uiDragtoresizeUseand9c407" data-i18n-aria-label="uiAdjustpopupheight48122"></div>
-  <script src="ui.js"></script><script src="preferences.js"></script><script src="i18n.js"></script>
-  <script src="ui/async-state.js"></script><script src="ui/autosave.js"></script>
+  <!-- include:popup/scripts.html -->
   <script src="popup-resize.js"></script>
-  <script src="modules.js"></script><script src="modules-popup.js"></script>
-  <script src="popup-panels.js"></script>
-  <script src="rules.js"></script>
-  <script src="ui/bookmark-preview.js"></script><script src="ui/domain-list.js"></script>
-  <script src="ui/modal.js"></script><script src="ui/confirmation.js"></script>
-  <script src="ui/domain-editor.js"></script><script src="ui/bookmark-importer.js"></script>
-  <script src="navigation-rules.js"></script><script src="popup.js"></script><script src="tools-popup.js"></script>
-
-
-
 </body></html>

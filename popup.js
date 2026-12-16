@@ -148,12 +148,22 @@ const saveView = SuperAutoSave.createAutoSave({
   write: popupView => chrome.storage.local.set({popupView}),
   onState: state => { if (state.error && !state.saving) showError(state.error); },
 });
+function updateOptionsLink() {
+  const link = $("openOptions");
+  if (!link) return;
+  const tab = document.body.dataset.activeTab;
+  // Vue Router owns the hash. Carry only a recognized sync route between surfaces.
+  const route = tab === "sync" && /^#\/(?:new|importexport|connections|options\/[\w.-]+)?$/.test(location.hash)
+    ? location.hash : "";
+  link.href = "options.html?section=" + tab + route;
+}
 function activateTab(tab, persist = true) {
   if (!NAV_TABS.includes(tab)) tab = "cleanup";
   const module = CLEANUP_TABS.includes(tab) ? 'cleanup' : tab;
   if (module !== 'modules' && globalThis.SuperModulesUI && !SuperModulesUI.isEnabled(module)) tab = 'modules';
   const changed = document.body.dataset.activeTab !== tab;
   document.body.dataset.activeTab = tab;
+  updateOptionsLink();
   const isCleanup = CLEANUP_TABS.includes(tab);
   if (isCleanup) lastCleanupTab = tab;
   $("cleanupSubmenu").hidden = !isCleanup;
@@ -178,6 +188,9 @@ function activateTab(tab, persist = true) {
   document.dispatchEvent(new CustomEvent("super-extension:panel-selected", {detail:tab}));
 }
 function refreshPresets() {
+  for (const type of Object.keys(EXCEPTION_LISTS)) {
+    listElement(type, 'filterInactive').hidden = $("clear" + type[0].toUpperCase() + type.slice(1)).checked;
+  }
   document.querySelectorAll("[data-preset]").forEach(button => {
     const active = Object.entries(PRESETS[button.dataset.preset]).every(([key, value]) => $(key).checked === value);
     button.classList.toggle("active", active);
@@ -262,6 +275,7 @@ async function refreshPause() {
   const active = paused && (!pauseUntil || Date.parse(pauseUntil) > Date.now());
   if (!active && $("pauseRow").contains(document.activeElement)) $("pauseToggle").focus();
   $("pauseRow").hidden = !active;
+  $("pauseHelp").hidden = !active;
   $("pauseStatus").textContent = pauseUntil ? SuperI18n.t("uiPausedUntil",{time:new Date(pauseUntil).toLocaleString(SuperI18n.locale)}) : SuperI18n.text("Pausada até você retomar");
 }
 async function message(payload) {
@@ -271,6 +285,55 @@ async function message(payload) {
     throw Error(translated ? SuperI18n.t(translated) : response?.error || SuperI18n.text("O serviço de limpeza não respondeu."));
   }
   return response;
+}
+const loadedLists = {};
+function describeScope(mode, count) {
+  if (!count) return SuperI18n.t(mode === "include" ? "uiCleanupNone" : "uiCleanupPreviewAll");
+  const domains = SuperI18n.t(count === 1 ? "uiDomainsOne" : "uiDomainsMany", {count});
+  return SuperI18n.t(mode === "include" ? "uiCleanupOnly" : "uiCleanupAllExcept", {domains});
+}
+function showCleanupScope(type, scope) {
+  const button = $(type + "Scope");
+  const manage = SuperI18n.t("uiCleanupManageScope", {type: SuperI18n.text(LABELS[type])});
+  button.hidden = false;
+  button.textContent = scope;
+  button.setAttribute("aria-label", scope + " · " + manage);
+  button.title = manage;
+}
+// Search only the loaded list. Typing should neither read storage nor change the cleanup plan.
+function renderSites(type) {
+  if (!loadedLists[type]) return;
+  const {mode, key, sites} = loadedLists[type];
+  const search = listElement(type, "domainSearch");
+  const filter = search.value.trim().toLowerCase();
+  search.hidden = !sites.length && !filter;
+  const visible = filter ? sites.filter(domain => domain.includes(filter)) : sites;
+  const list = listElement(type, "domainList");
+  SuperDomainList.renderDomainList(list, visible.map(domain => ({domain})), {
+    context: key,
+    fallback: filter ? search : listElement(type, "domainInput"),
+    removeLabel: domain => SuperI18n.t("uiRemoveDomain", {domain}),
+    onRemove: handle(async (domain, remove) => {
+      if (remove.hasAttribute("aria-disabled")) return;
+      remove.setAttribute("aria-disabled", "true");
+      try {
+        await serializeMutation(async () => {
+          const latest = await chrome.storage.local.get({[key]:[]});
+          await chrome.storage.local.set({[key]:ClearRules.normalizeList(latest[key]).filter(site => site !== domain)});
+        });
+        await refreshList(type); await refreshPreview();
+      } finally { remove.removeAttribute("aria-disabled"); }
+      notifyMessage("uiCleanupDomainRemoved", undefined, "success", EXCEPTION_LISTS[type].tab);
+    }, EXCEPTION_LISTS[type].tab),
+  });
+  listElement(type, "listCount").textContent = SuperI18n.t(filter ? "uiDomainResults" :
+    sites.length === 1 ? "uiDomainsOne" : "uiDomainsMany", {count:visible.length, total:sites.length});
+  const empty = listElement(type, "emptyList");
+  empty.hidden = visible.length > 0;
+  empty.textContent = SuperI18n.t(filter ? "uiDomainNoMatches" : "uiNodomainsinthislist5b710");
+  const clear = listElement(type, "clearExclusions");
+  clear.hidden = mode !== "exclude" || Boolean(filter);
+  clear.disabled = !sites.length || clearingLists.has(type) || clear.hidden;
 }
 async function refreshList(type) {
   if (!type) { await Promise.all(Object.keys(EXCEPTION_LISTS).map(refreshList)); return; }
@@ -290,28 +353,11 @@ async function refreshList(type) {
     $('importMode').value = mode;
     $('importModeHelp').textContent = modeHelp(mode,sites.length);
   }
-  const list = listElement(type, "domainList");
-  SuperDomainList.renderDomainList(list, sites.map(domain => ({domain})), {
-    context: key,
-    fallback: listElement(type, "domainInput"),
-    removeLabel: domain => SuperI18n.t("uiRemoveDomain", {domain}),
-    onRemove: handle(async (domain, remove) => {
-      if (remove.hasAttribute("aria-disabled")) return;
-      remove.setAttribute("aria-disabled", "true");
-      try {
-        await serializeMutation(async () => {
-          const latest = await chrome.storage.local.get({[key]:[]});
-          await chrome.storage.local.set({[key]:ClearRules.normalizeList(latest[key]).filter(site => site !== domain)});
-        });
-        await refreshList(type); await refreshPreview();
-      } finally { remove.removeAttribute("aria-disabled"); }
-      notifyMessage("uiCleanupDomainRemoved", undefined, "success", EXCEPTION_LISTS[type].tab);
-    }, EXCEPTION_LISTS[type].tab),
-  });
-  listElement(type,"listCount").textContent = SuperI18n.t(sites.length===1?"uiDomainsOne":"uiDomainsMany",{count:sites.length});
-  listElement(type,"emptyList").hidden = sites.length > 0;
-  listElement(type,'clearExclusions').hidden = mode !== 'exclude';
-  listElement(type,'clearExclusions').disabled = !sites.length || clearingLists.has(type);
+  const search = listElement(type, 'domainSearch');
+  if (loadedLists[type]?.key !== key) search.value = "";
+  loadedLists[type] = {mode, key, sites};
+  showCleanupScope(type, describeScope(mode, sites.length));
+  renderSites(type);
   unavailableFilters.delete(type);
   listElement(type,'filterEditor').disabled = false;
   listElement(type,'filterRetry').hidden = true;
@@ -319,6 +365,7 @@ async function refreshList(type) {
   } catch (error) {
     if (revision === listRevisions[type]) {
       unavailableFilters.add(type);
+      showCleanupScope(type, SuperI18n.t('uiCleanupFilterUnavailable'));
       listElement(type,'filterEditor').disabled = true;
       listElement(type,'filterRetry').hidden = false;
       if (importType() === type) $('importMode').disabled = true;
@@ -427,7 +474,16 @@ async function init() {
   window.addEventListener("unload", stopTheme, { once: true });
   const {popupView:savedView} = await chrome.storage.local.get({popupView:null});
   if (CLEANUP_TABS.includes(savedView?.lastCleanupTab)) lastCleanupTab = savedView.lastCleanupTab;
-  activateTab(location.hash === "#modules" ? "modules" : location.hash === "#vpn" ? "vpn" : savedView?.tab, false);
+  const section = new URLSearchParams(location.search).get("section");
+  const direct = NAV_TABS.includes(section) ? section : location.hash.slice(1);
+  const linked = NAV_TABS.includes(direct);
+  if (section && $("settingsSearch")) {
+    // Consume the launch target once so reloading follows the latest selection.
+    history.replaceState(history.state, "", location.pathname + location.hash);
+  }
+  activateTab(linked ? direct : savedView?.tab, linked && !!section);
+  $("openOptions")?.addEventListener("click", updateOptionsLink);
+  window.addEventListener("hashchange", updateOptionsLink);
   $("theme").addEventListener("change", event => themeSave.set({value:event.target.value}));
   document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => activateTab(button.dataset.tab)));
   $("section-cleanup").addEventListener("click", () => activateTab(lastCleanupTab));
@@ -510,6 +566,15 @@ async function init() {
   $("resume").addEventListener("click", handle(async () => { await message({action:"resume"}); await refreshPause(); }));
   for (const type of Object.keys(EXCEPTION_LISTS)) {
     const {tab} = EXCEPTION_LISTS[type];
+    $(type + "Scope").addEventListener("click", () => {
+      activateTab(tab);
+      listElement(type, unavailableFilters.has(type) ? "filterRetry" : "listMode").focus();
+    });
+    const search = listElement(type, "domainSearch");
+    search.addEventListener("input", () => renderSites(type));
+    search.addEventListener("keydown", event => {
+      if (event.key === "Enter") event.preventDefault();
+    });
     listElement(type,'clearExclusions').addEventListener('click',handle(() => clearExclusions(type), tab));
     listElement(type,'filterRetry').addEventListener('click',handle(async () => {
       await refreshList(type); await refreshPreview();
@@ -520,7 +585,9 @@ async function init() {
       normalize: ClearRules.normalizeDomain,
       onError: error => showError(error, tab),
       async onAdd(domain) {
+        const previousKey = filterTarget(type).key;
         const count = await addDomains([domain], type);
+        if (previousKey === filterTarget(type).key && !domain.includes(search.value.trim().toLowerCase())) search.value = "";
         await refreshList(type); await refreshPreview();
         notifyMessage(count ? "uiCleanupDomainAdded" : "uiThisdomainisalreadyin3da47", undefined, "success", tab);
       },
@@ -569,15 +636,22 @@ async function init() {
     }
     const steps = ClearRules.cleanupSteps(snapshot);
     if (!steps.length) {notifyMessage("uiCleanupNoTargets", undefined, "warning"); return;}
+    const details = [];
     const description = steps.map(({type, options}) => {
-      const scope = options.origins ? SuperI18n.t("uiCleanupPreviewInclude", {origins: options.origins.join(", ")})
-        : options.excludeOrigins ? SuperI18n.t("uiCleanupPreviewExclude", {origins: options.excludeOrigins.join(", ")})
-        : SuperI18n.t("uiCleanupPreviewAll");
-      return `${SuperI18n.text(LABELS[type])} · ${scope}`;
+      const label = SuperI18n.text(LABELS[type]);
+      const origins = options.origins || options.excludeOrigins;
+      if (!origins) return label + " · " + SuperI18n.t("uiCleanupPreviewAll");
+      const mode = options.origins ? "include" : "exclude";
+      const count = ClearRules.normalizeList(snapshot[filterTarget(type, mode).key]).length;
+      details.push({
+        summary: SuperI18n.t("uiCleanupSeeOrigins", {type:label, count:origins.length}),
+        items: origins
+      });
+      return label + " · " + describeScope(mode, count);
     });
     if (steps.some(step => step.type === "cookies")) description.push(SuperI18n.t("uiCleanupConfirm"));
     if (!await SuperConfirmation.confirmAction(document, description.join("\n\n"), {
-      title: SuperI18n.t("uiCleanupPreviewTitle"), confirmLabel: SuperI18n.t("uiClearnow139b3")
+      details, title: SuperI18n.t("uiCleanupPreviewTitle"), confirmLabel: SuperI18n.t("uiClearnow139b3")
     })) return;
     $("clearNow").disabled = true;
     notify(SuperI18n.text("Limpando…"), "loading");
@@ -604,4 +678,14 @@ async function init() {
   });
   await refreshReport(); await refreshPause(); await refreshList();
 }
-init().catch(showError);
+init().then(() => {
+  const quick = $("quickClear");
+  if (!quick || $("section-cleanup").hidden) return;
+  quick.hidden = false;
+  quick.addEventListener("click", () => {
+    if ($("clearNow").disabled) return;
+    if (document.body.dataset.activeTab !== "cleanup") activateTab("cleanup");
+    // Use the same validation, plan, confirmation and execution as the full form.
+    $("clearNow").click();
+  });
+}).catch(showError);

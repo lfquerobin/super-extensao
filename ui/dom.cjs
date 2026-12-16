@@ -8,8 +8,10 @@ function createUi(document, catalog, name, options = {}, children = []) {
   element.className = [spec.class, options.className].filter(Boolean).join(' ');
   for (const [key, value] of Object.entries({ ...spec.attrs, ...options.attrs })) {
     if (key === 'type' && tag !== 'button' && tag !== 'input') continue;
-    if (value === false || value == null) continue;
-    element.setAttribute(key, value === true ? '' : String(value));
+    // ARIA booleans are literal tokens. Native boolean attributes use presence.
+    const aria = key.startsWith('aria-');
+    if (value == null || (value === false && !aria)) continue;
+    element.setAttribute(key, value === true && !aria ? '' : String(value));
   }
   for (const [event, listener] of Object.entries(options.on || {})) element.addEventListener(event, listener);
   for (const child of [].concat(children)) if (child != null) element.append(child.nodeType ? child : document.createTextNode(String(child)));

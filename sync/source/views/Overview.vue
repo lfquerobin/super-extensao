@@ -10,7 +10,7 @@
       <p>{{ t("UiProfilesHelp") }}</p>
     </div>
     <UiButton
-      v-if="accounts.length"
+      v-if="accounts.length && !error"
       class="sync-button"
       :disabled="busy || loading"
       @click="syncAll"
@@ -19,7 +19,8 @@
       >{{ t("LabelSyncall") }}
     </UiButton>
   </UiHeading>
-  <UiAsyncState :kind="error ? 'error' : loading && !accounts.length ? 'loading' : ''" :text="error || t('UiWorking')" />
+  <UiAsyncState :kind="error ? 'error' : busy || (loading && !accounts.length) ? 'loading' : ''"
+    :text="error ? t(error) : t('UiWorking')" :retry="error ? t('LabelSyncall') : ''" :disabled="busy" @retry="syncAll" />
   <template v-if="accounts.length">
     <UiField class="sync-search ui-focus-within ui-search"
       ><span class="ui-icon ui-icon-search" aria-hidden="true"></span
@@ -58,6 +59,7 @@
 <script>
 import AccountCard from "../components/AccountCard";
 import { actions } from "../store/definitions";
+import { uiMessages } from "../messages";
 export default {
   name: "Overview",
   components: { AccountCard },
@@ -86,12 +88,13 @@ export default {
   },
   methods: {
     async syncAll() {
+      if (this.busy || this.loading) return;
       this.busy = true;
       this.error = "";
       try {
         await this.$store.dispatch(actions.TRIGGER_SYNC_ALL);
       } catch (error) {
-        this.error = error.message;
+        this.error = Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed";
       } finally {
         this.busy = false;
       }

@@ -8,15 +8,16 @@ import { Icon } from "../../../views/shared";
 import {
   defaultStyle, folderColors, folderIcons, FolderStyle, setFolderStyle,
   Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
-  OrderMode, PrivateAccessRequired, folderOrder, moveBookmark, pathTo,
+  OrderMode, PrivateAccessRequired, canDragBookmark, folderOrder, moveBookmark, pathTo,
   defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isAlongPreviewRows, isBetweenPreviewRows, isInPointerCorridor, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
+import { isAlongPreviewRows, isBetweenPreviewRows, approachingTools, folderToggleWidth, menuPlacement, MenuSide, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
 import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
 import GitHubLibrary from "./GitHubLibrary";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 import { BookmarkSearchPanel, useBookmarkSearchResults } from "./BookmarkSearchPanel";
+import { BookmarkMove, dropHint } from "./BookmarkMove";
 import { BookmarkMapHeader } from "./BookmarkMapHeader";
 import { useBookmarkCamera } from "./useBookmarkCamera";
 import { ItemDrag, ItemTarget, useBookmarkDrag } from "./useBookmarkDrag";
@@ -55,6 +56,8 @@ type GraphState = {
   activate: (node: Bookmark, backgroundTab?: boolean, fromSearch?: boolean, additive?: boolean) => void;
   edit: (node: Bookmark) => void;
   add: (target: BookmarkCreation) => void;
+  canMove: (node: Bookmark) => boolean;
+  requestMove: (node: Bookmark) => void;
   canRemove: (node: Bookmark) => boolean;
   requestRemoval: (node: Bookmark) => void;
 };
@@ -396,8 +399,9 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
           <Icon name="folder-plus" size={12} />{t("Add folder")}
         </button>
       </>}
-      {graph.canRemove(node) && <button type="button" onClick={() => graph.requestRemoval(node)}>
-        <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
+      {graph.canMove(node) && <button type="button" onClick={() => graph.requestMove(node)}
+        aria-haspopup="dialog" title={t("Move to…") + " (M)"}>
+        <Icon name="move" size={12} />{t("Move to…")}
       </button>}
       {ordering && <label className="bm-order">
         <span className="bm-order-icon" aria-hidden="true"><Icon name="list" size={12} /></span>
@@ -411,6 +415,9 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
         </select>
         {ordering.inherited && <small id={orderHint}>{t("Sort order inherited from")} «{bookmarkTitle(ordering.inherited)}»</small>}
       </label>}
+      {graph.canRemove(node) && <button type="button" className="bm-remove-action" onClick={() => graph.requestRemoval(node)}>
+        <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
+      </button>}
       {draft && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
   );
@@ -423,7 +430,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
     <span className="bm-link-wrap">
       <button type="button" className={buttonClass + " bm-link"} data-bookmark-id={node.id}
         aria-label={enabled ? `${title} · ${t("Open in private tab")}` : title}
-        title={title}
+        title={title} aria-keyshortcuts={graph.canMove(node) ? "M" : undefined}
         onFocus={() => graph.focus(node)}
         onMouseDown={preventMiddleAutoScroll}
         onClick={() => graph.activate(node)}
@@ -468,7 +475,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
       {isFolder ? <>
         <button type="button" className={buttonClass} data-bookmark-id={node.id}
           title={folderLabel + " · " + t("Ctrl + click or Ctrl + Enter to keep other folders open")}
-          aria-label={folderLabel} aria-expanded={expanded} aria-keyshortcuts="Control+Enter"
+          aria-label={folderLabel} aria-expanded={expanded} aria-keyshortcuts={graph.canMove(node) ? "Control+Enter M" : "Control+Enter"}
           aria-description={t("Ctrl + click or Ctrl + Enter to keep other folders open")}
           onClick={event => graph.activate(node, false, false, event.ctrlKey)}
           onKeyDown={event => {
@@ -525,6 +532,13 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   const [editorOpen, setEditorOpen] = useState(false);
   const [addTarget, setAddTarget] = useState<BookmarkCreation>();
   const [removeNode, setRemoveNode] = useState<Bookmark>();
+  const [moveNode, setMoveNode] = useState<Bookmark>();
+  const [moved, setMoved] = useState<{ id: string; parentId: string; locate?: boolean }>();
+  useEffect(() => {
+    if (!moved) return;
+    const timer = setTimeout(() => setMoved(undefined), 2800);
+    return () => clearTimeout(timer);
+  }, [moved]);
   const [folderOpening, setFolderOpening] = useState<FolderOpening>();
   const openingFolder = useRef(false);
   const [redirecting, setRedirecting] = useState<"opening" | "leaving">();
@@ -693,7 +707,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     pointerSensitivity, panningDisabled: Boolean(editorOpen || addTarget),
     onDragStart: () => setHoveredId(undefined),
     canFollowPointer: event => !(event.target as Element | undefined)?.closest?.("[data-tools-for], [data-folder-menu-for], .bm-origin")
-      && !editorOpen && !addTarget && !styleNode && !removeNode && !folderOpening
+      && !editorOpen && !addTarget && !styleNode && !removeNode && !moveNode && !folderOpening
       && !redirectInProgress.current && !isAtLastDrop(event),
   });
 
@@ -758,24 +772,49 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     if (!active || draggedId) return;
     const menu = canvas.current?.querySelector<HTMLElement>(folderMenuId !== undefined
       ? "[data-menu-open] > .bm-folder-tools"
-      : hoveredId !== undefined
+      : hoveredNode?.url !== undefined && hoveredId !== closedLinkMenuId
         ? ".bm-point[data-hovered]:not([data-link-menu-closed]) .bm-link-tools"
         : ".bm-point:has(:focus-visible):not([data-link-menu-closed]) .bm-link-tools");
     if (!menu?.dataset.toolsFor) return;
-    const bounds = menu.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
-    const covered: HTMLElement[] = [];
-    for (const id of pathTo(data, menu.dataset.toolsFor).slice(0, -1)) {
-      const button = buttonFor(id);
-      const point = button?.closest<HTMLElement>(".bm-point[data-path], .bm-origin[data-folder]");
-      if (!button || !point) continue;
-      const row = button.getBoundingClientRect();
-      if (row.left < bounds.right && row.right > bounds.left && row.top < bounds.bottom && row.bottom > bounds.top) {
-        point.setAttribute("data-menu-covered", "");
-        covered.push(point);
+    const frame = viewport.current;
+    const owner = buttonFor(menu.dataset.toolsFor);
+    if (!frame || !owner) return;
+    const folder = menu.classList.contains("bm-folder-tools");
+    const ancestors = pathTo(data, menu.dataset.toolsFor).slice(0, -1).map(buttonFor);
+    const place = () => {
+      const view = frame.getBoundingClientRect();
+      const row = owner.getBoundingClientRect();
+      if (view.width && view.height && row.width) {
+        const width = menu.getBoundingClientRect().width;
+        const position = menuPlacement(view, row, width, menu.scrollHeight * mapZoom, folder);
+        menu.dataset.side = position.side;
+        menu.style.left = (position.x - row.left) / mapZoom + "px";
+        menu.style.top = (position.y - row.top) / mapZoom + "px";
+        menu.style.maxHeight = Math.floor(position.maxHeight / mapZoom) + "px";
+        menu.toggleAttribute("data-scroll", menu.scrollHeight > menu.clientHeight);
+        menu.toggleAttribute("data-offscreen", row.bottom < view.top || row.top > view.bottom ||
+          row.right < view.left || row.left > view.right);
       }
-    }
-    return () => covered.forEach(point => point.removeAttribute("data-menu-covered"));
+      const bounds = menu.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      for (const button of ancestors) {
+        const point = button?.closest<HTMLElement>(".bm-point[data-path], .bm-origin[data-folder]");
+        if (!button || !point) continue;
+        const rect = button.getBoundingClientRect();
+        point.toggleAttribute("data-menu-covered", rect.left < bounds.right && rect.right > bounds.left
+          && rect.top < bounds.bottom && rect.bottom > bounds.top);
+      }
+    };
+    place();
+    frame.addEventListener("scroll", place);
+    const observer = new ResizeObserver(place);
+    observer.observe(menu);
+    return () => {
+      frame.removeEventListener("scroll", place);
+      observer.disconnect();
+      ancestors.forEach(button => button?.parentElement?.removeAttribute("data-menu-covered"));
+      menu.removeAttribute("data-offscreen");
+    };
   }, [active, data, draggedId, focusId, folderMenuId, closedLinkMenuId, hoveredId, renderedColumns]);
   const moveTo = (id: string, center: boolean) => {
     const frame = viewport.current;
@@ -1037,6 +1076,16 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       setNotice(undefined);
       setAddTarget(target);
     },
+    canMove: node => !data.repository && !organizing && canDragBookmark(data, node),
+    requestMove: node => {
+      if (!graph.canMove(node) || addTarget || editorOpen || moveNode) return;
+      resetCameraPan();
+      setFolderMenuId(undefined);
+      setNotice(undefined);
+      setOrganizeFailure(undefined);
+      setMoved(undefined);
+      setMoveNode(node);
+    },
     requestRemoval: node => {
       if (!canRemove(node) || addTarget || editorOpen || removeNode) return;
       resetCameraPan();
@@ -1086,6 +1135,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       setLocatedId(undefined);
       searchView.current = undefined;
       setRemoveNode(undefined);
+      setMoveNode(undefined);
+      setMoved(undefined);
       setStyleId(undefined);
       setFolderOpening(undefined);
       return;
@@ -1159,8 +1210,15 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     if (!hoveredNode) setHoveredId(undefined);
   }, [active, data]);
 
+  useLayoutEffect(() => {
+    // Reveal the relocated item only after the new snapshot includes its new parent.
+    if (!active || !moved?.locate || data.nodes.get(moved.id)?.parentId !== moved.parentId) return;
+    enter(moved.parentId, { locate: moved.id });
+    setMoved({ ...moved, locate: false });
+  }, [active, moved, data]);
+
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || styleNode || removeNode || folderOpening || redirectInProgress.current) return;
+    if (event.defaultPrevented || event.isComposing || styleNode || removeNode || moveNode || folderOpening || redirectInProgress.current) return;
     const key = event.key;
     if (key === "Escape") {
       pendingLinkOpening.current = undefined;
@@ -1178,7 +1236,12 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
         }
         closeSearch();
       }
-      else if (folderMenuId !== undefined) setFolderMenuId(undefined);
+      else if (folderMenuId !== undefined) {
+        if ((event.target as Element).closest?.(".bm-folder-tools")) {
+          buttonFor(folderMenuId)?.focus({ preventScroll: true });
+        }
+        setFolderMenuId(undefined);
+      }
       else if (hoveredNode?.url && closedLinkMenuId !== hoveredId) {
         setClosedLinkMenuId(hoveredId);
         if ((event.target as Element).closest?.(".bm-link-tools")) buttonFor(hoveredNode.id)?.focus({ preventScroll: true });
@@ -1222,6 +1285,26 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
         if (googleOnly) return;
         const step = key === "ArrowDown" ? 1 : -1;
         setResultId(results[(selectedIndex + step + results.length) % results.length].id);
+      }
+      return;
+    }
+    const itemId = target.closest<HTMLElement>("button[data-bookmark-id]")?.dataset.bookmarkId;
+    if (itemId && !event.shiftKey && shortcut === "m") {
+      const node = data.nodes.get(itemId);
+      if (node && graph.canMove(node)) {
+        event.preventDefault();
+        if (!event.repeat) graph.requestMove(node);
+      }
+      return;
+    }
+    if (itemId && !event.shiftKey && (key === "Home" || key === "End")) {
+      const parent = data.nodes.get(itemId)?.parentId;
+      const siblings = (parent ? data.nodes.get(parent) : data.root)?.children;
+      const next = key === "Home" ? siblings?.[0] : siblings?.at(-1);
+      if (next) {
+        event.preventDefault();
+        resetCameraPan();
+        focusButton(next.id);
       }
       return;
     }
@@ -1276,15 +1359,21 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     }
   };
   const { startItemDrag, trackItemDrag, finishItemDrag, cancelItemDrag, suppressItemClick, isAtLastDrop, resetDropPointer } = useBookmarkDrag({
-    active, disabled: () => Boolean(organizationWrite.current || searching || editorOpen || addTarget || styleNode || removeNode || folderOpening),
-    data, chosen, renderedColumns, visiblePoints, canvas, itemDrag, setDraggedId, setDropTarget, resetCameraPan,
-    onDragActivated: () => setFolderMenuId(undefined),
+    active, disabled: () => Boolean(organizationWrite.current || searching || editorOpen || addTarget || styleNode || removeNode || moveNode || folderOpening),
+    data, chosen, renderedColumns, visiblePoints, canvas, itemDrag, viewport, setDraggedId, setDropTarget, resetCameraPan,
+    onScroll: () => { resumeFromView.current = true; },
+    onDragActivated: () => {
+      setFolderMenuId(undefined);
+      setMoved(undefined);
+    },
     onHover: setHoveredId,
     onEnter: enter,
     onDrop: (id, target) => {
       if (buttonFor(id) === document.activeElement) droppedFocus.current = { id, snapshot: data };
       if (!target.trail && target.parentId !== chosen) setHoveredId(target.parentId);
-      organize(() => moveBookmark(id, target));
+      organize(async () => {
+        if (await moveBookmark(id, target, data.nodes.get(id)?.parentId)) setMoved({ id, parentId: target.parentId });
+      });
     },
   });
   const onItemPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1300,7 +1389,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   };
 
   const toggleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (editorOpen || addTarget || styleNode || removeNode || folderOpening || itemDrag.current?.active) return;
+    if (editorOpen || addTarget || styleNode || removeNode || moveNode || folderOpening || itemDrag.current?.active) return;
     const trigger = (event.target as Element).closest<HTMLElement>("button[data-bookmark-id], .bm-folder-menu, [data-tools-for]");
     const id = trigger?.dataset.bookmarkId ?? trigger?.dataset.folderMenuFor ?? trigger?.dataset.toolsFor;
     const node = id === undefined ? undefined : data.nodes.get(id);
@@ -1329,7 +1418,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     if (itemDrag.current || isAtLastDrop(event) || (organizationWrite.current && hasFocusedOrder(viewport.current))) return;
     const target = event.target as Element;
     if (dragCamera(event) || hasSearchText) return;
-    if (event.pointerType !== "mouse" || editorOpen || addTarget || styleNode || removeNode || folderOpening) {
+    if (event.pointerType !== "mouse" || editorOpen || addTarget || styleNode || removeNode || moveNode || folderOpening) {
       resetCameraPan();
       return;
     }
@@ -1356,24 +1445,20 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       const isParent = id !== undefined && id === hovered?.node.parentId;
       const isSibling = point && point.node.parentId === hovered?.node.parentId;
       let approaching = false;
-      if (hovered && hoverButton && anchor && anchor.id === hoveredId && !isChild && !isParent && !isSibling) {
+      if (hovered && hoverButton && anchor && anchor.id === hoveredId) {
         const pointer = { x: event.clientX, y: event.clientY };
         const margin = 6;
         const actions = ((hovered.node.url !== undefined && hoveredId !== closedLinkMenuId) || folderMenuId === hoveredId)
           ? hoverButton.parentElement?.querySelector<HTMLElement>(".bm-node-tools") : undefined;
-        const actionBounds = actions?.getBoundingClientRect();
-        if (actionBounds) {
-          const onLeft = hovered.node.url === undefined;
-          const padding = 12 * mapZoom;
-          approaching = isInPointerCorridor(anchor, pointer, {
-            nearX: onLeft ? actionBounds.right - padding : actionBounds.left + padding,
-            farX: onLeft ? actionBounds.left : actionBounds.right,
-            top: actionBounds.top, bottom: actionBounds.bottom,
-          }, margin);
-          approachingMenu = approaching && folderMenuId === hoveredId;
+        if (actions) {
+          const side = (actions.dataset.side as MenuSide | undefined) ?? (hovered.node.url === undefined ? "left" : "right");
+          // A diagonal towards the actions may cross another row. Purely
+          // vertical travel still switches rows immediately, without a timer.
+          approaching = approachingTools(anchor, pointer, actions.getBoundingClientRect(), side, margin);
+          approachingMenu = approaching;
         }
         const canvasBounds = canvas.current?.getBoundingClientRect();
-        if (!approaching && canvasBounds) {
+        if (!approaching && !isChild && !isParent && !isSibling && canvasBounds) {
           const toCanvas = ({ x, y }: { x: number; y: number }) => ({
             x: (x - canvasBounds.left) / mapZoom, y: (y - canvasBounds.top) / mapZoom,
           });
@@ -1399,6 +1484,10 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
         }
       }
       if (!approaching) nextHover = point?.node.id;
+    }
+    if (approachingMenu && !itemDrag.current) {
+      resetPointerPan();
+      event.stopPropagation();
     }
     if (nextHover !== hoveredId) setHoveredId(nextHover);
     if (closedLinkMenuId !== undefined && id !== closedLinkMenuId && nextHover !== closedLinkMenuId) {
@@ -1500,7 +1589,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
           onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div className="bm-world" style={{ padding: `${marginY}px ${marginX}px` }}>
             <div className="bm-scrim" aria-hidden="true" />
-            <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom }}>
+            <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom,
+              "--bm-toggle-width": folderToggleWidth + "px", "--bm-menu-max": Math.max(1, (size.width - 12) / mapZoom) + "px" } as React.CSSProperties}>
               <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
                 {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])} />}
               </svg>
@@ -1510,7 +1600,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
                   return <path key={"empty-" + child.node.id} d={wirePath(parent, [child])} />;
                 })}
                 {scene.wires.slice(1).map(({ parent, children }, index) =>
-                  <path key={parent.node.id}
+                  <path key={parent.node.id} data-foreground={parent.node.id === foreground || undefined}
                     strokeDasharray={expanded.has(parent.node.id) ? undefined : "5 4"}
                     d={wirePath(parent, children, renderedColumns[index + 1])} />)}
               </svg>}
@@ -1562,6 +1652,16 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       {active && styleNode && <FolderAppearance node={styleNode} value={appearance(styleNode.id)}
         draft={styleDrafts[styleNode.id]} change={patch => changeStyle(styleNode.id, patch)}
         close={() => { setStyleId(undefined); focusButton(styleNode.id); }} />}
+      {active && moveNode && <BookmarkMove data={data} item={moveNode}
+        cancel={() => {
+          setMoveNode(undefined);
+          focusButton(buttonFor(moveNode.id) ? moveNode.id : chosen);
+        }}
+        moved={parentId => {
+          setMoveNode(undefined);
+          setMoved({ id: moveNode.id, parentId, locate: true });
+          reload();
+        }} />}
       {active && removeNode && <RemoveBookmark node={removeNode}
         onCancel={() => {
           setRemoveNode(undefined);
@@ -1587,6 +1687,12 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
           <strong>{bookmarkTitle(data.nodes.get(pendingStyle)!)}</strong>
           <SaveStatus slot={styleDrafts[pendingStyle]} />
         </UiNotice>}
+      {draggedId && <UiNotice as="div" className="bm-notice bm-drop-hint" role="status">
+        {dropHint(data, dropTarget)}
+      </UiNotice>}
+      {moved && !moved.locate && !notice && !organizing && !organizeFailure && !loadFailed && !pendingStyle
+        && data.nodes.has(moved.parentId) && <UiAsyncState className="bm-notice bm-move-confirmed" kind="success"
+          text={t("Moved to {folder}.").replace("{folder}", () => moved.parentId === top ? originLabel : bookmarkTitle(data.nodes.get(moved.parentId)!))} />}
       {organizing && <UiAsyncState className="bm-notice" kind="loading" text={t("Saving bookmark order…")} />}
       {organizeFailure && <UiAsyncState className="bm-notice" kind="error"
         text={t("Could not save the bookmark order.")} retry={t("Try again")} onRetry={organizeFailure} />}

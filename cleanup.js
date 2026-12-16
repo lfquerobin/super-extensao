@@ -388,7 +388,7 @@ const SuperCleanup = (() => {
     if (index !== 0 || !id.startsWith(noticePrefix)) return;
     const popup = await chrome.windows.create({
       type: "popup",
-      url: chrome.runtime.getURL("popup.html"),
+      url: chrome.runtime.getURL("options.html"),
       focused: true,
       width: 600,
       height: 760,
@@ -470,7 +470,7 @@ const SuperCleanup = (() => {
     // Content scripts also carry our runtime ID. Only the options/popup document
     // may request cleanup or change its automation settings.
     if (!sender?.id || sender.id !== chrome.runtime.id || typeof sender.url !== "string" ||
-        sender.url.split(/[?#]/, 1)[0] !== chrome.runtime.getURL("popup.html")) return;
+        ![chrome.runtime.getURL("popup.html"), chrome.runtime.getURL("options.html")].includes(sender.url.split(/[?#]/, 1)[0])) return;
     void SuperModuleHost.ready
       .then(() => {
         if (!SuperModuleHost.isEnabled("cleanup")) {

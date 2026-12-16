@@ -11,7 +11,7 @@
   "heading": { "tag": "div", "class": "ui-section-heading" },
   "title": { "tag": "h2", "class": "ui-title", "tags": ["h1", "h2", "h3", "h4", "legend"] },
   "note": { "tag": "p", "class": "ui-note" },
-  "notice": { "tag": "p", "class": "ui-notice", "attrs": { "role": "status" }, "tags": ["p", "div"] },
+  "notice": { "tag": "p", "class": "ui-notice", "attrs": { "role": "status", "aria-atomic": "true" }, "tags": ["p", "div"] },
   "empty": { "tag": "div", "class": "ui-empty", "tags": ["div", "p", "section"] },
   "nav": { "tag": "nav", "class": "ui-nav" },
   "tab": { "tag": "button", "class": "ui-tab", "attrs": { "type": "button" }, "tags": ["button", "a"] },

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html class="settings-page" lang="pt-BR" data-theme="dark"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Super Extensão</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="popup-domains.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><ui-title as="h1">Super Extensão</ui-title><p data-i18n="uiFullSettings">Configurações</p></div></div>
+    <div class="settings-search" role="search">
+      <i class="ui-icon ui-icon-search" aria-hidden="true"></i>
+      <ui-control type="search" id="settingsSearch" autocomplete="off" maxlength="120" placeholder="Buscar configurações" aria-label="Buscar configurações" aria-controls="searchResults" aria-keyshortcuts="Control+k Meta+k" data-i18n-placeholder="uiFindSettings" data-i18n-aria-label="uiFindSettings" />
+      <kbd aria-hidden="true">Ctrl K</kbd>
+    </div>
+    <!-- include:popup/preferences.html -->
+  </header>
+  <!-- include:popup/navigation.html -->
+  <main>
+    <section id="searchResults" aria-labelledby="resultsTitle" hidden>
+      <ui-title id="resultsTitle" role="status" aria-live="polite"></ui-title>
+      <div id="settingsMatches"></div>
+    </section>
+    <!-- include:popup/forms.html -->
+  </main>
+  <!-- include:popup/scripts.html -->
+  <script src="options.js"></script>
+</body></html>

@@ -109,6 +109,17 @@ async function cycles(page) {
     await page.addInitScript(mock);
     await page.goto(pathToFileURL(resolve("popup.html")).href);
     await page.click("#tab-autoplay");
+    await page.evaluate(()=>chrome.storage.local.set({autoplay:{enabled:true,globalBehavior:"block",
+      siteSettings:{"a.test":"allow","b.test":"block","c.example":"block"}}}));
+    await page.locator("#autoplaySearch").fill(".test");
+    await page.locator("#autoplayFilter").selectOption("block");
+    assert.deepEqual(await page.locator("#autoplayRules li > span").allTextContents(),["b.test"]);
+    await page.locator("#autoplayFilter").selectOption("allow");
+    assert.deepEqual(await page.locator("#autoplayRules li > span").allTextContents(),["a.test"]);
+    await page.locator("#autoplaySearch").fill("");
+    await page.locator("#autoplayFilter").selectOption("all");
+    assert.equal(await page.locator("#autoplayRules li").count(),3);
+    console.log("PASS permission and domain filters combine without removing rules");
     for (const n of [10,100,1000,5000]) {
       const rows=await page.evaluate(sample,n);
       console.log(n,JSON.stringify(rows));

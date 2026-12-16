@@ -230,6 +230,39 @@ async function openCountry(ui, key) {
   await tick();
 }
 
+test("connected VPN reports the current tab independently and ignores stale route replies",async()=>{
+  const pending=[], listeners=new Set();
+  const browser={runtime:{sendMessage(message) {
+    assert.equal(message.action,"vpn:activeRoute");
+    return new Promise(resolve=>pending.push(resolve));
+  }},tabs:{onActivated:{addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)}}};
+  const ui=await boot(snapshot(),{browser});
+  try {
+    const row=()=>ui.w.document.querySelector("[data-vpn-route]");
+    assert.equal(row(),null);
+    ui.broadcast("changeState",{state:"connected",server:{name:"Server"}});
+    assert.equal(row().dataset.vpnRoute,"checking");
+    const stale=pending.shift();
+    listeners.forEach(fn=>fn());
+    pending.shift()("direct");await tick();
+    stale("protected");await tick();
+    assert.match(row().textContent,/fora do túnel/);
+    assert.equal(ui.w.document.querySelector(".vpn-status").textContent,"Conectado");
+    listeners.forEach(fn=>fn());
+    pending.shift()(undefined);await tick();
+    assert.match(row().textContent,/indisponível/);
+    assert.equal(row().querySelector("button").hidden,false);
+    await ui.click("check-route");
+    pending.shift()("protected");await tick();
+    assert.match(row().textContent,/Esta aba usa a VPN/);
+    await ui.preferences.locale.set("en");
+    assert.match(row().textContent,/This tab uses the VPN/);
+    ui.broadcast("changeState",{state:"disconnected"});
+    assert.equal(row(),null);
+  } finally {await ui.close();}
+  assert.equal(listeners.size,0);
+});
+
 test('VPN distinguishes an offline device from missing incognito permission', async () => {
   const ui = await boot(snapshot(), {browser:{extension:{isAllowedIncognitoAccess:callback => callback(false)}}});
   try {
@@ -244,14 +277,18 @@ test('VPN distinguishes an offline device from missing incognito permission', as
     assert.doesNotMatch(panel.textContent, /sem conexão de rede/);
   } finally { await ui.close(); }
 });
-test("shared automation precedes the cleanup-only actions; VPN shares header gutters", () => {
+test("automation and pause precede the presets and logs in Cleanup only; VPN shares header gutters", () => {
   const html = fs.readFileSync(path.join(root, "popup.html"), "utf8");
   const css = fs.readFileSync(path.join(root, "popup.css"), "utf8");
   const dom = new JSDOM(html, { url: "https://extension.test/popup.html" });
   const document = dom.window.document;
-  assert.ok(document.querySelector("main > footer > .automation"));
+  const automation = document.querySelector("#panel-cleanup .cleanup-automatic");
+  assert.ok(automation.querySelector(".automation #enabled"));
   assert.equal(document.querySelectorAll("#enabled").length, 1);
-  assert.equal(document.querySelector("#pauseRow").nextElementSibling.id, "cleanupActions");
+  assert.ok(automation.querySelector("#pauseRow"));
+  for (const selector of [".presets", "#cleanupActions"]) {
+    assert.ok(automation.compareDocumentPosition(document.querySelector(selector)) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  }
   assert.ok(document.querySelector("#cleanupActions > .report"));
   assert.ok(document.querySelector("#cleanupActions > #clearNow"));
   assert.ok(!document.querySelector("main > .automation"));

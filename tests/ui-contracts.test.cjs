@@ -48,12 +48,12 @@ test('component expansion rejects unknown, unbalanced and invalid tag variants',
 
 test('installed static pages match their templates and contain only native elements', () => {
   buildUi(true);
-  for (const file of ['popup.html', 'spare-tab.html', 'newtab/index.html']) {
+  for (const file of ['popup.html', 'options.html', 'spare-tab.html', 'newtab/index.html']) {
     const d = new JSDOM(fs.readFileSync(path.join(root, file), 'utf8')).window.document;
     assert.equal([...d.querySelectorAll('*')].filter(el => el.localName.startsWith('ui-')).length, 0);
     const ids = [...d.querySelectorAll('[id]')].map(el => el.id);
     assert.equal(new Set(ids).size, ids.length, 'component expansion must preserve unique identifiers');
-    if (file === 'popup.html') {
+    if (file === 'popup.html' || file === 'options.html') {
       for (const id of ['clearNow', 'enabled', 'theme', 'language', 'vpnPanel', 'syncApp', 'domainForm', 'autoplayForm']) assert.ok(d.getElementById(id), id);
       assert.equal(d.getElementById('domainInput').form.id, 'domainForm');
       assert.equal(d.querySelector('#domainForm [data-domain-add]').type, 'button');

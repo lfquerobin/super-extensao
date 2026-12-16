@@ -6,6 +6,7 @@ import { mapZoom } from "./mapLayout";
 import type { Point } from "./mapLayout";
 
 export type ItemTarget = BookmarkDrop & { trail?: boolean };
+type DragPosition = Pick<ReactPointerEvent<HTMLDivElement>, "clientX" | "clientY" | "currentTarget">;
 export type ItemDrag = {
   id: string;
   pointer: number;
@@ -13,11 +14,20 @@ export type ItemDrag = {
   y: number;
   active: boolean;
   capture: HTMLDivElement;
+  scrollFrame?: number;
   hoverKey?: string;
   hoverTimer?: ReturnType<typeof setTimeout>;
 };
 
-export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumns, visiblePoints, canvas, itemDrag,
+// Keep the middle still and accelerate only as the user approaches an edge.
+export function edgeSpeed(offset: number, length: number) {
+  if (offset < 0 || offset > length || length < 80) return 0;
+  const distance = Math.min(offset, length - offset);
+  if (distance >= 36) return 0;
+  return (offset < length / 2 ? -1 : 1) * 680 * (1 - distance / 36) ** 2;
+}
+
+export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumns, visiblePoints, canvas, itemDrag, viewport, onScroll,
   setDraggedId, setDropTarget, resetCameraPan, onDragActivated, onHover, onEnter, onDrop }: {
   active: boolean;
   disabled(): boolean;
@@ -26,6 +36,8 @@ export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumn
   renderedColumns: readonly (readonly Point[])[];
   visiblePoints: ReadonlyMap<string, Point>;
   canvas: RefObject<HTMLDivElement>;
+  viewport: RefObject<HTMLDivElement>;
+  onScroll(): void;
   itemDrag: MutableRefObject<ItemDrag | undefined>;
   setDraggedId(id?: string): void;
   setDropTarget(target?: ItemTarget): void;
@@ -38,7 +50,7 @@ export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumn
   const suppressItemClick = useRef(false);
   const lastDropPointer = useRef<{ x: number; y: number }>();
 
-  const itemTargetAt = (event: ReactPointerEvent<HTMLDivElement>): ItemTarget | undefined => {
+  const itemTargetAt = (event: DragPosition): ItemTarget | undefined => {
     const element = document.elementFromPoint(event.clientX, event.clientY);
     if (!element || !event.currentTarget.contains(element) || element.closest("[data-tools-for]")) return;
     const crumb = element.closest<HTMLElement>("[data-trail-id]");
@@ -68,15 +80,13 @@ export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumn
       return;
     }
     const parent = data.nodes.get(node.parentId ?? "");
-    if (parent && visiblePoints.has(node.id)) {
+    // A permanent folder has no sibling insertion zones. Its whole row is a destination.
+    if (parent && visiblePoints.has(node.id) && !data.permanentIds.has(node.id)) {
       const bounds = button.getBoundingClientRect();
       const fraction = (event.clientY - bounds.top) / bounds.height;
       const edge = node.url === undefined ? .25 : .5;
       if (fraction < edge || fraction >= 1 - edge) {
-        if (!data.permanentIds.has(node.id)) {
-          return { parentId: parent.id, referenceId: node.id, side: fraction < edge ? "before" : "after" };
-        }
-        return;
+        return { parentId: parent.id, referenceId: node.id, side: fraction < edge ? "before" : "after" };
       }
     }
     if (node.url === undefined) return { parentId: node.id };
@@ -109,6 +119,32 @@ export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumn
       resetCameraPan();
     }
     event.preventDefault();
+    const position = { clientX: event.clientX, clientY: event.clientY, currentTarget: drag.capture };
+    if (drag.scrollFrame !== undefined) cancelAnimationFrame(drag.scrollFrame);
+    updateTarget(drag, position);
+    const frame = viewport.current;
+    if (!frame || !frame.contains(document.elementFromPoint(event.clientX, event.clientY))) return;
+    const bounds = frame.getBoundingClientRect();
+    const dx = edgeSpeed(event.clientX - bounds.left, bounds.width);
+    const dy = edgeSpeed(event.clientY - bounds.top, bounds.height);
+    if (!dx && !dy) return;
+    let previous: number | undefined;
+    const advance = (now: number) => {
+      if (itemDrag.current !== drag) return;
+      const dt = previous === undefined ? 1 / 60 : Math.min(0.04, (now - previous) / 1000);
+      previous = now;
+      const left = frame.scrollLeft, top = frame.scrollTop;
+      frame.scrollBy({ left: dx * dt, top: dy * dt, behavior: "auto" });
+      if (frame.scrollLeft === left && frame.scrollTop === top) return;
+      onScroll();
+      // Re-evaluate against the latest virtualized rows under the stationary mouse.
+      latestTarget.current(drag, position);
+      drag.scrollFrame = requestAnimationFrame(advance);
+    };
+    drag.scrollFrame = requestAnimationFrame(advance);
+  };
+
+  const updateTarget = (drag: ItemDrag, event: DragPosition) => {
     const candidate = itemTargetAt(event);
     const target = candidate && canDropBookmark(data, drag.id, candidate) ? candidate : undefined;
     setDropTarget(target);
@@ -128,10 +164,14 @@ export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumn
     }
   };
 
+  const latestTarget = useRef(updateTarget);
+  latestTarget.current = updateTarget;
+
   const cancelItemDrag = (keepHover = false) => {
     const drag = itemDrag.current;
     if (!drag) return;
     itemDrag.current = undefined;
+    if (drag.scrollFrame !== undefined) cancelAnimationFrame(drag.scrollFrame);
     clearTimeout(drag.hoverTimer);
     if (drag.active) {
       if (drag.capture.hasPointerCapture(drag.pointer)) drag.capture.releasePointerCapture(drag.pointer);
@@ -164,7 +204,14 @@ export function useBookmarkDrag({ active, disabled, data, chosen, renderedColumn
 
   useEffect(() => {
     if (!active) cancelItemDrag();
-    return () => clearTimeout(itemDrag.current?.hoverTimer);
+    const reset = () => cancelItemDrag();
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("blur", reset);
+      const drag = itemDrag.current;
+      if (drag?.scrollFrame !== undefined) cancelAnimationFrame(drag.scrollFrame);
+      clearTimeout(drag?.hoverTimer);
+    };
   }, [active]);
 
   const resetDropPointer = () => { lastDropPointer.current = undefined; };

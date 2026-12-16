@@ -15,11 +15,14 @@ function boot() {
     }
   }
   const chrome = {
-    runtime: { getURL: (value) => value },
+    runtime: { id:"test", getURL: (value) => "chrome-extension://test/"+value, onMessage:event("message") },
     tabs: { query: async () => tabs, onActivated: event("activate"), onUpdated: event("update"), onRemoved: event("remove"), onCreated: event("create"), onReplaced: event("replace") },
     windows: { onFocusChanged: event("focus") },
     storage: { onChanged: event("storage") },
-    proxy: { settings: { get: (_options, done) => done({ levelOfControl: controlled ? "controlled_by_this_extension" : "controlled_by_other_extensions" }), onChange: event("proxy") } },
+    proxy: { settings: { get: (_options, done) => done({
+      levelOfControl: controlled ? "controlled_by_this_extension" : "controlled_by_other_extensions",
+      value: {mode:"fixed_servers",rules:{singleProxy:{host:"test.example",port:443}}},
+    }), onChange: event("proxy") } },
     action: {
       setIcon(data, done) {
         if (data.tabId === closedTab) {
@@ -38,6 +41,33 @@ function boot() {
   api.attach(() => state);
   return { api, tabs, calls, listeners, actionState, resetAction(id) { actionState.delete(id); }, closeTab(id) { closedTab = id; }, get errorsRead() { return errorsRead; }, setState(value) { state = value; }, setLocale(value) { locale = value; }, loseProxy() { controlled = false; }, async latest() { await api.refresh(); return new Map(calls.filter(([kind]) => kind === "icon").map(([, value]) => [value.tabId, value])); } };
 }
+test("tab status uses the confirmed route and reveals just a verdict to the extension UI", async () => {
+  const ui=boot();
+  const message={action:"vpn:activeRoute"};
+  const sender={id:"test",url:"chrome-extension://test/popup.html#vpn"};
+  const read=()=>new Promise(resolve=>assert.equal(ui.listeners.message(message,sender,resolve),true));
+  for(const url of ["https://example.org/popup.html","chrome-extension://test/other.html","chrome-extension://test/popup.html.bad"]) {
+    assert.equal(ui.listeners.message(message,{...sender,url},assert.fail),undefined);
+  }
+  assert.equal(ui.listeners.message(message,{...sender,id:"other"},assert.fail),undefined);
+  assert.equal(await read(),"unavailable");
+  ui.setState({connected:true,includeOnly:["example.com"]});
+  assert.equal(await read(),"protected");
+  ui.tabs[0].url="https://outside.test/";
+  assert.equal(await read(),"direct");
+  ui.tabs[0].pendingUrl="https://example.com";
+  assert.equal(await read(),"unavailable");
+  delete ui.tabs[0].pendingUrl;
+  sender.url="chrome-extension://test/options.html?tab=vpn";
+  ui.tabs[0].url=sender.url;
+  assert.equal(await read(),"unavailable");
+  ui.tabs[0].url="https://example.com";
+  ui.setState({connected:true,blocked:true});
+  assert.equal(await read(),"unavailable");
+  ui.setState({connected:true});
+  ui.loseProxy();
+  assert.equal(await read(),"unavailable");
+});
 test("route colors follow effective exclusions, subdomains, include-only and local bypasses", () => {
   const { api } = boot();
   const exclude = { bypassList: ["skip.example.com", ".skip.example.com", "10.0.0.0/8", "<local>"] };

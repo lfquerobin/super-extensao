@@ -200,3 +200,36 @@ body:not([data-active-tab="cleanup"]) > main > #cleanupFooter { display: none !i
   body > header .ui-header-controls { grid-auto-columns: minmax(82px, auto); }
   .popup-navigation .tab { padding-block:var(--space-1); }
 }
+
+/* Toolbar popups keep their preferred width and adjustable height. */
+html:not(.settings-page) body > header { padding:12px 20px; gap:8px; }
+#openOptions {
+  display:inline-flex; gap:5px; align-items:center; min-height:24px;
+  color:var(--interactive); font-size:var(--font-control);
+  text-decoration:none; border-radius:4px;
+}
+#openOptions:hover { text-decoration:underline; text-underline-offset:3px; }
+#openOptions .ui-icon { width:14px; height:14px; }
+#quickClear { min-width:36px; min-height:36px; padding:8px; flex-shrink:0; }
+#quickClear svg { flex:none; }
+@media (max-width:559px) {
+  #quickClear span { display:none; }
+}
+@media (max-width:499px) {
+  html:not(.settings-page) body > header {
+    flex-direction:row; padding:8px 12px; align-items:center;
+  }
+  html:not(.settings-page) .brand { gap:6px; }
+  html:not(.settings-page) .brand h1 { font-size:var(--font-title); }
+  html:not(.settings-page) .ui-header-controls { grid-auto-columns:minmax(82px,auto); }
+}
+@media (max-width:445px) {
+  html:not(.settings-page) .brand h1, #openOptions span { display:none; }
+  #openOptions { justify-content:center; width:32px; min-height:36px; }
+  #openOptions .ui-icon { width:18px; height:18px; }
+  #openOptions:hover { background:var(--hover-bg); }
+}
+@media (max-width:339px) {
+  html:not(.settings-page) .brand-icon { display:none; }
+  html:not(.settings-page) body > header { gap:4px; padding-inline:8px; }
+}

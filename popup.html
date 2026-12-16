@@ -6,11 +6,17 @@
   <title>Super Extensão</title>
   <link rel="icon" href="icons/icon32.png">
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="popup-domains.css">
 </head>
 <body>
   <header>
-    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><h1 class="ui-title">Super Extensão</h1><p data-i18n="uiCleanupmediaandtabsf4faa">Limpeza, mídia e abas.</p></div></div>
+    <div class="brand"><img class="brand-icon brand-mark" src="icons/super-icon.svg" alt="" width="36" height="36"><div><h1 class="ui-title">Super Extensão</h1><a id="openOptions" href="options.html" target="_blank" rel="noopener" data-i18n-title="uiOpenOptions" data-i18n-aria-label="uiOpenOptions"><span data-i18n="uiOpenOptions">Abrir em uma guia</span><i class="ui-icon ui-icon-external" aria-hidden="true"></i></a></div></div>
+    <button id="quickClear" class="ui-button ui-button-secondary" hidden data-i18n-aria-label="uiClearnow139b3" data-i18n-title="uiClearnow139b3" type="button">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20h15M7 20l-4-4a2 2 0 0 1 0-3L14 2.8a2 2 0 0 1 2.8 0l4.3 4.3a2 2 0 0 1 0 2.8L11 20M7 9l8 7"/></svg>
+      <span data-i18n="uiClearnow139b3">Limpar agora</span>
+    </button>
     <div class="ui-header-controls"><label class="ui-field theme-label ui-field-compact"><span data-i18n="uiTheme6ae1b">Tema</span><select id="theme" class="ui-control ui-select"><option value="dark" data-i18n="uiDark0d7f9">Escuro</option><option value="light" data-i18n="uiLight21f72">Claro</option><option value="system" data-i18n="uiSystemc0041">Sistema</option></select></label><label class="ui-field theme-label ui-field-compact"><span data-i18n="uiLanguage00943">Idioma</span><select id="language" class="ui-control ui-select"><option value="pt-BR">PT-BR</option><option value="en">EN</option></select></label></div>
+
   </header>
   <div class="popup-navigation">
     <nav class="ui-nav main-nav" aria-label="Seções" data-i18n-aria-label="uiSectionscec5a">
@@ -31,9 +37,10 @@
     <div id="syncSubmenu" class="module-submenu" hidden=""></div>
     <div id="vpnSubmenu" class="module-submenu" hidden=""></div>
   </div>
+
   <main>
     <div id="preferenceFeedback"><div id="themeSave"></div><div id="languageSave"></div></div>
-    <div id="error" class="ui-notice message ui-notice-error" role="alert" hidden=""></div>
+    <div id="error" class="ui-notice message ui-notice-error" role="alert" hidden="" aria-atomic="true"></div>
     <section id="panel-modules" aria-labelledby="tab-modules" hidden>
   <div class="ui-section-heading section-heading"><h2 data-i18n="uiModules" class="ui-title">Módulos</h2></div>
   <p class="ui-note note" data-i18n="uiModulesHelp">Ative somente o que você usa. Os dados dos módulos desligados são preservados.</p>
@@ -47,20 +54,37 @@
     <label class="ui-toggle"><span><span data-i18n="uiModulesNewtab">Nova guia</span><small data-i18n="uiModulesNewtabHelp">Desligado: abre uma guia simples, sem widgets, imagens ou conexões externas.</small></span><input data-module="newtab"  class="ui-switch" type="checkbox" role="switch"></label>
   </div>
   <p class="ui-note note" data-i18n="uiModulesPackage">Desativar não remove os arquivos nem as permissões fixas do pacote. A substituição da Nova guia permanece, com o painel desligado.</p>
-  <p id="modulesStatus" aria-live="polite" class="ui-notice" role="status"></p><button id="modulesRetry" hidden data-i18n="uiModulesRetry" class="ui-button" type="button">Tentar novamente</button>
+  <p id="modulesStatus" aria-live="polite" class="ui-notice" role="status" aria-atomic="true"></p><button id="modulesRetry" hidden data-i18n="uiModulesRetry" class="ui-button" type="button">Tentar novamente</button>
 </section>
 
     <section id="panel-cleanup" aria-labelledby="tab-cleanup">
-      <div class="ui-section-heading section-heading"><h2 data-i18n="uiWhattoclear08caf" class="ui-title">Geral</h2></div>
+      <div class="ui-section-heading section-heading"><h2 data-i18n="uiCleanupAutomation" class="ui-title">Limpeza automática</h2></div>
       <div id="cleanupSave"></div>
+      <div class="ui-card cleanup-automatic">
+      <div class="automation"><label for="enabled" class="ui-toggle"><span data-i18n="uiClearwhenthelastwindow0250c">Limpar ao fechar a última janela</span><input id="enabled"  class="ui-switch" type="checkbox" role="switch"></label><button id="pauseToggle" class="ui-button ui-button-secondary ui-button-compact" aria-expanded="false" aria-controls="pauseMenu" data-i18n="uiPause8e0f5" type="button">Pausar</button></div>
+      <div id="pauseMenu" class="ui-actions pause-menu" hidden=""><button data-duration="30" data-i18n="ui30minutes75eae" class="ui-button ui-button-compact" type="button">30 minutos</button><button data-duration="60" data-i18n="ui1houreed75" class="ui-button ui-button-compact" type="button">1 hora</button><button data-duration="today" data-i18n="uiUntiltomorrow7286d" class="ui-button ui-button-compact" type="button">Até amanhã</button><button data-duration="0" data-i18n="uiUntilresumedd56d7" class="ui-button ui-button-compact" type="button">Sem prazo</button></div>
+      <div id="pauseRow" class="ui-notice message pause ui-notice-warning" hidden="" role="status" aria-atomic="true"><span id="pauseStatus"></span><button id="resume" data-i18n="uiResumedaaa7" class="ui-button ui-button-compact" type="button">Retomar</button></div>
+        <p id="pauseHelp" hidden data-i18n="uiCleanupScopeStatus" class="ui-note">A pausa afeta apenas a limpeza automática. Você ainda pode usar Limpar agora.</p>
+      </div>
+      <h3 class="ui-title settings-subtitle" data-i18n="uiCleanupTypes">O que limpar</h3>
       <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><button class="ui-button ui-button-secondary" data-preset="safe" type="button"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></button><button class="ui-button ui-button-secondary" data-preset="standard" type="button"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></button><button class="ui-button ui-button-secondary" data-preset="strong" type="button"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></button></div>
+      <p class="ui-note preset-help" data-i18n="uiCleanupPresetHelp">Escolher um modo muda os tipos de dados selecionados. A limpeza manual pede confirmação.</p>
       <div class="ui-card options">
         <label class="ui-toggle"><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><input id="clearHistory"  class="ui-switch" type="checkbox" role="switch"></label>
-        <label class="ui-toggle"><span data-i18n="uiBrowsercache18f9e">Cache do navegador</span><input id="clearCache"  class="ui-switch" type="checkbox" role="switch"></label>
-        <label class="ui-toggle"><span>Cookies<small data-i18n="uiMaysignoutaccountsoutside23482">Pode desconectar contas nos sites limpos</small></span><input id="clearCookies"  class="ui-switch" type="checkbox" role="switch"></label>
+        <div class="cleanup-rule">
+          <label class="ui-toggle"><span data-i18n="uiBrowsercache18f9e">Cache do navegador</span><input id="clearCache"  class="ui-switch" type="checkbox" role="switch"></label>
+          <button id="cacheScope" class="ui-button cleanup-rule-link ui-button-compact" hidden type="button"></button>
+        </div>
+        <div class="cleanup-rule">
+          <label class="ui-toggle"><span>Cookies<small data-i18n="uiMaysignoutaccountsoutside23482">Pode desconectar contas nos sites limpos</small></span><input id="clearCookies"  class="ui-switch" type="checkbox" role="switch"></label>
+          <button id="cookiesScope" class="ui-button cleanup-rule-link ui-button-compact" hidden type="button"></button>
+        </div>
         <label class="ui-toggle"><span><span data-i18n="uiDownloadhistorya142a">Histórico de downloads</span><small data-i18n="uiDownloadedfilesarepreserved42e52">Os arquivos baixados são preservados</small></span><input id="clearDownloads"  class="ui-switch" type="checkbox" role="switch"></label>
         <label class="ui-toggle"><span data-i18n="uiFormdata06d50">Dados de formulários</span><input id="clearFormData"  class="ui-switch" type="checkbox" role="switch"></label>
-        <label class="ui-toggle"><span><span data-i18n="uiLocalstorage3d640">Armazenamento local</span><small data-i18n="uiWebsitelocalStorage2e49d">localStorage dos sites</small></span><input id="clearLocalStorage"  class="ui-switch" type="checkbox" role="switch"></label>
+        <div class="cleanup-rule">
+          <label class="ui-toggle"><span><span data-i18n="uiLocalstorage3d640">Armazenamento local</span><small data-i18n="uiWebsitelocalStorage2e49d">localStorage dos sites</small></span><input id="clearLocalStorage"  class="ui-switch" type="checkbox" role="switch"></label>
+          <button id="localStorageScope" class="ui-button cleanup-rule-link ui-button-compact" hidden type="button"></button>
+        </div>
       </div>
       <div class="ui-card options">
         <label class="ui-toggle"><span data-i18n="uiCleanupNotifications">Notificações de conclusão</span><input id="cleanupNotifications"  class="ui-switch" type="checkbox" role="switch"></label>
@@ -73,8 +97,13 @@
 
     <section id="panel-exceptions" aria-labelledby="tab-exceptions" hidden>
     <div class="ui-section-heading section-heading"><h2 id="filterTitle" data-i18n="uiKeepcookiesbywebsite78b44" class="ui-title">Cookies por site</h2></div>
-    <p class="ui-note note" data-i18n="uiCookiesforthewebsitesin80c36">Escolha quais sites preservar ou limpar. Esta lista afeta somente cookies. Preservar cookies não garante todos os logins.</p>
-    <p class="ui-notice scope ui-notice-warning" data-i18n="uiCookiesareprotectedforthe852f6" role="status">Cookies são tratados para o domínio registrável inteiro: accounts.exemplo.com também abrange exemplo.com e seus subdomínios, tanto para preservar como para limpar.</p>
+    <p id="filterInactive" class="ui-note filter-inactive" data-i18n="uiCleanupFilterDisabled" hidden>A limpeza deste tipo está desativada em Geral. Você pode preparar a lista agora.</p>
+    <details class="cleanup-scope-help" open>
+      <summary data-i18n="uiCleanupExpandScope">Como a regra se aplica</summary>
+      <p data-i18n="uiCookiesforthewebsitesin80c36" class="ui-note">Escolha quais sites preservar ou limpar. Esta lista afeta somente cookies. Preservar cookies não garante todos os logins.</p>
+      <p class="ui-note scope" data-i18n="uiCookiesareprotectedforthe852f6">Cookies são tratados para o domínio registrável inteiro: accounts.exemplo.com também abrange exemplo.com e seus subdomínios, tanto para preservar como para limpar.</p>
+      <p data-i18n="uiAddinganexceptiondoesnot95152" class="ui-note">Adicionar sites ou mudar o modo não ativa a exclusão de cookies. Essa opção é controlada em Geral.</p>
+    </details>
     <fieldset id="filterEditor" class="ui-fieldset cleanup-site-filter" aria-labelledby="filterTitle">
       <label for="listMode" class="ui-field"><span data-i18n="uiCleanupListMode">Modo da lista</span>
         <select id="listMode" aria-describedby="listModeHelp" class="ui-control">
@@ -86,18 +115,23 @@
       <form id="domainForm" class="ui-domain-editor ui-form" data-domain-editor>
       <label class="ui-field" for="domainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="domainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
 
-      <div class="ui-domain-heading"><span id="listCount" data-domain-count>0 domínios</span><button type="button" id="goImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <div class="ui-domain-heading"><span id="listCount" data-domain-count aria-live="polite">0 domínios</span><button type="button" id="goImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <input type="search" id="domainSearch" class="ui-control search-input" aria-controls="domainList" aria-label="Filtrar por domínio…" placeholder="Filtrar por domínio…" data-i18n-aria-label="uiFilterbydomain39fd8" data-i18n-placeholder="uiFilterbydomain39fd8" autocomplete="off" spellcheck="false" hidden>
       <ul id="domainList" data-domain-list class="domain-list"></ul><p id="emptyList" class="ui-empty" data-domain-empty data-i18n="uiNodomainsinthislist5b710">Nenhum domínio nesta lista.</p>
     </form>
       <div class="ui-actions"><button class="ui-button ui-button-danger" id="clearExclusions" data-i18n="uiCleanupClearList" type="button">Limpar lista de exclusão</button></div>
     </fieldset>
     <button id="filterRetry" data-i18n="uiCleanupRetry" hidden class="ui-button" type="button">Tentar novamente</button>
-    <p class="ui-note note" data-i18n="uiAddinganexceptiondoesnot95152">Adicionar sites ou mudar o modo não ativa a exclusão de cookies. Essa opção é controlada em Geral.</p>
   </section>
     <section id="panel-cache" aria-labelledby="tab-cache" hidden>
     <div class="ui-section-heading section-heading"><h2 id="cacheFilterTitle" data-i18n="uiKeepCacheBySite" class="ui-title">Cache por site</h2></div>
-    <p class="ui-note note" data-i18n="uiKeepCacheBySiteDescription">Escolha quais sites preservar ou limpar no cache. Esta lista não afeta cookies nem armazenamento local.</p>
-    <p class="ui-notice scope ui-notice-warning" data-i18n="uiExactCleanupScope" role="status">O filtro vale para o endereço informado em HTTP e HTTPS. Outros subdomínios e portas precisam ser adicionados separadamente.</p>
+    <p id="cacheFilterInactive" class="ui-note filter-inactive" data-i18n="uiCleanupFilterDisabled" hidden>A limpeza deste tipo está desativada em Geral. Você pode preparar a lista agora.</p>
+    <details class="cleanup-scope-help">
+      <summary data-i18n="uiCleanupExpandScope">Como a regra se aplica</summary>
+      <p data-i18n="uiKeepCacheBySiteDescription" class="ui-note">Escolha quais sites preservar ou limpar no cache. Esta lista não afeta cookies nem armazenamento local.</p>
+      <p class="ui-note scope" data-i18n="uiExactCleanupScope">O filtro vale para o endereço informado em HTTP e HTTPS. Outros subdomínios e portas precisam ser adicionados separadamente.</p>
+      <p data-i18n="uiCleanupExceptionDoesNotEnable" class="ui-note">Adicionar sites ou mudar o modo não ativa a exclusão desse tipo de dado. Essa opção é controlada em Geral.</p>
+    </details>
     <fieldset id="cacheFilterEditor" class="ui-fieldset cleanup-site-filter" aria-labelledby="cacheFilterTitle">
       <label for="cacheListMode" class="ui-field"><span data-i18n="uiCleanupListMode">Modo da lista</span>
         <select id="cacheListMode" aria-describedby="cacheListModeHelp" class="ui-control">
@@ -109,18 +143,23 @@
       <form id="cacheDomainForm" class="ui-domain-editor ui-form" data-domain-editor>
       <label class="ui-field" for="cacheDomainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="cacheDomainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
 
-      <div class="ui-domain-heading"><span id="cacheListCount" data-domain-count>0 domínios</span><button type="button" id="cacheGoImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <div class="ui-domain-heading"><span id="cacheListCount" data-domain-count aria-live="polite">0 domínios</span><button type="button" id="cacheGoImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <input type="search" id="cacheDomainSearch" class="ui-control search-input" aria-controls="cacheDomainList" aria-label="Filtrar por domínio…" placeholder="Filtrar por domínio…" data-i18n-aria-label="uiFilterbydomain39fd8" data-i18n-placeholder="uiFilterbydomain39fd8" autocomplete="off" spellcheck="false" hidden>
       <ul id="cacheDomainList" data-domain-list class="domain-list"></ul><p id="cacheEmptyList" class="ui-empty" data-domain-empty data-i18n="uiNodomainsinthislist5b710">Nenhum domínio nesta lista.</p>
     </form>
       <div class="ui-actions"><button class="ui-button ui-button-danger" id="cacheClearExclusions" data-i18n="uiCleanupClearList" type="button">Limpar lista de exclusão</button></div>
     </fieldset>
     <button id="cacheFilterRetry" data-i18n="uiCleanupRetry" hidden class="ui-button" type="button">Tentar novamente</button>
-    <p class="ui-note note" data-i18n="uiCleanupExceptionDoesNotEnable">Adicionar sites ou mudar o modo não ativa a exclusão desse tipo de dado. Essa opção é controlada em Geral.</p>
   </section>
     <section id="panel-local-storage" aria-labelledby="tab-local-storage" hidden>
     <div class="ui-section-heading section-heading"><h2 id="localStorageFilterTitle" data-i18n="uiKeepLocalStorageBySite" class="ui-title">Armazenamento local por site</h2></div>
-    <p class="ui-note note" data-i18n="uiKeepLocalStorageBySiteDescription">Escolha quais sites preservar ou limpar no localStorage. Esta lista não afeta cookies nem cache.</p>
-    <p class="ui-notice scope ui-notice-warning" data-i18n="uiExactCleanupScope" role="status">O filtro vale para o endereço informado em HTTP e HTTPS. Outros subdomínios e portas precisam ser adicionados separadamente.</p>
+    <p id="localStorageFilterInactive" class="ui-note filter-inactive" data-i18n="uiCleanupFilterDisabled" hidden>A limpeza deste tipo está desativada em Geral. Você pode preparar a lista agora.</p>
+    <details class="cleanup-scope-help">
+      <summary data-i18n="uiCleanupExpandScope">Como a regra se aplica</summary>
+      <p data-i18n="uiKeepLocalStorageBySiteDescription" class="ui-note">Escolha quais sites preservar ou limpar no localStorage. Esta lista não afeta cookies nem cache.</p>
+      <p class="ui-note scope" data-i18n="uiExactCleanupScope">O filtro vale para o endereço informado em HTTP e HTTPS. Outros subdomínios e portas precisam ser adicionados separadamente.</p>
+      <p data-i18n="uiCleanupExceptionDoesNotEnable" class="ui-note">Adicionar sites ou mudar o modo não ativa a exclusão desse tipo de dado. Essa opção é controlada em Geral.</p>
+    </details>
     <fieldset id="localStorageFilterEditor" class="ui-fieldset cleanup-site-filter" aria-labelledby="localStorageFilterTitle">
       <label for="localStorageListMode" class="ui-field"><span data-i18n="uiCleanupListMode">Modo da lista</span>
         <select id="localStorageListMode" aria-describedby="localStorageListModeHelp" class="ui-control">
@@ -132,13 +171,13 @@
       <form id="localStorageDomainForm" class="ui-domain-editor ui-form" data-domain-editor>
       <label class="ui-field" for="localStorageDomainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="localStorageDomainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
 
-      <div class="ui-domain-heading"><span id="localStorageListCount" data-domain-count>0 domínios</span><button type="button" id="localStorageGoImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <div class="ui-domain-heading"><span id="localStorageListCount" data-domain-count aria-live="polite">0 domínios</span><button type="button" id="localStorageGoImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <input type="search" id="localStorageDomainSearch" class="ui-control search-input" aria-controls="localStorageDomainList" aria-label="Filtrar por domínio…" placeholder="Filtrar por domínio…" data-i18n-aria-label="uiFilterbydomain39fd8" data-i18n-placeholder="uiFilterbydomain39fd8" autocomplete="off" spellcheck="false" hidden>
       <ul id="localStorageDomainList" data-domain-list class="domain-list"></ul><p id="localStorageEmptyList" class="ui-empty" data-domain-empty data-i18n="uiNodomainsinthislist5b710">Nenhum domínio nesta lista.</p>
     </form>
       <div class="ui-actions"><button class="ui-button ui-button-danger" id="localStorageClearExclusions" data-i18n="uiCleanupClearList" type="button">Limpar lista de exclusão</button></div>
     </fieldset>
     <button id="localStorageFilterRetry" data-i18n="uiCleanupRetry" hidden class="ui-button" type="button">Tentar novamente</button>
-    <p class="ui-note note" data-i18n="uiCleanupExceptionDoesNotEnable">Adicionar sites ou mudar o modo não ativa a exclusão desse tipo de dado. Essa opção é controlada em Geral.</p>
   </section>
     <section id="panel-bookmarks" aria-labelledby="tab-bookmarks" hidden="">
       <div class="ui-section-heading section-heading"><h2 data-i18n="uiImportfrombookmarksab35d" class="ui-title">Importar dos favoritos</h2></div>
@@ -154,56 +193,73 @@
       <div class="ui-section-heading section-heading"><h2 data-i18n="uiAutoplaycontrol8eebb" class="ui-title">Controle da reprodução automática</h2></div>
       <div id="autoplaySave"></div>
       <div class="ui-card options"><label class="ui-toggle"><span><span data-i18n="uiControlautoplay93d4a">Controlar reprodução automática</span><small data-i18n="uiVideoandaudioonHTTP7b60f">Vídeos e áudios em páginas HTTP/HTTPS</small></span><input id="autoplayEnabled"  class="ui-switch" type="checkbox" role="switch"></label></div>
+      <p id="autoplayInactive" class="ui-note filter-inactive" role="status" hidden data-i18n="uiAutoplayInactive">Controle desativado. As regras ficam salvas e voltam a valer ao reativá-lo.</p>
       <label class="ui-field field"><span data-i18n="uiDefaultbehaviord8503">Comportamento padrão</span><select id="autoplayDefault" class="ui-control"><option value="block" data-i18n="uiBlockautoplay8218a">Bloquear reprodução automática</option><option value="allow" data-i18n="uiAllowautoplayc9632">Permitir reprodução automática</option></select></label>
       <div class="ui-card current-site"><span class="eyebrow" data-i18n="uiCURRENTWEBSITE408b6">SITE ATUAL</span><strong id="currentAutoplayHost" data-i18n="uiIdentifyingf5531">Identificando…</strong><p id="currentAutoplayEffective" class="ui-note note"></p><label class="ui-field field"><span data-i18n="uiRuleforthiswebsite407fa">Regra deste site</span><select id="currentAutoplayRule" disabled="" class="ui-control"><option value="default" data-i18n="uiUsedefaultinheritedruleb49be">Usar padrão / regra herdada</option><option value="allow" data-i18n="uiAllow91652">Permitir</option><option value="block" data-i18n="uiBlock5c3d5">Bloquear</option></select></label></div>
+      <h3 class="ui-title settings-subtitle" data-i18n="uiAutoplayBySite">Regras por site</h3>
+      <p data-i18n="uiAutoplayRuleHelp" class="ui-note">A regra vale também para subdomínios. A mais específica tem prioridade.</p>
       <form id="autoplayForm" class="ui-form"><label class="ui-field field" for="autoplayDomain" data-i18n="uiAddadomainrule253bf">Adicionar regra por domínio</label><div class="ui-actions input-row"><input id="autoplayDomain" type="text" placeholder="ex.: youtube.com" autocomplete="off" spellcheck="false" required="" data-i18n-placeholder="uiegyoutubecom90e62"  class="ui-control"><select id="autoplayPermission" aria-label="Permissão do domínio" data-i18n-aria-label="uiDomainpermission24fe9" class="ui-control"><option value="allow" data-i18n="uiAllow91652">Permitir</option><option value="block" data-i18n="uiBlock5c3d5">Bloquear</option></select><button type="submit" data-i18n="uiAddfadcf" class="ui-button">Adicionar</button></div></form>
-      <label class="ui-field field" for="autoplaySearch" data-i18n="uiSearchrulesa8439">Buscar regras</label><input class="ui-control search-input" id="autoplaySearch" type="text" placeholder="Filtrar por domínio…" data-i18n-placeholder="uiFilterbydomain39fd8" >
+      <div class="ui-domain-heading">
+        <label for="autoplaySearch" data-i18n="uiSearchrulesa8439">Buscar regras</label>
+        <span id="autoplayCount" aria-live="polite"></span>
+      </div>
+      <div class="autoplay-filters">
+        <input id="autoplaySearch" type="search" autocomplete="off" spellcheck="false" aria-controls="autoplayRules" placeholder="Filtrar por domínio…" data-i18n-placeholder="uiFilterbydomain39fd8"  class="ui-control">
+        <select id="autoplayFilter" aria-label="Filtrar por permissão" data-i18n-aria-label="uiAutoplayShowPolicy" aria-controls="autoplayRules" class="ui-control">
+          <option value="all" data-i18n="uiAutoplayAnyPolicy">Todas as regras</option>
+          <option value="allow" data-i18n="uiAllow91652">Permitir</option>
+          <option value="block" data-i18n="uiBlock5c3d5">Bloquear</option>
+        </select>
+      </div>
       <ul id="autoplayRules" class="domain-list"></ul><p id="autoplayEmpty" class="ui-empty empty" data-i18n="uiNowebsiterules6a0a6">Nenhuma regra por site.</p>
       <div class="ui-actions tool-actions"><button id="exportAutoplay" class="ui-button ui-button-secondary" data-i18n="uiExportrulesc2a64" type="button">Exportar regras</button><button id="chooseAutoplayImport" class="ui-button ui-button-secondary" data-i18n="uiImportruleseb6ba" type="button">Importar regras</button><input id="autoplayImportFile" type="file" accept="application/json,.json" hidden=""></div>
-      <p class="ui-note note" data-i18n="uiRulesapplytothedomaina7b32">As regras valem para o domínio e seus subdomínios; a mais específica tem prioridade. Uma interação real na página libera a reprodução nesse quadro até a próxima navegação. As permissões nativas do navegador continuam valendo. Recarregue abas que já estavam abertas ao instalar ou atualizar a extensão.</p>
+      <p data-i18n="uiAutoplayImportHelp" class="ui-note">A importação mantém as outras regras e substitui as permissões dos domínios repetidos.</p>
+      <details class="cleanup-scope-help">
+        <summary data-i18n="uiCleanupExpandScope">Como a regra se aplica</summary>
+        <p class="ui-note note" data-i18n="uiRulesapplytothedomaina7b32">As regras valem para o domínio e seus subdomínios; a mais específica tem prioridade. Uma interação real na página libera a reprodução nesse quadro até a próxima navegação. As permissões nativas do navegador continuam valendo. Recarregue abas que já estavam abertas ao instalar ou atualizar a extensão.</p>
+      </details>
     </section>
 
     <section id="panel-tabs" aria-labelledby="tab-tabs" hidden="">
       <div class="ui-section-heading section-heading"><h2 data-i18n="uiKeepthewindowopen78b41" class="ui-title">Manter a janela aberta</h2></div>
       <div id="tabsSave"></div>
       <div class="ui-card options"><label class="ui-toggle"><span><span data-i18n="uiProtectthelasttab5d38c">Proteger a última aba</span><small data-i18n="uiAsparetabpreventsaccidental4a814">Uma aba de reserva evita o fechamento acidental</small></span><input id="tabGuardEnabled"  class="ui-switch" type="checkbox" role="switch"></label></div>
-      <label class="ui-field field"><span data-i18n="uiWhichwindowstoprotectffdbb">Quais janelas proteger</span><select id="tabGuardScope" class="ui-control"><option value="last" data-i18n="uiOnlythelastopenwindow28af9">Somente a última janela aberta</option><option value="first" data-i18n="uiFirstwindowandlastremainingf154e">Primeira janela e última restante</option><option value="every" data-i18n="uiAllwindows7359f">Todas as janelas</option></select></label>
-      <div class="ui-card options"><label class="ui-toggle"><span><span data-i18n="uiOneNewTabpageperafbc1">Uma única Nova guia por janela</span><small data-i18n="uiSkipspinnedtabsandpagesff0d1">Ignora abas fixadas e páginas em uso</small></span><input id="singleNewTab"  class="ui-switch" type="checkbox" role="switch"></label><label class="ui-toggle"><span><span data-i18n="uiKeepNewTabinthe54864">Manter Nova guia na última posição</span><small data-i18n="uiAvailablewhentheoptionaboveb6a61">Disponível com a opção acima ativada</small></span><input id="newTabLast"  class="ui-switch" type="checkbox" role="switch"></label></div>
-      <p class="ui-notice scope ui-notice-warning" data-i18n="uiToexitclosethewindow2b03f" role="status">Para encerrar de verdade, feche a janela pelo X ou saia do navegador. A limpeza ao sair só começa quando a última janela for fechada.</p>
+      <label class="ui-field field"><span data-i18n="uiWhichwindowstoprotectffdbb">Quais janelas proteger</span><select id="tabGuardScope" aria-describedby="tabGuardEffect" class="ui-control"><option value="last" data-i18n="uiOnlythelastopenwindow28af9">Somente a última janela aberta</option><option value="first" data-i18n="uiFirstwindowandlastremainingf154e">Primeira janela e última restante</option><option value="every" data-i18n="uiAllwindows7359f">Todas as janelas</option></select></label>
+      <p id="tabGuardEffect" role="status" class="ui-note"></p>
+      <h3 class="ui-title settings-subtitle" data-i18n="uiTabGuardNewTab">Organização da Nova guia</h3>
+      <div class="ui-card options"><label class="ui-toggle"><span><span data-i18n="uiOneNewTabpageperafbc1">Uma única Nova guia por janela</span><small data-i18n="uiTabGuardDuplicates">Fecha Novas guias duplicadas, preservando as fixadas e as páginas em uso.</small></span><input id="singleNewTab"  class="ui-switch" type="checkbox" role="switch"></label><label class="ui-toggle"><span><span data-i18n="uiKeepNewTabinthe54864">Manter Nova guia na última posição</span><small data-i18n="uiAvailablewhentheoptionaboveb6a61">Disponível com a opção acima ativada</small></span><input id="newTabLast"  class="ui-switch" type="checkbox" role="switch"></label></div>
+      <p id="tabExitHelp" class="ui-notice scope ui-notice-warning" data-i18n="uiToexitclosethewindow2b03f" role="status" aria-atomic="true">Para encerrar de verdade, feche a janela pelo X ou saia do navegador. A limpeza ao sair só começa quando a última janela for fechada.</p>
       <p class="ui-note note" data-i18n="uiThesparetabiscreated54311">A aba de reserva é criada apenas quando necessária e removida quando há outras abas suficientes. Abas fixadas por você são preservadas. Janelas anônimas exigem a autorização separada do navegador.</p>
     </section>
 
     <section id="panel-vpn" aria-labelledby="tab-vpn" hidden="">
-      <p id="vpnPanelStatus" class="ui-notice scope ui-notice-warning" role="status" data-i18n="uiLoadingVPN1f4b7">Carregando VPN…</p>
+      <p id="vpnPanelStatus" class="ui-notice scope ui-notice-warning" role="status" data-i18n="uiLoadingVPN1f4b7" aria-atomic="true">Carregando VPN…</p>
       <div id="vpnPanel" class="vpn-workspace"></div>
     </section>
 
     <section id="panel-sync" aria-labelledby="tab-sync" hidden="">
-      <p id="syncPanelStatus" class="ui-notice scope ui-notice-warning" role="status" data-i18n="uiLoadingsyncf4eb5">Carregando sincronização…</p>
+      <p id="syncPanelStatus" class="ui-notice scope ui-notice-warning" role="status" data-i18n="uiLoadingsyncf4eb5" aria-atomic="true">Carregando sincronização…</p>
       <div id="syncPanel" data-embedded="true"><div id="syncApp"></div></div>
     </section>
 
     <div id="popupStatus" aria-live="polite"></div>
     <footer id="cleanupFooter">
-      <div class="automation"><label for="enabled" class="ui-toggle"><span data-i18n="uiClearwhenthelastwindow0250c">Limpar ao fechar a última janela</span><input id="enabled"  class="ui-switch" type="checkbox" role="switch"></label><button id="pauseToggle" class="ui-button ui-button-secondary ui-button-compact" aria-expanded="false" aria-controls="pauseMenu" data-i18n="uiPause8e0f5" type="button">Pausar</button></div>
-      <div id="pauseMenu" class="ui-actions pause-menu" hidden=""><button data-duration="30" data-i18n="ui30minutes75eae" class="ui-button ui-button-compact" type="button">30 minutos</button><button data-duration="60" data-i18n="ui1houreed75" class="ui-button ui-button-compact" type="button">1 hora</button><button data-duration="today" data-i18n="uiUntiltomorrow7286d" class="ui-button ui-button-compact" type="button">Até amanhã</button><button data-duration="0" data-i18n="uiUntilresumedd56d7" class="ui-button ui-button-compact" type="button">Sem prazo</button></div>
-      <div id="pauseRow" class="ui-notice message pause ui-notice-warning" hidden="" role="status"><span id="pauseStatus"></span><button id="resume" data-i18n="uiResumedaaa7" class="ui-button ui-button-compact" type="button">Retomar</button></div>
       <div id="cleanupActions">
-      <section class="ui-card report" aria-labelledby="reportTitle"><div class="eyebrow" data-i18n="uiLASTCLEANUP21453">ÚLTIMA LIMPEZA</div><div id="reportState" class="ui-notice ui-async-state" role="status"><h2 id="reportTitle" data-i18n="uiLoadingbca48" class="ui-title">Carregando…</h2><p id="reportDetail" class="ui-note"></p></div>
+      <button id="clearNow" class="ui-button ui-button-primary" data-i18n="uiClearnow139b3" type="button">Limpar agora</button>
+      <section class="ui-card report" aria-labelledby="reportTitle"><div class="eyebrow" data-i18n="uiLASTCLEANUP21453">ÚLTIMA LIMPEZA</div><div id="reportState" class="ui-notice ui-async-state" role="status" aria-atomic="true"><h2 id="reportTitle" data-i18n="uiLoadingbca48" class="ui-title">Carregando…</h2><p id="reportDetail" class="ui-note"></p></div>
         <ul id="reportItems" class="cleanup-results" hidden></ul>
         <details id="cleanupHistory" hidden><summary data-i18n="uiCleanupHistory">Limpezas anteriores</summary><div id="cleanupHistoryItems"></div></details>
       </section>
-      <button id="clearNow" class="ui-button ui-button-primary" data-i18n="uiClearnow139b3" type="button">Limpar agora</button>
       </div>
       <p class="ui-note ui-footer-note" data-i18n="uiLocalcleanupandcontrolsOptional7d8a0">Limpeza e controles locais · Nova guia e sincronização opcionais</p>
     </footer>
+
 
   </main>
   <div id="popupHeightSave"></div>
   <div id="popupResize" role="separator" tabindex="0" aria-label="Ajustar altura do popup" aria-orientation="horizontal" aria-valuemin="360" aria-valuemax="600" aria-valuenow="580" title="Arraste para ajustar a altura. Use ↑ e ↓ ou dê dois cliques para restaurar." data-i18n-title="uiDragtoresizeUseand9c407" data-i18n-aria-label="uiAdjustpopupheight48122"></div>
   <script src="ui.js"></script><script src="preferences.js"></script><script src="i18n.js"></script>
   <script src="ui/async-state.js"></script><script src="ui/autosave.js"></script>
-  <script src="popup-resize.js"></script>
   <script src="modules.js"></script><script src="modules-popup.js"></script>
   <script src="popup-panels.js"></script>
   <script src="rules.js"></script>
@@ -212,6 +268,5 @@
   <script src="ui/domain-editor.js"></script><script src="ui/bookmark-importer.js"></script>
   <script src="navigation-rules.js"></script><script src="popup.js"></script><script src="tools-popup.js"></script>
 
-
-
+  <script src="popup-resize.js"></script>
 </body></html>

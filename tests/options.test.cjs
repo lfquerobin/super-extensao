@@ -1,0 +1,74 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fixture, tick } = require('./popup-fixture.cjs');
+
+test('popup opens the selected subsection and quick cleanup still requires confirmation', async t => {
+  const f = await fixture({clearHistory:true});
+  t.after(f.close);
+  const byId = id => f.d.getElementById(id);
+  byId('tab-cache').click();
+  assert.equal(byId('openOptions').getAttribute('href'), 'options.html?section=cache');
+  byId('tab-sync').click();
+  f.w.location.hash = '/connections';
+  await tick();
+  assert.equal(byId('openOptions').getAttribute('href'), 'options.html?section=sync#/connections');
+  assert.equal(byId('quickClear').hidden, false);
+  byId('quickClear').click();
+  await tick();
+  assert.equal(f.d.body.dataset.activeTab,'cleanup');
+  assert.ok(f.d.querySelector('[data-confirm="cancel"]'));
+  f.d.querySelector('[data-confirm="cancel"]').click();
+  assert.equal(f.requests.length,0);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('full settings preserve deep links, find an accentless term and focus without changing the value', async t => {
+  const f = await fixture({popupView:{tab:'tabs'},popupHeight:360},{settings:true,route:'?section=local-storage'});
+  t.after(f.close);
+  const {w,d} = f;
+  assert.equal(d.body.dataset.activeTab,'local-storage');
+  assert.equal(d.getElementById('popupResize'),null);
+  const input = d.getElementById('settingsSearch');
+  const send = (key, extra={}) => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}));
+  const search = value => {input.value=value; input.dispatchEvent(new w.Event('input'));};
+  send('k',{ctrlKey:true});
+  assert.equal(d.activeElement,input);
+  search('ultima aba');
+  assert.match(d.querySelector('#settingsMatches button').textContent,/Proteger a última aba/);
+  send('ArrowDown');
+  assert.equal(d.activeElement,d.querySelector('#settingsMatches button'));
+  send('Escape');
+  assert.equal(d.activeElement,input);
+  assert.equal(input.value,'');
+  assert.equal(d.body.dataset.activeTab,'local-storage');
+  search('cookie.example');
+  assert.equal(d.querySelectorAll('#settingsMatches button').length,0);
+  search('ultima aba');
+  send('Enter');
+  assert.equal(d.body.dataset.activeTab,'tabs');
+  assert.equal(d.activeElement.id,'tabGuardEnabled');
+  assert.equal(f.local.tabGuard,undefined);
+  assert.equal(f.local.popupHeight,360);
+  await tick();
+  assert.equal(f.local.popupView.tab,'tabs');
+  assert.deepEqual(f.errors,[]);
+});
+
+test('settings search switches language and ignores disabled sections', async t => {
+  const f = await fixture({}, {settings:true,route:'?section=unknown',sync:{'tabliss/config/locale':'en'}});
+  t.after(f.close);
+  const {d,w} = f;
+  const input = d.getElementById('settingsSearch');
+  assert.equal(input.placeholder,'Search settings');
+  d.getElementById('tab-tabs').hidden = true;
+  input.value='last tab';
+  input.dispatchEvent(new w.Event('input'));
+  assert.equal(d.querySelectorAll('#settingsMatches button').length,0);
+  d.getElementById('tab-tabs').hidden = false;
+  input.dispatchEvent(new w.Event('input'));
+  assert.match(d.querySelector('#settingsMatches button').textContent,/last tab/i);
+  d.getElementById('tab-autoplay').click();
+  assert.equal(d.body.dataset.activeTab,'autoplay');
+  assert.equal(input.value,'');
+  assert.deepEqual(f.errors,[]);
+});

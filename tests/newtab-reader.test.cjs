@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const load = require('./helpers/load-ts.cjs');
 const { JSDOM } = require('jsdom');
 const file = 'newtab/src/plugins/widgets/bookmarkMap/reading.ts';
-const { textCounts, readingPace, nextStop } = load(file);
+const { textCounts, readingPace, nextStop, readingPosition, restoreReadingPosition } = load(file);
 
 test('count readable text with normalized spaces and Unicode characters', () => {
   const result = textCounts({innerText: ' Ação   e\n paz 🌱 ', textContent:'wrong'});
@@ -32,6 +32,45 @@ test('paragraph stops skip rounding noise and respect both ends', () => {
   assert.equal(nextStop(stops,74.9,1,370),200);
   assert.equal(nextStop(stops,370,-1,370),200);
   assert.equal(nextStop(stops,0,-1,370),0);
+});
+
+test('a wrapped line stays anchored across reflow, insertions, legacy offsets and reopening', () => {
+  const dom = new JSDOM('<div><article><p><b>Word</b>abcdefghijklmno</p></article></div>');
+  const w = dom.window, view = w.document.querySelector('div'), article = view.firstElementChild;
+  Object.defineProperties(view, {clientHeight:{value:300},scrollHeight:{value:1200}});
+  const block = article.firstElementChild;
+  let perLine = 5, origin = 100;
+  function line(i) {
+    const top = origin + 30*i - view.scrollTop;
+    return {top, bottom:top+20, width:50};
+  }
+  block.getBoundingClientRect = () => ({top:origin-view.scrollTop, bottom:origin+200-view.scrollTop});
+  w.Range.prototype.getClientRects = function(){
+    if (this.startContainer.data === 'Word') return [line(0)];
+    const first = Math.floor(this.startOffset/perLine);
+    const last = Math.floor((this.endOffset-1)/perLine);
+    return Array.from({length:last-first+1},(_,n)=>line(1+first+n));
+  };
+  w.Range.prototype.getBoundingClientRect = function(){return this.getClientRects().at(-1)};
+  view.scrollTop = 160;
+  const position = readingPosition(view,article);
+  assert.equal(position.character,9);
+  assert.equal(JSON.stringify(position).includes('Word'),false);
+  article.prepend(w.document.createElement('p'));
+  origin = 150;
+  perLine = 2;
+  restoreReadingPosition(view,article,position);
+  assert.equal(view.scrollTop,240);
+  view.scrollTop = 0;
+  restoreReadingPosition(view,article,JSON.parse(JSON.stringify(position)));
+  assert.equal(view.scrollTop,240);
+  restoreReadingPosition(view,article,{block:1,anchor:0,offset:33});
+  assert.equal(view.scrollTop,183);
+  restoreReadingPosition(view,article,{...position,edge:'end'});
+  assert.equal(view.scrollTop,900);
+  restoreReadingPosition(view,article,{...position,edge:'start'});
+  assert.equal(view.scrollTop,0);
+  dom.window.close();
 });
 
 test('smooth steps accumulate, change direction, preserve zoom and release listeners', () => {
@@ -100,5 +139,14 @@ test('smooth steps accumulate, change direction, preserve zoom and release liste
   frame(2700);assert.equal(view.scrollTop,152);
   assert.equal(frames.size,0);
   stopReduced();
+  view.scrollTop=0;
+  const stopFocus=wheelReading(view,article,'paragraph',true);
+  assert.equal(view.style.getPropertyValue('--focus-depth'),'152px');
+  view.scrollTop=59.5;
+  view.dispatchEvent(new w.Event('scroll'));
+  assert.equal(view.style.getPropertyValue('--focus-depth'),'292.5px');
+  arrow('ArrowDown');frame(3000);frame(3300);assert.equal(view.scrollTop,152);
+  stopFocus();
+  assert.equal(view.style.getPropertyValue('--focus-depth'),'');
   dom.window.close();
 });

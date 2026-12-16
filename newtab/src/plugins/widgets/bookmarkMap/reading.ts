@@ -33,10 +33,92 @@ export function readingTop(view: HTMLElement) {
   return view.getBoundingClientRect().top + view.clientTop + padding;
 }
 
+// A pixel offset alone no longer identifies the same line after reflow. Keep
+// a character index and the block fingerprint, never a copy of the text.
+export type ReadingPosition = {
+  block: number; anchor: number; offset: number;
+  character?: number; inset?: number; edge?: "start" | "end";
+};
+
+function anchor(block: Element) {
+  const text = (block.textContent || "").slice(0, 160);
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(31, hash) + text.charCodeAt(i)) | 0;
+  return hash;
+}
+
+export function readingPosition(view: HTMLElement, article: HTMLElement): ReadingPosition | undefined {
+  const blocks = article.children;
+  if (!blocks.length || !view.clientHeight) return;
+  const top = readingTop(view);
+  let low = 0, high = blocks.length;
+  while (low + 1 < high) {
+    const mid = (low + high) >> 1;
+    if (blocks[mid].getBoundingClientRect().top <= top) low = mid;
+    else high = mid;
+  }
+  if (low + 1 < blocks.length && blocks[low].getBoundingClientRect().bottom <= top) low++;
+  const block = blocks[low];
+  const result = { block: low, anchor: anchor(block), offset: top - block.getBoundingClientRect().top };
+  if (view.scrollTop < 1) return { ...result, edge: "start" };
+  if (view.scrollTop + view.clientHeight >= view.scrollHeight - 1) return { ...result, edge: "end" };
+
+  const walker = article.ownerDocument.createTreeWalker(block, 4); // SHOW_TEXT
+  const range = article.ownerDocument.createRange();
+  let index = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const length = node.textContent!.length;
+    range.selectNodeContents(node);
+    const rect = Array.from(range.getClientRects()).find(box => box.width && box.bottom > top + 1);
+    if (rect) {
+      // Find the first character on this visual line, including inline styles.
+      let start = 0, end = length - 1;
+      while (start < end) {
+        const mid = (start + end) >>> 1;
+        range.setEnd(node, mid + 1);
+        if (range.getBoundingClientRect().bottom < rect.bottom - 1) start = mid + 1;
+        else end = mid;
+      }
+      return { ...result, character: index + start, inset: rect.top - top };
+    }
+    index += length;
+  }
+  return result;
+}
+
+export function restoreReadingPosition(view: HTMLElement, article: HTMLElement, position?: ReadingPosition) {
+  if (!position || position.edge === "start") { view.scrollTop = 0; return; }
+  if (position.edge === "end") { view.scrollTop = view.scrollHeight - view.clientHeight; return; }
+  let block = article.children[position.block];
+  if (position.anchor && (!block || anchor(block) !== position.anchor)) {
+    block = Array.from(article.children).find(node => anchor(node) === position.anchor) || block;
+  }
+  if (!block) return;
+  let delta = block.getBoundingClientRect().top + position.offset;
+  if (position.character !== undefined && position.inset !== undefined) {
+    const walker = article.ownerDocument.createTreeWalker(block, 4);
+    const range = article.ownerDocument.createRange();
+    let index = position.character;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (index >= 0 && index < node.textContent!.length) {
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        const box = range.getClientRects()[0];
+        if (box) delta = box.top - position.inset;
+        break;
+      }
+      index -= node.textContent!.length;
+    }
+  }
+  // Legacy positions have only a block and pixel offset.
+  view.scrollTop += delta - readingTop(view);
+}
+
 // Work in CSS pixels. Preserve queued notches even while an earlier step is animating.
-export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step) {
+export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step, focusLines = false) {
   let frame = 0, target = 0, residual = 0, last = 0;
   let stops: number[] | undefined;
+  let lines: number[] | undefined;
   function cancel() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -44,8 +126,10 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
   }
   function invalidate() {
     stops = undefined;
+    lines = undefined;
+    if (focusLines) focus();
   }
-  function measure() {
+  function measure(mode: Step) {
     const points = [0];
     const origin = readingTop(view) - view.scrollTop;
     const doc = article.ownerDocument;
@@ -66,8 +150,8 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
       const text = node.nodeType === 3;
       if (text ? !node.textContent?.trim() : !["IMG", "HR"].includes(node.nodeName)) continue;
       const block = node.parentElement?.closest("p,h1,h2,h3,h4,h5,h6,li,pre,tr,dt,dd") ?? node.parentElement!;
-      if (step === "paragraph" && seen.has(block) && block !== article) continue;
-      if (step === "paragraph" && text && block.hasAttribute("data-tab-lines")) {
+      if (mode === "paragraph" && seen.has(block) && block !== article) continue;
+      if (mode === "paragraph" && text && block.hasAttribute("data-tab-lines")) {
         const content = node.textContent!;
         for (const match of content.matchAll(/[^\n]+/g)) {
           if (!match[0].trim()) continue;
@@ -85,10 +169,24 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
         const rect = rects[i];
         if (!rect.width || !rect.height) continue;
         record(rect);
-        if (step === "paragraph") { seen.add(block); break; }
+        if (mode === "paragraph") { seen.add(block); break; }
       }
     }
     return points;
+  }
+  function focus() {
+    lines ??= measure("line");
+    if (step === "line") stops = lines;
+    // Use actual line boxes so paragraph gaps and headings count correctly.
+    const y = view.scrollTop;
+    let low = 0, high = lines.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (lines[mid] <= y + 1) low = mid + 1;
+      else high = mid;
+    }
+    const fourth = lines[low + 2];
+    view.style.setProperty("--focus-depth", fourth === undefined ? "100%" : (fourth - y) + "px");
   }
   function wheel(event: WheelEvent) {
     if (!event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey ||
@@ -124,7 +222,7 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     residual = 0;
     const start = view.scrollTop;
     const from = frame ? target : start;
-    const next = nextStop(stops ??= measure(), from, direction, end);
+    const next = nextStop(stops ??= measure(step), from, direction, end);
     const to = Math.min(end, Math.max(0, next));
     if (to === from) return;
     cancel();
@@ -140,6 +238,10 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     frame = requestAnimationFrame(tick);
   }
   view.addEventListener("wheel", wheel, { passive: false });
+  if (focusLines) {
+    focus();
+    view.addEventListener("scroll", focus);
+  }
   view.addEventListener("pointerdown", cancel);
   const keyboard = view.closest<HTMLElement>("dialog") ?? view;
   keyboard.addEventListener("keydown", keydown);
@@ -158,6 +260,8 @@ export function wheelReading(view: HTMLElement, article: HTMLElement, step: Step
     keyboard.removeEventListener("keydown", keydown);
     view.removeEventListener("touchstart", cancel);
     view.removeEventListener("wheel", wheel);
+    view.removeEventListener("scroll", focus);
+    view.style.removeProperty("--focus-depth");
   };
 }
 

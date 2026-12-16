@@ -1,5 +1,5 @@
 <template>
-  <UiCard class="sync-profile" as="article" :data-state="status" :aria-busy="!!data.syncing">
+  <UiCard class="sync-profile" as="article" :data-state="status" :aria-busy="status==='syncing' || busy">
     <header class="sync-profile-top">
       <span class="sync-provider">{{ provider }}</span>
       <span class="sync-status" role="status">
@@ -13,12 +13,16 @@
       {{folder}}
     </p>
     <p class="sync-destination">{{destination}}</p>
-    <UiAsyncState :kind="level" :text="summary" :progress="progress" />
+    <UiAsyncState :kind="level" :text="summary" :progress="progress"
+      :detail="status==='error' ? lastSync : ''"
+      :retry="status==='error' && !actionError ? t('UiRetry') : ''"
+      :disabled="!available" @retry="onTriggerSync" />
     <UiNotice v-if="supported && data.failsafe===false" kind="warning">{{t('StatusFailsafeoff')}}</UiNotice>
-    <UiNotice v-if="data.ignoredBookmarks && !data.syncing && !data.error" kind="warning">
+    <UiNotice v-if="data.ignoredBookmarks && status!=='syncing' && !data.error" kind="warning">
       {{t('SyncIgnoredBookmarks').replace('{count}',data.ignoredBookmarks)}}
     </UiNotice>
-    <UiAsyncState v-if="actionError" kind="error" :text="actionError" />
+    <UiAsyncState v-if="actionError" kind="error" :text="t(actionError)"
+      :retry="retrySync && available ? t('UiRetry') : ''" @retry="onTriggerSync" />
     <UiActions class="sync-profile-actions">
       <router-link :to="settings" class="sync-button ui-button">
         <SyncIcon aria-hidden="true">mdi-cog-outline</SyncIcon>{{t("LabelOptions")}}
@@ -29,7 +33,7 @@
       <UiButton v-else-if="status==='syncing'" :disabled="cancelling" @click="cancel">
         {{t("LabelCancelsync")}}
       </UiButton>
-      <UiButton v-else class="sync-primary ui-button-primary" :disabled="!available" @click="onTriggerSync">
+      <UiButton v-else-if="!hasInlineRetry" class="sync-primary ui-button-primary" :disabled="!available" @click="onTriggerSync">
         <SyncIcon aria-hidden="true">mdi-sync</SyncIcon>{{t("LabelSyncnow")}}
       </UiButton>
     </UiActions>
@@ -61,6 +65,7 @@ import humanize from "humanize-duration";
 import {confirmAction} from "../../../ui/confirmation.js";
 import {isSupportedProvider} from "../../providers.cjs";
 import {i18n} from "../catalog.cjs";
+import {uiMessages} from "../messages";
 const indicators={
   disabled:["mdi-pause-circle-outline","StatusDisabled"],
   syncing:["mdi-sync","StatusSyncing"],
@@ -69,12 +74,13 @@ const indicators={
   error:["mdi-alert-circle-outline","StatusError"],
   pending:["mdi-cloud-sync-outline","StatusNeedssync"],
   ok:["mdi-check-circle-outline","StatusAllgood"],
+  ready:["mdi-cloud-sync-outline","StatusReady"],
 };
 export default {
   name:"AccountCard",
   props:{account:{type:Object,required:true}},
   data:()=>({
-    confirmDirection:"",busy:false,cancelling:false,actionError:"",
+    confirmDirection:"",busy:false,cancelling:false,actionError:"",retrySync:false,
     directions:{
       down:{title:"LabelSyncDownOnce",description:"DescriptionSyncDown",action:"TRIGGER_SYNC_DOWN"},
       up:{title:"LabelSyncUpOnce",description:"DescriptionSyncUp",action:"TRIGGER_SYNC_UP"},
@@ -103,47 +109,76 @@ export default {
     status(){
       const p=this.data;
       if(!this.supported) return "disabled";
-      if(p.syncing) return "syncing";
+      if(p.syncing === true || Number.isFinite(p.syncing)) return "syncing";
       if(p.scheduled) return "scheduled";
       if(p.type==="google-drive" && !p.refreshToken) return "authorize";
       if(p.error) return "error";
       if(p.pendingChanges) return "pending";
-      return p.enabled || p.syncIntervalEnabled || p.syncOnStartupEnabled?"ok":"disabled";
+      if(!p.enabled && !p.syncIntervalEnabled && !p.syncOnStartupEnabled) return "disabled";
+      return p.lastSync ? "ok" : "ready";
     },
     indicator(){return indicators[this.status];},
     available(){return this.supported && !this.busy && !["syncing","scheduled","authorize"].includes(this.status);},
-    progress(){return typeof this.data.syncing==="number"?this.data.syncing*100:this.data.syncing?null:undefined;},
+    hasInlineRetry(){return (this.status==="error" && !this.actionError) || (this.retrySync && this.available);},
+    progress(){
+      if(this.status !== "syncing") return undefined;
+      if(!Number.isFinite(this.data.syncing)) return null;
+      return Math.round(Math.min(1,Math.max(0,this.data.syncing))*100);
+    },
+    lastSync(){
+      return this.data.lastSync?this.t("StatusLastsynced",[humanize(Date.now()-this.data.lastSync,{
+        largest:1,round:true,language:i18n.getLocale()==="pt-BR"?"pt":"en",
+      })]):this.t("StatusNeversynced");
+    },
     level(){return ({error:"error",syncing:"loading",pending:"warning",authorize:"warning"})[this.status] || "info";},
     summary(){
       if(!this.supported) return this.t("SyncProviderDisabled");
       const p=this.data,changes=p.pendingChanges;
       switch(this.status) {
-        case "syncing":return this.t("DescriptionSyncinprogress");
+        case "syncing":{
+          if(this.progress === null) return this.t("DescriptionSyncinprogress");
+          // The engine publishes milestones, not an estimated time remaining.
+          const stage = this.progress===100 ? "SyncFinishing" : this.progress>=60 ? "SyncApplying" : "SyncComparing";
+          return this.t(stage) + " · " + this.progress + "%";
+        }
+        case "error":return p.error;
         case "scheduled":return this.t("DescriptionSyncscheduled");
         case "authorize":return this.t("DescriptionAuthorizationneeded");
         case "pending":return changes.initial ? this.t("DescriptionPendingInitialSync")
           : this.t("DescriptionPendingChanges",[changes.local,changes.server]);
       }
-      const last=p.lastSync?this.t("StatusLastsynced",[humanize(Date.now()-p.lastSync,{
-        largest:1,round:true,language:i18n.getLocale()==="pt-BR"?"pt":"en",
-      })]):this.t("StatusNeversynced");
-      return [p.error,last].filter(Boolean).join(" · ");
+      return this.lastSync;
     },
     confirmation(){return this.directions[this.confirmDirection];},
+  },
+  watch:{
+    status(next){
+      if(next==="syncing" || next==="scheduled") {
+        this.actionError="";
+        this.retrySync=false;
+      }
+    },
   },
   methods:{
     async perform(action,value=this.account.id){
       if(this.busy) return;
       this.actionError="";
+      this.retrySync=false;
       this.busy=true;
       try {await this.$store.dispatch(action,value);}
-      catch (error) {this.actionError=this.t(error.message);}
+      catch (error) {
+        // One-way overrides always require another explicit confirmation.
+        this.retrySync=action==="TRIGGER_SYNC";
+        this.actionError=Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed";
+      }
       finally {this.busy=false;}
     },
     async cancel(){
+      this.actionError="";
+      this.retrySync=false;
       this.cancelling=true;
       try {await this.$store.dispatch("CANCEL_SYNC",this.account.id);}
-      catch (error) {this.actionError=this.t(error.message);}
+      catch (error) {this.actionError=Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed";}
       finally {this.cancelling=false;}
     },
     onTriggerSync(){if(this.available) return this.perform("TRIGGER_SYNC");},
