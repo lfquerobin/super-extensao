@@ -30,6 +30,9 @@ async function main() {
   stage(previous,extension);
   const old=await launch("1.9.46");
   const url=old.url();
+  // In 1.9.46 onInstalled writes installDate and the cleanup defaults together,
+  // after SuperModuleHost.ready. Seed preferences only once that write commits.
+  await waitForBrowser(old,async()=>!!(await chrome.storage.local.get("installDate")).installDate);
   const local={enabled:false,clearHistory:false,clearCookies:true,excludedSites:["keep.example"],
     includedCacheSites:["only.example:8080"],cacheCleanupMode:"include",theme:"dark",
     "superSync:accounts":JSON.stringify({fixture:{type:"git",enabled:false,label:"Synthetic",url:"https://fixture.invalid/x.git",localRoot:"1"}}),
@@ -46,6 +49,8 @@ async function main() {
     await chrome.storage.local.set(local);
     await chrome.storage.sync.set(layout);
   },{local,layout});
+  const before=await old.evaluate(keys=>chrome.storage.local.get(keys),Object.keys(local));
+  assert.deepEqual(before,local,"1.9.46 preferences before upgrade");
   await context.close();
   fs.renameSync(extension,path.join(temp,"old-extension"));
   stage(root,extension);
