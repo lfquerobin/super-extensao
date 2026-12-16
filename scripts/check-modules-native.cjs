@@ -16,7 +16,10 @@ async function main(){
   const anchor=await context.newPage();
   await anchor.goto('chrome://extensions/');
   const devMode=anchor.locator('extensions-toolbar #devMode');
-  if(await devMode.getAttribute('aria-pressed')==='false')await devMode.click();
+  const development = () => anchor.evaluate(async () =>
+    (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
+  if (!await development()) await devMode.click();
+  await anchor.waitForFunction(async () => (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
   async function diagnostics(){
     const info=await anchor.evaluate(async()=>{
       const extensions=await chrome.developerPrivate.getExtensionsInfo();
@@ -103,6 +106,22 @@ async function main(){
   await site.route('https://modules-test.invalid/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><video autoplay></video>'}));
   await site.goto('https://modules-test.invalid/');
   assert.equal(await site.evaluate(()=>HTMLMediaElement.prototype.play.toString().includes('[native code]')),false);
+  await site.waitForFunction(()=>!document.querySelector('video').autoplay);
+  const exposed=await worker.evaluate(async()=>{
+    const [tab]=await chrome.tabs.query({url:'https://modules-test.invalid/*'});
+    for(const area of ['local','sync'])await chrome.storage[area].set({probe:1});
+    const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:async()=>
+      Promise.all(['local','sync'].map(async area=>{
+        try {return (await chrome.storage[area].get('probe')).probe===1;} catch {return false;}
+      }))});
+    return result.result;
+  });
+  assert.deepEqual(exposed,[false,false]);
+  await worker.evaluate(()=>chrome.storage.local.set({autoplay:{
+    enabled:true,globalBehavior:'block',siteSettings:{'modules-test.invalid':'allow'}
+  }}));
+  await site.waitForFunction(()=>document.querySelector('video').autoplay);
+  console.log('PASS isolated scripts cannot read storage and Autoplay receives updated policy');
   await change('autoplay',false);
   assert.equal(await site.evaluate(()=>HTMLMediaElement.prototype.play.toString().includes('[native code]')),true);
   await site.close();
