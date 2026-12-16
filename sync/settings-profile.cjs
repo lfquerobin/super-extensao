@@ -32,15 +32,17 @@ function validSettingsFile(name, type) {
 // A plain profile backup omits credentials. It can be imported while
 // disabled, but cannot be activated or synchronized without a passphrase.
 function validateSettingsProfile(data, previous, importing = false) {
-  const key = data.type === "git" ? data.passphrase : data.password;
-  if (!validSettingsFile(data.bookmark_file, data.type)) invalid();
+  const embedded = data.localRoot !== "settings" && data.includeSettings === true;
+  const key = embedded ? data.passphrase || (data.type === "google-drive" && data.password) :
+    data.type === "git" ? data.passphrase : data.password;
+  if (!embedded && !validSettingsFile(data.bookmark_file, data.type)) invalid();
   const previousKey = data.type === "git" ? previous?.passphrase : previous?.password;
   const incomplete = !key && !data.enabled && !data.syncIntervalEnabled && !data.syncOnStartupEnabled &&
     (importing || (previous?.localRoot === "settings" && !previousKey));
   if (!incomplete && !validPassphrase(key)) invalid();
   data.settingsCategories = selectCategories(data.settingsCategories);
   if (data.settingsConsent !== undefined && typeof data.settingsConsent !== "boolean") invalid();
-  const targetChanged = previous && ["localRoot", "type", "url", "branch", "bookmark_file",
+  const targetChanged = previous && ["includeSettings","localRoot", "type", "url", "branch", "bookmark_file",
     "refreshToken", "passphrase", "password"].some(k => previous[k] !== data[k]);
   const previousSelection = previous?.settingsCategories ?? defaultCategories;
   const permissionsChanged = previous && ["cleanup", "modules", "vpn"].some(category =>

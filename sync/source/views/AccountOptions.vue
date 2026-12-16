@@ -28,11 +28,21 @@
       <SyncCardBody>
         <component v-if="section.id==='server'" :is="data.type==='git'?'OptionsGit':'OptionsGoogleDrive'" :profile="data" />
         <template v-if="section.id==='folder'">
-          <template v-if="settings">
+          <template v-if="!settings">
+            <OptionSyncFolder :value="data.localRoot" @input="data.localRoot=$event" />
+            <SyncSwitch :label="t('IncludeSettings')" :input-value="data.includeSettings===true"
+              @change="data.includeSettings=$event; data.settingsConsent=false" />
+            <template v-if="data.includeSettings">
+              <UiNote>{{t("IncludeSettingsHelp")}}</UiNote>
+              <UiNote v-if="reuseKey">{{t("IncludeSettingsReuse")}}</UiNote>
+              <OptionPassphrase v-else required :value="data.passphrase || ''" @input="data.passphrase=$event" />
+            </template>
+          </template>
+          <template v-if="settings || data.includeSettings">
             <SettingsCategories :value="data.settingsCategories" @input="data.settingsCategories=$event" v-model:consent="data.settingsConsent"/>
             <SettingsHistory :key="id" :id="id" :disabled="saving || !saved" @refresh="reloadProfile" />
           </template>
-          <OptionSyncFolder v-else :value="data.localRoot" @input="data.localRoot=$event" />
+
         </template>
         <template v-if="section.id==='sync'">
           <template v-for="[field,component] in schedule" :key="field">
@@ -68,6 +78,8 @@ import { confirmAction } from "../../../ui/confirmation.js";
 import BrowserTree, { folderTitle } from "../folders";
 import { actions } from "../store/definitions";
 import OptionsGoogleDrive from "../components/OptionsGoogleDrive";
+import OptionPassphrase from "../components/OptionPassphrase.vue";
+import {validPassphrase} from "../../settings-profile.cjs";
 import OptionsGit from "../components/OptionsGit.vue";
 
 import SettingsCategories from "../components/SettingsCategories.vue";
@@ -78,7 +90,7 @@ import {OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabl
 export default {
   name: "AccountOptions",
   components: {
-    OptionsGit,OptionSyncFolder,OptionNotifyOnly,OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,OptionNestedSync,
+    OptionPassphrase,OptionsGit,OptionSyncFolder,OptionNotifyOnly,OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,OptionNestedSync,
     OptionsGoogleDrive,SettingsCategories,SettingsHistory,
   },
   data() {
@@ -106,8 +118,9 @@ export default {
   },
   computed: {
     settings() { return this.data.localRoot==="settings"; },
+    reuseKey() { return this.data.type==="google-drive" && !this.data.passphrase && validPassphrase(this.data.password); },
     consentScope() {
-      return this.settings ? JSON.stringify(["type","url","branch","bookmark_file","refreshToken","passphrase","password"].map(key=>this.data[key])) : null;
+      return this.settings || this.data.includeSettings ? JSON.stringify(["localRoot","type","url","branch","bookmark_file","refreshToken","passphrase","password"].map(key=>this.data[key])) : null;
     },
     error() { return this.invalid || this.saveError || this.actionError; },
     supported() { return isSupportedProvider(this.data.type); },
@@ -124,7 +137,7 @@ export default {
   },
   watch: {
     consentScope(next,previous) {
-      if (previous && next!==previous && this.settings) this.data.settingsConsent=false;
+      if (previous && next!==previous && (this.settings || this.data.includeSettings)) this.data.settingsConsent=false;
     },
     data: {
       deep: true, flush: 'post',

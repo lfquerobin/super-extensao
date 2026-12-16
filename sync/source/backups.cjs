@@ -68,6 +68,12 @@ function project(data, secrets) {
   }
   check(data.localRoot == null || (typeof data.localRoot === "string" && data.localRoot.length <= 256));
   if (data.localRoot === "tabs") result.localRoot = "tabs";
+  if (data.includeSettings === true && data.localRoot !== "settings") {
+    try { result.settingsCategories = selectCategories(data.settingsCategories); }
+    catch { throw new Error("InvalidBackup"); }
+    // A plain backup has no decryption key. Preserve the remote section until explicitly enabled.
+    result.includeSettings = secrets && validPassphrase(result.passphrase || (result.type==="google-drive" && result.password));
+  }
   if (data.localRoot === "settings") {
     check(validSettingsFile(result.bookmark_file, result.type));
     const key = result.type === "git" ? result.passphrase : result.password;

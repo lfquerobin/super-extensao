@@ -158,7 +158,7 @@ async function options(account, signal) {
   const profileConfiguration = (data, clients) => fingerprint([
     ...profileScope(data, clients),
     data.type,
-    data.password, data.passphrase, data.settingsCategories, data.settingsConsent,
+    data.password, data.passphrase, data.includeSettings, data.settingsCategories, data.settingsConsent,
     data.ignorePinnedTabs,
     data.failsafe,
     ...(data.type === "git" ? [data.username] : []),
@@ -343,15 +343,16 @@ function requestReload() {
 controller.settingsHistory = async id => {
   if (!(await unlocked())) throw Error("SyncProfilesLocked");
   const profile = (await Account.get(id)).getData();
-  if (profile.localRoot !== "settings") return [];
+  if (profile.localRoot !== "settings" && !profile.includeSettings) return [];
   const state = await storage.load(id);
   const scope = await fingerprint(profileScope(profile,(await configuration()).oauthClients));
-  return state?.scope === scope ? (state.backups || []).map(({id,at})=>({id,at})).reverse() : [];
+  const history = profile.localRoot === "settings" ? state : state?.embedded;
+  return state?.scope === scope ? (history?.backups || []).map(({id,at})=>({id,at})).reverse() : [];
 };
 controller.restoreSettings = async (id,entryId) => {
   await controller.assertOwnSyncIdle(id);
   const account = await Account.get(id);
-  if (account.getData().localRoot !== "settings" || active.size) throw Error("SyncProfileBusy");
+  if ((account.getData().localRoot !== "settings" && !account.getData().includeSettings) || active.size) throw Error("SyncProfileBusy");
   const abort = new AbortController();
   const promise = queue.catch(()=>{}).then(async () => {
     const input = await options(account,abort.signal);
@@ -393,6 +394,7 @@ controller.resetOwnSync = async (id) => {
       scope: state.scope,
       leaseOwner: state.leaseOwner,
       backups: state.backups || [],
+      embedded: state.embedded ? {backups:state.embedded.backups} : undefined,
       migrationBackup: state.migrationBackup,
       history: state.history || [],
     });
@@ -464,7 +466,7 @@ function settingsChanged(changes,area) {
     if (!(await unlocked())) return;
     for (const account of await Account.getAllAccounts()) {
       const data = account.getData();
-      if (data.localRoot === "settings" && data.enabled && isSupportedProvider(data.type))
+      if ((data.localRoot === "settings" || data.includeSettings) && data.enabled && isSupportedProvider(data.type))
         controller.scheduleSyncOrCheck(account);
     }
   }).catch(()=>Logger.log("Super Sync: settings scheduling failed"));

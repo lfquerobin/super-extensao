@@ -1028,3 +1028,29 @@ test("settings history restores only a confirmed entry and sends its ID",async t
   assert.equal(history.restored,true);
   assert.deepEqual(ui.warnings,[]);
 });
+
+test("existing Git profile enables encrypted settings in place without replacing credentials",async t=>{
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
+  t.after(()=>ui.close());
+  await ui.route("/options/saved");
+  const stored=()=>JSON.parse(ui.local["superSync:accounts"]).saved;
+  const options=ui.component("AccountOptions");
+  assert.match(ui.w.document.body.textContent,/Sincronizar configurações neste arquivo/);
+  options.data.includeSettings=true;
+  await tick();
+  assert.ok(!stored().includeSettings);
+  options.data.passphrase="separate-test-phrase";
+  await tick();
+  assert.equal(stored().includeSettings,true);
+  assert.equal(stored().password,profile.password);
+  assert.equal(stored().bookmark_file,profile.bookmark_file);
+  assert.equal(stored().localRoot,profile.localRoot);
+  assert.equal(stored().settingsCategories.length,10);
+  ui.component("SettingsCategories").toggle("images",true);
+  await tick();
+  assert.equal(stored().settingsCategories.includes("images"),true);
+  options.data.includeSettings=false;
+  await tick();
+  assert.equal(stored().includeSettings,false);
+  assert.deepEqual(ui.warnings,[]);
+});

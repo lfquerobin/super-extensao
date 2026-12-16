@@ -1,12 +1,18 @@
-# Configurações entre dispositivos · 2.1.7
+# Configurações entre dispositivos · 2.1.8
 
-## Primeira sincronização
+## Usar o arquivo que já existe
 
-1. Depois de atualizar, abra uma Nova guia em cada instalação para migrar os dados anteriores do leitor Markdown. Evite abrir o mesmo capítulo em dois computadores durante a migração.
-2. No dispositivo de origem, crie um perfil em **Sincronização → Novo perfil → Google Drive ou Git → Configurações da extensão**. Escolha um arquivo exclusivo com extensão `.json`. No Git, confira também o repositório e a branch.
-3. Use uma senha de criptografia de 12 a 256 caracteres. Guarde-a em local seguro. No Git, o token de acesso ao repositório e a senha de criptografia têm funções diferentes.
-4. Confira a seleção de categorias. Clique em **Sincronizar**. Repita o cadastro no outro dispositivo com o mesmo destino e senha. Autorize a importação de alterações de limpeza e VPN apenas em dispositivos onde elas sejam apropriadas.
-5. A sincronização normal combina preferências compatíveis. Para substituir valores locais pelos do primeiro dispositivo, escolha **Receber uma vez** nas ações avançadas. Confira o sentido da transferência e as categorias antes de confirmar.
+1. Atualize a extensão para a versão 2.1.8 ou posterior em todos os dispositivos antes de sincronizar. Versões antigas ou outros editores podem descartar os metadados ao regravar o arquivo. Abra uma Nova guia em cada dispositivo para migrar os dados anteriores do leitor Markdown.
+2. No dispositivo de origem, abra as opções do perfil de favoritos ou abas em **Sincronização**. Na seção da pasta, ative **Sincronizar configurações neste arquivo**. Em um novo perfil, a mesma opção aparece junto à seleção do destino.
+3. Mantenha o arquivo atual. Em perfis existentes do Drive com senha de criptografia válida, a extensão pode reutilizá-la. Se surgir um campo de senha adicional, escolha uma senha de 12 a 256 caracteres para as configurações. Use a mesma senha nos demais dispositivos. O token Git continua exclusivo para acessar o repositório.
+4. Escolha as categorias, confira a gravação automática e clique em **Sincronizar**. No outro dispositivo, ative a opção no perfil correspondente e sincronize. Autorize a importação de mudanças de limpeza e VPN apenas onde forem apropriadas.
+5. A sincronização normal combina alterações compatíveis. **Enviar uma vez** e **Receber uma vez** também substituem os favoritos ou abas na direção escolhida. Confira o sentido da transferência antes de confirmar.
+
+O perfil conserva o destino, o formato, a pasta e o agendamento. O motor insere uma seção criptografada no final do XBEL ou HTML, junto aos metadados de ordenação e abertura privada. Favoritos ou abas e configurações usam a mesma gravação remota. Desativar essa opção mantém intacta a seção que já foi enviada. O histórico de configurações restaura somente as preferências selecionadas e pausa os agendamentos do perfil inteiro.
+
+## Perfis separados
+
+A opção **Novo perfil → Configurações da extensão** continua disponível para manter um arquivo JSON independente. Se já usava um perfil separado, sincronize primeiro os valores desejados e pause os agendamentos dele antes de ativar as mesmas categorias no arquivo de favoritos. A extensão não apaga nem importa automaticamente um arquivo `settings.json` anterior.
 
 A gravação automática das opções do perfil é local. O envio de configurações segue as opções de sincronização por alteração, inicialização e intervalo. Mudanças próximas são agrupadas por cerca de 2,5 segundos. **Sincronizar todos** agenda os perfis com alguma opção automática habilitada. Um perfil manual pode ser executado pelo próprio cartão. A opção de apenas notificar verifica as diferenças sem aplicá-las nas verificações automáticas.
 

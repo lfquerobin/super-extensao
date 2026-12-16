@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, abas e configurações, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão 2.1.7.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
+**Versão 2.1.8.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -99,7 +99,9 @@ As consultas são feitas enquanto o mapa estiver aberto e a guia estiver visíve
 
 ### Sincronização de configurações
 
-Abra uma Nova guia após a atualização para migrar as preferências e o progresso do leitor. Em **Sincronização → Novo perfil**, selecione Google Drive ou Git e **Configurações da extensão**. Use o mesmo arquivo `settings.json` e a mesma senha de criptografia nos dispositivos. Sincronize primeiro no computador que já tem suas preferências. Para levar a cópia ao segundo computador, confira as categorias e use **Receber uma vez** se desejar substituir os valores locais.
+Atualize a extensão nos dois dispositivos e abra uma Nova guia em cada um para migrar a leitura. Em **Sincronização → Perfis**, abra as opções do perfil de favoritos ou abas que você já usa. Ative **Sincronizar configurações neste arquivo** nos dois dispositivos. Confira as categorias e use a mesma senha de criptografia das configurações. Sincronize primeiro no computador com as preferências desejadas.
+
+O perfil conserva o arquivo, o destino e os agendamentos existentes. As configurações ficam em uma seção criptografada dentro do arquivo de favoritos ou abas. O perfil separado de configurações continua disponível para quem já usa `settings.json`. Evite sincronizar a mesma categoria em dois perfis.
 
 O perfil oferece 12 categorias. Imagens e VPN são opcionais e vêm desmarcadas. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [categorias, limites, conflitos e restauração](docs/sync-settings.md).
 

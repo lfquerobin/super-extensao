@@ -841,3 +841,69 @@ test('a local edit or cancellation during validation prevents an outdated bookma
     assert.deepEqual(d.calls, []);
   }
 });
+
+for (const type of ['google-drive','git','git-html']) {
+  test(type+' embeds settings in an existing bookmark file, preserves both layers and recovers after lost confirmation',async()=>{
+    const a=setup(root([bookmark('one','seed')]),null);
+    const b=setup(folder('receiver',''),null);
+    const git=type!=='google-drive';
+    const {parseHtml,serializeHtml}=require('../sync/engine/html.cjs');
+    const client=git?{...a.remote,...(type==='git-html'?{parse:parseHtml,serialize:serializeHtml}:{}),
+      async write(before,payload,name,id,record) {
+        await record('commit');
+        return a.remote.write(before,payload,name,id);
+      },async contains(){return false;}
+    }:a.remote;
+    const password='existing-drive-password';
+    const name=type==='git-html'?'team/favorites.html':'bookmarks.xbel';
+    const left=mapStorage({theme:'light','superBookmarkMap/private/one':true});
+    const right=mapStorage({});
+    const run=(d,extra={},dryRun=false)=>{
+      const local=d===a?left:right;
+      return d.run({client,dryRun,api:{storage:{local,sync:mapStorage()}},settingsStorage:local,
+        profile:{...d.args.profile,type:git?'git':type,bookmark_file:name,
+          ...(git?{url:'https://repo.test',branch:'main',password:'git-token',passphrase:password}:{password}),
+          includeSettings:true,settingsCategories:['appearance'],...extra}});
+    };
+    const read=()=>decode(a.remote.file.content,git?undefined:password,name);
+    await run(a,{includeSettings:false});
+    const original=a.remote.file.id;
+    assert.doesNotMatch(await read(),/SuperExtensao settings/);
+    const count=client.calls.length;
+    assert.equal((await run(a,{},true)).server,1);
+    assert.equal(client.calls.length,count);
+    a.d.edit(tree=>tree.children[0].title='changed');
+    await run(a);
+    assert.equal(client.calls.length,count+1);
+    assert.ok(client.calls.every(call=>call.name===name));
+    assert.equal(a.remote.file.id,original);
+    assert.match(await read(),/SuperExtensao bookmark-map v1/);
+    assert.match(await read(),/SuperExtensao settings v1/);
+    assert.doesNotMatch(await read(),/appearance|light|git-token/);
+    await assert.rejects(run(b,{passphrase:'wrong-encryption-password'}),/SyncDecryptionFailed/);
+    assert.equal(b.d.tree.children.length,0);
+    await run(b);
+    assert.equal(right.values.theme,'light');
+    assert.equal(b.d.tree.children[0].title,'changed');
+    assert.equal(right.values['superBookmarkMap/private/'+b.d.tree.children[0].id],true);
+    right.values.theme='system';
+    const write=client.write.bind(client);
+    client.write=async(...args)=>{await write(...args);throw Error('offline');};
+    await assert.rejects(run(b),/offline/);
+    client.write=write;
+    const n=client.calls.length;
+    await run(b);
+    assert.equal(client.calls.length,n);
+    await run(a);
+    assert.equal(left.values.theme,'system');
+    const {split}=require('../sync/engine/embedded.cjs');
+    const prior=split(await read()).content;
+    a.d.edit(tree=>tree.children[0].title='updated');
+    await run(a,{includeSettings:false});
+    assert.equal(split(await read()).content,prior);
+    await run(b);
+    assert.equal(b.d.tree.children[0].title,'updated');
+    assert.equal(right.values.theme,'system');
+    assert.ok(a.data.profile.embedded.backups.length);
+  });
+}

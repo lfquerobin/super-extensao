@@ -42,8 +42,8 @@ function profileStore(area) {
     return mutate(data=>{
       if (!Object.hasOwn(data,id)) throw Error("SyncProfileChanged");
       const next={...data[id],...changes};
-      if (next.localRoot==="settings") validateSettingsProfile(next,data[id]);
-      else if (data[id].localRoot==="settings") {
+      if (next.localRoot==="settings" || next.includeSettings) validateSettingsProfile(next,data[id]);
+      else if (data[id].localRoot==="settings" || data[id].includeSettings) {
         delete next.settingsCategories;
         delete next.settingsConsent;
       }
@@ -62,7 +62,7 @@ function profileStore(area) {
       // A previous attempt can have persisted even if its response was lost.
       if (!Object.hasOwn(all,id)) {
         const profile=normalize(fields);
-        if (profile.localRoot==="settings") validateSettingsProfile(profile,null,!!reserved);
+        if (profile.localRoot==="settings" || profile.includeSettings) validateSettingsProfile(profile,null,!!reserved);
         all[id]=profile;
       }
       return id;

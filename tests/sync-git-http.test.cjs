@@ -55,10 +55,10 @@ async function localRemote(t){
   return {url,git,dir};
 }
 
-function worker(url,initial) {
+function worker(url,initial,override={}) {
   const vm=require("node:vm");
   const profile={type:"git",localRoot:"settings",url,branch:"main",bookmark_file:"settings.json",
-    passphrase:"test-profile-only",settingsConsent:true,enabled:false};
+    passphrase:"test-profile-only",settingsConsent:true,enabled:false,...override};
   const local={...initial,"superSync:accounts":JSON.stringify({device:profile})};
   function area(data) {
     return {
@@ -80,7 +80,9 @@ function worker(url,initial) {
     storage:{local:area(local),sync:area({}),session:area({}),onChanged:{addListener(fn){changed=fn;}}},
     runtime:{onStartup:event,onMessage:{addListener(fn){receive=fn;}},async sendMessage(){}},
     permissions:{contains:async()=>true},
-    bookmarks:events,tabs:events,tabGroups:events,alarms:{onAlarm:event,get:async()=>true},
+    bookmarks:{...events,onCreated:event,onRemoved:event,onChanged:event,onMoved:event,
+      getSubTree:async()=>[{id:"1",title:"Work",children:[{id:"2",title:"Example",url:"https://example.test/"}]}]},
+    tabs:events,tabGroups:events,alarms:{onAlarm:event,get:async()=>true},
     notifications:{onClicked:event,clear:async()=>true,create:async()=>true}
   };
   const context=vm.createContext({indexedDB:new (require("fake-indexeddb").IDBFactory)(),chrome,crypto,console,fetch,Blob,Request,Response,Headers,
@@ -152,4 +154,33 @@ test("two isolated compiled workers exchange settings over Git smart HTTP and re
     assert.equal(b.local.popupHeight,520);
     const payload=JSON.parse(git("-C",dir,"show","main:settings.json"));
     assert.deepEqual(Object.keys(payload).sort(),["ciphertext","salt"]);
+  });
+
+test("compiled workers upgrade an existing Git profile with one file and one commit per edit",
+  {skip:!available,timeout:120000}, async t=>{
+    const {url,git,dir}=await localRemote(t);
+    const profile={localRoot:"1",bookmark_file:"favorites.xbel"};
+    const a=worker(url,{theme:"light"},profile);
+    const b=worker(url,{}, {...profile,includeSettings:true});
+    await a.sync();
+    const read=()=>git("-C",dir,"show","main:favorites.xbel");
+    const original=read();
+    assert.match(original,/example.test/);
+    const records=JSON.parse(a.local["superSync:accounts"]);
+    records.device.includeSettings=true;
+    a.local["superSync:accounts"]=JSON.stringify(records);
+    await a.sync();
+    assert.equal(read().split("<!-- SuperExtensao settings")[0].trimEnd(),original);
+    assert.equal(git("-C",dir,"rev-list","--count","main"),"2");
+    await b.sync();
+    assert.equal(b.local.theme,"light");
+    b.local.theme="system";
+    await b.sync();
+    await a.sync();
+    assert.equal(a.local.theme,"system");
+    assert.equal(git("-C",dir,"ls-tree","--name-only","main"),"favorites.xbel");
+    assert.equal(git("-C",dir,"rev-list","--count","main"),"3");
+    const history=await a.send("settingsHistory");
+    await a.send("restoreSettings",history[0].id);
+    assert.equal(a.local.theme,"light");
   });

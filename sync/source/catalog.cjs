@@ -1,5 +1,9 @@
 // Compact bilingual catalog for the profile screens and pending-change alerts.
 const messages = {
+  IncludeSettings:["Sincronizar configurações neste arquivo","Sync settings in this file"],
+  IncludeSettingsHelp:["Use a mesma opção e senha nos dois dispositivos. Atualize ambos antes de sincronizar. Desativar preserva os dados já enviados. As ações de envio e recebimento também afetam as categorias selecionadas.","Use the same option and password on both devices. Update both before syncing. Turning this off preserves uploaded data. Upload and download actions also affect the selected categories."],
+  IncludeSettingsKey:["Senha das configurações","Settings password"],
+  IncludeSettingsReuse:["O perfil usa a senha de criptografia do Google Drive para as configurações.","Settings use this profile’s Google Drive encryption password."],
   DescriptionSettingsTarget:["Escolha favoritos, abas ou configurações da extensão.","Choose bookmarks, tabs or extension settings."],
   LabelSyncSettings:["Configurações da extensão","Extension settings"],
   DescriptionSyncSettings:["Selecione ao menos uma categoria. As demais continuam como estão em cada dispositivo.","Select at least one category. Others stay unchanged on each device."],

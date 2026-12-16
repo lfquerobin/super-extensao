@@ -44,8 +44,11 @@
           <SyncTextField :value="branch" :label="t('LabelGitbranch')" @input="branch=$event"/>
           <OptionFileType v-if="!settings" :value="bookmark_file_type" @input="bookmark_file_type=$event" />
         </template>
-        <OptionPassphrase v-if="!git || settings" :required="settings" :value="passphrase" @input="passphrase=$event" />
-        <SettingsCategories v-if="settings" :value="settingsCategories" @input="settingsCategories=$event" v-model:consent="settingsConsent"/>
+        <SyncSwitch v-if="!settings" :label="t('IncludeSettings')" :input-value="includeSettings"
+          @change="includeSettings=$event; settingsConsent=false" />
+        <UiNote v-if="includeSettings">{{t("IncludeSettingsHelp")}}</UiNote>
+        <OptionPassphrase v-if="!git || settings || includeSettings" :required="settings || includeSettings" :value="passphrase" @input="passphrase=$event" />
+        <SettingsCategories v-if="settings || includeSettings" :value="settingsCategories" @input="settingsCategories=$event" v-model:consent="settingsConsent"/>
       </section>
       <section v-else-if="currentStep===4">
         <OptionAutoSync :value="enabled" @input="enabled=$event"/>
@@ -87,7 +90,7 @@ const defaultConnection=()=>({
 });
 const defaultDraft=()=>({
   adapter:"google-drive",label:"",currentStep:0,
-  settingsCategories:[...defaultCategories],settingsConsent:false,localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
+  includeSettings:false,settingsCategories:[...defaultCategories],settingsConsent:false,localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
   notifyOnly:false,notificationsEnabled:false,strategy:"default",nestedSync:true,...defaultConnection(),
 });
 const draftFields=Object.keys(defaultDraft());
@@ -127,7 +130,7 @@ export default {
   },
   computed:{
     consentScope(){
-      return this.settings?JSON.stringify([this.adapter,this.server,this.branch,this.bookmark_file,this.refreshToken,this.passphrase,this.password]):null;
+      return this.settings || this.includeSettings?JSON.stringify([this.adapter,this.server,this.branch,this.bookmark_file,this.refreshToken,this.passphrase,this.password]):null;
     },
     git(){return this.adapter==="git";},
     title(){return ["LabelChooseadapter","LabelAccountlabel",this.git?"LabelServersetup":"LabelGoogledrivesetup",
@@ -135,7 +138,7 @@ export default {
     nextLabel(){return this.currentStep===2 && !this.git?"LabelLogingoogle":this.currentStep===4?"UiCreate":"LabelContinue";},
     settings(){return this.localRoot==="settings";},
     fileRule(){return this.settings?value=>validSettingsFile(value,this.adapter):this.git?gitFile:driveFile;},
-    validTarget(){return !!this.localRoot && (!this.settings || validPassphrase(this.passphrase)) && this.fileRule(this.bookmark_file) && (!this.git || !!this.branch.trim());},
+    validTarget(){return !!this.localRoot && (!(this.settings || this.includeSettings) || validPassphrase(this.passphrase)) && this.fileRule(this.bookmark_file) && (!this.git || !!this.branch.trim());},
     ready(){
       if(this.currentStep===2) return !this.git || repositoryUrl(this.server);
       if(this.currentStep>=3) return this.validTarget;
@@ -160,6 +163,7 @@ export default {
       if ((root==="settings")!==this.settings) {
         this.bookmark_file=root==="settings"?"settings.json":"bookmarks.xbel";
         this.passphrase="";
+        this.includeSettings=false;
         this.settingsConsent=false;
         this.syncOnStartupEnabled=root==="settings";
       }
@@ -199,8 +203,9 @@ export default {
           "syncOnStartupEnabled","notifyOnly","notificationsEnabled","strategy","nestedSync"];
         const details=this.git?{url:this.server,password:this.password,branch:this.branch,bookmark_file_type:this.bookmark_file_type}
           :{password:this.passphrase,refreshToken:this.refreshToken,bookmark_file_type:"xbel"};
-        if (this.settings) {
-          details.bookmark_file_type="xbel";
+        if (this.settings || this.includeSettings) {
+          if (this.settings) details.bookmark_file_type="xbel";
+          else details.includeSettings=true;
           details.settingsCategories=[...this.settingsCategories];
           details.settingsConsent=this.settingsConsent;
           if(this.git) details.passphrase=this.passphrase;

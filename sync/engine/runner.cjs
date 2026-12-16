@@ -18,6 +18,7 @@ const {
   guard,
 } = require("./model.cjs");
 const local = require("./local.cjs");
+const embedded = require("./embedded.cjs");
 const mapSettings = require("./map-settings.cjs");
 const { normalizeRootTitles, protectRoot } = require("./root.cjs");
 const { decode, encode, fingerprint } = require("./crypto.cjs");
@@ -224,10 +225,12 @@ async function synchronizeCore({
     for (const value of Object.values(hints))
       if (Number.isSafeInteger(Number(value)))
         knownHigh = Math.max(knownHigh, Number(value));
+    const document = embedded.split(file.exists
+      ? await decode(file.content, encryptionPassword, profile.bookmark_file) : "");
     const remote = file.exists
       ? prepareRemote(
           mapSettings.parse(
-            await decode(file.content, encryptionPassword, profile.bookmark_file),
+            document.text,
             parse
           ),
           { ...state, highestId: knownHigh }
@@ -261,19 +264,21 @@ async function synchronizeCore({
     guard(remote, target, profile.failsafe !== false);
     const localChanges = changes(identified.local, target),
       remoteChanges = changes(originalRemote, target);
+    const preferences = await embedded.plan(api,profile,state,document.content,dryRun);
     if (dryRun)
       return {
-        local: localChanges.total,
-        server: remoteChanges.total,
+        local: localChanges.total + (preferences.stats?.local || 0),
+        server: remoteChanges.total + (preferences.stats?.server || 0),
         initial: !previous.tree,
       };
     bookmarks.validateTarget?.(target);
-    const serialized = mapSettings.append(serialize(target, identified.highestId), target);
+    const rewriteTree = !file.exists || remoteChanges.total > 0 || remote.assignedIds;
+    const serialized = embedded.append(rewriteTree
+      ? mapSettings.append(serialize(target, identified.highestId), target)
+      : document.text, preferences.content);
     // Persist generated IDs and encryption upgrades even if the semantic diff is empty.
     const needsRemote =
-      !file.exists ||
-      remoteChanges.total > 0 ||
-      remote.assignedIds ||
+      rewriteTree || preferences.upload ||
       Boolean(encryptionPassword && file.content.trimStart().startsWith("<?xml"));
     const payload = needsRemote
       ? await encode(serialized, encryptionPassword)
@@ -300,6 +305,7 @@ async function synchronizeCore({
       highestId: identified.highestId,
       mapping: identified.mapping,
       mapSettings: Boolean(settingsStorage),
+      preferences: preferences.step,
       expectedLocal: before,
       pending: null,
       strategy: profile.strategy || "default",
@@ -330,6 +336,7 @@ async function synchronizeCore({
       initial: false,
     };
   check();
+  if (journal === interrupted) await embedded.verifyResume(journal,profile,encryptionPassword);
   // A write may have committed before the worker stopped. Identify it by the
   // exact persisted payload and file ID, not by a retry that could duplicate it.
   const alreadyWritten =
@@ -350,6 +357,8 @@ async function synchronizeCore({
     if (journal.needsRemote) {
       try {
         await validate();
+        try { await embedded.verify(api, profile, journal.preferences, false); }
+        catch (error) { await save(null); throw error; }
         await client.write(
           file,
           journal.payload,
@@ -425,6 +434,18 @@ async function synchronizeCore({
   });
   if (changes(verified.local, journal.target).total)
     fail("SyncLocalTreeChanged");
+  // Bookmarks are verified. A concurrent settings edit must be replanned
+  // against the previous settings base, without replaying the bookmark writes.
+  let reload, preferencesError;
+  try {
+    reload = await embedded.finish(api,profile,state,journal.preferences,async () => {
+      check();
+      await validate();
+    });
+  } catch (error) {
+    if (!["SyncSettingsChanged","SyncSettingsConsent","SyncProfileChanged"].includes(error.code)) throw error;
+    preferencesError = error;
+  }
   state.tree = journal.target;
   state.mapping = journal.mapping;
   state.highestId = journal.highestId;
@@ -437,8 +458,9 @@ async function synchronizeCore({
   ].slice(-30);
   await validate();
   await storage.save(id, state);
+  if (preferencesError) throw preferencesError;
   await progress(1);
-  return { ...journal.stats, resumed: alreadyWritten };
+  return { ...journal.stats, resumed: alreadyWritten, ...(reload ? {reload:true} : {}) };
 }
 async function synchronize(input) {
   if (!supportsOwnEngine(input.profile) || (input.profile.localRoot === "settings" && !input.api)) fail("SyncUnsupportedProvider");

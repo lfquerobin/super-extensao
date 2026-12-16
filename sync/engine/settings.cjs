@@ -57,15 +57,16 @@ async function apply(api, before, target, check) {
 }
 async function restore({api,profile,id,storage,validate},entryId,scope) {
   const state = await storage.load(id);
-  const entry = state?.backups?.find(b=>b.id===entryId);
-  if (!entry || state.scope!==scope || profile.localRoot!=="settings") fail("SyncSettingsRecovery");
+  const history = profile.localRoot === "settings" ? state : state?.embedded;
+  const entry = history?.backups?.find(b=>b.id===entryId);
+  if (!entry || state.scope!==scope || (profile.localRoot!=="settings" && (!profile.includeSettings || state.journal))) fail("SyncSettingsRecovery");
   const target = validateData(pick(entry.data,selectCategories(profile.settingsCategories)));
   const keys = Object.keys(target);
   if (!keys.length) fail("SyncSettingsRecovery");
   const before = await read(api,keys);
   checkConsent(profile,before,target);
   await validate();
-  backup(state,before);
+  backup(history,before);
   await storage.save(id,state);
   const reload = await apply(api,before,target,validate);
   state.journal = null;
@@ -90,33 +91,9 @@ async function syncSettings({api,profile,id,client,storage,scope,signal,validate
   }
   const file = await client.read(name);
   if (state.fileId && file.id!==state.fileId) fail("SyncRemoteReplaced");
-  const remote = file.exists ? parse(await decode(file.content,password,name)) : {};
-  const before = await read(api,keys);
-  const direction = {overwrite:"push",slave:"pull",default:"sync"}[profile.strategy || "default"];
-  if (!direction || (direction==="pull" && !file.exists)) fail("SyncSettingsInvalid");
-  // Resume an accepted upload without overwriting a concurrent remote edit.
-  const pending = state.journal;
-  const resumed = pending && pending.digest === await fingerprint(file.content || "");
-  let merged;
-  if (resumed && direction==="sync") {
-    if (!equal(keys,pending.keys) || (!equal(before,pending.before) && !equal(before,pending.target)))
-      fail("SyncSettingsRecovery");
-    merged = remote;
-  } else {
-    if (pending?.applying && direction==="sync") fail("SyncSettingsRecovery");
-    merged = validateData(merge(state.base || {},before,remote,keys,direction));
-  }
-  const target = {...before,...pick(merged,keys)};
-  const stats = {
-    local:keys.filter(k=>!equal(before[k],target[k])).length,
-    server:keys.filter(k=>!equal(remote[k],merged[k])).length,
-    initial:!state.base
-  };
+  const plan = await prepare({api,keys,file,password,name,profile,state,dryRun});
+  const {stats,upload,resumed,before,target,payload,merged} = plan;
   if (dryRun) return stats;
-  checkConsent(profile,before,target);
-  const upload = direction!=="pull" && (!file.exists || !equal(remote,merged));
-  const payload = upload ? await encode(JSON.stringify({format:"super-settings",version:1,data:merged}),password) : file.content;
-  if (new TextEncoder().encode(payload).length > LIMITS.bytes) fail("SyncFileTooLarge");
   const fileId = file.exists ? file.id : await client.generateId();
   await check();
   if (stats.local || upload) {
@@ -141,4 +118,34 @@ async function syncSettings({api,profile,id,client,storage,scope,signal,validate
   await storage.save(id,state);
   return {...stats,reload};
 }
-module.exports = {syncSettings,restore,matches,read,parse};
+async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
+  const remote = file.exists ? parse(await decode(file.content,password,name)) : {};
+  const before = await read(api,keys);
+  const direction = {overwrite:"push",slave:"pull",default:"sync"}[profile.strategy || "default"];
+  if (!direction || (direction==="pull" && !file.exists)) fail("SyncSettingsInvalid");
+  // Resume an accepted upload without overwriting a concurrent remote edit.
+  const pending = state.journal;
+  const resumed = pending && pending.digest === await fingerprint(file.content || "");
+  let merged;
+  if (resumed && direction==="sync") {
+    if (!equal(keys,pending.keys) || (!equal(before,pending.before) && !equal(before,pending.target)))
+      fail("SyncSettingsRecovery");
+    merged = remote;
+  } else {
+    if (pending?.applying && direction==="sync") fail("SyncSettingsRecovery");
+    merged = validateData(merge(state.base || {},before,remote,keys,direction));
+  }
+  const target = {...before,...pick(merged,keys)};
+  const stats = {
+    local:keys.filter(k=>!equal(before[k],target[k])).length,
+    server:keys.filter(k=>!equal(remote[k],merged[k])).length,
+    initial:!state.base
+  };
+  if (dryRun) return {stats};
+  checkConsent(profile,before,target);
+  const upload = direction!=="pull" && (!file.exists || !equal(remote,merged));
+  const payload = upload ? await encode(JSON.stringify({format:"super-settings",version:1,data:merged}),password) : file.content;
+  if (new TextEncoder().encode(payload).length > LIMITS.bytes) fail("SyncFileTooLarge");
+  return {stats,upload,resumed,before,target,payload,merged};
+}
+module.exports = {syncSettings,restore,matches,read,parse,prepare,apply,backup,checkConsent};
