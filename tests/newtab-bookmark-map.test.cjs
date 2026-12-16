@@ -270,7 +270,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(githubButton.textContent, "");
     assert.ok(githubButton.querySelector('[data-icon="github"]'));
     assert.ok(githubButton.getAttribute("aria-label"));
-    const openLibrary = () => act(async () => query(".bm-library-trigger button:last-child").click());
+    const openLibrary = () => act(async () => query('.bm-dialog button[aria-label="GitHub library"]').click());
     const openRepo = async (repo, token) => {
       await openLibrary();
       await act(async () => {
@@ -281,6 +281,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       query(".gh-shelf input[type=password]").value = token;
       await act(async () => Simulate.submit(query(".gh-shelf form")));
       assert.equal(query(".gh-library"), null);
+      assert.equal(doc.querySelectorAll(".bm-library-trigger button").length, 1);
+      const back = query(".bm-library-trigger .bm-icon-button");
+      assert.equal(back.textContent, "");
+      assert.equal(back.getAttribute("aria-label"), "Back to map");
+      assert.ok(back.querySelector('[data-icon="arrow-left"]'));
+      assert.ok(query('.bm-header-actions button[aria-label="GitHub library"]'));
       assert.equal(query(".bm-origin button").textContent, repo.includes("public") ? "user/public" : "user/book");
       const folder = query('[data-bookmark-id="repo/Arc"]');
       if (folder.getAttribute("aria-expanded") !== "true") await act(async () => folder.click());
@@ -341,7 +347,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await openRepo("user/public", "");
     assert.match(query(".gh-reader footer").textContent, /Offline/);
     await backToMap();
-    await act(async () => query(".bm-library-trigger button:first-of-type").click());
+    await act(async () => query(".bm-library-trigger button").click());
+    assert.ok(query('.bm-library-trigger [data-icon="github"]'));
+    assert.equal(query('.bm-header-actions button[aria-label="GitHub library"]'), null);
     assert.ok(query('[data-bookmark-id="0"]'));
     assert.equal(query(".gh-library"), null);
     assert.equal(query(".bm-dialog").open, true);

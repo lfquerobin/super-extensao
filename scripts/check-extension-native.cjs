@@ -24,11 +24,18 @@ async function checkReaderPreferences(page) {
   });
   await page.reload();
   await page.locator(".bm-search input").press("Escape");
-  await page.locator(".bm-library-trigger button:last-child").click();
+  const corner = page.locator(".bm-library-trigger button");
+  const githubBox = await corner.boundingBox();
+  await corner.click();
   const repo = page.locator(".gh-shelf input").first();
   await repo.fill("example/book");
   await repo.press("Enter");
-  await page.locator('.bm-link[data-bookmark-id="repo/chapter.md"]').click();
+  const chapter = page.locator('.bm-link[data-bookmark-id="repo/chapter.md"]');
+  await chapter.waitFor();
+  assert.equal(await corner.count(), 1);
+  assert.equal(await corner.textContent(), "");
+  assert.deepEqual(await corner.boundingBox(), githubBox);
+  await chapter.click();
   await page.locator(".gh-reader article h1").waitFor();
   const panel = page.locator(".gh-options");
   const toggle = page.locator(".gh-reader header button[aria-expanded]");
@@ -63,6 +70,12 @@ async function checkReaderPreferences(page) {
   await page.setViewportSize({width:1280,height:720});
   await paper.click({position:{x:20,y:60}});
   await panel.waitFor({state:"hidden"});
+  await page.locator(".gh-reader header button").first().click();
+  await chapter.waitFor();
+  await corner.click();
+  await page.locator('.bm-library-trigger button[aria-haspopup="dialog"]').waitFor();
+  assert.deepEqual(await corner.boundingBox(), githubBox);
+  console.log("PASS single back arrow and GitHub button at identical coordinates");
   console.log("PASS floating reader preferences, autosave, Escape, narrow layouts, reset and outside click");
 }
 

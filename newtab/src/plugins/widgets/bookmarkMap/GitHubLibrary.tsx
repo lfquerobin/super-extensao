@@ -41,7 +41,7 @@ function useLibraryStorage() {
     <small role="status">{status && t("Saved locally")}</small> };
 }
 
-type RepositoryView = { tree: ReturnType<typeof repositoryTree>; select(path: string): void; exit(): void };
+type RepositoryView = { libraryButton: React.ReactNode; tree: ReturnType<typeof repositoryTree>; select(path: string): void; exit(): void };
 
 export default function GitHubLibrary({ active, children }: {
   active: boolean; children(view?: RepositoryView): React.ReactNode;
@@ -123,18 +123,19 @@ export default function GitHubLibrary({ active, children }: {
   const last = book && read(book.repo + ":last", "");
   const visible = list.filter(item => (!onlyStars || favorites.includes(item.path)) &&
     item.path.toLowerCase().includes(filter.trim().toLowerCase()));
+  const libraryButton = <UiButton className="bm-icon-button ui-button-secondary" aria-haspopup="dialog"
+    aria-label={t("GitHub library")} onClick={() => setOpen(true)}
+    title={(book?.repo || t("GitHub library")) + (book?.offline ? " · Offline" : "")}>
+    <Icon name="github" size={17} />
+  </UiButton>;
   return <>
-    {children(tree && active ? { tree, select, exit } : undefined)}
+    {children(tree && active ? { tree, select, exit, libraryButton } : undefined)}
     {active && <div className="bm-library-trigger">
       {!showing && notice}
-      {book && <UiButton className="ui-button-secondary ui-button-compact" onClick={exit}>
-        <Icon name="arrow-left" size={15} /> {t("Bookmark map")}
-      </UiButton>}
-      <UiButton className="bm-icon-button ui-button-secondary" aria-haspopup="dialog"
-        aria-label={t("GitHub library")} onClick={() => setOpen(true)}
-        title={(book?.repo || t("GitHub library")) + (book?.offline ? " · Offline" : "")}>
-        <Icon name="github" size={17} />
-      </UiButton>
+      {book ? <UiButton className="bm-icon-button ui-button-secondary" onClick={exit}
+        aria-label={t("Back to map")} title={t("Back to map")}>
+        <Icon name="arrow-left" size={17} />
+      </UiButton> : libraryButton}
     </div>}
     {showing && createPortal(<dialog ref={modal} className="gh-library" data-reading={!!path}
     aria-label={t("GitHub library")}>

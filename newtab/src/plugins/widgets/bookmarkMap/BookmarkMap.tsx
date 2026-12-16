@@ -1827,27 +1827,29 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       )}
       {createPortal(
         <dialog id={id} className="bm-dialog" data-opening={opening} ref={dialog} aria-label={t("Bookmark map")}>
-          <BookmarkMapHeader active={active} dialog={dialog} mapSettingsOpen={mapSettingsOpen}
-            mapSettingsButton={mapSettingsButton} onOpenChange={setMapSettingsOpen} close={close}
-            sensitivity={{
-              value: pointerSensitivity, loadError: sensitivityLoadError, control: sensitivityWriter,
-              retryLoad: () => { setSensitivityLoadError(false); setSensitivityLoadAttempt(attempt => attempt + 1); },
-              set: value => { setPointerSensitivityDraft(value); void sensitivityWriter.writer.set(value); },
-            }}
-            appearanceSettings={{
-              appearance, update: updateAppearance, blur: blurWriter, opacity: opacityWriter, widgets: widgetsWriter,
-              loadError: appearanceLoadError,
-              retryLoad: () => { setAppearanceLoadError(false); setAppearanceLoadAttempt(attempt => attempt + 1); },
-            }}
-            spotify={spotify} />
           <GitHubLibrary active={active}>{view => {
             const snapshot = view?.tree ?? data;
-            return snapshot && <BookmarkGraph key={view?.tree.root.title ?? "bookmarks"} data={snapshot}
-            readChapter={view?.select} dialog={dialog.current} active={active} close={view?.exit ?? close} reload={reload}
-            loadFailed={!view && failed} isCurrent={view ? value => value === snapshot : isCurrent}
-            faviconRevision={faviconRevision} initialSearchOpen={!view && opening === "automatic"}
-            pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings} onSpotifyArtwork={setSpotifyArtwork}
-            openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />;
+            return <>
+              <BookmarkMapHeader libraryButton={view?.libraryButton} active={active} dialog={dialog} mapSettingsOpen={mapSettingsOpen}
+                mapSettingsButton={mapSettingsButton} onOpenChange={setMapSettingsOpen} close={close}
+                sensitivity={{
+                  value: pointerSensitivity, loadError: sensitivityLoadError, control: sensitivityWriter,
+                  retryLoad: () => { setSensitivityLoadError(false); setSensitivityLoadAttempt(attempt => attempt + 1); },
+                  set: value => { setPointerSensitivityDraft(value); void sensitivityWriter.writer.set(value); },
+                }}
+                appearanceSettings={{
+                  appearance, update: updateAppearance, blur: blurWriter, opacity: opacityWriter, widgets: widgetsWriter,
+                  loadError: appearanceLoadError,
+                  retryLoad: () => { setAppearanceLoadError(false); setAppearanceLoadAttempt(attempt => attempt + 1); },
+                }}
+                spotify={spotify} />
+              {snapshot && <BookmarkGraph key={view?.tree.root.title ?? "bookmarks"} data={snapshot}
+                readChapter={view?.select} dialog={dialog.current} active={active} close={view?.exit ?? close} reload={reload}
+                loadFailed={!view && failed} isCurrent={view ? value => value === snapshot : isCurrent}
+                faviconRevision={faviconRevision} initialSearchOpen={!view && opening === "automatic"}
+                pointerSensitivity={pointerSensitivity ?? defaultPointerSensitivity} spotify={spotify.settings} onSpotifyArtwork={setSpotifyArtwork}
+                openMapSettings={() => { setMapSettingsOpen(true); mapSettingsButton.current?.focus({ preventScroll: true }); }} />}
+            </>;
           }}</GitHubLibrary>
           {failed && <UiAsyncState className="bm-notice" kind="error" text={t("Could not load bookmarks.")}
             retry={t("Try again")} onRetry={reload} />}

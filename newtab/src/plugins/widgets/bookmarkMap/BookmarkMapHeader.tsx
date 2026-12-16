@@ -43,9 +43,10 @@ function MapAppearanceSettings({ appearance, update, blur, opacity, widgets, loa
   </section>;
 }
 
-export function BookmarkMapHeader({ active, dialog, mapSettingsOpen, mapSettingsButton, onOpenChange, close,
+export function BookmarkMapHeader({ active, libraryButton, dialog, mapSettingsOpen, mapSettingsButton, onOpenChange, close,
   sensitivity, appearanceSettings, spotify }: {
   active: boolean;
+  libraryButton?: React.ReactNode;
   dialog: React.RefObject<HTMLDialogElement>;
   mapSettingsOpen: boolean;
   mapSettingsButton: React.RefObject<HTMLButtonElement>;
@@ -88,6 +89,7 @@ export function BookmarkMapHeader({ active, dialog, mapSettingsOpen, mapSettings
     <header className="bm-header">
       <UiTitle><Icon name="star" size={17} />{t("Bookmark map")}</UiTitle>
       <div className="bm-header-actions">
+        {libraryButton}
         <div className="bm-map-settings" ref={mapSettings}>
           <UiButton className="bm-icon-button ui-button-secondary" ref={mapSettingsButton}
             aria-label={t("Bookmark map settings")} title={t("Bookmark map settings")}
