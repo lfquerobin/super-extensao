@@ -299,6 +299,20 @@ async function main() {
   }
   assert.equal(await cards.count(), 0);
   console.log("PASS 16 widget panels, position changes, reload, removal and 5 backgrounds offline");
+  const editor = reopened.locator('dialog.Settings');
+  const opener = reopened.locator('.Overlay [aria-label="Customize new tab"]');
+  await reopened.keyboard.press("Escape");
+  await editor.waitFor({state:"detached"});
+  assert.ok(await opener.evaluate(el => el === document.activeElement));
+  await opener.click();
+  await editor.waitFor();
+  await editor.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
+  await reopened.keyboard.press("Escape");
+  await reopened.keyboard.press("s");
+  await reopened.locator('dialog.Settings[open]').waitFor();
+  await editor.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
+  assert.ok(await editor.evaluate(el => el.open && el.contains(document.activeElement)));
+  console.log("PASS editor Escape, focus restoration and immediate reopen");
   console.log("BROWSER", browser.browser().version());
   assert.deepEqual(errors, []);
 }

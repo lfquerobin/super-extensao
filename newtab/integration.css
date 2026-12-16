@@ -35,14 +35,17 @@ html,body {background:var(--bg);}
   background: var(--newtab-controls-background);
   backdrop-filter: blur(var(--newtab-controls-blur));
   box-shadow: var(--shadow);
-  transition: background-color .15s ease-out, border-color .15s ease-out;
+  transition: var(--motion-colors);
 }
 .Overlay:is(:hover, :focus-within), #super-settings:is(:hover, :focus-visible),
 .bm-trigger:is(:hover, :focus-visible) {
   background: var(--newtab-controls-hover-background);
   border-color: var(--control-border);
 }
-#super-settings:active, .bm-trigger:active { background: var(--pressed-bg); }
+#super-settings:active, .bm-trigger:active {
+  background: var(--pressed-bg);
+  transition-duration: var(--motion-press);
+}
 #super-settings img { display: block; }
 @media (max-width: 600px) {
   #super-settings span { display: none; }
@@ -59,6 +62,13 @@ html,body {background:var(--bg);}
     background: ButtonText;
     mask: url("../icons/super-icon.svg") center / contain no-repeat;
   }
+}
+
+.Overlay .overlay-loading svg {
+  animation: ui-loading-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ui-loading-pulse {
+  50% { opacity: .65; scale: .9; }
 }
 
 /* Keep credits on their own background without covering the full bottom edge. */
@@ -85,7 +95,7 @@ html,body {background:var(--bg);}
 /* Scope project styling to the configuration panel, preserving widget and
    background customization on the dashboard itself. */
 .Settings {--se-bg:var(--bg);--se-surface:var(--surface);--se-raised:var(--raised);--se-text:var(--text);--se-muted:var(--muted);--se-line:var(--line);--se-accent:var(--accent);--se-accent-bg:var(--accent-bg);color:var(--se-text);font:var(--font-body)/var(--leading-body) var(--ui-font);}
-dialog.Settings {box-sizing:border-box;position:fixed;inset:12px auto 12px 12px;margin:0;width:min(460px,calc(100vw - 24px));max-width:none;height:calc(100dvh - 24px);max-height:none;padding:0;background:var(--se-bg);border:1px solid var(--se-line);border-radius:var(--dialog-radius);box-shadow:var(--shadow-dialog);color-scheme:inherit;overflow:hidden;}
+dialog.Settings {--dialog-offset:-10px 0;box-sizing:border-box;position:fixed;inset:12px auto 12px 12px;margin:0;width:min(460px,calc(100vw - 24px));max-width:none;height:calc(100dvh - 24px);max-height:none;padding:0;background:var(--se-bg);border:1px solid var(--se-line);border-radius:var(--dialog-radius);box-shadow:var(--shadow-dialog);color-scheme:inherit;overflow:hidden;}
 dialog.Settings::backdrop {background:var(--scrim);backdrop-filter:blur(4px);}
 .Settings .plane {height:100%;padding:20px;}
 .Settings .editor-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-5);padding:var(--space-1) 0 20px;border-bottom:1px solid var(--se-line);}

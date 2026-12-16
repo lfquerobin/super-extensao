@@ -14,9 +14,14 @@ import TimeZoneInput from "../shared/timeZone/TimeZoneInput";
 import { Icon, IconButton } from "../shared";
 const confirm = (message: string) => confirmAction(document, message);
 export default function SettingsAdapter() {
-  const { toggleSettings, pushLoader, popLoader } = React.useContext(UiContext);
+  const { settings, toggleSettings, pushLoader, popLoader } = React.useContext(UiContext);
+  // Only keep the editor mounted while its native dialog is entering or leaving.
+  const [retained, retain] = React.useState(false);
+  React.useLayoutEffect(() => { if (settings) retain(true); }, [settings]);
+  if (!settings && !retained) return null;
   return (
     <Editor
+      dialog={{ active: settings, onExited: () => retain(false) }}
       db={db}
       cache={cache}
       catalog={catalog}

@@ -1,5 +1,13 @@
 /* Shared UI primitives. Opt in with ui-* classes; focus geometry is global. */
 :root {
+  /* Motion belongs to the extension, including when Windows disables animations. */
+  --motion-press: 80ms;
+  --motion-control: 150ms;
+  --motion-enter: 180ms;
+  --motion-exit: 120ms;
+  --motion-ease: cubic-bezier(.2, 0, 0, 1);
+  --motion-colors: background-color var(--motion-control) ease-out,
+    color var(--motion-control) ease-out, border-color var(--motion-control) ease-out;
   --focus-width: 2px;
   --space-1: 4px;
   --space-2: 8px;
@@ -395,6 +403,8 @@
   height: 13px;
   top: 3px;
   left: 3px;
+  transform: translateX(0);
+  transition: transform var(--motion-control) var(--motion-ease);
   border-radius: 50%;
   background: var(--bg);
 }
@@ -402,16 +412,31 @@
   background: var(--accent);
 }
 .ui-switch:checked::before {
-  left: 16px;
+  transform: translateX(13px);
 }
 :is(.ui-switch, .ui-control, .ui-select, .ui-button, .ui-tab, .ui-color, .ui-range, .ui-checkbox, .ui-radio, .ui-file):is(:disabled, [aria-disabled="true"]) {
   opacity: var(--disabled-opacity);
   cursor: default;
 }
-.ui-button,
-.ui-switch {
-  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+/* Keep target geometry and keyboard outlines stable through a press. */
+.ui-button, .ui-switch, .ui-tab, .ui-submenu .tab, .ui-control, .ui-search,
+.ui-color, .ui-inline-status, .ui-steps > li > span {
+  transition: var(--motion-colors);
 }
+.ui-button :is(svg, .ui-icon, .brand-mark) {
+  transition: scale var(--motion-control) var(--motion-ease);
+}
+:is(.ui-button, .ui-tab, .ui-submenu .tab):where(:not(:disabled, [aria-disabled="true"])):active {
+  transition-duration: var(--motion-press);
+}
+.ui-button:where(:not(:disabled, [aria-disabled="true"])):active :is(svg, .ui-icon, .brand-mark) {
+  scale: .9;
+  transition-duration: var(--motion-press);
+}
+.ui-switch:enabled:hover {
+  background-color: color-mix(in srgb, var(--control-border), var(--interactive) 35%);
+}
+.ui-switch:enabled:checked:hover { background-color: var(--interactive); }
 .ui-scroll-panel {
   min-width: 0;
   overflow-x: hidden;
@@ -536,6 +561,35 @@ select:not([multiple]):not([size]) {
 .ui-bookmark-importer .ui-check { margin-top: 10px; }
 .ui-async-state { margin: var(--space-3) 0; }
 .ui-async-state > p { margin: 0; }
+/* Reserve the spinner immediately, but don't flash it on quick saves. */
+.ui-async-state[aria-busy="true"]:not(:has(.ui-progress)) > p:first-child::before,
+.ui-button[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  vertical-align: -.12em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+  animation: ui-busy .8s linear var(--motion-enter) infinite;
+}
+.ui-async-state[aria-busy="true"] > p:first-child::before { margin-inline-end: var(--field-gap); }
+@keyframes ui-busy {
+  from { opacity: 1; transform: rotate(0); }
+  to { opacity: 1; transform: rotate(1turn); }
+}
+.ui-async-state[data-state="success"],
+.ui-async-state[data-state="error"],
+.ui-async-state[data-state="warning"] {
+  animation: ui-feedback var(--motion-enter) var(--motion-ease);
+}
+@keyframes ui-feedback {
+  from { opacity: .7; translate: 0 2px; }
+  to { opacity: 1; translate: 0 0; }
+}
 .ui-async-state > p + p, .ui-async-state > button { margin-top: var(--space-2); }
 
 .ui-confirmation {
@@ -556,15 +610,71 @@ select:not([multiple]):not([size]) {
 }
 .ui-modal::backdrop {background: var(--scrim);}
 .ui-modal:not([open]), .ui-wizard-step[hidden] {display: none !important;}
+/* Closing a persistent native dialog releases focus before its visual exit. */
+@supports (overlay: auto) and (transition-behavior: allow-discrete) {
+  dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library) {
+    --dialog-duration: var(--motion-exit);
+    opacity: 0;
+    translate: var(--dialog-offset, 0 4px);
+    transition: opacity var(--dialog-duration) ease-out, translate var(--dialog-duration) var(--motion-ease),
+      display var(--dialog-duration) allow-discrete, overlay var(--dialog-duration) allow-discrete;
+  }
+  dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library):not([open]) {
+    pointer-events: none;
+    interactivity: inert;
+  }
+  dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library)[open] {
+    --dialog-duration: var(--motion-enter);
+    opacity: 1;
+    translate: none;
+  }
+  dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library)::backdrop {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-exit) ease-out, display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete;
+  }
+  dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library)[open]::backdrop {
+    opacity: 1;
+    pointer-events: auto;
+    transition-duration: var(--motion-enter);
+  }
+  @starting-style {
+    dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library)[open] {
+      opacity: 0;
+      translate: var(--dialog-offset, 0 4px);
+    }
+    dialog:is(.ui-modal, .ui-confirmation, .Settings, .gh-library)[open]::backdrop { opacity: 0; }
+  }
+}
 .ui-modal > .ui-actions {margin-bottom: var(--space-3);}
 .ui-progress {display: block; width: 100%; height: 6px; margin-top: var(--space-3); border: 0; border-radius: var(--control-radius); accent-color: var(--accent); overflow: hidden;}
 .ui-progress::-webkit-progress-bar {background: var(--line);}
 .ui-progress::-webkit-progress-value {background: var(--accent);}
 .ui-progress::-moz-progress-bar {background: var(--accent);}
-.ui-progress:indeterminate {background: linear-gradient(90deg, var(--line), var(--accent), var(--line));}
+/* Indeterminate progress never animates a known percentage. */
+.ui-progress:indeterminate {
+  appearance: none;
+  background: linear-gradient(90deg, var(--line) 30%, var(--interactive) 50%, var(--line) 70%) 100% 0 / 300% 100%;
+  animation: ui-progress-sweep 1.25s ease-in-out infinite;
+}
+.ui-progress:indeterminate::-webkit-progress-bar { background: transparent; }
+@keyframes ui-progress-sweep {
+  from { background-position-x: 100%; }
+  to { background-position-x: 0%; }
+}
+@media (forced-colors: active) {
+  .ui-progress:indeterminate { appearance: auto; animation: none; }
+}
 .ui-disclosure {min-width: 0; border-top: 1px solid var(--line); padding: var(--space-3) 0;}
 .ui-disclosure > summary {cursor: pointer; color: var(--accent); font: var(--weight-action) var(--font-control)/var(--leading-body) var(--ui-font); overflow-wrap: anywhere;}
 .ui-disclosure-body {margin-top: var(--space-3);}
+.ui-disclosure > summary, .ui-folder-tree summary { transition: color var(--motion-control) ease-out; }
+:is(.ui-disclosure, .ui-folder-tree) summary:hover { color: var(--interactive); }
+.ui-disclosure[open] > .ui-disclosure-body, .ui-wizard-step:not([hidden]) {
+  animation: ui-reveal var(--motion-enter) var(--motion-ease);
+}
+@keyframes ui-reveal { from { opacity: 0; } to { opacity: 1; } }
 .ui-editor-heading {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);}
 .ui-editor-heading > h4 {margin: 0; min-width: 0; flex: 1; overflow-wrap: anywhere;}
 .ui-editor-heading > .ui-actions {flex-shrink: 0;}

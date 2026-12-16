@@ -9,9 +9,10 @@ import { dashboardStore } from "../engine/dashboard";
 import { PluginApi, PluginProvider, useValue } from "../dashboard/Dashboard";
 import { AsyncState } from "../../ui/async-state";
 
+type DialogVisibility = { active: boolean; onExited(): void };
 type Control<P> = React.ComponentType<P & { as?: string }>;
 export interface EditorUi {
-  UiDialog: React.ComponentType<React.DialogHTMLAttributes<HTMLDialogElement> & { onDismiss(): void }>;
+  UiDialog: React.ComponentType<React.DialogHTMLAttributes<HTMLDialogElement> & Partial<DialogVisibility> & { onDismiss(): void }>;
   UiInput: Control<React.InputHTMLAttributes<HTMLInputElement>>;
   UiSelect: Control<React.SelectHTMLAttributes<HTMLSelectElement>>;
   UiButton: Control<React.ButtonHTMLAttributes<HTMLButtonElement>>;
@@ -42,6 +43,7 @@ export interface EditorServices {
   catalog: Catalog<PluginBinding>;
   t(text: string): string;
   ui: EditorUi;
+  dialog?: DialogVisibility;
   toggleSettings(): void;
   pushLoader(): void;
   popLoader(): void;

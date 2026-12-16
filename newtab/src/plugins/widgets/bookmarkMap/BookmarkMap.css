@@ -35,7 +35,7 @@ body { --bm-artwork-fade: .65s; }
   opacity: 0;
   background: color-mix(in srgb, var(--bg) var(--bm-background-opacity, 71%), transparent);
   backdrop-filter: blur(var(--bm-background-blur, 6px));
-  transition: opacity .19s ease;
+  transition: opacity var(--motion-enter) ease;
 }
 .bm-background-effects[data-active="true"] { opacity: 1; }
 .Dashboard > .Background { transition: transform .3s ease-out; }
@@ -51,14 +51,15 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   grid-template-rows: auto minmax(0, 1fr);
 }
 .bm-dialog[open][data-opening="manual"] {
-  animation: bm-appear .19s ease both;
+  animation: bm-appear var(--motion-enter) ease both;
 }
 @keyframes bm-appear { from { opacity: 0; } to { opacity: 1; } }
 
 @supports (overlay: auto) and (transition-behavior: allow-discrete) {
   .bm-dialog {
     opacity: 0;
-    transition: opacity .19s ease, display .19s allow-discrete, overlay .19s allow-discrete;
+    transition: opacity var(--motion-enter) ease, display var(--motion-enter) allow-discrete,
+      overlay var(--motion-enter) allow-discrete;
   }
   .bm-dialog[open] { opacity: 1; }
   .bm-dialog:not([open]) { pointer-events: none; }
@@ -128,6 +129,10 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   background: var(--surface);
 }
 .bm-settings-panel[hidden] { display: none; }
+.bm-settings-panel:not([hidden]), .bm-search-panel, .bm-editor.ui-card:not([hidden]) {
+  animation: ui-reveal var(--motion-enter) var(--motion-ease);
+}
+.bm-search-panel li, .bm-node-tools > :is(label, button) { transition: var(--motion-colors); }
 .bm-sensitivity-field.ui-field {
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -209,7 +214,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   background: color-mix(in srgb, var(--bg) 25%, transparent);
   opacity: var(--bm-scrim-opacity, 0);
   pointer-events: none;
-  transition: opacity .16s ease;
+  transition: opacity var(--motion-control) ease;
 }
 .bm-world:has(.bm-point[data-hovered], .bm-point :focus-visible, .bm-point[data-menu-open], .bm-point[data-drop], .bm-origin[data-drop]) {
   --bm-scrim-opacity: 1;
@@ -340,7 +345,9 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  transition: opacity .16s ease, transform .16s ease;
+  transition: opacity var(--motion-exit) ease-out, transform var(--motion-exit) ease-out,
+    visibility var(--motion-exit);
+  interactivity: inert;
 }
 .bm-node-tools::before {
   content: "";
@@ -367,6 +374,8 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
+  interactivity: auto;
+  transition-duration: var(--motion-control), var(--motion-control), 0s;
 }
 .bm-point:is([data-hovered], :has(:focus-visible)):not([data-link-menu-closed]) .bm-link-tools { transform: translate(0, -50%); }
 .bm-node-tools label, .bm-node-tools > button {
@@ -391,8 +400,8 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-folder-tools > button > i { display: grid; place-items: center; }
 .bm-node-tools label:has(input:disabled) { cursor: default; }
 .bm-node-tools label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.bm-switch { position: relative; height: 10px; border: 1px solid var(--muted); border-radius: 8px; pointer-events: none; }
-.bm-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.bm-switch { transition: var(--motion-colors); position: relative; height: 10px; border: 1px solid var(--muted); border-radius: 8px; pointer-events: none; }
+.bm-switch::after { transition: transform var(--motion-control) var(--motion-ease), background-color var(--motion-control); content: ""; position: absolute; top: 2px; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 .bm-node-tools input:checked + .bm-switch { border-color: var(--accent); background: var(--accent-bg); }
 .bm-node-tools input:checked + .bm-switch::after { transform: translateX(7px); background: var(--accent); }
 .bm-folder-tools input:checked + .bm-switch::after { transform: translateX(5px); }

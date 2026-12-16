@@ -1,4 +1,21 @@
-# Componentes da interface — 1.10.0
+# Componentes da interface — 1.12.0
+
+## Ciclo 03 · Microinterações
+
+| Ação | Variável | Duração |
+| --- | --- | --- |
+| Pressionar | `--motion-press` | 80 ms |
+| Passar o mouse ou alternar um interruptor | `--motion-control` | 150 ms |
+| Abrir painéis e apresentar avisos | `--motion-enter` | 180 ms |
+| Fechar diálogos persistentes e menus | `--motion-exit` | 120 ms |
+
+Aplique `--motion-colors` nos controles. Preserve o contorno de teclado imediato e a área de clique. Um botão com ícone reduz apenas o desenho ao ser pressionado. O indicador do interruptor percorre 13 px por transformação. A preferência de movimento do Windows não altera esses tempos.
+
+O estado de carregamento usa `aria-busy`. Sem barra de progresso, o indicador aparece após 180 ms para evitar um flash em gravações rápidas. Com progresso desconhecido, a faixa percorre a barra. Com valor conhecido, o indicador acompanha o valor fornecido. Sucesso, aviso e erro usam os estados de persistência já existentes.
+
+Ao fechar o editor da Nova guia, `UiDialog` libera o foco e aguarda apenas a transição de opacidade para desmontar o conteúdo. A reabertura cancela essa espera. Sem transição disponível a remoção é imediata. Confirmações descartáveis mantêm a remoção imediata ao confirmar ou cancelar. A câmera, a rolagem do leitor e as trocas de fundo conservam seus tempos próprios.
+
+Os testes em `scripts/check-motion-native.cjs` exercitam os dois modos de movimento. O teste do editor em `scripts/check-newtab-native.cjs` verifica Escape, retorno do foco e reabertura. O teste unitário em `tests/newtab-editor.test.cjs` controla a ordem de conclusão das transições para reproduzir interrupções.
 
 ## Ciclo 01 · Sistema visual compartilhado
 

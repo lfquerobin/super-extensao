@@ -51,7 +51,7 @@ function useStartup() {
 
 export default function NewTab() {
   const { formatMessage } = useIntl();
-  const { errors, settings, toggleErrors } = React.useContext(UiContext);
+  const { errors, toggleErrors } = React.useContext(UiContext);
   const startup = useStartup();
   React.useEffect(() => {
     document.title = formatMessage({ id: "app.pageTitle" });
@@ -59,7 +59,7 @@ export default function NewTab() {
   return <>
     {startup.ready && <BookmarkMapProvider>
       <Dashboard />
-      {settings && <Settings />}
+      <Settings />
     </BookmarkMapProvider>}
     {startup.issue ? <StoreError onClose={startup.dismiss} /> : errors && <Errors onClose={toggleErrors} />}
   </>;

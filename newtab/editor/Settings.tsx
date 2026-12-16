@@ -80,8 +80,8 @@ function DataActions() {
 }
 
 export default function Settings() {
-  const { t, Logo, Icon, ui, toggleSettings } = useEditor();
-  return <ui.UiDialog className="Settings" aria-label={t("Settings")} onDismiss={toggleSettings}
+  const { t, Logo, Icon, ui, toggleSettings, dialog } = useEditor();
+  return <ui.UiDialog {...dialog} className="Settings" aria-label={t("Settings")} onDismiss={toggleSettings}
     onKeyDownCapture={event => {
       if (event.key === "Escape" && (event.nativeEvent.isComposing || event.defaultPrevented ||
           event.ctrlKey || event.metaKey || event.altKey)) event.stopPropagation();

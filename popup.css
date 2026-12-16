@@ -67,6 +67,24 @@ body > main > footer { padding:14px 0 var(--space-2); border-top:1px solid var(-
 .pause { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }
 .pause button { padding-block:var(--space-1); }
 .pause-menu { gap:6px; margin-bottom:var(--space-3); }
+body > main > section[id^="panel-"]:not([hidden]) {
+  animation: ui-reveal var(--motion-control) ease-out;
+}
+@supports (transition-behavior: allow-discrete) {
+  .pause-menu {
+    transition: opacity var(--motion-enter) ease-out, translate var(--motion-enter) var(--motion-ease),
+      display var(--motion-exit) allow-discrete;
+  }
+  .pause-menu[hidden] {
+    opacity: 0;
+    translate: 0 -3px;
+    pointer-events: none;
+    transition-duration: var(--motion-exit);
+  }
+  @starting-style {
+    .pause-menu:not([hidden]) { opacity: 0; translate: 0 -3px; }
+  }
+}
 @media (min-width:700px) { body { width:620px; } }
 
 body[data-active-tab="vpn"] .automation,
@@ -88,7 +106,7 @@ body[data-active-tab="sync"] > main { display:flex; flex-direction:column; overf
 #syncPanel[data-embedded] { min-width:0; overflow-y:auto; }
 #syncPanel[data-embedded] .v-application--wrap { min-height:100%; }
 #popupResize { flex:0 0 16px; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--bg); border-top:1px solid var(--line); }
-#popupResize::after { content:""; width:44px; height:4px; border-radius:4px; background:var(--muted); opacity:.65; }
+#popupResize::after { transition: opacity var(--motion-control), background-color var(--motion-control); content:""; width:44px; height:4px; border-radius:4px; background:var(--muted); opacity:.65; }
 #popupResize:hover::after, #popupResize:focus-visible::after { background:var(--accent); opacity:1; }
 body.resizing { user-select:none; cursor:ns-resize; }
 body.resizing :is(#vpnPanel,#syncPanel) { pointer-events:none; }

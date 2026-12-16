@@ -131,7 +131,9 @@ test('o foco se distingue do preenchimento de ações primárias e switches liga
   assert.equal(value('.ui-button-primary:focus-visible', 'outline-color'), 'var(--bg)');
   assert.equal(value('.ui-switch:focus-visible', 'outline-offset'), 'var(--focus-width)');
   assert.equal(value('.ui-switch::before', 'background'), 'var(--bg)');
-  assert.notEqual(value('.ui-switch::before', 'left'), value('.ui-switch:checked::before', 'left'));
+  assert.equal(value('.ui-switch::before', 'left'), '3px');
+  assert.equal(value('.ui-switch::before', 'transform'), 'translateX(0)');
+  assert.equal(value('.ui-switch:checked::before', 'transform'), 'translateX(13px)');
   const map = read('newtab/src/plugins/widgets/bookmarkMap/BookmarkMap.css');
   assert.match(map, /\.bm-search-panel:has\(\.bm-search-field input:focus\)\s*\{\s*outline: var\(--focus-width\) solid var\(--accent\)/);
   assert.match(map, /\.bm-order select\s*\{[^}]*var\(--control-border\)/);

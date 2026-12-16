@@ -74,15 +74,33 @@ export const UiEditorCard: React.FC<{as?: "div" | "fieldset"; title: string; des
 type DialogProps = React.DialogHTMLAttributes<HTMLDialogElement> & {
   onDismiss: () => void;
   initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null;
+  active?: boolean;
+  onExited?: () => void;
 };
-export function UiDialog({onDismiss, initialFocus, ...props}: DialogProps) {
+export function UiDialog({onDismiss, initialFocus, active = true, onExited, ...props}: DialogProps) {
   const dialog = React.useRef<HTMLDialogElement>(null);
-  const dismiss = React.useRef(onDismiss);
-  dismiss.current = onDismiss;
+  const handlers = React.useRef({onDismiss, onExited});
+  handlers.current = {onDismiss, onExited};
+  const release = React.useRef<() => void>();
+  React.useLayoutEffect(() => () => release.current?.(), []);
   React.useLayoutEffect(() => {
     const element = dialog.current!;
-    return openModal(element, () => dismiss.current(), initialFocus?.(element));
-  }, []);
+    if (active) {
+      release.current = openModal(element, () => handlers.current.onDismiss(), initialFocus?.(element));
+      return;
+    }
+    // Release after React restores selection so focus stays on the opener.
+    release.current?.();
+    release.current = undefined;
+    // Wait only for this surface, never a descendant's loading animation.
+    let cancelled = false;
+    const exit = element.getAnimations?.().find((animation: Animation & { transitionProperty?: string }) =>
+      animation.transitionProperty === "opacity");
+    const finish = () => { if (!cancelled) handlers.current.onExited?.(); };
+    if (exit) void exit.finished.then(finish, finish);
+    else finish();
+    return () => { cancelled = true; };
+  }, [active]);
   return <dialog ref={dialog} {...props} />;
 }
 

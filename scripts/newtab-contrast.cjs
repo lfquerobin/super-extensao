@@ -33,7 +33,9 @@ module.exports = async function checkContrast(page) {
         await wallpaper.evaluate((el, value) => { el.style.background = value; }, background);
         const samples = await page.evaluate(async () => {
           const controls = ['#super-settings', '.Overlay'].map(selector => document.querySelector(selector));
-          await Promise.all(controls.flatMap(el => el.getAnimations({ subtree: true }).map(a => a.finished)));
+          // The pending-provider icon may pulse indefinitely while the surface is already stable.
+          await Promise.allSettled(controls.flatMap(el => el.getAnimations({ subtree: true })
+            .filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished)));
           return controls.map((el, i) => {
             const rect = el.getBoundingClientRect();
             const content = el.querySelector(i ? 'button svg' : 'span');

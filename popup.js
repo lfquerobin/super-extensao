@@ -253,6 +253,7 @@ function showPauseChoices(open) {
   const menu = $("pauseMenu");
   const toggle = $("pauseToggle");
   if (!open && menu.contains(document.activeElement)) toggle.focus();
+  menu.inert = !open;
   menu.hidden = !open;
   toggle.setAttribute("aria-expanded", String(open));
 }

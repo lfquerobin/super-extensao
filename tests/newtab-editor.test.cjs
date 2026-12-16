@@ -173,6 +173,43 @@ test('modal editor contains focus, blocks dashboard shortcuts, closes with Escap
   }
 });
 
+test('editor releases focus immediately and ignores an interrupted exit after reopening', async () => {
+  const f = fixture();
+  const opener = document.createElement('button');
+  document.body.append(opener);
+  opener.focus();
+  let exits = 0;
+  const render = active => {
+    f.props.dialog = { active, onExited() { exits++; } };
+    return f.mount();
+  };
+  try {
+    await render(true);
+    const dialog = document.querySelector('dialog.Settings');
+    let finish;
+    dialog.getAnimations = () => [
+      { animationName: 'infinite-loader', finished: new Promise(() => {}) },
+      { transitionProperty: 'opacity', finished: new Promise(resolve => { finish = resolve; }) },
+    ];
+    await render(false);
+    assert.ok(document.activeElement === opener, document.activeElement.outerHTML.slice(0, 150));
+    assert.equal(dialog.open, false);
+    assert.equal(exits, 0);
+    await render(true);
+    await act(async () => finish());
+    assert.equal(exits, 0);
+    assert.equal(dialog.open, true);
+    assert.ok(dialog.contains(document.activeElement));
+    await render(false);
+    await act(async () => finish());
+    assert.equal(exits, 1);
+    await render(true);
+    dialog.getAnimations = () => [];
+    await render(false);
+    assert.equal(exits, 2, 'no pending transition means immediate disposal');
+  } finally { await f.dispose(); }
+});
+
 test('editor dismisses from the close button and outside the panel without dismissing on inner clicks', async () => {
   const f = fixture();
   try {

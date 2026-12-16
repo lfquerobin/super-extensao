@@ -1,7 +1,80 @@
 // Compare the installed styles with both OS animation preferences.
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const {chromium} = require('playwright');
+
+async function checkInteractions(browser) {
+  const page = await browser.newPage();
+  await page.setContent(`
+    <button class="ui-button" id="press"><svg aria-hidden="true"></svg>Action</button>
+    <input type="checkbox" class="ui-switch">
+    <section class="ui-async-state ui-notice" aria-busy="true"><p>Saving</p></section>
+    <progress class="ui-progress"></progress>
+    <dialog class="ui-modal"><button>Close</button></dialog>`);
+  for (const file of ['ui-components.css', 'ui-theme.css']) {
+    const css = fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+    await page.addStyleTag({content: css.replace(/@import[^;]+;/g, '')});
+  }
+
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    await page.emulateMedia({reducedMotion});
+    const button = page.locator('#press');
+    await button.hover();
+    const box = await button.boundingBox();
+    const duration = () => button.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration));
+    const hover = await duration();
+    await page.mouse.down();
+    const press = await duration();
+    assert.ok(press > 0 && press < hover, 'press responds faster than hover');
+    assert.deepEqual(await button.boundingBox(), box, 'press keeps the target fixed');
+    await page.mouse.up();
+
+    const result = await page.evaluate(async () => {
+      const toggle = document.querySelector('.ui-switch');
+      const thumb = () => getComputedStyle(toggle, '::before');
+      const start = new DOMMatrix(thumb().transform).m41;
+      toggle.click();
+      await Promise.allSettled(toggle.getAnimations({subtree: true}).map(a => a.finished));
+      const delta = new DOMMatrix(thumb().transform).m41 - start;
+      const panel = document.querySelector('dialog');
+      const opacityTransition = () => panel.getAnimations().find(a => a.transitionProperty === 'opacity');
+      panel.showModal();
+      const enter = opacityTransition();
+      await enter?.finished;
+      panel.close();
+      const exit = opacityTransition();
+      const released = !panel.open && getComputedStyle(panel).pointerEvents === 'none';
+      await exit?.finished;
+
+      const state = document.querySelector('.ui-async-state');
+      const progress = document.querySelector('progress');
+      const spinner = () => getComputedStyle(state.firstElementChild, '::before').animationName;
+      state.dataset.state = 'loading';
+      state.setAttribute('aria-busy', 'true');
+      const loading = spinner();
+      const sweep = getComputedStyle(progress).animationName;
+      progress.value = .4;
+      const determinate = getComputedStyle(progress).animationName;
+      progress.removeAttribute('value');
+      state.dataset.state = 'success';
+      state.setAttribute('aria-busy', 'false');
+      return {delta, motion: thumb().transitionProperty, released,
+        enter: enter?.effect.getTiming().duration, exit: exit?.effect.getTiming().duration,
+        loading, sweep, determinate, settled: spinner(), feedback: getComputedStyle(state).animationName};
+    });
+    assert.equal(Math.abs(result.delta), 13);
+    assert.equal(result.motion, 'transform');
+    assert.ok(result.released && result.enter > result.exit && result.exit > 0, JSON.stringify(result));
+    assert.equal(result.loading, 'ui-busy');
+    assert.equal(result.sweep, 'ui-progress-sweep');
+    assert.equal(result.determinate, 'none');
+    assert.equal(result.settled, 'none');
+    assert.equal(result.feedback, 'ui-feedback');
+    console.log('PASS press, switch, dialog enter/exit, loading and feedback', reducedMotion);
+  }
+  await page.close();
+}
 
 async function main() {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
@@ -39,6 +112,7 @@ async function main() {
       normal = durations;
     }
     console.log('PASS motion with no-preference and reduce', normal);
+    await checkInteractions(browser);
   } finally {
     await browser.close();
   }
