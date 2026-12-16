@@ -18,7 +18,7 @@
           <span>
             <span class="sync-backup-folder">
               <SyncIcon aria-hidden="true">
-                {{ account.data.localRoot === "tabs" ? "mdi-tab" : "mdi-folder" }}
+                {{ account.data.localRoot === "settings" ? "mdi-cog-outline" : account.data.localRoot === "tabs" ? "mdi-tab" : "mdi-folder" }}
               </SyncIcon>
               {{ getFolderName(account.fullPath) }}
             </span>

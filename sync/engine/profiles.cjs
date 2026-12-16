@@ -1,3 +1,4 @@
+const {defaultCategories,validateSettingsProfile} = require("../settings-profile.cjs");
 const {decode} = require("./crypto.cjs");
 const {assertSupportedProvider} = require("../providers.cjs");
 // Created in memory by the backup importer. Never trust a profile ID from a file.
@@ -7,7 +8,9 @@ const key = (id,name) => "superSync:bookmarks["+id+"]."+name;
 const defaults = {enabled:false, syncIntervalEnabled:false, syncInterval:15, syncOnStartupEnabled:false, strategy:"default",
   failsafe:true, bookmark_file:"bookmarks.xbel", bookmark_file_type:"xbel"};
 function normalize(data) {
-  return {...defaults,...(data.type==="git"?{branch:"main"}:{}),...data};
+  return {...defaults,...(data.type==="git"?{branch:"main"}:{}),
+    ...(data.localRoot==="settings"?{bookmark_file:"settings.json",settingsCategories:[...defaultCategories],settingsConsent:false}:{}),
+    ...data};
 }
 function profileStore(area) {
   let queue=Promise.resolve();
@@ -38,7 +41,13 @@ function profileStore(area) {
   function patch(id,changes) {
     return mutate(data=>{
       if (!Object.hasOwn(data,id)) throw Error("SyncProfileChanged");
-      return data[id]={...data[id],...changes};
+      const next={...data[id],...changes};
+      if (next.localRoot==="settings") validateSettingsProfile(next,data[id]);
+      else if (data[id].localRoot==="settings") {
+        delete next.settingsCategories;
+        delete next.settingsConsent;
+      }
+      return data[id]=next;
     });
   }
   async function legacy(id) {
@@ -51,7 +60,11 @@ function profileStore(area) {
       const { [importId]: reserved, ...fields } = data;
       const id=reserved || crypto.randomUUID();
       // A previous attempt can have persisted even if its response was lost.
-      if (!Object.hasOwn(all,id)) all[id]=normalize(fields);
+      if (!Object.hasOwn(all,id)) {
+        const profile=normalize(fields);
+        if (profile.localRoot==="settings") validateSettingsProfile(profile,null,!!reserved);
+        all[id]=profile;
+      }
       return id;
     });
   }

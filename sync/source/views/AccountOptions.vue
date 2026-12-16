@@ -27,15 +27,21 @@
       </SyncCardTitle>
       <SyncCardBody>
         <component v-if="section.id==='server'" :is="data.type==='git'?'OptionsGit':'OptionsGoogleDrive'" :profile="data" />
-        <OptionSyncFolder v-if="section.id==='folder'" :value="data.localRoot" @input="data.localRoot=$event" />
+        <template v-if="section.id==='folder'">
+          <template v-if="settings">
+            <SettingsCategories :value="data.settingsCategories" @input="data.settingsCategories=$event" v-model:consent="data.settingsConsent"/>
+            <SettingsHistory :key="id" :id="id" :disabled="saving || !saved" @refresh="reloadProfile" />
+          </template>
+          <OptionSyncFolder v-else :value="data.localRoot" @input="data.localRoot=$event" />
+        </template>
         <template v-if="section.id==='sync'">
           <template v-for="[field,component] in schedule" :key="field">
-            <component v-if="field!=='syncInterval' || data.syncIntervalEnabled" :is="component" :value="data[field]" @input="data[field]=$event" />
+            <component v-if="(!settings || field!=='nestedSync') && (field!=='syncInterval' || data.syncIntervalEnabled)" :is="component" :value="data[field]" @input="data[field]=$event" />
           </template>
           <OptionNotifyOnly v-model:notify-only="data.notifyOnly" v-model:notifications-enabled="data.notificationsEnabled" />
         </template>
         <template v-if="section.id==='danger'">
-          <OptionFailsafe :value="data.failsafe" @input="data.failsafe=$event" />
+          <OptionFailsafe v-if="!settings" :value="data.failsafe" @input="data.failsafe=$event" />
           <p class="caption">{{t('DescriptionDownloadlogs')}}</p>
           <UiActions>
             <UiButton @click="$store.dispatch('DOWNLOAD_LOGS',true)">{{t('LabelDownloadanonymizedlogs')}}</UiButton>
@@ -64,6 +70,8 @@ import { actions } from "../store/definitions";
 import OptionsGoogleDrive from "../components/OptionsGoogleDrive";
 import OptionsGit from "../components/OptionsGit.vue";
 
+import SettingsCategories from "../components/SettingsCategories.vue";
+import SettingsHistory from "../components/SettingsHistory.vue";
 import OptionSyncFolder from "../components/OptionSyncFolder";
 import OptionNotifyOnly from "../components/OptionNotifyOnly";
 import {OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,OptionNestedSync} from "../components/profileControls";
@@ -71,7 +79,7 @@ export default {
   name: "AccountOptions",
   components: {
     OptionsGit,OptionSyncFolder,OptionNotifyOnly,OptionFailsafe,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,OptionNestedSync,
-    OptionsGoogleDrive,
+    OptionsGoogleDrive,SettingsCategories,SettingsHistory,
   },
   data() {
     return {
@@ -97,6 +105,10 @@ export default {
     };
   },
   computed: {
+    settings() { return this.data.localRoot==="settings"; },
+    consentScope() {
+      return this.settings ? JSON.stringify(["type","url","branch","bookmark_file","refreshToken","passphrase","password"].map(key=>this.data[key])) : null;
+    },
     error() { return this.invalid || this.saveError || this.actionError; },
     supported() { return isSupportedProvider(this.data.type); },
     id() {
@@ -111,6 +123,9 @@ export default {
     },
   },
   watch: {
+    consentScope(next,previous) {
+      if (previous && next!==previous && this.settings) this.data.settingsConsent=false;
+    },
     data: {
       deep: true, flush: 'post',
       async handler() {
@@ -161,6 +176,14 @@ export default {
     return this.deleted || this.saved || (!this.autoSave.error && !this.error);
   },
   methods: {
+    async reloadProfile() {
+      try {
+        await this.$store.dispatch("LOAD_ACCOUNTS");
+        if (!this.saved) return;
+        this.savedData=JSON.stringify(this.$store.state.accounts[this.id].data);
+        this.data=JSON.parse(this.savedData);
+      } catch {this.actionError=this.t("SyncLoadFailed");}
+    },
     async onDeleteUnsupported() {
       if (await confirmAction(document, this.t("SuperRemoveConfirm"))) await this.onDelete();
     },

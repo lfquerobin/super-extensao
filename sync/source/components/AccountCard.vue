@@ -9,7 +9,7 @@
     </header>
     <h3>{{data.label || folder || account.label}}</h3>
     <p class="sync-folder">
-      <SyncIcon aria-hidden="true">{{data.localRoot==='tabs'?'mdi-tab':'mdi-folder-outline'}}</SyncIcon>
+      <SyncIcon aria-hidden="true">{{data.localRoot==='settings'?'mdi-cog-outline':data.localRoot==='tabs'?'mdi-tab':'mdi-folder-outline'}}</SyncIcon>
       {{folder}}
     </p>
     <p class="sync-destination">{{destination}}</p>
@@ -17,7 +17,7 @@
       :detail="status==='error' ? lastSync : ''"
       :retry="status==='error' && !actionError ? t('UiRetry') : ''"
       :disabled="!available" @retry="onTriggerSync" />
-    <UiNotice v-if="supported && data.failsafe===false" kind="warning">{{t('StatusFailsafeoff')}}</UiNotice>
+    <UiNotice v-if="supported && data.localRoot!=='settings' && data.failsafe===false" kind="warning">{{t('StatusFailsafeoff')}}</UiNotice>
     <UiNotice v-if="data.ignoredBookmarks && status!=='syncing' && !data.error" kind="warning">
       {{t('SyncIgnoredBookmarks').replace('{count}',data.ignoredBookmarks)}}
     </UiNotice>
@@ -92,6 +92,7 @@ export default {
     supported(){return isSupportedProvider(this.data.type);},
     provider(){return this.data.type==="git"?"Git":this.data.type==="google-drive"?"Google Drive":this.data.type;},
     folder(){
+      if(this.data.localRoot==="settings") return this.t("LabelSyncSettings");
       if(this.data.localRoot==="tabs") return this.t("LabelSyncTabs");
       if(!this.data.localRoot) return this.t("LabelSelectfolder");
       try {return decodeURIComponent(this.account.fullPath) || this.t("LabelRootfolder");}

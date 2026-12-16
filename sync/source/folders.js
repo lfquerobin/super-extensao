@@ -12,6 +12,7 @@ export function folderTitle(path, translate) {
 }
 export default {
   async getPathFromLocalId(id) {
+    if (id==="settings") return i18n.getMessage("LabelSyncSettings");
     if (id==="tabs") return i18n.getMessage("LabelSyncTabs");
     const path=[],seen=new Set();
     try {

@@ -19,7 +19,7 @@
   "Enter owner/repository or a GitHub URL.": "Digite usuário/repositório ou uma URL do GitHub.",
   "Repository": "Repositório",
   "Read-only token for private repositories": "Token de leitura para repositórios privados",
-  "Use Contents: read-only. The token is discarded when leaving the repository. Reading progress and favorites stay on this device.": "Use a permissão Contents de somente leitura. O token é descartado ao sair do repositório. O progresso e os favoritos ficam neste dispositivo.",
+  "Use Contents: read-only. The token is discarded when leaving the repository. Reading sync includes private chapter paths and favorites.": "Use a permissão Contents de somente leitura. O token é descartado ao sair do repositório. A sincronização de leitura inclui caminhos de capítulos privados e favoritos.",
   "Open repository": "Abrir repositório",
   "Recent public repositories": "Repositórios públicos recentes",
   "Loading…": "Carregando…",
@@ -462,7 +462,7 @@
   "The meeting about shorter builds ran long.": "A reunião para encurtar o tempo de compilação se estendeu.",
   "The shortcut took the scenic route.": "O atalho resolveu ir pelo caminho mais bonito.",
   "The undo button asked for a day off.": "O botão de desfazer pediu uma folga.",
-  "These photos stay on this device.": "Estas fotos ficam apenas neste dispositivo.",
+  "Photos stay on this device unless image sync is enabled.": "As fotos ficam neste dispositivo, exceto quando a sincronização de imagens está ativa.",
   "This widget is no longer available.": "Este widget não está mais disponível.",
   "Try mountains or birds": "Exemplo: montanhas ou pássaros",
   "Use commas between tags.": "Use uma vírgula entre as tags."

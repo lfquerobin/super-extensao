@@ -2,9 +2,9 @@
 
 <img src="icons/icon128.png" width="88" height="88" alt="Ícone da Super Extensão">
 
-Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
+Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, abas e configurações, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão 2.0.1.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
+**Versão 2.1.7.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -91,15 +91,21 @@ O dispositivo guarda as preferências, os caminhos dos favoritos e a posição d
 
 Na **1.9.10**, o mini-player fica no canto superior esquerdo da raiz do Mapa de favoritos. Mostra capa, faixa, artista e progresso e permite pausar, retomar e mudar de faixa no dispositivo Spotify ativo.
 
-Na engrenagem do mapa, marque **Mostrar mini-player do Spotify na raiz**. Crie ou abra um app no [Spotify Dashboard](https://developer.spotify.com/dashboard), cadastre a **URI de redirecionamento** exibida no mapa, informe o **Client ID** e clique em **Conectar Spotify**. Os controles exigem Spotify Premium e uma conta autorizada no app. O login usa PKCE. A configuração e a sessão ficam neste navegador. **Desconectar Spotify** remove a autorização local.
+Na engrenagem do mapa, marque **Mostrar mini-player do Spotify na raiz**. Crie ou abra um app no [Spotify Dashboard](https://developer.spotify.com/dashboard), cadastre a **URI de redirecionamento** exibida no mapa, informe o **Client ID** e clique em **Conectar Spotify**. Os controles exigem Spotify Premium e uma conta autorizada no app. O login usa PKCE. O Client ID e a sessão ficam neste navegador. O perfil de configurações pode levar as opções visuais do Spotify. **Desconectar Spotify** remove a autorização local.
 
 Clique na capa para abri-la no centro com a maior resolução fornecida pelo Spotify. Nas configurações do mapa, **Usar a capa do álbum como fundo do mapa** faz a arte ocupar a tela com o mesmo zoom e movimento do fundo normal, que volta suavemente ao pausar. A capa também aparece e some suavemente ao abrir ou fechar o mapa e ao ligar ou desligar a opção. Nas trocas de álbum, a nova capa entra sobre a anterior após carregar.
 
 As consultas são feitas enquanto o mapa estiver aberto e a guia estiver visível. A lista de reprodução é consultada na raiz quando o cartão está ativo e em qualquer pasta quando o fundo por álbum está ativo. A reprodução continua no dispositivo Spotify ao fechar o mapa.
 
-### Sincronização de favoritos
+### Sincronização de configurações
 
-Em **Sincronização → Novo perfil**, escolha o serviço e a pasta. A interface oferece somente **Google Drive e Git**, com favoritos ou abas conforme o perfil, agendamento, sincronização manual, backup de perfis e ações direcionais avançadas. Ações que substituem dados exigem atenção ao sentido escolhido.
+Abra uma Nova guia após a atualização para migrar as preferências e o progresso do leitor. Em **Sincronização → Novo perfil**, selecione Google Drive ou Git e **Configurações da extensão**. Use o mesmo arquivo `settings.json` e a mesma senha de criptografia nos dispositivos. Sincronize primeiro no computador que já tem suas preferências. Para levar a cópia ao segundo computador, confira as categorias e use **Receber uma vez** se desejar substituir os valores locais.
+
+O perfil oferece 12 categorias. Imagens e VPN são opcionais e vêm desmarcadas. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [categorias, limites, conflitos e restauração](docs/sync-settings.md).
+
+### Sincronização de favoritos e abas
+
+Em **Sincronização → Novo perfil**, escolha o serviço e a pasta. A interface oferece somente **Google Drive e Git**, com favoritos, abas ou configurações conforme o perfil, agendamento, sincronização manual, backup de perfis e ações direcionais avançadas. Ações que substituem dados exigem atenção ao sentido escolhido.
 
 Para Google Drive, configure ID e segredo do cliente OAuth próprios em **Conexões**, usando o endereço de redirecionamento exibido. Configure repositório, branch e credenciais do Git no próprio perfil.
 
@@ -144,7 +150,7 @@ Veja a [arquitetura da VPN](docs/vpn-engine.md) e o [histórico de alterações]
 
 Abra o editor pela engrenagem ou com a tecla **S**. Use **Esc** para fechar. O botão **Super Extensão** abre os controles da extensão. A importação substitui a configuração do painel. Selecione novamente as imagens locais após importar.
 
-Preferências usam `tabliss/config` em `storage.sync`; imagens e cache usam IndexedDB e não sincronizam pelo JSON. Unsplash/GIPHY permitem configurar a chave nas opções do fundo, salva apenas neste dispositivo; sem chave, exibem a orientação correspondente. [Carregamento de imagens e configuração](docs/newtab-images.md). Provedores online dependem dos serviços e de suas cotas. O envio de erros do Tabliss ao Sentry foi desativado. Veja [as modificações](newtab/MODIFICATIONS.md).
+Preferências usam `tabliss/config` em `storage.sync`; imagens e cache usam IndexedDB. O perfil de configurações pode incluir as fotos locais do fundo ativo. Unsplash/GIPHY permitem configurar a chave nas opções do fundo, salva apenas neste dispositivo; sem chave, exibem a orientação correspondente. [Carregamento de imagens e configuração](docs/newtab-images.md). Provedores online dependem dos serviços e de suas cotas. O envio de erros do Tabliss ao Sentry foi desativado. Veja [as modificações](newtab/MODIFICATIONS.md).
 
 O widget de IP consulta `ipwho.is` quando adicionado ao painel. O valor pode ficar em cache pelo intervalo configurado e não confirma o roteamento da VPN. Consulte o [inventário dos widgets](docs/newtab-engine.md) e o [histórico da Nova guia](docs/historico.md#evolução-da-nova-guia).
 

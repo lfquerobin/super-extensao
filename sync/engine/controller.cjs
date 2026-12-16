@@ -66,7 +66,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
         controller.scheduleSyncOrCheck(account);
     }
   }
-  const allowed=new Set(["syncAccount","getUnlocked","scheduleSync","cancelSync","scheduleAll","unlock","resetOwnSync","assertOwnSyncIdle"]);
+  const allowed=new Set(["syncAccount","getUnlocked","scheduleSync","cancelSync","scheduleAll","unlock","resetOwnSync","assertOwnSyncIdle","settingsHistory","restoreSettings"]);
   const controller={
     enabled:true,
     stopTimers() {for (const timer of timers.values()) clearTimeout(timer);timers.clear();},

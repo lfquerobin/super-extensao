@@ -1,5 +1,29 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 export const uiMessages = {
+  SyncSettingsConflict: {
+    "pt-BR": "A mesma configuração mudou nos dois dispositivos. Confira as categorias e, nas ações avançadas, escolha Receber uma vez ou Enviar uma vez para substituir um lado.",
+    en: "The same setting changed on both devices. Review categories, then use Download once or Upload once in advanced actions to replace one side.",
+  },
+  SyncSettingsConsent: {
+    "pt-BR": "Abra as opções do perfil e autorize alterações de limpeza e VPN neste dispositivo ou desmarque as categorias afetadas.",
+    en: "Open profile options and allow cleanup and VPN changes on this device or deselect affected categories.",
+  },
+  SyncSettingsInvalid: {
+    "pt-BR": "Configurações inválidas. Confira o arquivo .json, as categorias e a senha de criptografia.",
+    en: "Invalid settings. Check the .json file, categories and encryption password.",
+  },
+  SyncSettingsChanged: {
+    "pt-BR": "As configurações mudaram durante a sincronização. Tente novamente.",
+    en: "Settings changed during sync. Try again.",
+  },
+  SyncSettingsRecovery: {
+    "pt-BR": "A restauração automática falhou. Confira o histórico local nas opções do perfil antes de sincronizar novamente.",
+    en: "Automatic recovery failed. Review local history in profile options before syncing again.",
+  },
+  SyncInvalidImages: {
+    "pt-BR": "Use até 3 MiB de fotos PNG, JPEG, GIF, WebP, BMP ou AVIF. Para recebê-las, sincronize a Nova guia ou escolha o fundo de fotos locais.",
+    en: "Use up to 3 MiB of PNG, JPEG, GIF, WebP, BMP or AVIF images. To receive them, sync New tab or select local photos as your background.",
+  },
   SyncFailureNoticeTitle: {"pt-BR": "Falha na sincronização", en: "Sync failed"},
   SyncFailureNoticeBody: {
     "pt-BR": "Abra a Sincronização para ver os detalhes e tentar novamente.",
@@ -143,8 +167,8 @@ export const uiMessages = {
     en: "This profile’s bookmarks folder was not found.",
   },
   UiIntro: {
-    "pt-BR": "Seus favoritos, em todos os navegadores.",
-    en: "Your bookmarks, across browsers.",
+    "pt-BR": "Favoritos, abas e configurações nos seus navegadores.",
+    en: "Bookmarks, tabs and settings across browsers.",
   },
   UiProfiles: {
     "pt-BR": "Perfis",
@@ -163,17 +187,17 @@ export const uiMessages = {
     en: "Connections",
   },
   UiProfilesHelp: {
-    "pt-BR": "Escolha uma pasta e mantenha seus favoritos em dia.",
-    en: "Choose a folder and keep your bookmarks up to date.",
+    "pt-BR": "Use um perfil para cada conjunto de dados.",
+    en: "Use one profile for each set of data.",
   },
   UiEmptyTitle: {
-    "pt-BR": "Leve seus favoritos com você",
-    en: "Take your bookmarks with you",
+    "pt-BR": "Leve seus favoritos, abas e configurações com você",
+    en: "Take your bookmarks, tabs and settings with you",
   },
   UiEmptyHelp: {
     "pt-BR":
-      "Conecte um serviço, escolha a pasta local e defina como sincronizar.",
-    en: "Connect a service, choose a local folder and decide how to sync.",
+      "Conecte um serviço, escolha os dados e defina como sincronizar.",
+    en: "Connect a service, choose your data and decide how to sync.",
   },
   UiCreate: {
     "pt-BR": "Criar primeiro perfil",
@@ -193,8 +217,8 @@ export const uiMessages = {
   },
   UiDirectionWarning: {
     "pt-BR":
-      "Esta ação pode substituir favoritos no destino. Confira o sentido antes de continuar.",
-    en: "This action can replace bookmarks at the destination. Check the direction before continuing.",
+      "Esta ação pode substituir dados no destino. Confira o sentido antes de continuar.",
+    en: "This action can replace data at the destination. Check the direction before continuing.",
   },
   UiProvider: {
     "pt-BR": "Serviço",
@@ -209,8 +233,8 @@ export const uiMessages = {
     en: "Connection",
   },
   UiFolder: {
-    "pt-BR": "Pasta e regras",
-    en: "Folder and rules",
+    "pt-BR": "Dados e regras",
+    en: "Data and rules",
   },
   UiDone: {
     "pt-BR": "Concluir",
@@ -221,8 +245,8 @@ export const uiMessages = {
     en: "Could not transfer the profile. Try opening the tab again from the popup.",
   },
   UiWizardHelp: {
-    "pt-BR": "Onde você quer guardar seus favoritos?",
-    en: "Where would you like to store your bookmarks?",
+    "pt-BR": "Onde você quer guardar seus dados?",
+    en: "Where would you like to store your data?",
   },
   UiBackupHelp: {
     "pt-BR":

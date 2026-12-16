@@ -99,6 +99,11 @@ function locked(file) {
   );
 }
 function profileScope(profile, oauth) {
+  // Category selection can change while the remote document stays the same.
+  // Bookmark serialization options never change the settings document.
+  if (profile.localRoot === "settings") return profile.type === "git"
+    ? ["settings", "git", profile.bookmark_file, profile.url, profile.branch]
+    : ["settings", "google-drive", profile.bookmark_file, profile.refreshToken, oauth.googleClientId];
   return profile.type === "git"
     ? [profile.localRoot, profile.bookmark_file, profile.url, profile.branch, profile.bookmark_file_type || "xbel"]
     : [profile.localRoot, profile.bookmark_file, profile.refreshToken, oauth.googleClientId];
@@ -107,6 +112,7 @@ function supportsOwnEngine(profile) {
   return (profile.type === "google-drive" || profile.type === "git");
 }
 async function synchronizeCore({
+  api,
   id,
   profile,
   oauth,
@@ -148,6 +154,8 @@ async function synchronizeCore({
     refreshToken: profile.refreshToken,
     signal,
   });
+  if (profile.localRoot === "settings")
+    return require("./settings.cjs").syncSettings({api,profile,id,client,storage,scope,signal,validate,progress,dryRun});
   const interrupted = state.journal;
   const file = await client.read(
     profile.bookmark_file,
@@ -433,7 +441,7 @@ async function synchronizeCore({
   return { ...journal.stats, resumed: alreadyWritten };
 }
 async function synchronize(input) {
-  if (!supportsOwnEngine(input.profile)) fail("SyncUnsupportedProvider");
+  if (!supportsOwnEngine(input.profile) || (input.profile.localRoot === "settings" && !input.api)) fail("SyncUnsupportedProvider");
   if (input.profile.type === "git") {
     if (!input.client) fail("SyncUnsupportedProvider");
     try {

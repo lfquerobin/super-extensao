@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 const { assertSupportedProvider } = require("../providers.cjs");
 
+const { selectCategories, validPassphrase, validSettingsFile } = require("../settings-profile.cjs");
 const { importId } = require("../engine/profiles.cjs");
 
 const maxBytes = 1024 * 1024;
@@ -67,6 +68,15 @@ function project(data, secrets) {
   }
   check(data.localRoot == null || (typeof data.localRoot === "string" && data.localRoot.length <= 256));
   if (data.localRoot === "tabs") result.localRoot = "tabs";
+  if (data.localRoot === "settings") {
+    check(validSettingsFile(result.bookmark_file, result.type));
+    const key = result.type === "git" ? result.passphrase : result.password;
+    check(!key || validPassphrase(key));
+    result.localRoot = "settings";
+    try { result.settingsCategories = selectCategories(data.settingsCategories); }
+    catch { throw new Error("InvalidBackup"); }
+    // Consent to apply cleanup/VPN changes is specific to each device.
+  }
   return result;
 }
 

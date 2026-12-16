@@ -940,3 +940,91 @@ test("only the requested options tab can take a wizard draft, once and in memory
   assert.ok(!("visible" in replies[0]));
   assert.deepEqual(ui.warnings,[]);
 });
+
+for (const adapter of ["git","google-drive"]) {
+  test("settings wizard validates encryption, persists categories and separates credentials on "+adapter, async t=>{
+    const ui=await boot();
+    t.after(()=>ui.close());
+    await ui.route("/new");
+    const wizard=ui.component("NewAccount"),doc=ui.w.document;
+    Object.assign(wizard,{adapter,server:"https://example.test/repo.git",password:"local-token",refreshToken:"local-refresh",currentStep:3});
+    await tick();
+    doc.querySelector('input[type=radio][value=settings]').click();
+    await tick();
+    assert.equal(wizard.bookmark_file,"settings.json");
+    assert.equal(wizard.ready,false);
+    assert.equal(doc.querySelectorAll(".sync-category-grid input:checked").length,10);
+    const categories=ui.component("SettingsCategories");
+    categories.$el.querySelector("button").click();
+    await tick();
+    assert.equal(doc.querySelectorAll(".sync-category-grid input:checked").length,12);
+    categories.$el.querySelectorAll("button")[1].click();
+    await tick();
+    assert.equal(wizard.settingsCategories.includes("images"),false);
+    assert.equal(wizard.settingsCategories.includes("vpn"),false);
+    wizard.passphrase="encryption-test-phrase";
+    wizard.bookmark_file="../unsafe.json";
+    assert.equal(wizard.ready,false);
+    wizard.bookmark_file="settings.json";
+    await wizard.advance();
+    await wizard.onCreate();
+    await tick();
+    assert.equal(wizard.currentStep,5);
+    const [[id,data]]=Object.entries(JSON.parse(ui.local["superSync:accounts"]));
+    assert.equal(data.localRoot,"settings");
+    assert.equal(data.settingsConsent,false);
+    assert.equal(data.settingsCategories.length,10);
+    assert.equal(data.password,adapter==="git"?"local-token":"encryption-test-phrase");
+    if(adapter==="git") assert.equal(data.passphrase,"encryption-test-phrase");
+    await ui.route("/");
+    assert.match(doc.querySelector(".sync-folder").textContent,/Configurações da extensão/);
+    await ui.route("/options/"+id);
+    const stored=()=>JSON.parse(ui.local["superSync:accounts"])[id];
+    const options=ui.component("AccountOptions");
+    const edit=ui.component("SettingsCategories");
+    edit.authorize();
+    doc.querySelector('[data-confirm=cancel]').click();
+    await tick();
+    assert.equal(stored().settingsConsent,false);
+    edit.authorize();
+    doc.querySelector('[data-confirm=accept]').click();
+    await tick();
+    assert.equal(stored().settingsConsent,true);
+    edit.toggle("vpn",true);
+    await tick();
+    assert.equal(stored().settingsConsent,false);
+    assert.equal(stored().settingsCategories.includes("vpn"),true);
+    options.data.bookmark_file="another.xbel";
+    await tick();
+    assert.equal(stored().bookmark_file,"settings.json");
+    options.data.bookmark_file="another.json";
+    await tick();
+    assert.equal(stored().bookmark_file,"another.json");
+    assert.deepEqual(ui.warnings,[]);
+  });
+}
+
+test("settings history restores only a confirmed entry and sends its ID",async t=>{
+  const data={...profile,localRoot:"settings",bookmark_file:"settings.json",passphrase:"test-passphrase"};
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:data})}});
+  t.after(()=>ui.close());
+  await ui.route("/options/saved");
+  const history=ui.component("SettingsHistory"),entry={id:"snapshot",at:Date.now()};
+  const requests=[];
+  ui.w.chrome.runtime.sendMessage=async message=>{
+    requests.push(message);
+    return {params:[message.type==="settingsHistory"?[entry]:true]};
+  };
+  await history.load();
+  assert.deepEqual(Array.from(requests[0].params),["saved"]);
+  for (const decision of ["cancel","accept"]) {
+    const request=history.restore(entry);
+    ui.w.document.querySelector('[data-confirm='+decision+']').click();
+    await request;
+    assert.equal(requests.length,decision==="accept"?2:1);
+  }
+  assert.equal(requests[1].type,"restoreSettings");
+  assert.deepEqual(Array.from(requests[1].params),["saved","snapshot"]);
+  assert.equal(history.restored,true);
+  assert.deepEqual(ui.warnings,[]);
+});

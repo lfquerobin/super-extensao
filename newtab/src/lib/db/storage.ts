@@ -6,13 +6,28 @@ import {
 } from "../../../engine/persistence";
 import {
   extensionPort,
-  indexeddb as ownIndexedDB,
+  indexedDBPort,
 } from "../../../engine/browser-storage";
 export { StorageError };
 export const indexeddb = async (
   db: DB.Database,
   name: string,
-): Promise<Session> => lifecycle(await ownIndexedDB(db, name));
+): Promise<Session> => {
+  const port = indexedDBPort(indexedDB, name);
+  const write = port.write;
+  port.write = async changes => {
+    await write(changes);
+    // IndexedDB has no storage.onChanged event. Wake the worker only once the
+    // local gallery is durable. Never copy photo bytes into chrome.storage.
+    if (name === "tabliss/cache" && changes.some(([, value]) =>
+      Array.isArray(value) && value.every(photo => photo instanceof Blob)
+    )) {
+      await browser.storage.local.set({ "superNewtab:galleryRevision": crypto.randomUUID() })
+        .catch(() => {}); // A scheduled or manual sync still reads IndexedDB.
+    }
+  };
+  return lifecycle(await connect(db, port));
+};
 declare global {
   interface Window {
     SuperPreferences?: {

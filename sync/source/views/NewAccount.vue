@@ -37,14 +37,15 @@
         <p v-else>{{t("DescriptionLogingoogle")}}</p>
       </section>
       <section v-else-if="currentStep===3">
+        <OptionSyncFolder allow-settings :value="localRoot" @input="selectTarget" />
         <SyncTextField :label="t('LabelBookmarksfile')" :value="bookmark_file" :rules="[fileRule]"
-          :hint="t(git?'DescriptionBookmarksfilegit':'DescriptionBookmarksfilegoogle')" @input="bookmark_file=$event"/>
+          :hint="t(settings?'SettingsFile':git?'DescriptionBookmarksfilegit':'DescriptionBookmarksfilegoogle')" @input="bookmark_file=$event"/>
         <template v-if="git">
           <SyncTextField :value="branch" :label="t('LabelGitbranch')" @input="branch=$event"/>
-          <OptionFileType :value="bookmark_file_type" @input="bookmark_file_type=$event" />
+          <OptionFileType v-if="!settings" :value="bookmark_file_type" @input="bookmark_file_type=$event" />
         </template>
-        <OptionPassphrase v-else :value="passphrase" @input="passphrase=$event" />
-        <OptionSyncFolder :value="localRoot" @input="localRoot=$event" />
+        <OptionPassphrase v-if="!git || settings" :required="settings" :value="passphrase" @input="passphrase=$event" />
+        <SettingsCategories v-if="settings" :value="settingsCategories" @input="settingsCategories=$event" v-model:consent="settingsConsent"/>
       </section>
       <section v-else-if="currentStep===4">
         <OptionAutoSync :value="enabled" @input="enabled=$event"/>
@@ -53,7 +54,7 @@
         <OptionSyncInterval v-if="syncIntervalEnabled" :value="syncInterval" @input="syncInterval=$event"/>
         <OptionNotifyOnly v-model:notify-only="notifyOnly" v-model:notifications-enabled="notificationsEnabled"/>
         <OptionSyncStrategy :value="strategy" @input="strategy=$event"/>
-        <OptionNestedSync :value="nestedSync" @input="nestedSync=$event"/>
+        <OptionNestedSync v-if="!settings" :value="nestedSync" @input="nestedSync=$event"/>
       </section>
       <p v-else>{{t("DescriptionAccountcreated")}}</p>
       <UiActions class="form-buttons">
@@ -70,6 +71,8 @@
 <script>
 import {openWizardTab} from "../wizardTransfer";
 import {authorizeDrive} from "../../engine/authorize.cjs";
+import {defaultCategories,validPassphrase,validSettingsFile} from "../../settings-profile.cjs";
+import SettingsCategories from "../components/SettingsCategories.vue";
 import OptionSyncFolder from "../components/OptionSyncFolder";
 import OptionPassphrase from "../components/OptionPassphrase";
 import OptionNotifyOnly from "../components/OptionNotifyOnly";
@@ -84,13 +87,13 @@ const defaultConnection=()=>({
 });
 const defaultDraft=()=>({
   adapter:"google-drive",label:"",currentStep:0,
-  localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
+  settingsCategories:[...defaultCategories],settingsConsent:false,localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
   notifyOnly:false,notificationsEnabled:false,strategy:"default",nestedSync:true,...defaultConnection(),
 });
 const draftFields=Object.keys(defaultDraft());
 export default {
   name:"NewAccount",
-  components:{OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
+  components:{SettingsCategories,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
     OptionNestedSync,OptionFileType,OptionSyncFolder,OptionNotifyOnly,OptionPassphrase},
   data:()=>({
     providers:[{id:"google-drive",icon:"mdi-google-drive",label:"Google Drive"},{id:"git",icon:"mdi-git",label:"Git"}],
@@ -117,13 +120,22 @@ export default {
     document.getElementById("openOptions")?.removeEventListener("click",this.openInTab);
     this.transfer?.abort();
   },
+  watch:{
+    consentScope(next,previous){
+      if(previous && next!==previous) this.settingsConsent=false;
+    },
+  },
   computed:{
+    consentScope(){
+      return this.settings?JSON.stringify([this.adapter,this.server,this.branch,this.bookmark_file,this.refreshToken,this.passphrase,this.password]):null;
+    },
     git(){return this.adapter==="git";},
     title(){return ["LabelChooseadapter","LabelAccountlabel",this.git?"LabelServersetup":"LabelGoogledrivesetup",
       "LabelSyncfoldersetup","LabelSyncbehaviorsetup","LabelAccountcreated"][this.currentStep];},
     nextLabel(){return this.currentStep===2 && !this.git?"LabelLogingoogle":this.currentStep===4?"UiCreate":"LabelContinue";},
-    fileRule(){return this.git?gitFile:driveFile;},
-    validTarget(){return !!this.localRoot && this.fileRule(this.bookmark_file) && (!this.git || !!this.branch.trim());},
+    settings(){return this.localRoot==="settings";},
+    fileRule(){return this.settings?value=>validSettingsFile(value,this.adapter):this.git?gitFile:driveFile;},
+    validTarget(){return !!this.localRoot && (!this.settings || validPassphrase(this.passphrase)) && this.fileRule(this.bookmark_file) && (!this.git || !!this.branch.trim());},
     ready(){
       if(this.currentStep===2) return !this.git || repositoryUrl(this.server);
       if(this.currentStep>=3) return this.validTarget;
@@ -144,8 +156,17 @@ export default {
       } catch {this.createError=this.t("UiDraftTransferFailed");}
       finally {this.busy=false;this.transfer=null;}
     },
+    selectTarget(root){
+      if ((root==="settings")!==this.settings) {
+        this.bookmark_file=root==="settings"?"settings.json":"bookmarks.xbel";
+        this.passphrase="";
+        this.settingsConsent=false;
+        this.syncOnStartupEnabled=root==="settings";
+      }
+      this.localRoot=root;
+    },
     choose(id){
-      if(id!==this.adapter) Object.assign(this,defaultConnection(),{adapter:id});
+      if(id!==this.adapter) Object.assign(this,defaultConnection(),{adapter:id,settingsConsent:false,bookmark_file:this.settings?"settings.json":"bookmarks.xbel"});
     },
     back(){this.createError="";this.currentStep--;this.visible=false;},
     async advance(){
@@ -178,6 +199,12 @@ export default {
           "syncOnStartupEnabled","notifyOnly","notificationsEnabled","strategy","nestedSync"];
         const details=this.git?{url:this.server,password:this.password,branch:this.branch,bookmark_file_type:this.bookmark_file_type}
           :{password:this.passphrase,refreshToken:this.refreshToken,bookmark_file_type:"xbel"};
+        if (this.settings) {
+          details.bookmark_file_type="xbel";
+          details.settingsCategories=[...this.settingsCategories];
+          details.settingsConsent=this.settingsConsent;
+          if(this.git) details.passphrase=this.passphrase;
+        }
         await this.$store.dispatch("CREATE_ACCOUNT",{
           type:this.adapter,...Object.fromEntries(shared.map(key=>[key,this[key]])),...details,
         });

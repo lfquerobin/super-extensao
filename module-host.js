@@ -231,6 +231,12 @@
     }
   }
   api.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'sync' || area === 'local') {
+      void host.ready.then(async () => {
+        if (!enabled('sync')) return;
+        for (const handler of eventRoutes.get('sync:storage.onChanged') || []) await handler(changes, area);
+      }).catch(() => console.warn('Module event failed', 'sync', 'storage.onChanged'));
+    }
     if (area !== 'local') return;
     const disabled = changes[modules.key('autoplay')]?.newValue === false;
     if (!disabled && !changes.autoplay) return;

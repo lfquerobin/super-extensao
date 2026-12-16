@@ -5,6 +5,24 @@ const {execFileSync,spawnSync}=require("node:child_process");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os"),http=require("node:http");
 const available=spawnSync("git",["--version"]).status===0;
 test("Git smart HTTP preserves unrelated files and rejects stale writers after journaling",{skip:!available,timeout:120000},async t=>{
+  const {url,git,dir}=await localRemote(t);
+  const make=file=>createGitClient({url,bookmark_file:file},undefined,{permissions:{contains:async()=>true}});
+  const a=make("dir/sync.xbel"),b=make("other");
+  const create=await a.read();assert.equal(create.exists,false);
+  let candidate;
+  await a.write(create,"one",null,null,async oid=>{candidate=oid;});
+  assert.equal(git("-C",dir,"rev-parse","main"),candidate);
+  const first=await a.read();
+  assert.equal(first.content,"one");
+  await b.write(await b.read(),"kept",null,null,async()=>{});
+  await assert.rejects(a.write(first,"bad",null,null,async()=>{}),/SyncGitRevisionChanged/);
+  await a.write(await a.read(),"two",null,null,async()=>{});
+  assert.equal((await a.read()).content,"two");
+  assert.equal(await a.contains(candidate),true);
+  assert.equal(git("-C",dir,"show","main:other"),"kept");
+  a.close();b.close();
+});
+async function localRemote(t){
   // The FS library keeps a lock watchdog alive for ten minutes after release.
   const timer=global.setTimeout;
   t.mock.method(global,"setTimeout",(fn,ms,...args)=>{
@@ -34,19 +52,104 @@ test("Git smart HTTP preserves unrelated files and rejects stale writers after j
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   t.after(()=>{server.close();fs.rmSync(root,{recursive:true,force:true});});
   const url="http://127.0.0.1:"+server.address().port+"/mock.git";
-  const make=file=>createGitClient({url,bookmark_file:file},undefined,{permissions:{contains:async()=>true}});
-  const a=make("dir/sync.xbel"),b=make("other");
-  const create=await a.read();assert.equal(create.exists,false);
-  let candidate;
-  await a.write(create,"one",null,null,async oid=>{candidate=oid;});
-  assert.equal(git("-C",dir,"rev-parse","main"),candidate);
-  const first=await a.read();
-  assert.equal(first.content,"one");
-  await b.write(await b.read(),"kept",null,null,async()=>{});
-  await assert.rejects(a.write(first,"bad",null,null,async()=>{}),/SyncGitRevisionChanged/);
-  await a.write(await a.read(),"two",null,null,async()=>{});
-  assert.equal((await a.read()).content,"two");
-  assert.equal(await a.contains(candidate),true);
-  assert.equal(git("-C",dir,"show","main:other"),"kept");
-  a.close();b.close();
-});
+  return {url,git,dir};
+}
+
+function worker(url,initial) {
+  const vm=require("node:vm");
+  const profile={type:"git",localRoot:"settings",url,branch:"main",bookmark_file:"settings.json",
+    passphrase:"test-profile-only",settingsConsent:true,enabled:false};
+  const local={...initial,"superSync:accounts":JSON.stringify({device:profile})};
+  function area(data) {
+    return {
+      async get(keys) {
+        if (keys==null) return structuredClone(data);
+        if (typeof keys==="string") keys=[keys];
+        const result=Array.isArray(keys)?{}:{...keys};
+        for (const k of Array.isArray(keys)?keys:Object.keys(keys)) if (Object.hasOwn(data,k)) result[k]=data[k];
+        return structuredClone(result);
+      },
+      async set(values){Object.assign(data,structuredClone(values));},
+      async remove(keys){for (const k of [keys].flat()) delete data[k];}
+    };
+  }
+  let receive,changed;
+  const event={addListener(){}};
+  const events=new Proxy({},{get:()=>event});
+  const chrome={
+    storage:{local:area(local),sync:area({}),session:area({}),onChanged:{addListener(fn){changed=fn;}}},
+    runtime:{onStartup:event,onMessage:{addListener(fn){receive=fn;}},async sendMessage(){}},
+    permissions:{contains:async()=>true},
+    bookmarks:events,tabs:events,tabGroups:events,alarms:{onAlarm:event,get:async()=>true},
+    notifications:{onClicked:event,clear:async()=>true,create:async()=>true}
+  };
+  const context=vm.createContext({indexedDB:new (require("fake-indexeddb").IDBFactory)(),chrome,crypto,console,fetch,Blob,Request,Response,Headers,
+    URL,URLSearchParams,AbortController,AbortSignal,Uint8Array,ArrayBuffer,TextEncoder,TextDecoder,
+    atob,btoa,structuredClone,queueMicrotask,setInterval,clearInterval,clearTimeout,
+    setTimeout:(fn,ms,...args)=>setTimeout(fn,ms,...args).unref(),
+    navigator:{onLine:true},SuperPreferences:{locale:{get:async()=>"pt-BR",watch(){}}}});
+  context.self=context;
+  vm.runInContext(fs.readFileSync(require.resolve("../sync/js/background-script.js"),"utf8"),context);
+  async function send(type,...args) {
+    const result=await new Promise(resolve=> {
+      assert.equal(receive({channel:"super-sync",type,params:["device",...args]}, {}, resolve),true);
+    });
+    assert.equal(result.error,undefined);
+    return result.params[0];
+  }
+  async function sync(strategy="default",conflict=false) {
+    await send("syncAccount",strategy);
+    const account=JSON.parse(local["superSync:accounts"]).device;
+    if (conflict) assert.match(account.error,/conflito|mesm[ao]/i);
+    else assert.ok(account.lastSync && !account.error,account.error);
+  }
+  return {local,sync,send,changed};
+}
+
+test("two isolated compiled workers exchange settings over Git smart HTTP and restore locally",
+  {skip:!available,timeout:120000}, async t=>{
+    const {url,git,dir}=await localRemote(t);
+    const a=worker(url,{theme:"light","superBookmarkMap/pointerSpeed":135,
+      "bookmarkMap:spotify":{enabled:true,token:"privateA"},"bm.github.style":{size:22}});
+    const b=worker(url,{"bookmarkMap:spotify":{token:"privateB"}});
+    await a.sync();
+    await b.sync();
+    assert.equal(b.local.theme,"light");
+    assert.equal(b.local["superBookmarkMap/pointerSpeed"],135);
+    assert.deepEqual(b.local["bookmarkMap:spotify"],{enabled:true,token:"privateB"});
+    assert.equal(b.local["bm.github.style"].size,22);
+    b.local.theme="system";
+    a.local.popupHeight=530;
+    await b.sync();
+    await a.sync();
+    await b.sync();
+    assert.equal(a.local.theme,"system");
+    assert.equal(b.local.popupHeight,530);
+    a.local.theme="light";
+    b.local.theme="dark";
+    await a.sync();
+    await b.sync("default",true);
+    assert.equal(b.local.theme,"dark");
+    await b.sync("slave");
+    assert.equal(b.local.theme,"light");
+    const history=await b.send("settingsHistory");
+    await b.send("restoreSettings",history[0].id);
+    assert.equal(b.local.theme,"dark");
+    // Enable automatic sync on A and simulate two edits within the debounce window.
+    const accounts=JSON.parse(a.local["superSync:accounts"]);
+    accounts.device.enabled=true;
+    a.local["superSync:accounts"]=JSON.stringify(accounts);
+    const head=()=>git("-C",dir,"rev-list","--count","main");
+    const start=Number(head());
+    for (const height of [480,520]) {
+      a.local.popupHeight=height;
+      a.changed({popupHeight:{newValue:height}},"local");
+    }
+    for (let i=0; i<100 && Number(head())===start; i++)
+      await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(Number(head()),start+1);
+    await b.sync("slave");
+    assert.equal(b.local.popupHeight,520);
+    const payload=JSON.parse(git("-C",dir,"show","main:settings.json"));
+    assert.deepEqual(Object.keys(payload).sort(),["ciphertext","salt"]);
+  });

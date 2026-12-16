@@ -85,7 +85,7 @@ function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
       oid=await git.writeTree({...repo,tree:[...entries.filter(row=>row.path!==name),replacement]});
     }
     const commit=await git.commit({...repo,ref,tree:oid,parent:revision?[revision]:[],noUpdateBranch:true,
-      author:{name:"Super Extensão",email:"sync@extension.invalid"},message:"Sincronizar favoritos"});
+      author:{name:"Super Extensão",email:"sync@extension.invalid"},message:profile.localRoot==="settings"?"Sincronizar configurações":"Sincronizar favoritos"});
     await record(commit);
     const result=await git.push({...repo,...network,ref:commit,remoteRef:ref,onPrePush:({remoteRef})=>{
       if (remoteRef.oid!==(revision || "0".repeat(40))) fail("SyncGitRevisionChanged");

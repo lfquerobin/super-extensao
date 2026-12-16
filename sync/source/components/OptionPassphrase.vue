@@ -2,8 +2,8 @@
 <template>
   <div>
     <div class="text-h6" role="heading" aria-level="3">{{ t('LabelPassphrase') }}</div>
-    <p class="caption">{{ t('DescriptionPassphrase') }}</p>
-    <SyncTextField :value="value" :label="t('LabelPassphrase')" :type="showPassphrase ? 'text' : 'password'"
+    <p class="caption">{{ t(required?'SettingsPassword':'DescriptionPassphrase') }}</p>
+    <SyncTextField :rules="required?[validPassphrase]:[]" :value="value" :label="t('LabelPassphrase')" :type="showPassphrase ? 'text' : 'password'"
       autocomplete="new-password" @input="$emit('input', $event)">
       <template #append>
         <UiButton :aria-label="showPassphrase ? t('LabelHidepassword') : t('LabelShowpassword')"
@@ -15,9 +15,11 @@
   </div>
 </template>
 <script>
+import {validPassphrase} from "../../settings-profile.cjs";
 export default {
+  methods:{validPassphrase},
   name: 'OptionPassphrase', emits: ['input'],
-  props: {value: {type: String, required: true}},
+  props: {required:Boolean,value: {type: String, required: true}},
   data: () => ({showPassphrase: false}),
 };
 </script>

@@ -3,7 +3,7 @@
   <div>
     <div>
       <h3 class="text-h6">{{ t("LabelLocaltarget") }}</h3>
-      <p class="caption">{{ t("DescriptionLocaltarget") }}</p>
+      <p class="caption">{{ t(allowSettings?"DescriptionSettingsTarget":"DescriptionLocaltarget") }}</p>
       <SyncRadioGroup :aria-label="t('LabelLocaltarget')" :value="mode" @input="mode = $event" column>
         <SyncRadio :label="t('LabelLocalfolder')" value="folder" />
         <UiButton class="sync-folder-picker" aria-haspopup="dialog"
@@ -18,6 +18,7 @@
         <div class="caption ms-8 mb-2">
           {{ t("DescriptionSyncTabs") }}
         </div>
+        <SyncRadio v-if="allowSettings" :label="t('LabelSyncSettings')" value="settings" />
       </SyncRadioGroup>
     </div>
     <UiModal :value="finder" @input="finder = $event" :title="t('LabelLocalfolder')">
@@ -41,7 +42,7 @@ import { isVivaldi } from "../folders";
 export default {
   emits: ["input"],
   name: "OptionSyncFolder",
-  props: { value: { type: String, default: undefined } },
+  props: { allowSettings:Boolean, value: { type: String, default: undefined } },
   data() {
     return {
       selectedLocalRoot: this.value,
@@ -55,32 +56,32 @@ export default {
     };
   },
   watch: {
-    finder(open) { if (!open && this.value === 'tabs') this.mode = 'tabs'; },
+    finder(open) { if (!open && ['tabs','settings'].includes(this.value)) this.mode = this.value; },
     value: {
       immediate: true,
       handler(root) {
         this.selectedLocalRoot = root;
-        this.mode = root === "tabs" ? "tabs" : "folder";
+        this.mode = ["tabs","settings"].includes(root) ? root : "folder";
         void this.updatePath(root);
       },
     },
     mode(next) {
-      if (next === "tabs" && this.value !== "tabs") this.$emit("input", next);
-      if (next === "folder" && this.value === "tabs") void this.onTriggerFinder();
+      if (["tabs","settings"].includes(next) && this.value !== next) this.$emit("input", next);
+      if (next === "folder" && ["tabs","settings"].includes(this.value)) void this.onTriggerFinder();
     },
   },
   beforeUnmount() {this.folderRevision++;},
   methods: {
     async updatePath(root) {
       this.path = this.t("LabelSelectfolder");
-      if (!root || root === "tabs") return;
+      if (!root || ["tabs","settings"].includes(root)) return;
       const { default: tree } = await import("../folders");
       const encoded = await tree.getPathFromLocalId(root);
       if (encoded && this.value === root) this.path = decodeURIComponent(encoded) + "/";
     },
     async onTriggerFinder() {
       if (this.finder && this.folderLoading) return;
-      this.selectedLocalRoot = this.value === "tabs" ? "" : this.value;
+      this.selectedLocalRoot = ["tabs","settings"].includes(this.value) ? "" : this.value;
       this.finder = true;
       const revision = ++this.folderRevision;
       this.folderLoading = true;

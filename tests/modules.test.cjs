@@ -228,15 +228,17 @@ test('storage read failure starts no module and provides no editable status',asy
   assert.equal((await w.message({action:'modules:status'})).ok,false);
 });
 
-test('first bookmark and alarm events on a cold worker wait for engine attachment',async()=>{
+test('first settings, bookmark and alarm events on a cold worker wait for engine attachment',async()=>{
   const w=worker(),received=[];
+  w.wake.storage({theme:{newValue:'light'}},'local');
   w.wake.bookmark('7',{title:'first edit'});w.wake.alarm({name:'super-sync:checkSync'});
   w.host.register('sync',()=>{
+    w.host.event('sync','storage.onChanged',(changes,area)=>received.push(area+':'+changes.theme.newValue));
     w.host.event('sync','bookmarks.onCreated',(id)=>received.push('bookmark:'+id));
     w.host.event('sync','alarms.onAlarm',alarm=>received.push(alarm.name));
   });
   await w.host.ready;await tick();
-  assert.deepEqual(received,['bookmark:7','super-sync:checkSync']);
+  assert.deepEqual(received,['local:light','bookmark:7','super-sync:checkSync']);
 });
 
 test('cold proxy challenges and valid account forks wait for their VPN handlers',async()=>{

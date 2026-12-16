@@ -7,19 +7,21 @@
     <p class="caption">{{t(profile.refreshToken?'DescriptionLoggedingoogle':'DescriptionLogingoogle')}}</p>
     <UiAsyncState :kind="authError?'error':authenticating?'loading':''" :text="authError || t('UiWorking')" />
     <SyncTextField :label="t('LabelBookmarksfile')" :value="profile.bookmark_file"
-      :rules="[driveFile]" :hint="t('DescriptionBookmarksfilegoogle')" @input="profile.bookmark_file=$event" />
-    <OptionPassphrase :value="profile.password || ''" @input="profile.password=$event" />
+      :rules="[settings?settingsFile:driveFile]" :hint="t(settings?'SettingsFile':'DescriptionBookmarksfilegoogle')" @input="profile.bookmark_file=$event" />
+    <OptionPassphrase :required="settings" :value="profile.password || ''" @input="profile.password=$event" />
   </div>
 </template>
 <script>
 import {authorizeDrive} from "../../engine/authorize.cjs";
 import {driveFile} from "./profileControls";
 import OptionPassphrase from "./OptionPassphrase.vue";
+import {validSettingsFile} from "../../settings-profile.cjs";
 export default {
+  computed:{settings(){return this.profile.localRoot==="settings";}},
   name:"OptionsGoogleDrive",props:{profile:Object},components:{OptionPassphrase},
   data:()=>({authError:"",authenticating:false}),
   methods:{
-    driveFile,
+    driveFile,settingsFile(value){return validSettingsFile(value,this.profile.type);},
     async authenticate(){
       if (this.authenticating) return;
       this.authError="";

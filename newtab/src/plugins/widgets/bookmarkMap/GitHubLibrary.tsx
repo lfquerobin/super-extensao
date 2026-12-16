@@ -1,3 +1,4 @@
+import browser from "webextension-polyfill";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
@@ -22,17 +23,24 @@ function useLibraryStorage() {
   const [status, setStatus] = useState("");
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  function flush(quiet = false) {
+  const writing = useRef(false);
+  async function flush(quiet = false) {
+    if (writing.current) return;
+    writing.current = true;
     try {
-      pending.current.forEach((value, key) => {
+      while (pending.current.size) {
+        const [key, value] = pending.current.entries().next().value!;
         localStorage.setItem(prefix + key, value);
-        pending.current.delete(key);
-      });
+        // The service worker cannot access DOM storage. Never mirror history or tokens.
+        if (key !== "recent") await browser.storage.local.set({ [prefix + key]: JSON.parse(value) });
+        if (pending.current.get(key) === value) pending.current.delete(key);
+      }
       if (quiet) { setStatus(last => last === "failed" ? "" : last); return; }
       window.clearTimeout(timer.current);
       setStatus("ok");
       timer.current = window.setTimeout(() => setStatus(""), 1400);
     } catch { window.clearTimeout(timer.current); setStatus("failed"); }
+    finally { writing.current = false; }
   }
   function save(key: string, value: unknown, quiet = false) {
     pending.current.set(key, JSON.stringify(value));
@@ -159,7 +167,7 @@ export default function GitHubLibrary({ active, children }: {
         <label>{t("Repository")}<UiInput required value={input} placeholder="owner/repository"
           onChange={e => setInput(e.target.value)} /></label>
         <label>{t("Read-only token for private repositories")}<UiInput type="password" ref={password} autoComplete="off" /></label>
-        <small>{t("Use Contents: read-only. The token is discarded when leaving the repository. Reading progress and favorites stay on this device.")}</small>
+        <small>{t("Use Contents: read-only. The token is discarded when leaving the repository. Reading sync includes private chapter paths and favorites.")}</small>
         <UiButton type="submit">{t("Open repository")}</UiButton>
       </form>
       {recent.length > 0 && <details><summary>{t("Recent public repositories")}</summary>

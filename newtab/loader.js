@@ -7,6 +7,42 @@
     });
   }
   function css(href) {const element = document.createElement('link');element.rel='stylesheet';element.href=href;document.head.append(element);}
+  // Mirror reader preferences and progress for the MV3 worker. The history,
+  // repository tokens and chapter cache are deliberately outside this filter.
+  async function readerStorage() {
+    const local = chrome.storage.local;
+    if (!local) return;
+    const allowed = key => /^bm\.github\.(?:style|[\w-]+\/[\w.-]+:(?:stars|last|position:[^\0]{1,4096}))$/.test(key);
+    const marker = 'bm.github.migrated';
+    const changed = new Set();
+    function mirror(key, value) {
+      if (value === undefined) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    }
+    let loading = true;
+    chrome.storage.onChanged.addListener((changes,area) => {
+      if (area !== 'local') return;
+      for (const [key,change] of Object.entries(changes)) if (allowed(key)) {
+        if (loading) changed.add(key);
+        try { mirror(key, change.newValue); } catch { console.warn('Reader storage unavailable'); }
+      }
+    });
+    try {
+      const keys = local.getKeys ? (await local.getKeys()).filter(allowed) : null;
+      const values = await local.get(keys);
+      const initial = {};
+      for (const key of Object.keys(localStorage).filter(allowed)) {
+        if (Object.hasOwn(values,key) || changed.has(key)) continue;
+        if (localStorage.getItem(marker)) mirror(key, undefined);
+        else {
+          try { initial[key] = JSON.parse(localStorage.getItem(key)); } catch { /* Ignore invalid legacy data. */ }
+        }
+      }
+      for (const [key,value] of Object.entries(values)) if (allowed(key) && !changed.has(key)) mirror(key,value);
+      if (Object.keys(initial).length) await local.set(initial);
+      localStorage.setItem(marker,'1');
+    } finally { loading = false; changed.clear(); }
+  }
   async function load() {
     const button = document.getElementById('super-settings');
     button.addEventListener('click', () => chrome.runtime.openOptionsPage());
@@ -24,6 +60,7 @@
     // Integration installs the normal settings button handler when enabled.
     const copy = button.cloneNode(true);button.replaceWith(copy);
     css('main.css');css('integration.css');
+    await readerStorage().catch(() => console.warn('Reader storage unavailable'));
     await script('polyfills.js');await script('main.js');await script('integration.js');
   }
   chrome.storage.onChanged.addListener((changes,area) => {

@@ -110,7 +110,9 @@ for (const method of ["scheduleSync", "scheduleCheck"]) {
 controller.scheduleAll = async () => {
   if (!(await unlocked())) return;
   for (const account of await Account.getAllAccounts()) {
-    if (await supported(account)) await account.setData({ scheduled: true });
+    const data = account.getData();
+    if (await supported(account) && (data.enabled || data.syncOnStartupEnabled || data.syncIntervalEnabled))
+      await account.setData({ scheduled: true });
   }
   await controller.updateStatus();
 };
@@ -119,7 +121,7 @@ async function options(account, signal) {
   const {oauthClients:oauth}=await configuration();
   const legacy=await account.legacy();
   const tabs=profile.localRoot==="tabs";
-  if (!tabs) {
+  if (!tabs && profile.localRoot !== "settings") {
     const profiles = await Account.getAllAccounts();
     // Overlapping scopes need a shared ownership model. Fail closed rather than
     // run different engines against the same subtree.
@@ -135,7 +137,7 @@ async function options(account, signal) {
         other.id === account.id ||
         !isSupportedProvider(other.getData().type) ||
         !other.getData().localRoot ||
-        other.getData().localRoot === "tabs"
+        ["tabs","settings"].includes(other.getData().localRoot)
       )
         continue;
       const otherRoot = String(other.getData().localRoot);
@@ -156,7 +158,7 @@ async function options(account, signal) {
   const profileConfiguration = (data, clients) => fingerprint([
     ...profileScope(data, clients),
     data.type,
-    data.password,
+    data.password, data.passphrase, data.settingsCategories, data.settingsConsent,
     data.ignorePinnedTabs,
     data.failsafe,
     ...(data.type === "git" ? [data.username] : []),
@@ -176,7 +178,7 @@ async function options(account, signal) {
       });
   }
   return {
-    validate,
+    validate, api:chrome,
     id: account.id,
     profile,
     oauth,
@@ -215,6 +217,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     };
     input.dryRun = dryRun;
     const result = await synchronize(input);
+    if (result.reload) requestReload();
     await input.validate();
     if (dryRun) {
       const profilePending=account.getData().pendingChanges;
@@ -329,6 +332,42 @@ controller.checkAccount = async (id) => {
 
   return enqueue(id, undefined, true);
 };
+let reloadTimer;
+function requestReload() {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => {
+    if (active.size || moduleOperations) requestReload();
+    else chrome.runtime.reload();
+  }, 500);
+}
+controller.settingsHistory = async id => {
+  if (!(await unlocked())) throw Error("SyncProfilesLocked");
+  const profile = (await Account.get(id)).getData();
+  if (profile.localRoot !== "settings") return [];
+  const state = await storage.load(id);
+  const scope = await fingerprint(profileScope(profile,(await configuration()).oauthClients));
+  return state?.scope === scope ? (state.backups || []).map(({id,at})=>({id,at})).reverse() : [];
+};
+controller.restoreSettings = async (id,entryId) => {
+  await controller.assertOwnSyncIdle(id);
+  const account = await Account.get(id);
+  if (account.getData().localRoot !== "settings" || active.size) throw Error("SyncProfileBusy");
+  const abort = new AbortController();
+  const promise = queue.catch(()=>{}).then(async () => {
+    const input = await options(account,abort.signal);
+    try {
+      await input.validate();
+      await account.setData({enabled:false,syncOnStartupEnabled:false,syncIntervalEnabled:false,scheduled:false,checkScheduled:false});
+      const scope = await fingerprint(profileScope(input.profile,input.oauth));
+      if (await require("./settings.cjs").restore(input,entryId,scope)) requestReload();
+      await account.setData({pendingChanges:null,error:null});
+      await controller.updateStatus();
+    } finally {await input.client?.close?.();}
+  });
+  active.set(id,{abort,promise});
+  queue = promise;
+  try { await promise; } finally {active.delete(id);}
+};
 async function pauseJournal(id) {
   const state = await storage.load(id);
   if (state?.journal && !state.journal.paused) {
@@ -419,6 +458,19 @@ const initialization = recoverPending().catch(() =>
   Logger.log("Super Sync: recovery initialization failed")
 );
 controller.start(initialization);
+function settingsChanged(changes,area) {
+  if (!["sync","local"].includes(area) || !require("./settings.cjs").matches(changes,area)) return;
+  initialization.then(async () => {
+    if (!(await unlocked())) return;
+    for (const account of await Account.getAllAccounts()) {
+      const data = account.getData();
+      if (data.localRoot === "settings" && data.enabled && isSupportedProvider(data.type))
+        controller.scheduleSyncOrCheck(account);
+    }
+  }).catch(()=>Logger.log("Super Sync: settings scheduling failed"));
+}
+if (globalThis.SuperModuleHost) SuperModuleHost.event("sync","storage.onChanged",settingsChanged);
+else chrome.storage.onChanged?.addListener(settingsChanged);
 globalThis.SuperPreferences.locale.get().then(locale=>i18n.setLocales([locale]));
 globalThis.SuperPreferences.locale.watch((locale) => {
   i18n.setLocales([locale]);

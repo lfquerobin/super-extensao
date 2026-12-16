@@ -1,0 +1,144 @@
+const {categories, selectCategories, validPassphrase, validSettingsFile} = require("../settings-profile.cjs");
+const {encode, decode, fingerprint} = require("./crypto.cjs");
+const {fail, LIMITS} = require("./tree.cjs");
+const {merge, equal} = require("./settings-merge.cjs");
+const adapters = [require("./settings-registry.cjs"), require("./settings-newtab.cjs"), require("./settings-images.cjs")];
+const matches = (changes, area) => adapters.some(adapter => adapter.matches(changes, area));
+const pick = (data, keys) => Object.fromEntries(keys.filter(k => Object.hasOwn(data,k)).map(k => [k,data[k]]));
+const record = v => !!v && typeof v === "object" && !Array.isArray(v);
+function validateData(data) {
+  if (!record(data) || Object.keys(data).some(k => !categories.includes(k) || !record(data[k])))
+    fail("SyncSettingsInvalid");
+  for (const adapter of adapters) adapter.validate(data);
+  return data;
+}
+async function read(api, keys) {
+  const data = {};
+  for (const adapter of adapters) Object.assign(data, await adapter.read(api, keys));
+  return validateData(pick(data, keys));
+}
+function parse(text) {
+  try {
+    const doc = JSON.parse(text, (key,value) => {
+      if (["__proto__","prototype","constructor"].includes(key)) fail("SyncSettingsInvalid");
+      return value;
+    });
+    if (doc.format !== "super-settings" || doc.version !== 1) fail("SyncSettingsInvalid");
+    return validateData(doc.data);
+  } catch { fail("SyncSettingsInvalid"); }
+}
+function checkConsent(profile, before, after) {
+  if (profile.settingsConsent !== true &&
+      (!equal(before.cleanup,after.cleanup) || !equal(before.vpn,after.vpn) ||
+       before.modules?.cleanup !== after.modules?.cleanup)) fail("SyncSettingsConsent");
+}
+function backup(state, data) {
+  const entry = {id:crypto.randomUUID(),at:Date.now(),data};
+  state.backups = [...(state.backups || []),entry].slice(-5);
+}
+async function apply(api, before, target, check) {
+  const keys = Object.keys(target);
+  await check();
+  if (!equal(await read(api,keys),before)) fail("SyncSettingsChanged");
+  const changed = keys.filter(k=>!equal(before[k],target[k]));
+  if (changed.includes("newtab") && keys.includes("images")) changed.push("images");
+  if (!changed.length) return false;
+  const write = async data => {
+    for (const adapter of adapters) await adapter.apply(api,pick(data, changed));
+  };
+  try {
+    await write(target);
+    if (!equal(await read(api,keys),target)) fail("SyncSettingsChanged");
+  } catch (error) {
+    try { await write(before); } catch { fail("SyncSettingsRecovery"); }
+    throw error;
+  }
+  return changed.includes("modules") || changed.includes("vpn");
+}
+async function restore({api,profile,id,storage,validate},entryId,scope) {
+  const state = await storage.load(id);
+  const entry = state?.backups?.find(b=>b.id===entryId);
+  if (!entry || state.scope!==scope || profile.localRoot!=="settings") fail("SyncSettingsRecovery");
+  const target = validateData(pick(entry.data,selectCategories(profile.settingsCategories)));
+  const keys = Object.keys(target);
+  if (!keys.length) fail("SyncSettingsRecovery");
+  const before = await read(api,keys);
+  checkConsent(profile,before,target);
+  await validate();
+  backup(state,before);
+  await storage.save(id,state);
+  const reload = await apply(api,before,target,validate);
+  state.journal = null;
+  await storage.save(id,state);
+  return reload;
+}
+async function syncSettings({api,profile,id,client,storage,scope,signal,validate,progress,dryRun}) {
+  const keys = selectCategories(profile.settingsCategories);
+  const password = profile.type==="git" ? profile.passphrase : profile.password;
+  const name = profile.bookmark_file;
+  if (!validSettingsFile(name,profile.type) || !validPassphrase(password)) fail("SyncSettingsInvalid");
+  const check = async () => {
+    if (signal?.aborted) fail("SyncCancelled");
+    await validate();
+  };
+  await check();
+  let state = await storage.load(id);
+  if (state?.schema && state.schema!==1) fail("SyncUnsupportedState");
+  if (state?.scope !== scope) {
+    if (state?.journal) fail("SyncProfileChanged");
+    state = {schema:1,scope,backups:[],leaseOwner:state?.leaseOwner};
+  }
+  const file = await client.read(name);
+  if (state.fileId && file.id!==state.fileId) fail("SyncRemoteReplaced");
+  const remote = file.exists ? parse(await decode(file.content,password,name)) : {};
+  const before = await read(api,keys);
+  const direction = {overwrite:"push",slave:"pull",default:"sync"}[profile.strategy || "default"];
+  if (!direction || (direction==="pull" && !file.exists)) fail("SyncSettingsInvalid");
+  // Resume an accepted upload without overwriting a concurrent remote edit.
+  const pending = state.journal;
+  const resumed = pending && pending.digest === await fingerprint(file.content || "");
+  let merged;
+  if (resumed && direction==="sync") {
+    if (!equal(keys,pending.keys) || (!equal(before,pending.before) && !equal(before,pending.target)))
+      fail("SyncSettingsRecovery");
+    merged = remote;
+  } else {
+    if (pending?.applying && direction==="sync") fail("SyncSettingsRecovery");
+    merged = validateData(merge(state.base || {},before,remote,keys,direction));
+  }
+  const target = {...before,...pick(merged,keys)};
+  const stats = {
+    local:keys.filter(k=>!equal(before[k],target[k])).length,
+    server:keys.filter(k=>!equal(remote[k],merged[k])).length,
+    initial:!state.base
+  };
+  if (dryRun) return stats;
+  checkConsent(profile,before,target);
+  const upload = direction!=="pull" && (!file.exists || !equal(remote,merged));
+  const payload = upload ? await encode(JSON.stringify({format:"super-settings",version:1,data:merged}),password) : file.content;
+  if (new TextEncoder().encode(payload).length > LIMITS.bytes) fail("SyncFileTooLarge");
+  const fileId = file.exists ? file.id : await client.generateId();
+  await check();
+  if (stats.local || upload) {
+    if (!resumed) backup(state,before);
+    state.journal = {keys,before,target,digest:await fingerprint(payload)};
+    await storage.save(id,state);
+    await progress(0.4);
+    if (!equal(await read(api,keys),before)) fail("SyncSettingsChanged");
+    await check();
+    if (upload) await client.write(file,payload,name,fileId,async()=>{await check();});
+    const confirmed = await client.read(name,{id:fileId,content:payload});
+    if (!confirmed.exists || confirmed.id!==fileId || confirmed.content!==payload) fail("SyncRecoveryConflict");
+    state.journal.applying = true;
+    await storage.save(id,state);
+  }
+  await progress(0.8);
+  const reload = await apply(api,before,target,check);
+  state.base = pick(merged,keys);
+  state.fileId = fileId;
+  state.journal = null;
+  state.completedAt = Date.now();
+  await storage.save(id,state);
+  return {...stats,reload};
+}
+module.exports = {syncSettings,restore,matches,read,parse};
