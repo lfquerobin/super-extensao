@@ -8,9 +8,9 @@ const root = path.resolve(__dirname, '../newtab/src/plugins/widgets/bookmarkMap'
 const compile = file => ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'), {
   compilerOptions: {module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}
 }).outputText;
-const repository = {};
-require('node:vm').runInNewContext(compile('githubRepository.ts'), {
-  exports:repository,require:require('node:module').createRequire(path.join(root,'githubRepository.ts'))
+const renderer = {};
+require('node:vm').runInNewContext(compile('renderChapter.ts'), {
+  exports:renderer,require:require('node:module').createRequire(path.join(root,'renderChapter.ts'))
 });
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -20,7 +20,7 @@ async function main(){
       '\n\n'+'Palavras de um parágrafo longo. '.repeat(10)+'\n\tNovo diálogo.\n\nFinal.\n\n'+'Mais texto.\n\n'.repeat(15);
     await page.setContent('<style>section{height:210px;width:420px}article{font:19px/1.65 serif}p{margin:24px 0}</style>'+
       '<dialog open style="margin:0;padding:0;border:0"><section class="gh-paper"><main class="gh-page" tabindex="0"><article>'+
-      repository.renderChapter(source)+'</article></main></section><button>Aa</button><input type="range"></dialog>');
+      renderer.renderChapter(source)+'</article></main></section><button>Aa</button><input type="range"></dialog>');
     await page.addStyleTag({path:path.join(root,'GitHubLibrary.css')});
     const inset=await page.locator('main').evaluate(view=>parseFloat(getComputedStyle(view).paddingTop));
     assert.match(await page.locator('main').evaluate(view=>getComputedStyle(view).maskImage),/linear-gradient/);
