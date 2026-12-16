@@ -34,8 +34,13 @@ export function useSpotifySettings(active: boolean) {
 }
 
 export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeof useSpotifySettings>) {
+  type Patch = Parameters<typeof saveSpotifySetting>[0];
   const clientId = useId(), redirectId = useId();
   const [draft, setDraft] = useState<string>();
+  const pending = useRef<Patch>({});
+  const [editing, setEditing] = useState<Patch>();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saving = Boolean(editing && !saveFailed);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const entered = (draft ?? settings?.clientId ?? "").trim();
@@ -51,25 +56,41 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
     catch { setMessage(failure); }
     finally { setBusy(false); }
   }
-  const savingClient = () => saveSpotifySetting({ clientId: entered });
+  // saveSpotifySetting serializes writes under the same lock in every tab.
+  // A stale completion must never discard a newer edit or its retry.
+  async function save(patch: Patch) {
+    const batch = pending.current = { ...pending.current, ...patch };
+    setMessage("");
+    setSaveFailed(false);
+    setEditing(batch);
+    try {
+      await saveSpotifySetting(batch);
+      if (pending.current === batch) {
+        pending.current = {};
+        setEditing(undefined);
+      }
+    } catch {
+      if (pending.current === batch) setSaveFailed(true);
+    }
+  }
   useEffect(() => {
     if (draft !== undefined && settings?.clientId === entered) setDraft(undefined);
   }, [draft, entered, settings?.clientId]);
 
   return <section className="bm-spotify-settings" aria-label="Spotify">
     <UiCheck>
-      <UiInput type="checkbox" checked={settings?.enabled ?? false} disabled={!settings || busy || failed}
+      <UiInput type="checkbox" checked={editing?.enabled ?? settings?.enabled ?? false} disabled={!settings || busy || failed}
         onChange={event => {
           const enabled = event.currentTarget.checked;
-          void run(() => saveSpotifySetting({ enabled }), "Could not save the Spotify setting.");
+          void save({ enabled });
         }} />
       {t("Show Spotify mini-player at the root")}
     </UiCheck>
     <UiCheck>
-      <UiInput type="checkbox" checked={settings?.albumBackground ?? false} disabled={!settings || busy || failed}
+      <UiInput type="checkbox" checked={editing?.albumBackground ?? settings?.albumBackground ?? false} disabled={!settings || busy || failed}
         onChange={event => {
           const albumBackground = event.currentTarget.checked;
-          void run(() => saveSpotifySetting({ albumBackground }), "Could not save the Spotify setting.");
+          void save({ albumBackground });
         }} />
       {t("Use album artwork as the bookmark map background")}
     </UiCheck>
@@ -77,30 +98,33 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
     <UiField htmlFor={clientId}>{t("Spotify Client ID")}</UiField>
     <UiInput id={clientId} type="text" value={draft ?? settings?.clientId ?? ""} spellCheck={false} autoComplete="off"
       disabled={!settings || busy || failed} aria-invalid={invalid}
-      onChange={event => { setDraft(event.currentTarget.value); setMessage(""); }}
-      onBlur={event => {
-        if ((event.relatedTarget as HTMLElement | null)?.dataset.spotifyConnect !== undefined) return;
-        if (changed && !invalid && !busy) void run(savingClient, "Could not save the Spotify setting.");
+      onChange={event => {
+        const value = event.currentTarget.value.trim();
+        setDraft(event.currentTarget.value);
+        setMessage("");
+        if (validSpotifyClient(value)) void save({ clientId: value });
+      }}
+      onBlur={() => {
+        // Briefly empty while replacing a key must not disconnect the account.
+        if (!entered && (changed || pending.current.clientId)) void save({ clientId: "" });
       }} />
     {invalid && <p role="status">{t("Enter the 32-character Client ID from the Spotify Dashboard.")}</p>}
     <UiField htmlFor={redirectId}>{t("Redirect URI")}</UiField>
     <UiInput id={redirectId} type="text" value={redirect} readOnly onFocus={event => event.currentTarget.select()} />
     <UiButton className="ui-button-secondary ui-button-compact" data-spotify-connect=""
-      disabled={!settings || busy || failed || (!(settings.connected && !changed) && (!entered || invalid || !redirect))}
+      disabled={!settings || busy || failed || saving || saveFailed || (!(settings.connected && !changed) && (!entered || invalid || !redirect))}
       onClick={() => {
         if (settings?.connected && !changed) {
           void run(disconnectSpotify, "Could not disconnect Spotify.");
         } else {
-          void run(async () => {
-            if (changed) await savingClient();
-            await connectSpotify();
-          }, "Could not connect Spotify. Check the Client ID, redirect URI and account access.");
+          void run(connectSpotify, "Could not connect Spotify. Check the Client ID, redirect URI and account access.");
         }
       }}>
       {t(settings?.connected && !changed ? "Disconnect Spotify" : "Connect Spotify")}
     </UiButton>
     {message && <p role="alert">{t(message)}</p>}
-    {busy && <p role="status">{t("Working…")}</p>}
+    {saveFailed && <UiAsyncState kind="error" text={t("Could not save the Spotify setting.")} retry={t("Try again")} onRetry={() => void save({})} />}
+    {(busy || saving) && <p role="status">{t("Working…")}</p>}
   </section>;
 }
 
@@ -111,7 +135,7 @@ const formatTime = (time: number) => {
 function errorMessage(error: unknown) {
   if (error instanceof SpotifyError) {
     if (error.kind === "auth") return "Reconnect Spotify in the map settings.";
-    if (error.kind === "rate") return "Spotify asked us to wait before trying again.";
+    if (error.kind === "rate" || error.kind === "quota") return "Spotify asked us to wait before trying again.";
     if (error.kind === "permission") return "Playback controls require an authorized Spotify Premium account.";
     if (error.kind === "device") return "Start playing a song on a Spotify device.";
   }
@@ -168,7 +192,7 @@ export function AlbumBackdrop({ src, visible, wallpaper }: { src?: string; visib
   );
 }
 
-// Keep one preview shared by new tabs. The live poll always remains authoritative.
+// Keep one preview shared by new tabs. Only recent confirmed polls can replace a request.
 const previewKey = "bm.spotify.preview.v1";
 const imageKey = previewKey + ".image";
 
@@ -196,6 +220,9 @@ function previewImage(track?: SpotifyTrack): string | undefined {
 }
 
 const pendingArtwork = new Set<string>();
+const sharedLocks = () => (globalThis.navigator as Navigator & {
+  locks?: { request<T>(name: string, action: () => Promise<T>): Promise<T> };
+})?.locks;
 
 async function cacheArtwork(session: string, artwork: string) {
   const current = () => {
@@ -218,7 +245,7 @@ async function cacheArtwork(session: string, artwork: string) {
   localStorage.setItem(imageKey + ".url", artwork);
 }
 
-async function savePreview(settings: SpotifySettings, track: SpotifyTrack | null, started: number) {
+async function savePreview(settings: SpotifySettings, track: SpotifyTrack | null, started: number, confirmed = true) {
   try {
     let previous;
     try { previous = JSON.parse(localStorage.getItem(previewKey) || "null"); }
@@ -230,7 +257,7 @@ async function savePreview(settings: SpotifySettings, track: SpotifyTrack | null
       localStorage.removeItem(imageKey + ".url");
       localStorage.removeItem(imageKey);
     }
-    localStorage.setItem(previewKey, JSON.stringify({ session: settings.session, started, track }));
+    localStorage.setItem(previewKey, JSON.stringify({ session: settings.session, started, track, confirmed }));
     if (!artwork || (sameAlbum && localStorage.getItem(imageKey + ".url") === artwork)) return;
     // Coalesce concurrent updates here and recheck the cache after another tab releases the lock.
     const key = settings.session + ":" + artwork;
@@ -238,13 +265,35 @@ async function savePreview(settings: SpotifySettings, track: SpotifyTrack | null
     pendingArtwork.add(key);
     try {
       const load = () => cacheArtwork(settings.session, artwork);
-      const locks = (globalThis.navigator as Navigator & {
-        locks?: { request(name: string, action: () => Promise<void>): Promise<void> };
-      })?.locks;
+      const locks = sharedLocks();
       if (locks) await locks.request(imageKey, load);
       else await load();
     } finally { pendingArtwork.delete(key); }
   } catch { /* Playback also works without storage or a cached image. */ }
+}
+
+async function pollPlayback(settings: SpotifySettings, signal: AbortSignal, force: boolean) {
+  const locks = sharedLocks();
+  async function read() {
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    if (locks && !force) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(previewKey) || "null");
+        const age = Date.now() - saved?.started;
+        if (saved?.session === settings.session && saved.confirmed && age >= 0 && age < 5000) {
+          if (saved.track === null) return null;
+          const track = readPreview(settings);
+          if (track) return track;
+        }
+      } catch { /* Storage is optional. */ }
+    }
+    const started = Date.now();
+    const playback = await spotifyPlayback(signal, settings.session);
+    // The preview is written synchronously before the optional artwork download.
+    if (!signal.aborted) void savePreview(settings, playback, started);
+    return playback;
+  }
+  return locks ? locks.request(previewKey, read) : read();
 }
 
 export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, onArtwork }: {
@@ -267,23 +316,38 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   const command = useRef<(value: SpotifyCommand) => void>();
   const retry = useRef<() => void>();
   useEffect(() => {
+    if (!active || !showPlayer || !settings.connected || !track?.playing) return;
+    let ticker: ReturnType<typeof setInterval> | undefined;
+    const update = () => {
+      clearInterval(ticker);
+      if (document.visibilityState === "hidden") return;
+      setNow(Date.now());
+      ticker = setInterval(() => setNow(Date.now()), 500);
+    };
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(ticker);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [active, showPlayer, settings.connected, track?.playing]);
+  useEffect(() => {
     if (!settings.connected || !listening) {
       setTrack(undefined);
       setError("");
       return;
     }
     if (!active) return;
-    let timer: ReturnType<typeof setTimeout> | undefined, ticker: ReturnType<typeof setInterval> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let running: AbortController | undefined, commandPending = false;
     const stop = () => {
       clearTimeout(timer);
-      clearInterval(ticker);
       running?.abort();
       running = undefined;
       commandPending = false;
     };
-    const schedule = (delay: number) => {
-      if (document.visibilityState !== "hidden") timer = setTimeout(poll, delay);
+    const schedule = (delay: number, force = false) => {
+      if (document.visibilityState !== "hidden") timer = setTimeout(() => poll(force), Math.min(delay, 2147483647));
     };
     const failed = (reason: unknown, signal: AbortSignal, retryPoll = true) => {
       if (signal.aborted) return;
@@ -291,23 +355,21 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       if (reason instanceof SpotifyError) {
         if (reason.kind === "auth" || reason.kind === "permission") {
           setTrack(undefined);
-          void savePreview(settings, null, Date.now());
+          void savePreview(settings, null, Date.now(), false);
           return;
         }
-        if (reason.kind === "rate") { schedule(Math.max(reason.retryAt - Date.now(), 1000)); return; }
+        if (reason.kind === "rate" || reason.kind === "quota") { schedule(Math.max(reason.retryAt - Date.now(), 1000)); return; }
       }
       if (retryPoll) schedule(15000);
     };
-    const poll = async () => {
+    const poll = async (force = false) => {
       if (running || document.visibilityState === "hidden") return;
       const controller = new AbortController();
       const { signal } = controller;
       running = controller;
       try {
-        const started = Date.now();
-        const playback = await spotifyPlayback(signal, settings.session);
+        const playback = await pollPlayback(settings, signal, force);
         if (signal.aborted) return;
-        void savePreview(settings, playback, started);
         setTrack(playback);
         setNow(Date.now());
         setError("");
@@ -315,7 +377,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       } catch (reason) { failed(reason, signal); }
       finally { if (running === controller) running = undefined; }
     };
-    retry.current = () => { clearTimeout(timer); void poll(); };
+    retry.current = () => { clearTimeout(timer); void poll(true); };
     command.current = value => {
       if (document.visibilityState === "hidden" || commandPending) return;
       commandPending = true;
@@ -339,7 +401,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
             });
             setNow(time);
           }
-          schedule(550);
+          schedule(550, true);
         }
       }, reason => failed(reason, signal)).finally(() => {
         if (running === controller) running = undefined;
@@ -353,7 +415,6 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       stop();
       setBusy(false);
       if (document.visibilityState === "hidden") return;
-      ticker = setInterval(() => setNow(Date.now()), 500);
       void poll();
     };
     document.addEventListener("visibilitychange", visible);

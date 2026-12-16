@@ -122,6 +122,20 @@ test("Spotify rate limits suspend subsequent reads and commands across tabs", as
   assert.equal(other.requests.length, 1);
 });
 
+test("Spotify quota responses respect Retry-After even in a different tab", async () => {
+  const cache = new Map();
+  const first = fixture(cache), second = fixture(cache);
+  const session = await first.connect(), other = await second.connect();
+  first.responses.push(Response.json({ error: { reason: "QUOTA_EXCEEDED" } }, {
+    status: 429, headers: { "Retry-After": "3600" },
+  }));
+  const { signal } = new AbortController();
+  await assert.rejects(first.app.spotifyPlayback(signal, session),
+    error => error.kind === "quota" && error.retryAt > Date.now() + 3599000);
+  await assert.rejects(second.app.spotifyPlayback(signal, other), { kind: "rate" });
+  assert.equal(second.requests.length, 1);
+});
+
 test("disconnecting clears cached artwork and playback without clearing unrelated settings", async () => {
   const cache = new Map([["unrelated", "keep"]]);
   const f = fixture(cache);
@@ -145,6 +159,103 @@ test("incomplete playback and invalid refresh data are errors, while repeated 40
   await assert.rejects(poll(), { kind: "auth" });
   assert.equal((await f.app.readSpotifySettings()).connected, false);
   assert.equal(f.responses.length, 0);
+});
+
+test("concurrent Spotify tabs reuse only a recent confirmed poll in their own session", async () => {
+  const fs = require("node:fs"), ts = require("typescript"), vm = require("node:vm");
+  const source = resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/SpotifyPlayer.tsx");
+  const code = ts.transpileModule(fs.readFileSync(source, "utf8") + "\nexport { pollPlayback };", {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2020 },
+  });
+  const store = new Map(), locks = new Map();
+  let reads = 0;
+  function tab(session) {
+    const exports = {};
+    vm.runInNewContext(code.outputText, {
+      exports, Date, DOMException,
+      localStorage: { getItem: key => store.get(key), setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+      navigator: { locks: { request(name, fn) {
+        const next = (locks.get(name) || Promise.resolve()).then(fn);
+        locks.set(name, next.catch(() => {}));
+        return next;
+      } } },
+      require: id => id !== "./spotify" ? {} : {
+        spotifyPlayback: async () => {
+          reads++;
+          return { title: "Song", artists: "Artist", url: "https://open.spotify.com/track/test",
+            duration: 60000, progress: 0, sampledAt: Date.now(), playing: true };
+        },
+      },
+    });
+    return (force = false) => exports.pollPlayback({ connected: true, session }, new AbortController().signal, force);
+  }
+  const first = tab("a"), second = tab("a");
+  const tracks = await Promise.all([first(), second()]);
+  assert.equal(tracks[1].title, "Song");
+  assert.equal(reads, 1);
+  await second(true);
+  assert.equal(reads, 2, "a command or retry forces a live update");
+  await tab("b")();
+  assert.equal(reads, 3);
+  const key = "bm.spotify.preview.v1";
+  store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)), started: Date.now() - 6000 }));
+  await tab("b")();
+  assert.equal(reads, 4, "old previews are never used as fresh playback");
+});
+
+test("Spotify keeps failed toggles for retry and commits only valid Client IDs without blur", async t => {
+  const React = require("../newtab/node_modules/react");
+  const { createRoot } = require("../newtab/node_modules/react-dom/client");
+  const { act, Simulate } = require("../newtab/node_modules/react-dom/test-utils");
+  const { JSDOM } = require("jsdom");
+  const fs = require("node:fs"), ts = require("typescript"), vm = require("node:vm");
+  const dom = new JSDOM("<main></main>");
+  const previous = [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT];
+  [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = [dom.window, dom.window.document, true];
+  const root = createRoot(document.querySelector("main"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    dom.window.close();
+    [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = previous;
+  });
+  const exports = {}, writes = [];
+  const settings = { enabled: false, clientId: "", connected: false };
+  const source = resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/SpotifyPlayer.tsx");
+  const code = ts.transpileModule(fs.readFileSync(source, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
+  });
+  const dependencies = {
+    react: React,
+    "../../../locales/ui": { t: value => value },
+    "../../../ui": require("./newtab-ui-fixture.cjs"),
+    "./spotify": {
+      validSpotifyClient: value => /^[a-f0-9]{32}$/.test(value),
+      spotifyRedirect: () => "https://example.test",
+      async saveSpotifySetting(patch) {
+        writes.push({ ...patch });
+        if (writes.length === 1) throw Error("storage unavailable");
+        Object.assign(settings, patch);
+      },
+    },
+  };
+  vm.runInNewContext(code.outputText, { exports, require: id => dependencies[id] || {} });
+  await act(async () => root.render(React.createElement(exports.SpotifyMapSettings, { settings })));
+  const checkbox = document.querySelector("input[type=checkbox]");
+  await act(async () => checkbox.click());
+  assert.equal(settings.enabled, false);
+  assert.equal(checkbox.checked, true);
+  await act(async () => [...document.querySelectorAll("button")].find(node => node.textContent === "Try again").click());
+  assert.equal(settings.enabled, true);
+  const input = document.querySelector("input[type=text]");
+  const enter = value => act(async () => { input.value = value; Simulate.change(input); });
+  await enter("abc");
+  assert.equal(writes.length, 2);
+  await enter("a".repeat(32));
+  assert.equal(settings.clientId, "a".repeat(32));
+  await enter("");
+  await enter("b".repeat(32));
+  assert.equal(settings.clientId, "b".repeat(32));
+  assert.equal(writes.length, 4, "replacing a key does not persist temporary empty input");
 });
 
 test("the Spotify backdrop fades across album, playback, map and setting changes", async () => {
@@ -171,7 +282,7 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     removeItem: key => stored.delete(key),
   };
   const cachedImage = "data:image/jpeg;base64,YWJj";
-  const scheduled = new Map(), loading = new Map();
+  const scheduled = new Map(), loading = new Map(), tickers = new Set();
   let timer = 0;
   const dependencies = {
     react: React,
@@ -191,7 +302,9 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
   });
   vm.runInNewContext(code.outputText, {
-    exports, document, Date, AbortController, setInterval, clearInterval, localStorage,
+    exports, document, Date, AbortController, localStorage,
+    setInterval(fn) { tickers.add(fn); return fn; },
+    clearInterval(fn) { tickers.delete(fn); },
     fetch: async () => ({ ok: true, blob: async () => ({ size: 3, type: "image/jpeg" }) }),
     FileReader: class {
       readAsDataURL() { this.result = cachedImage; this.onload(); }
@@ -222,6 +335,11 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     root.render(React.createElement(MapPreview, { showPlayer, active, albumBackground }));
   try {
     await act(async () => render(true));
+    assert.equal(tickers.size, 1);
+    await act(async () => render(false));
+    assert.equal(tickers.size, 0, "artwork alone does not run a progress clock");
+    await act(async () => render(true));
+    assert.equal(tickers.size, 1);
     assert.equal(document.querySelector(".bm-spotify-cover img").src, fixtureTrack.cover);
     // Mount another tab with the shared cache and hold its live request open.
     await act(async () => root.render(null));
@@ -320,6 +438,7 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     await act(async () => loading.get(nextArtwork).onload());
     assert.equal(backdrop.dataset.visible, "true", "re-enabling fades in on the existing layer");
     await act(async () => document.querySelector('[aria-label="Pause playback"]').click());
+    assert.equal(tickers.size, 0, "paused playback stops the progress clock");
     assert.deepEqual(calls, ["next", "pause"]);
     assert.equal(backdrop.dataset.visible, "false");
     assert.ok(backdrop.querySelector("img"), "retain the artwork during the fade");

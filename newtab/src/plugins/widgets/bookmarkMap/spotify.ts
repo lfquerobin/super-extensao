@@ -36,7 +36,7 @@ export const validSpotifyClient = (value: string) => /^[a-f\d]{32}$/i.test(value
 export const spotifyRedirect = () => chromeApi()?.identity?.getRedirectURL("spotify") || "";
 
 export class SpotifyError extends Error {
-  constructor(public readonly kind: "auth" | "device" | "permission" | "rate" | "network", public readonly retryAt = 0) {
+  constructor(public readonly kind: "auth" | "device" | "permission" | "rate" | "quota" | "network", public readonly retryAt = 0) {
     super(kind);
   }
 }
@@ -106,21 +106,27 @@ const random = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
 let cooldown = 0;
 
 const cooldownKey = "bm.spotify.retryAt";
-function checkCooldown() {
+function sharedDeadline() {
   try {
     const shared = Number(localStorage.getItem(cooldownKey));
     if (Number.isFinite(shared)) cooldown = Math.max(cooldown, shared);
   } catch { /* Use the in-memory deadline if storage is unavailable. */ }
+}
+
+function checkCooldown() {
+  sharedDeadline();
   if (Date.now() < cooldown) throw new SpotifyError("rate", cooldown);
 }
 
-function rateLimited(response: Response) {
+async function rateLimited(response: Response) {
+  sharedDeadline();
   const delay = Number(response.headers.get("Retry-After"));
   const seconds = Number.isFinite(delay) && delay > 0 ? delay : 30;
   const retryAt = Date.now() + Math.max(seconds, 1) * 1000;
   cooldown = Math.max(cooldown, retryAt);
   try { localStorage.setItem(cooldownKey, String(cooldown)); } catch { /* In-memory fallback. */ }
-  return new SpotifyError("rate", cooldown);
+  const body = await response.json().catch(() => null);
+  return new SpotifyError((body?.reason ?? body?.error?.reason) === "QUOTA_EXCEEDED" ? "quota" : "rate", cooldown);
 }
 
 async function exchange(params: URLSearchParams, signal?: AbortSignal, previous?: Grant) {
@@ -128,7 +134,7 @@ async function exchange(params: URLSearchParams, signal?: AbortSignal, previous?
   const response = await fetch(accounts + "/api/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params, signal,
   });
-  if (response.status === 429) throw rateLimited(response);
+  if (response.status === 429) throw await rateLimited(response);
   if (response.status === 400 || response.status === 401) throw new SpotifyError("auth");
   if (!response.ok) throw new SpotifyError("network");
   const result: TokenResponse = await response.json();
@@ -197,14 +203,17 @@ async function request(signal: AbortSignal, session: string, command?: SpotifyCo
   checkCooldown();
   const method = !command ? "GET" : command === "play" || command === "pause" ? "PUT" : "POST";
   const url = command ? api + "/" + command : api;
-  const send = (token: string) => fetch(url, { method, headers: { Authorization: "Bearer " + token }, signal });
+  const send = (token: string) => {
+    checkCooldown();
+    return fetch(url, { method, headers: { Authorization: "Bearer " + token }, signal });
+  };
   let token = await access(signal, session, Boolean(command));
   let response = await send(token);
   if (response.status === 401) {
     token = await access(signal, session, Boolean(command), token);
     response = await send(token);
   }
-  if (response.status === 429) throw rateLimited(response);
+  if (response.status === 429) throw await rateLimited(response);
   if (response.status === 404) throw new SpotifyError("device");
   if (response.status === 403) throw new SpotifyError("permission");
   if (response.status === 401) {
