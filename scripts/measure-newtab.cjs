@@ -1,0 +1,56 @@
+// Run with the same NODE_PATH and CHROMIUM_PATH as check-modules-native.cjs.
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const { chromium } = require("playwright");
+const { stage } = require("./installed-files.cjs");
+
+async function measure() {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "super-measure-"));
+  const extension = path.join(temp, "extension");
+  let context;
+  try {
+    stage(path.resolve(__dirname, ".."), extension);
+    context = await chromium.launchPersistentContext(path.join(temp, "profile"), {
+      executablePath: process.env.CHROMIUM_PATH, headless: true,
+      ignoreDefaultArgs: ["--disable-extensions"],
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--load-extension=" + extension],
+    });
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    await worker.evaluate(() => SuperModuleHost.ready);
+    const url = new URL("/newtab/index.html", worker.url()).href;
+    const requests = new Set(), errors = [];
+    context.on("request", r => { if (/^https?:/.test(r.url())) requests.add(new URL(r.url()).origin); });
+    context.on("weberror", e => errors.push(e.error().message));
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector(".Dashboard")) return;
+        observer.disconnect();
+        performance.mark("dashboard-mounted");
+      });
+      observer.observe(document, { subtree: true, childList: true });
+    });
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const samples = [];
+    for (let i = 0; i < 6; i++) {
+      await page.goto(url);
+      await page.waitForFunction(() => performance.getEntriesByName("dashboard-mounted").length &&
+        performance.getEntriesByName("first-contentful-paint").length);
+      const dashboard = await page.evaluate(() => Math.round(performance.getEntriesByName("dashboard-mounted")[0].startTime));
+      const fcp = await page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0].startTime);
+      await cdp.send("HeapProfiler.collectGarbage");
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      const values = Object.fromEntries(metrics.map(m => [m.name, m.value]));
+      samples.push({ fcp, dashboard, heapKiB: Math.round(values.JSHeapUsedSize / 1024), nodes: values.Nodes,
+        scriptMs: Math.round(values.ScriptDuration * 1000) });
+    }
+    const warm = samples.slice(1).map(s => s.fcp).sort((a, b) => a - b);
+    console.log(JSON.stringify({ version: require("../manifest.json").version, browser: context.browser()?.version(),
+      samples, warmMedianFcpMs: warm[2], requestOrigins: [...requests], errors }));
+    if (errors.length) process.exitCode = 1;
+  } finally {
+    await context?.close();
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+measure().catch(error => { console.error(error); process.exitCode = 1; });
