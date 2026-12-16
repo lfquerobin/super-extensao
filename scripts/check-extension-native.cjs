@@ -13,6 +13,59 @@ for (const name of fs.readdirSync(root)) {
       recursive: true, filter: source => !source.split(path.sep).includes("node_modules"),
     });
 }
+async function checkReaderPreferences(page) {
+  await page.route("https://api.github.com/**", route =>
+    route.request().url().includes("/trees/")
+      ? route.fulfill({json: {tree: [{path: "chapter.md", type: "blob", sha: "a".repeat(40)}]}})
+      : route.fulfill({body: "# Capítulo\n\n" + "Texto para leitura.\n\n".repeat(40)}));
+  await page.evaluate(async () => {
+    await chrome.storage.sync.set({"tabliss/config/locale": "pt-BR"});
+    await chrome.storage.local.set({"superBookmarkMap/openOnNewTab": true});
+  });
+  await page.reload();
+  await page.locator(".bm-search input").press("Escape");
+  await page.locator(".bm-library-trigger button:last-child").click();
+  const repo = page.locator(".gh-shelf input").first();
+  await repo.fill("example/book");
+  await repo.press("Enter");
+  await page.locator('.bm-link[data-bookmark-id="repo/chapter.md"]').click();
+  await page.locator(".gh-reader article h1").waitFor();
+  const panel = page.locator(".gh-options");
+  const toggle = page.locator(".gh-reader header button[aria-expanded]");
+  const paper = page.locator(".gh-paper");
+  const before = await paper.boundingBox();
+  await toggle.click();
+  await panel.waitFor();
+  assert.deepEqual(await paper.boundingBox(), before);
+  await panel.locator("select").first().selectOption("paragraph");
+  await panel.locator("select").last().selectOption("sepia");
+  await panel.locator("input").first().press("ArrowRight");
+  assert.equal(await panel.locator(".gh-adjust span").first().textContent(), "21 px");
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("bm.github.style")));
+  assert.deepEqual(await saved(), {step:"paragraph",theme:"sepia",size:21,spacing:1.8,width:700});
+  await page.keyboard.press("Escape");
+  await panel.waitFor({state:"hidden"});
+  assert.ok(await toggle.evaluate(el => el === document.activeElement));
+  await toggle.click();
+  for (const [width,height] of [[1280,720],[390,640],[320,360]]) {
+    await page.setViewportSize({width,height});
+    const fits = await panel.evaluate(async el => {
+      await Promise.all(el.getAnimations().map(animation => animation.finished));
+      const box = el.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+        el.scrollWidth <= el.clientWidth && Array.from(el.querySelectorAll("select,input")).every(control =>
+          control.getBoundingClientRect().right <= box.right);
+    });
+    assert.ok(fits, "Reading preferences overflow at " + width);
+  }
+  await panel.locator(".gh-reset").click();
+  assert.deepEqual(await saved(), {step:"line",theme:"map",size:20,spacing:1.8,width:700});
+  await page.setViewportSize({width:1280,height:720});
+  await paper.click({position:{x:20,y:60}});
+  await panel.waitFor({state:"hidden"});
+  console.log("PASS floating reader preferences, autosave, Escape, narrow layouts, reset and outside click");
+}
+
 let context;
 async function main() {
   const errors = [];
@@ -105,6 +158,7 @@ async function main() {
   });
   assert.ok(/^(chrome|edge|helium):\/\/newtab\/?$/.test(restored.url) ||
     restored.url === origin + "/newtab/index.html", restored.url);
+  await checkReaderPreferences(page);
   await page.close();
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ nativeIntegrity: true, version: state.version,

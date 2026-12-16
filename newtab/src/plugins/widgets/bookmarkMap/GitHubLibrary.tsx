@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect } from "../../../ui";
 import { Icon } from "../../../views/shared";
@@ -186,6 +186,85 @@ export default function GitHubLibrary({ active, children }: {
   </>;
 }
 
+function ReaderPreferences({ settings, onChange }: {
+  settings: typeof defaults;
+  onChange(next: typeof defaults): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const id = useId();
+  function dismiss() {
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+
+  return <>
+    <UiButton ref={button} aria-label={t("Reading preferences")} aria-expanded={open}
+      aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>Aa</UiButton>
+    {open && <div className="gh-options" ref={panel} id={id} role="group" aria-labelledby={id + "-title"}>
+      <div className="gh-options-heading" id={id + "-title"}>
+        <Icon name="sliders" size={16} />{t("Reading preferences")}
+      </div>
+      <UiButton className="gh-options-close" aria-label={t("Close")} onClick={dismiss}><Icon name="x" size={16} /></UiButton>
+      <div className="gh-selects">
+        <label>{t("Mouse wheel")}
+          <UiSelect aria-label={t("Mouse wheel")} value={settings.step}
+            onChange={e => onChange({ ...settings, step: e.target.value as Step })}>
+            <option value="line">{t("Line")}</option>
+            <option value="paragraph">{t("Paragraph")}</option>
+          </UiSelect>
+        </label>
+        <label>{t("Theme")}
+          <UiSelect aria-label={t("Theme")} value={settings.theme}
+            onChange={e => onChange({ ...settings, theme: e.target.value })}>
+            <option value="map">{t("Map appearance")}</option>
+            <option value="dark">{t("Dark theme")}</option>
+            <option value="light">{t("Light theme")}</option>
+            <option value="sepia">{t("Sepia")}</option>
+          </UiSelect>
+        </label>
+      </div>
+      <div className="gh-options-heading"><Icon name="type" size={16} />{t("Typography")}</div>
+      {([["size", t("Font size"), 14, 36, 1], ["spacing", t("Line spacing"), 1.2, 2.4, .1],
+        ["width", t("Text width"), 460, 1000, 20]] as const).map(([field, label, min, max, step]) => {
+        const value = settings[field];
+        const display = field === "spacing" ? value.toFixed(1) : value + " px";
+        return <label className="gh-adjust" key={field}>
+          {label}<span aria-hidden="true">{display}</span>
+          <UiInput type="range" {...{ min, max, step, value }} aria-label={label} aria-valuetext={display}
+            style={{ "--fill": (value - min) / (max - min) * 100 + "%" } as React.CSSProperties}
+            onChange={e => onChange({ ...settings, [field]: Number(e.target.value) })} />
+        </label>;
+      })}
+      <UiButton className="gh-reset" onClick={() => onChange(defaults)}>
+        <Icon name="rotate-ccw" size={14} />{t("Restore defaults")}
+      </UiButton>
+    </div>}
+  </>;
+}
+
 function Reader({ book, list, index, select, close, favorite, onStar, storage }: {
   storage: ReturnType<typeof useLibraryStorage>;
   book: Book; list: Entry[]; index: number; select(path: string): void; close(): void;
@@ -195,7 +274,6 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   const { path, sha } = list[index];
   const area = useRef<HTMLDivElement>(null);
   const [settings, update] = useState(() => ({ ...defaults, ...read("style", defaults) }));
-  const [options, customize] = useState(false);
   const [attempt, retry] = useState(0);
   const [state, change] = useState("loading");
   const { save, notice } = storage;
@@ -334,34 +412,11 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       <UiButton className="ui-button-secondary" onClick={close}><Icon name="arrow-left" size={16}/>{t("Back to map")}</UiButton>
       <strong title={repo + "/" + path}><small>{repo} / {path.slice(0, path.lastIndexOf("/") + 1)}</small>{path.split("/").pop()}</strong>
       <UiButton aria-label={t("Favorites")} aria-pressed={favorite} onClick={onStar}>{favorite ? "★" : "☆"}</UiButton>
-      <UiButton aria-label={t("Reading preferences")} aria-expanded={options} onClick={() => customize(!options)}>Aa</UiButton>
-
+      <ReaderPreferences settings={settings} onChange={next => {
+        update(next);
+        save("style", next);
+      }} />
     </header>
-    {options && <div className="gh-options">
-      <label>{t("Mouse wheel")}
-        <UiSelect aria-label={t("Mouse wheel")} value={settings.step} onChange={event => {
-          const next = { ...settings, step: event.target.value as Step };
-          update(next); save("style", next);
-        }}>
-          <option value="line">{t("Line")}</option>
-          <option value="paragraph">{t("Paragraph")}</option>
-        </UiSelect>
-      </label>
-      <UiSelect aria-label={t("Theme")} value={settings.theme} onChange={e => {
-        const next = { ...settings, theme: e.target.value };
-        update(next); save("style", next);
-      }}>
-        <option value="map">{t("Map appearance")}</option>
-        <option value="dark">{t("Dark theme")}</option><option value="light">{t("Light theme")}</option><option value="sepia">{t("Sepia")}</option>
-      </UiSelect>
-      {([["size", t("Font size"), 14, 36, 1], ["spacing", t("Line spacing"), 1.2, 2.4, .1],
-        ["width", t("Text width"), 460, 1000, 20]] as const).map(([field, label, min, max, step]) =>
-        <label key={field}>{label} · {settings[field]}<UiInput type="range" {...{ min, max, step }} value={settings[field]}
-          onChange={e => {
-            const next = { ...settings, [field]: Number(e.target.value) };
-            update(next); save("style", next);
-          }} /></label>)}
-    </div>}
     {state === "loading" && <p role="status">{t("Loading…")}</p>}
     {state === "failed" && <UiButton onClick={() => retry(attempt + 1)}>{t("Chapter unavailable. Retry")}</UiButton>}
     <div className="gh-paper">
