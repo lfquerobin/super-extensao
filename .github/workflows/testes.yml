@@ -6,29 +6,35 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Validar novas versões do Helium mesmo sem push (06:17 de Brasília).
+    - cron: '17 9 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: testes-${{ github.ref }}
+  group: testes-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   testes:
     name: ${{ matrix.suite }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.suite == 'Helium Windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        suite: [Chromium, Node]
+        suite: ${{ fromJSON(github.event_name == 'schedule' && '["Helium Linux","Helium Windows"]' || '["Chromium","Node","Helium Linux","Helium Windows"]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
           # A regressão de atualização instala a versão anterior via git archive.
-          fetch-depth: ${{ matrix.suite == 'Chromium' && '0' || '1' }}
+          fetch-depth: ${{ matrix.suite == 'Node' && '1' || '0' }}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
@@ -38,28 +44,36 @@ jobs:
           for dir in . vpn sync newtab; do
             npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund
           done
+      - name: Preparar Playwright
+        if: matrix.suite != 'Node'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1
+          node -e "console.log('NODE_PATH=' + require('node:path').join(process.env.RUNNER_TEMP,'pw','node_modules'))" >> "$GITHUB_ENV"
       - name: Preparar Chromium
         if: matrix.suite == 'Chromium'
         run: |
-          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
-          npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1
           "$NODE_PATH/.bin/playwright" install --no-shell chromium
           browser=$(node -p "require('playwright').chromium.executablePath()")
           "$browser" --version
-          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
           echo "CHROMIUM_PATH=$browser" >> "$GITHUB_ENV"
+      - name: Preparar última versão estável do Helium
+        if: startsWith(matrix.suite, 'Helium')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/install-helium-ci.cjs
       - name: Executar suítes e resumir resultados
-        shell: bash
         env:
           SUITE: ${{ matrix.suite }}
           TEST_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
+          set -o pipefail
+          mkdir -p work
           failed=0
           check() {
             local label=$1
             shift
             echo "::group::$label"
-            if timeout --kill-after=10s 5m "$@"; then
+            if /usr/bin/timeout --kill-after=10s 5m "$@" 2>&1 | tee -a work/test.log; then
               echo "- ✅ $label" >> "$GITHUB_STEP_SUMMARY"
             else
               code=$?
@@ -69,10 +83,15 @@ jobs:
             fi
             echo "::endgroup::"
           }
-          if [[ "$SUITE" == Chromium ]]; then
+          if [[ "$SUITE" != Node ]]; then
+            test -f "$CHROMIUM_PATH"
             for file in scripts/check-*-native.cjs scripts/check-{popup-layout,domain-lists}.cjs; do
               if [[ "$file" == scripts/check-modules-native.cjs ]]; then
-                check "$file" xvfb-run -a node "$file" --visible
+                if [[ "$RUNNER_OS" == Windows ]]; then
+                  check "$file" node "$file" --visible
+                else
+                  check "$file" xvfb-run -a node "$file" --visible
+                fi
               else
                 check "$file" node "$file"
               fi
@@ -84,3 +103,13 @@ jobs:
             check "Nova guia" npm test --prefix newtab
           fi
           exit "$failed"
+
+      - name: Guardar logs e capturas em caso de falha
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostico-${{ matrix.suite }}-${{ github.run_attempt }}
+          path: |
+            work/test.log
+            work/ui-review/*.png
+          retention-days: 7
