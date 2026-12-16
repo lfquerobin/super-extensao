@@ -1,5 +1,39 @@
 # Validação da Super Extensão
 
+## Resultado da 1.9.77
+
+A rodada começou em `2a97367` (1.9.64) e terminou em `90f97fd` (1.9.77). Os testes nativos usaram perfis descartáveis no Windows, sem contas pessoais.
+
+### Desempenho
+
+No Edge 159.0.4402.55, a consulta por “example” em uma árvore sintética com 10 mil links exibiu 22 opções no DOM e manteve 10.001 resultados acessíveis pela navegação, incluindo a pesquisa externa. Antes da virtualização, a mesma consulta montou as 10.001 opções e demorou 5.494 ms em uma execução. Na versão final, as cinco medições foram 131, 20, 20, 20 e 19 ms. A mediana ficou abaixo da meta de 100 ms, mas a primeira consulta ultrapassou essa meta.
+
+O ensaio mede do evento de entrada até o segundo quadro de animação. O navegador executa o código compilado e recebe uma árvore simulada por `getTree`. O tempo de leitura de favoritos reais fica fora da medição. A classificação e o acesso por teclado têm testes próprios. A importação simulada de 1.234 favoritos resultou em uma leitura consolidada ao final.
+
+O arquivo inicial `newtab/main.js` passou de 691.061 bytes antes da separação do leitor para 588.548 bytes na versão final. O navegador só executa `reader.js` ao abrir o primeiro capítulo. Na execução final do Edge, a primeira abertura montou o painel em 220 ms. As cinco aberturas seguintes tiveram mediana de 76 ms até a montagem e 44 ms até a primeira pintura de conteúdo. A montagem indica presença no DOM. O tempo de interação percebido pode variar com o dispositivo, widgets e serviços configurados.
+
+### Como repetir
+
+Com Playwright disponível em `NODE_PATH` e o navegador em `CHROMIUM_PATH`, execute na raiz. Separe as execuções para evitar que a instrumentação do leitor influencie as medições.
+
+```sh
+node scripts/measure-newtab.cjs --map
+node scripts/measure-newtab.cjs --reader
+node scripts/measure-newtab.cjs --tabs --visible
+node scripts/check-popup-layout.cjs
+node scripts/check-modules-native.cjs
+```
+
+O ensaio de dez guias mede três segundos de execução de scripts. A automação reportou todas as páginas como visíveis no Helium e no Edge. O resultado não permite inferir o consumo de abas ocultas nem o custo de inatividade prolongada. O teste de cem abas usa dados simulados e verifica que 25 ativações sucessivas sem mudança estrutural não consultam todas as janelas nem gravam a sessão.
+
+### Cobertura e limites
+
+Na versão final, passaram 818 testes principais, 208 testes de auditoria e 39 testes da Nova guia. Também passaram as verificações de interface, integridade e origens. O script `scripts/check-extension-native.cjs` validou os 11 itens de instalação e funcionamento no Chrome for Testing 160.0.8195.19, Helium 159.0.8154.58, Edge 159.0.4402.55 e Brave 159.0.8154.59. As versões são as informadas pelo Chromium de cada navegador.
+
+No Chrome for Testing 160.0.8195.19, o teste de módulos comprovou a restrição de acesso aos dados locais e sincronizados pelos scripts de conteúdo e a atualização da regra de Autoplay em página já aberta. Desligar os seis módulos removeu os scripts registrados e os alarmes verificados. Ao religar os motores, o perfil e os dados OAuth fictícios permaneceram intactos. A matriz do popup combinou PT-BR e inglês, temas claro e escuro e zoom de 100%, 125%, 150%, 175% e 200%. O teste de atualização preservou configurações e dados da 1.9.46.
+
+Os testes da VPN usaram proxy e servidores de teste, incluindo indisponibilidade, conflito de controle e reinício. Os testes de limpeza verificaram cookies, cache e armazenamento local com origens de teste. Permanecem pendentes a verificação de tráfego com VPN real, contas externas, sincronização entre dispositivos reais, leitores de tela, a execução em Docker e o monitoramento de 30 minutos. O serviço do Docker estava indisponível nesta máquina.
+
 ## Resultado da 1.9.52
 
 Repetimos a matriz do popup no Chromium 156 em Docker sem rede e no Helium 159.0.8154.58 no Windows, com perfis temporários. Em cada navegador, combinamos dez painéis, dois idiomas, os temas claro e escuro e quatro tamanhos (520 × 600, 440 × 580, 360 × 360 e 320 × 360). Cada combinação representa uma medição de layout da página da extensão.

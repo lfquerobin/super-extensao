@@ -1,10 +1,10 @@
 # Próximos passos da Super Extensão
 
-Referência **1.9.52**, 13/12/2026. A migração dos quatro módulos está registrada no [inventário de origens](docs/atualizacoes-origens.md). Permanecem a validação com serviços reais, a retomada de operações antigas de abas e a revisão linguística e de créditos. Consulte os [resultados e o checklist de validação](docs/validacao.md) antes de iniciar uma nova rodada.
+Referência **1.9.77**. A migração dos quatro módulos está registrada no [inventário de origens](docs/atualizacoes-origens.md). Permanecem a validação com serviços reais, a retomada de operações antigas de abas e a revisão linguística e de créditos. Consulte os [resultados e o checklist de validação](docs/validacao.md) antes de iniciar uma nova rodada.
 
 ## Auditoria de produção antes da 2.0.0
 
-Partir da 1.9.52 e registrar o commit, as versões dos navegadores e as medições antes e depois de cada correção. Dividir as áreas entre agentes, repetir os cenários isolados no Docker e conferir no Helium instalado com perfil temporário. Usar os [resultados da interface](docs/validacao.md) como referência.
+Continuar a partir da 1.9.77 e registrar o commit, as versões dos navegadores e as medições antes e depois de cada correção. Dividir as áreas entre agentes, repetir os cenários isolados no Docker e conferir no Helium instalado com perfil temporário. Usar os [resultados da interface](docs/validacao.md) como referência.
 
 | Prioridade | Área | O que verificar |
 | --- | --- | --- |
