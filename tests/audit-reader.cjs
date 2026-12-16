@@ -3,7 +3,8 @@ const src=path.resolve(__dirname,'../newtab/src/plugins/widgets/bookmarkMap/gith
 function fixture(){
  let result=()=>Response.json({tree:[]}),gets=0,puts=0;const calls=[],cache=new Map(),api={};
  const c={exports:api, URL, require:id=>require('../newtab/node_modules/'+id),fetch:async(url,opt)=>{calls.push({url,opt});return result()},caches:{open:async()=>({put:async(k,v)=>{puts++;cache.set(k,v)},match:async k=>{gets++;return cache.get(k)?.clone()}})}};
- vm.runInNewContext(ts.transpileModule(fs.readFileSync(src,'utf8'),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,c,{filename:src});
+ for (const file of [src,path.join(path.dirname(src),'renderChapter.ts')])
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,c,{filename:file});
  const run=(token='',sha='',signal=new AbortController().signal)=>api.github('example/book',token,sha,signal);
  return {api,run,calls,cache,set:fn=>result=fn,stats:()=>[gets,puts]};
 }

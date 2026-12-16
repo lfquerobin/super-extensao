@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
-import { chapters, Entry, github, markdown, relative, renderChapter, repository, repositoryTree, validTree } from "./githubRepository";
+import { chapters, Entry, github, markdown, relative, repository, repositoryTree, validTree } from "./githubRepository";
 import { readingPace, readingTop, Step, textCounts, wheelReading } from "./reading";
 import "./GitHubLibrary.css";
 
@@ -207,7 +207,8 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     const view = area.current!;
     const article = view.querySelector("article")!;
     change("loading");
-    github(repo, token, sha, signal).then(async ({ response, offline }) => {
+    Promise.all([github(repo, token, sha, signal), import(/* webpackChunkName: "reader" */ "./renderChapter")])
+      .then(async ([{ response, offline }, { renderChapter }]) => {
       const source = await response.text();
       if (signal.aborted) return;
       article.innerHTML = renderChapter(source);

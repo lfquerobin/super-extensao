@@ -31,6 +31,11 @@ async function measure() {
     });
     const cdp = await context.newCDPSession(page);
     await cdp.send("Performance.enable");
+    let readerLoads = 0;
+    if (process.argv.includes("--reader")) {
+      cdp.on("Debugger.scriptParsed", ({url}) => { if (url.endsWith("/reader.js")) readerLoads++; });
+      await cdp.send("Debugger.enable");
+    }
     const samples = [];
     for (let i = 0; i < 6; i++) {
       await page.goto(url);
@@ -45,6 +50,8 @@ async function measure() {
         scriptMs: Math.round(values.ScriptDuration * 1000) });
     }
     const warm = samples.slice(1).map(s => s.fcp).sort((a, b) => a - b);
+    const assert = require("node:assert/strict");
+    assert.equal(readerLoads, 0);
     console.log(JSON.stringify({ version: require("../manifest.json").version, browser: context.browser()?.version(),
       samples, warmMedianFcpMs: warm[2], requestOrigins: [...requests], errors }));
     if (process.argv.includes("--map")) {
@@ -73,7 +80,25 @@ async function measure() {
           total:Number(rows[0]?.getAttribute("aria-setsize")) || rows.length };
       });
       console.log(JSON.stringify({ search: result }));
-      require("node:assert/strict").equal(result.total, 10001);
+      assert.equal(result.total, 10001);
+      assert.ok(result.rendered < 40);
+    }
+    if (process.argv.includes("--reader")) {
+      await page.evaluate(() => chrome.storage.local.set({"superBookmarkMap/openOnNewTab":true}));
+      await page.route("https://api.github.com/**", route =>
+        route.request().url().includes("/trees/")
+          ? route.fulfill({json:{tree:[{path:"chapter.md", type:"blob", sha:"a".repeat(40)}]}})
+          : route.fulfill({body:"# Local chapter"}));
+      await page.reload();
+      await page.locator(".bm-search input").press("Escape");
+      await page.locator(".bm-library-trigger button:last-child").click();
+      await page.locator(".gh-shelf input").first().fill("example/book");
+      await page.locator(".gh-shelf input").first().press("Enter");
+      await page.locator(".bm-link").first().click();
+      await page.locator(".gh-reader article h1").waitFor();
+      assert.equal(await page.locator(".gh-reader article h1").textContent(), "Local chapter");
+      assert.equal(readerLoads, 1);
+      console.log("PASS reader loaded once on demand");
     }
     if (errors.length) process.exitCode = 1;
   } finally {

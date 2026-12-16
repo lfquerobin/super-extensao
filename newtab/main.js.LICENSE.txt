@@ -12,8 +12,6 @@
  * Released under the MIT License.
  */
 
-/*! markdown-it 15.0.3 https://github.com/markdown-it/markdown-it @license MIT */
-
 /**
  * @license React
  * react-dom.production.min.js

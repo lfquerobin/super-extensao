@@ -20,6 +20,7 @@ const config = {
     polyfills: "./src/polyfills.ts",
     main: ["normalize.css", "./src/styles.sass", "./src/main.tsx"],
   },
+  optimization: { splitChunks: false },
   output: { path: output, filename: "[name].js", publicPath: "./" },
   resolve: {
     extensions: [".js", ".ts", ".tsx"],
@@ -62,7 +63,7 @@ const config = {
 webpack(config, (error, stats) => {
   try {
     if (error || stats.hasErrors()) throw error || new Error(stats.toString({ all: false, errors: true }));
-    for (const file of ["main.js", "main.css", "polyfills.js", "main.js.LICENSE.txt"]) {
+    for (const file of ["main.js", "reader.js", ...fs.readdirSync(output).filter(name => name === "reader.js.LICENSE.txt"), "main.css", "polyfills.js", "main.js.LICENSE.txt"]) {
       fs.copyFileSync(path.join(output, file), path.join(newtab, file));
     }
     console.log("Nova guia compilada.");
