@@ -5,6 +5,15 @@ const root=path.resolve(__dirname,'..'),temp=fs.mkdtempSync(path.join(os.tmpdir(
 const extension=path.join(temp,'extension');fs.mkdirSync(extension);
 require('./installed-files.cjs').stage(root,extension);
 let context;
+// A CDP evaluation can stay pending when runtime.reload detaches its target.
+async function bounded(operation,ms,step){
+  let timer;
+  try{
+    return await Promise.race([operation,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('Timed out: '+step)),ms);
+    })]);
+  }finally{clearTimeout(timer);}
+}
 async function main(){
   const errors=[];
   context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:!process.argv.includes('--visible'),
@@ -41,22 +50,34 @@ async function main(){
     await settings();
     console.log('Changing module',id,value);
     // Space out consecutive runtime.reload calls in the same test profile.
-    await require('./wait-for-browser.cjs')(worker,()=>performance.now()>2200);
-    await worker.evaluate(()=>{globalThis.__beforeModuleReload=true;});
+    await bounded(require('./wait-for-browser.cjs')(worker,()=>performance.now()>2200),10000,'spacing reloads for '+id);
+    await bounded(worker.evaluate(()=>{globalThis.__beforeModuleReload=true;}),5000,'marking worker for '+id);
     const control=page.locator(`[data-module="${id}"]`);
     assert.equal(await control.isChecked(),!value);
     await control.setChecked(value);
     // Verify the write acknowledgement, then close the popup like a toolbar popup.
     await page.locator('#modulesStatus[data-kind="success"], #modulesStatus[data-kind="error"]').waitFor({state:'attached',timeout:8000});
-    assert.equal(await page.locator('#modulesStatus').getAttribute('data-kind'),'success',await page.locator('#modulesStatus').textContent());
-    await page.close();
+    const status=await page.locator('#modulesStatus').evaluate(el=>({kind:el.dataset.kind,text:el.textContent}));
+    assert.equal(status.kind,'success',status.text);
+    console.log('Module write acknowledged',id,value);
+    await bounded(page.close(),5000,'closing popup for '+id);
     const deadline=Date.now()+20000;
     let lastProbe=Date.now(),reason='';
+    const isReplacement=item=>item!==worker && item.url()===origin+'/background.js';
+    // Avoid evaluating the retiring worker. Some browsers reuse its handle,
+    // so still check the marker if no replacement event arrives.
+    if(!context.serviceWorkers().some(isReplacement)){
+      await context.waitForEvent('serviceworker',{predicate:isReplacement,timeout:1000}).catch(error=>{
+        if(error.name!=='TimeoutError')throw error;
+      });
+    }
     while(true){
       if(Date.now()>deadline)throw Error('No fresh worker after changing '+id+' '+reason);
       await new Promise(resolve=>setTimeout(resolve,100));
-      const candidate=context.serviceWorkers().find(item=>item.url()===origin+'/background.js');
-      if(candidate && await candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost).catch(()=>false)){
+      const workers=context.serviceWorkers();
+      const candidate=workers.find(isReplacement) || workers.find(item=>item===worker);
+      if(candidate && await bounded(candidate.evaluate(()=>!globalThis.__beforeModuleReload && !!globalThis.SuperModuleHost),
+        1500,'checking replacement worker').catch(error=>{reason=error.message;return false;})){
         worker=candidate;
         break;
       }
@@ -65,15 +86,19 @@ async function main(){
         const probe=await context.newPage();
         try{
           await probe.goto(origin+'/popup.html#modules',{timeout:3000});
-          reason=JSON.stringify(await probe.evaluate(()=>chrome.runtime.sendMessage({action:'modules:status'})));
+          reason=JSON.stringify(await bounded(probe.evaluate(()=>chrome.runtime.sendMessage({action:'modules:status'})),3000,'module status'));
         }catch(error){reason=error.message.split('\n')[0];}
         finally{await probe.close();}
         console.log('Wake check',id,context.serviceWorkers().length,reason);
         await diagnostics();
       }
     }
-    await worker.evaluate(()=>SuperModuleHost.ready);
-    assert.equal(await worker.evaluate(id=>SuperModuleHost.isEnabled(id),id),value);
+    const enabled=await bounded(worker.evaluate(async id=>{
+      await SuperModuleHost.ready;
+      return SuperModuleHost.isEnabled(id);
+    },id),10000,'initializing worker for '+id);
+    assert.equal(enabled,value);
+    console.log('Fresh module worker ready',id,value);
   }
   await settings();assert.equal(await page.locator('[data-module]').count(),6);
   const review=path.join(root,'work/ui-review');fs.mkdirSync(review,{recursive:true});
