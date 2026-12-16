@@ -538,9 +538,6 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 @media (max-width: 660px) {
   .bm-trail { display: flex; flex-wrap: wrap; max-width: calc(100% - 50px); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .bm-background-effects, .bm-dialog, .bm-dialog :not(.bm-redirect-spinner) { animation: none !important; transition: none !important; }
-}
 
 .bm-folder-tools > .bm-order {
   grid-template-columns: 15px auto 1fr;
@@ -709,11 +706,6 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
   width: min(760px, 84vw, 82vh);
   max-height: 82vh;
   object-fit: contain;
-}
-@media (prefers-reduced-motion: reduce) {
-  .bm-spotify-backdrop { transition-duration: 1ms; }
-  .bm-spotify-viewer { transition: none; transform: none; }
-  .bm-spotify-backdrop img[data-incoming] { animation-duration: 1ms; }
 }
 .bm-spotify p, .bm-spotify-settings p { margin: 0; color: var(--muted); }
 .bm-spotify-settings, .bm-map-appearance {

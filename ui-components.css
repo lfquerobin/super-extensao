@@ -366,11 +366,9 @@
   opacity: 0.5;
   cursor: default;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .ui-button,
-  .ui-switch {
-    transition: background 0.15s, color 0.15s;
-  }
+.ui-button,
+.ui-switch {
+  transition: background 0.15s, color 0.15s;
 }
 .ui-scroll-panel {
   min-width: 0;

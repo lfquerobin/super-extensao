@@ -6,7 +6,7 @@ import { pointerCameraOffset } from "./mapLayout";
 type CameraPosition = { left: number; top: number };
 type Drag = CameraPosition & { pointer: number; button: number; x: number; y: number; moved?: boolean };
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
-type WheelPan = { target: CameraPosition; base: CameraPosition; responseTime: number; request?: number; lastFrame?: number };
+type WheelPan = { target: CameraPosition; base: CameraPosition; request?: number; lastFrame?: number };
 
 type PointerPosition = { target?: EventTarget | null } & Pick<PointerEvent, "pointerType" | "clientX" | "clientY">;
 
@@ -47,7 +47,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     resetCameraPan();
     resumeFromView.current = false;
     manualOffset.current = { left: 0, top: 0 };
-    const behavior = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
+    const behavior = animate ? "smooth" : "auto";
     viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
   }, [marginX, rootScrollTop, resetCameraPan]);
 
@@ -67,12 +67,12 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     };
   }, [active, resetCameraPan]);
 
-  const cameraAtPointer = useCallback((frame: HTMLDivElement, x: number, y: number, reducedMotion: boolean): CameraPosition => {
+  const cameraAtPointer = useCallback((frame: HTMLDivElement, x: number, y: number): CameraPosition => {
     const bounds = frame.getBoundingClientRect();
     const pageHeight = frame.ownerDocument.defaultView?.innerHeight ?? bounds.bottom;
     const localX = Math.max(0, Math.min(bounds.width, x - bounds.left));
     const localY = Math.max(0, Math.min(pageHeight, y)) - bounds.top;
-    const gain = pointerSensitivityRef.current / defaultPointerSensitivity * (reducedMotion ? .5 : 1);
+    const gain = pointerSensitivityRef.current / defaultPointerSensitivity;
     return {
       left: marginX + pointerCameraOffset(localX, bounds.width, bounds.width / 2) * gain,
       top: rootScrollTop + pointerCameraOffset(localY, bounds.height, centerY) * gain,
@@ -86,7 +86,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     const dx = targetLeft - left;
     const dy = targetTop - top;
     const elapsed = motion.lastFrame === undefined ? 16 : Math.min(50, time - motion.lastFrame);
-    const progress = 1 - Math.exp(-elapsed / motion.responseTime);
+    const progress = 1 - Math.exp(-elapsed / 55);
     const step = (delta: number) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(1, Math.abs(delta) * progress));
     frame.scrollTo({
       left: left + step(dx),
@@ -114,10 +114,8 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
 
     event.preventDefault();
     resetPointerPan();
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const base = cameraAtPointer(frame, event.clientX, event.clientY, reducedMotion);
-    const responseTime = reducedMotion ? 28 : 55;
-    const motion = wheelPan.current ?? { target: { left: frame.scrollLeft, top: frame.scrollTop }, base, responseTime };
+    const base = cameraAtPointer(frame, event.clientX, event.clientY);
+    const motion = wheelPan.current ?? { target: { left: frame.scrollLeft, top: frame.scrollTop }, base };
     // Reverse from the visible position when the user changes direction mid-scroll.
     const target = (current: number, pending: number, delta: number, limit: number) => {
       const from = (pending - current) * delta < 0 ? current : pending;
@@ -128,7 +126,6 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
       top: target(frame.scrollTop, motion.target.top, deltaY, frame.scrollHeight - frame.clientHeight),
     };
     motion.base = base;
-    motion.responseTime = responseTime;
     wheelPan.current = motion;
     if (motion.request === undefined) {
       motion.request = requestAnimationFrame(time => applyWheelPan(frame, motion, time));
@@ -179,7 +176,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
       start.moved ||= event.clientX !== start.x || event.clientY !== start.y;
       if (start.moved) {
         if (start.button === 0) suppressPanClick.current = true;
-        const base = cameraAtPointer(frame, event.clientX, event.clientY, matchMedia("(prefers-reduced-motion: reduce)").matches);
+        const base = cameraAtPointer(frame, event.clientX, event.clientY);
         manualOffset.current = { left: frame.scrollLeft - base.left, top: frame.scrollTop - base.top };
       }
       return true;
@@ -189,8 +186,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
 
   const applyPointerPan = (frame: HTMLDivElement, motion: PointerPan, time?: number) => {
     motion.request = undefined;
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const base = cameraAtPointer(frame, motion.x, motion.y, reducedMotion);
+    const base = cameraAtPointer(frame, motion.x, motion.y);
     const currentLeft = frame.scrollLeft, currentTop = frame.scrollTop;
     const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, base.left + manualOffset.current.left));
     const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, base.top + manualOffset.current.top));
@@ -199,8 +195,8 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     const settleY = Math.abs(dy) <= 1;
     const elapsed = time !== undefined && motion.lastFrame !== undefined ? Math.min(50, time - motion.lastFrame) : 16;
     const previousElapsed = motion.elapsed ?? 0;
-    const accelerationTime = reducedMotion ? 48 : 96;
-    const responseTime = reducedMotion ? 40 : 65;
+    const accelerationTime = 96;
+    const responseTime = 65;
     // Gradually pick up speed after reentry, then slow down as the camera approaches the latest target.
     const ramp = Math.min(1, (previousElapsed + elapsed / 2) / accelerationTime);
     const progress = 1 - Math.exp(-elapsed * ramp / responseTime);
@@ -235,7 +231,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     // Keyboard and click navigation can reveal a distant row. Resume
     // tracking from that view instead of jumping to the old pointer offset.
     if (resumeFromView.current) {
-      const base = cameraAtPointer(frame, x, y, matchMedia("(prefers-reduced-motion: reduce)").matches);
+      const base = cameraAtPointer(frame, x, y);
       manualOffset.current = { left: frame.scrollLeft - base.left, top: frame.scrollTop - base.top };
       resumeFromView.current = false;
     }

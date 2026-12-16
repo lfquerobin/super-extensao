@@ -5,7 +5,7 @@ html,body {background:var(--bg);}
 /* Both top controls share one glass surface and interaction treatment. */
 .Overlay,#super-settings {border:1px solid var(--line);border-radius:var(--newtab-controls-radius);background:var(--newtab-controls-background);backdrop-filter:blur(var(--newtab-controls-blur));box-shadow:var(--shadow);opacity:var(--newtab-controls-opacity);}
 .Overlay:hover,.Overlay:focus-within,#super-settings:hover,#super-settings:focus-visible {background:var(--newtab-controls-hover-background);opacity:var(--newtab-controls-active-opacity);}
-@media(prefers-reduced-motion:no-preference){.Overlay,#super-settings {transition:opacity .15s ease-out;}}
+.Overlay,#super-settings {transition:opacity .15s ease-out;}
 #super-settings img {display:block;}
 @media(max-width:600px) {#super-settings span {display:none;}}
 

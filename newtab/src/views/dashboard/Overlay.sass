@@ -1,4 +1,5 @@
 .Overlay
+    transition: opacity 0.15s ease-out
     position: absolute
     top: var(--newtab-controls-inset, var(--space-3))
     left: var(--newtab-controls-inset, var(--space-3))
@@ -51,7 +52,3 @@
         width: var(--icon-size)
         height: var(--icon-size)
         filter: none
-
-@media (prefers-reduced-motion: no-preference)
-    .Overlay
-        transition: opacity 0.15s ease-out

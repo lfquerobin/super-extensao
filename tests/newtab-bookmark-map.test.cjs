@@ -861,6 +861,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(newTabs.pop().url, overlapping.url);
 
     await act(async () => key("r"));
+    await pointerAt(background, 500, 200);
+    finishCameraAnimation();
+    const normalLeft = camera();
+    await act(async () => key("r"));
     reducedMotion = true;
     const beforeReducedWheel = camera();
     assert.equal(wheel(1, { shiftKey: true, deltaMode: w.WheelEvent.DOM_DELTA_LINE }), true);
@@ -874,6 +878,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await pointerAt(background, 500, 200);
     finishCameraAnimation();
     const reducedLeft = camera();
+    assert.deepEqual(reducedLeft, normalLeft);
     await pointerAt(background, 650, 260);
     finishCameraAnimation();
     const reducedRight = camera();

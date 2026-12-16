@@ -274,10 +274,8 @@
     flex-wrap: wrap;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  [data-status="connecting"] .vpn-status-dot {
-    animation: vpn-pulse 1.6s ease-in-out infinite;
-  }
+[data-status="connecting"] .vpn-status-dot {
+  animation: vpn-pulse 1.6s ease-in-out infinite;
 }
 @keyframes vpn-pulse {
   50% {

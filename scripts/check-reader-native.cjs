@@ -15,7 +15,15 @@ require('node:vm').runInNewContext(compile('renderChapter.ts'), {
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try {
-    const page=await browser.newPage();
+    for(const reducedMotion of ['no-preference','reduce']){
+      const page=await browser.newPage({reducedMotion});
+      await checkReader(page);
+      await page.close();
+      console.log('PASS fade, keyboard, range controls, real wheel, inline styles, hard breaks, wrapping, blank lines, tabs and reverse',reducedMotion,browser.version());
+    }
+  } finally {await browser.close();}
+}
+async function checkReader(page){
     const source=['**Título** e *subtítulo*','**Origem**','**Data**','**Tradução**'].join('\\\n')+
       '\n\n'+'Palavras de um parágrafo longo. '.repeat(10)+'\n\tNovo diálogo.\n\nFinal.\n\n'+'Mais texto.\n\n'.repeat(15);
     await page.setContent('<style>section{height:210px;width:420px}article{font:19px/1.65 serif}p{margin:24px 0}</style>'+
@@ -81,7 +89,5 @@ async function main(){
     await page.waitForTimeout(320);
     assert.equal(await page.locator('input').inputValue(),'49');
     assert.equal(await page.locator('main').evaluate(el=>el.scrollTop),before);
-    console.log('PASS fade, keyboard, range controls, real wheel, inline styles, hard breaks, wrapping, blank lines, tabs and reverse',browser.version());
-  } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

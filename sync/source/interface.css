@@ -358,11 +358,6 @@ body {
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .spinning {
-    animation: none;
-  }
-}
 @media (min-width: 850px) {
   .sync-heading {
     padding-top: 32px;
