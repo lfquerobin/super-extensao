@@ -622,7 +622,11 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   // Automatic opening shows an empty search field before the first click.
   const hasSearchText = Boolean(query?.trim());
   const results = useBookmarkSearchResults(data, query, googleOnly);
-  const matches = useMemo(() => new Set(results.flatMap(({ node }) => node ? [node.id] : [])), [results]);
+  const matches = useMemo(() => {
+    const ids = new Set<string>();
+    for (const { node } of results) if (node) ids.add(node.id);
+    return ids;
+  }, [results]);
   const selectedIndex = results.length ? Math.max(0, results.findIndex(({ id }) => id === resultId)) : -1;
   const selectedId = results[selectedIndex]?.id;
   useLayoutEffect(() => {

@@ -18,6 +18,7 @@ function GoogleIcon() {
 }
 
 function normalizeSearch(text: string) {
+  if (/^[\x00-\x7f]*$/.test(text)) return text.toLowerCase();
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
@@ -35,11 +36,18 @@ function buildSearchIndex(data: BookmarkSnapshot) {
 
 export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string | undefined, googleOnly: boolean) {
   const counts = useOpenCounts();
-  // First local query pays for normalization; subsequent queries share this snapshot.
+  // Build only when needed. An idle interval after opening search can absorb
+  // the first normalization pass without delaying keyboard focus.
   const searchIndex = useMemo(() => {
     let index: ReturnType<typeof buildSearchIndex> | undefined;
     return () => index ??= buildSearchIndex(data);
   }, [data]);
+  const prepare = !googleOnly && query === "" && data.nodes.size >= 1000;
+  useEffect(() => {
+    if (!prepare || typeof requestIdleCallback !== "function") return;
+    const request = requestIdleCallback(() => { searchIndex(); });
+    return () => cancelIdleCallback(request);
+  }, [prepare, searchIndex]);
   return useMemo(() => {
     if (!query?.trim()) return [];
     const text = normalizeSearch(query.trim());

@@ -103,7 +103,7 @@ test('Leitura incompleta por falha do armazenamento não autoriza movimentação
 });
 function searcher(counts={}){
  const presentation=load('bookmarkPresentation.tsx',{'../../../locales/ui':{t:s=>s}});
- const search=load('BookmarkSearchPanel.tsx',{react:{useMemo:fn=>fn()},'./browserBookmarks':{useOpenCounts:()=>counts},'./bookmarkPresentation':presentation});
+ const search=load('BookmarkSearchPanel.tsx',{react:{useMemo:fn=>fn(),useEffect:fn=>fn()},'./browserBookmarks':{useOpenCounts:()=>counts},'./bookmarkPresentation':presentation});
  return search.useBookmarkSearchResults;
 }
 test('Busca interna normaliza acentos e usa múltiplos termos do título e da URL',async()=>{

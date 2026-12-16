@@ -67,10 +67,7 @@ async function measure() {
           else return Promise.resolve(tree);
         };
       });
-      await page.reload();
-      const input = page.locator(".bm-search input");
-      await input.waitFor();
-      const result = await input.evaluate(async el => {
+      const query = async el => {
         const start = performance.now();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el, "example");
         el.dispatchEvent(new Event("input", {bubbles:true}));
@@ -78,10 +75,19 @@ async function measure() {
         const rows = document.querySelectorAll(".bm-search [role=option]");
         return { ms:Math.round(performance.now()-start), rendered:rows.length,
           total:Number(rows[0]?.getAttribute("aria-setsize")) || rows.length };
-      });
-      console.log(JSON.stringify({ search: result }));
-      assert.equal(result.total, 10001);
-      assert.ok(result.rendered < 40);
+      };
+      const timings = [];
+      for (let i = 0; i < 5; ++i) {
+        await page.reload();
+        const input = page.locator(".bm-search input");
+        await input.waitFor();
+        const result = await input.evaluate(query);
+        assert.equal(result.total, 10001);
+        assert.ok(result.rendered < 40);
+        timings.push(result.ms);
+        console.log(JSON.stringify({ search: result }));
+      }
+      console.log(JSON.stringify({medianSearchMs: timings.sort((a,b) => a-b)[2]}));
     }
     if (process.argv.includes("--reader")) {
       await page.evaluate(() => chrome.storage.local.set({"superBookmarkMap/openOnNewTab":true}));
