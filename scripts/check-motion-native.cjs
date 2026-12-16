@@ -9,7 +9,7 @@ async function main() {
     const page = await browser.newPage();
     await page.setContent(`
       <div class="bm-background-effects"></div>
-      <div class="Dashboard"><div class="Background"></div></div>
+      <div class="Dashboard"><div class="Background"><div data-wallpaper-incoming></div></div></div>
       <dialog open class="bm-dialog"><div class="bm-spotify-backdrop"><img data-incoming></div></dialog>
       <div class="bm-spotify-viewer"></div><div class="Overlay"></div>
       <button id="super-settings"></button><button class="ui-button"></button>
@@ -27,7 +27,7 @@ async function main() {
           '.bm-spotify-viewer','.Overlay','#super-settings','.ui-button']) {
           result[selector] = getComputedStyle(document.querySelector(selector)).transitionDuration;
         }
-        for (const selector of ['img[data-incoming]', '.spinning', '.vpn-status-dot']) {
+        for (const selector of ['img[data-incoming]', '[data-wallpaper-incoming]', '.spinning', '.vpn-status-dot']) {
           result[selector] = getComputedStyle(document.querySelector(selector)).animationDuration;
         }
         return result;

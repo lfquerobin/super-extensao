@@ -392,6 +392,61 @@ test('image loading failures keep the last loaded image and release the loading 
   assert.equal(pending, 0);
 });
 
+test('a decoded image replaces the old wallpaper without doubling the brightness adjustment', async () => {
+  const ui = dom(), images = [];
+  const f = fixture({
+    globals: { Image: class { constructor() { images.push(this); } } },
+    mocks: {
+      '../../lib/db/react': { useValue: (_, key) => key === 'background'
+        ? { display: { luminosity: -0.2, blur: 4 } } : false },
+      '../../db/state': { db: {} },
+    },
+  });
+  const { useProviderImage } = f.load('plugins/backgrounds/shared/useProviderImage.ts');
+  const { default: Backdrop } = f.load('views/shared/Backdrop.tsx');
+  let pending = 0, failed;
+  const loader = { push() { pending++; }, pop() { pending--; } };
+  function View({ src }) {
+    const ready = useProviderImage(src, loader, error => { failed = error.code; });
+    return React.createElement(Backdrop, { className: 'image', ready: !!ready,
+      style: { backgroundImage: ready ? 'url(' + ready + ')' : undefined } });
+  }
+  const show = src => act(async () => ui.root.render(React.createElement(View, { src })));
+  const layers = () => [...ui.d.window.document.querySelectorAll('.image')];
+  const finish = el => act(async () => {
+    const event = new ui.d.window.Event('animationend', { bubbles: true });
+    Object.defineProperty(event, 'animationName', { value: 'wallpaper-in' });
+    el.dispatchEvent(event);
+  });
+  try {
+    await show('first');
+    await act(async () => images[0].onload());
+    const original = layers()[0];
+    await finish(original);
+    await show('second');
+    let resolveDecode;
+    images[1].decode = () => new Promise(resolve => { resolveDecode = resolve; });
+    const decoding = images[1].onload();
+    assert.equal(pending, 1);
+    assert.deepEqual(layers(), [original]);
+    await act(async () => { resolveDecode(); await decoding; });
+    const incoming = layers()[1];
+    assert.equal(layers()[0], original);
+    assert.match(incoming.style.backgroundImage, /second/);
+    assert.equal(incoming.parentElement.style.opacity, '0.8');
+    assert.equal(incoming.style.opacity, '');
+    assert.equal(incoming.style.filter, 'blur(4px)');
+    await finish(incoming);
+    assert.deepEqual(layers(), [incoming]);
+    await show('corrupt');
+    images[2].decode = async () => { throw Error('invalid image'); };
+    await act(async () => images[2].onload());
+    assert.equal(pending, 0);
+    assert.equal(failed, 'image');
+    assert.deepEqual(layers(), [incoming]);
+  } finally { await ui.close(); }
+});
+
 test('prefetching a single-image batch does not jump the cache cursor beyond its contents', async () => {
   const ui = dom(), f = fixture(), { useRotatingCache } = f.load('hooks/useCache.ts');
   let latest;

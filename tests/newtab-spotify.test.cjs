@@ -445,6 +445,40 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     await act(async () => render(false));
     assert.equal(document.querySelector(".bm-spotify"), null);
     assert.equal(document.querySelector(".bm-spotify-backdrop"), backdrop);
+
+    // Exercise the backdrop independently of polling and the player UI.
+    const show = (src, visible = true) => act(async () =>
+      root.render(React.createElement(exports.AlbumBackdrop, { wallpaper, visible, src })));
+    await show(fixtureTrack.artwork);
+    const layer = document.querySelector(".bm-spotify-backdrop");
+    const broken = "https://i.scdn.co/image/broken";
+    const late = "https://i.scdn.co/image/late";
+    await show(late);
+    let resolveDecode;
+    const stale = loading.get(late);
+    stale.decode = () => new Promise(resolve => { resolveDecode = resolve; });
+    await act(async () => stale.onload());
+    await show(broken);
+    await act(async () => resolveDecode());
+    assert.equal(layer.querySelectorAll("img").length, 1, "a late decode cannot replace the current artwork");
+    await act(async () => loading.get(broken).onerror());
+    assert.equal(layer.dataset.visible, "false", "return to wallpaper after a network failure");
+    assert.equal(layer.firstElementChild.src, fixtureTrack.artwork, "retain the old layer only for the fade");
+    await act(async () => {
+      const event = new dom.window.Event("transitionend", { bubbles: true });
+      Object.defineProperty(event, "propertyName", { value: "opacity" });
+      layer.dispatchEvent(event);
+    });
+    assert.equal(layer.firstElementChild, null);
+    await show(broken, false);
+    await show(broken);
+    await act(async () => loading.get(broken).onload());
+    assert.equal(layer.dataset.visible, "true", "reopen retries the same URL");
+    await show(late);
+    const corrupt = loading.get(late);
+    corrupt.decode = async () => { throw Error("invalid bytes"); };
+    await act(async () => corrupt.onload());
+    assert.equal(layer.dataset.visible, "false", "decode failure also restores the wallpaper");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

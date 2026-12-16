@@ -154,30 +154,48 @@ function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void 
 }
 
 export function AlbumBackdrop({ src, visible, wallpaper }: { src?: string; visible: boolean; wallpaper?: HTMLElement | null }) {
-  const [{ current, incoming }, setLayers] = useState<{ current?: string; incoming?: string }>({});
+  const [{ current, incoming, failed }, setLayers] = useState<{
+    current?: string; incoming?: string; failed?: string;
+  }>({});
   useEffect(() => {
-    if (!wallpaper || !src || src === current || incoming) return;
+    if (!visible || !src) {
+      // Allow a failed URL to be retried on the next opening or playback.
+      if (failed) setLayers({});
+      return;
+    }
+    if (!wallpaper || incoming || src === failed) return;
+    if (src === current) {
+      if (failed) setLayers({ current });
+      return;
+    }
     const image = new Image();
     let canceled = false;
     const ready = () => {
-      if (!canceled) setLayers(previous => previous.current
+      if (!canceled) setLayers(previous => previous.current && !previous.failed
         ? { current: previous.current, incoming: src }
         : { current: src });
     };
+    // Fade back to the wallpaper instead of displaying another track's cover.
+    const fail = () => {
+      if (!canceled) setLayers({ current, failed: src });
+    };
+    image.onerror = fail;
     image.referrerPolicy = "no-referrer";
     image.onload = () => {
-      if (typeof image.decode === "function") void image.decode().then(ready, () => {});
+      if (typeof image.decode === "function") void image.decode().then(ready, fail);
       else ready();
     };
     image.src = src;
-    return () => { canceled = true; image.onload = null; };
-  }, [src, current, incoming, wallpaper]);
+    return () => { canceled = true; image.onload = null; image.onerror = null; };
+  }, [src, visible, current, incoming, failed, wallpaper]);
   if (!wallpaper) return null;
   // Share the normal background's transform, dimming and blur while the map is open.
   return createPortal(
-    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(visible && src && current)}
+    <div className="bm-spotify-backdrop" aria-hidden="true" data-visible={Boolean(visible && src && current && !failed)}
       onTransitionEnd={event => {
-        if (!src && event.target === event.currentTarget && event.propertyName === "opacity") setLayers({});
+        if (event.target !== event.currentTarget || event.propertyName !== "opacity") return;
+        if (!src) setLayers({});
+        else if (failed) setLayers({ failed });
       }}>
       {[current, incoming].filter((url): url is string => Boolean(url)).map(url => (
         <img key={url} src={url} alt="" referrerPolicy="no-referrer"

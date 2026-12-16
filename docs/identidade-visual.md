@@ -1,4 +1,4 @@
-# Identidade visual — 1.10.0
+# Identidade visual — 1.11.0
 
 A identidade aprovada usa o símbolo S integrado ao escudo, sem título no ícone, e base quase preta com leve fundo violeta.
 
@@ -20,6 +20,14 @@ A identidade aprovada usa o símbolo S integrado ao escudo, sem título no ícon
 O [sistema de componentes](ui-components.md) aplica a mesma escala visual aos módulos. Os testes de contraste exigem 4,5:1 para texto nos fundos sólidos previstos de cada estado e 3:1 para as bordas dos campos. Esses limites medidos em cores sólidas não cobrem superfícies translúcidas sobre fotografias.
 
 Sucesso, aviso e erro mantêm cores semânticas. O indicador por aba preserva verde, azul e vermelho e os símbolos correspondentes; a nova marca não indica, por si, que a VPN está conectada. Preferências de tema/idioma e configurações de widgets não são migradas nem apagadas.
+
+## Ciclo 02 · Nova guia na 1.11.0
+
+Os controles dos cantos e a estrela dos favoritos mantêm o conteúdo opaco. O fundo usa 85% da cor de base em repouso e 95% com o ponteiro ou foco. A transição de 150 ms afeta a superfície e a borda. O contorno de teclado continua visível. Os widgets dos cantos começam abaixo dos controles, sem alterar as posições salvas. Os créditos de mídia recebem fundo apenas ao redor do texto.
+
+Na troca de fotos, a imagem anterior permanece durante os 350 ms de entrada da nova camada. A luminosidade configurada é aplicada ao conjunto. No Unsplash, a foto precisa estar decodificada para substituir a anterior. O mapa mantém seu desfoque e a transição de 650 ms entre capas. Se o Spotify enviar uma capa inválida, o fundo normal reaparece. Reabrir o mapa permite outra tentativa.
+
+O teste nativo da Nova guia mede o contraste entre a cor calculada do texto e do ícone e os pixels da superfície capturada no navegador. Usa seis fundos sintéticos em cada tema, incluindo listras e gradientes coloridos, e confere os controles em 320, 390 e 1280 px. As referências são 4,5:1 para texto e 3:1 para ícones. O teste não mede a suavização das bordas dos caracteres nem as cores escolhidas pelo usuário para os widgets.
 
 ## Limites e foco na 1.9.40
 

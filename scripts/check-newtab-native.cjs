@@ -83,6 +83,7 @@ async function main() {
     (await page.locator("body").innerText()).includes("Audit note preserved")
   );
   console.log("PASS existing configuration and notes");
+  await require("./newtab-contrast.cjs")(page);
   await page.keyboard.press("s");
   await page.locator(".Settings").waitFor();
   fs.mkdirSync(path.join(root,"work/ui-review"), {recursive:true});

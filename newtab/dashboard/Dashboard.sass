@@ -28,3 +28,12 @@
 
     .theme-stroke
         stroke: var(--page-ink)
+
+    .Background [data-wallpaper-incoming]
+        animation: wallpaper-in .35s ease-out both
+
+@keyframes wallpaper-in
+    from
+        opacity: 0
+    to
+        opacity: 1

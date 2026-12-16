@@ -1,17 +1,86 @@
 @import url("../ui-theme.css");
 html,body {background:var(--bg);}
-:root {--newtab-controls-inset:var(--space-3);--newtab-controls-height:calc(var(--button-height) + var(--space-2) + 2px);--newtab-controls-background:color-mix(in srgb,var(--bg) 61%,transparent);--newtab-controls-hover-background:color-mix(in srgb,var(--bg) 85%,transparent);--newtab-controls-blur:12px;--newtab-controls-radius:var(--card-radius);--newtab-controls-opacity:.5;--newtab-controls-active-opacity:1;}
-#super-settings {position:fixed;top:var(--newtab-controls-inset);right:var(--newtab-controls-inset);min-height:var(--newtab-controls-height);z-index:10;display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);color:var(--text);font:var(--weight-medium) var(--font-control)/1.4 var(--ui-font);appearance:none;filter:none;cursor:pointer;}
-/* Both top controls share one glass surface and interaction treatment. */
-.Overlay,#super-settings {border:1px solid var(--line);border-radius:var(--newtab-controls-radius);background:var(--newtab-controls-background);backdrop-filter:blur(var(--newtab-controls-blur));box-shadow:var(--shadow);opacity:var(--newtab-controls-opacity);}
-.Overlay:hover,.Overlay:focus-within,#super-settings:hover,#super-settings:focus-visible {background:var(--newtab-controls-hover-background);opacity:var(--newtab-controls-active-opacity);}
-.Overlay,#super-settings {transition:opacity .15s ease-out;}
-#super-settings img {display:block;}
-@media(max-width:600px) {#super-settings span {display:none;}}
+/* Keep content opaque. Only the glass changes over photographs and artwork. */
+:root {
+  --newtab-controls-inset: var(--space-3);
+  --newtab-controls-height: calc(var(--button-height) + var(--space-2) + 2px);
+  --newtab-controls-background: color-mix(in srgb, var(--bg) 85%, transparent);
+  --newtab-controls-hover-background: color-mix(in srgb, var(--bg) 95%, transparent);
+  --newtab-controls-border: color-mix(in srgb, var(--text) 18%, transparent);
+  --newtab-controls-blur: 12px;
+  --newtab-controls-radius: var(--card-radius);
+}
+#super-settings {
+  position: fixed;
+  top: var(--newtab-controls-inset);
+  right: var(--newtab-controls-inset);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font: var(--weight-medium) var(--font-control)/1.4 var(--ui-font);
+  appearance: none;
+  filter: none;
+  cursor: pointer;
+}
+.Overlay, #super-settings {
+  box-sizing: border-box;
+  min-height: var(--newtab-controls-height);
+}
+.Overlay, #super-settings, .bm-trigger {
+  color: var(--text);
+  border: 1px solid var(--newtab-controls-border);
+  border-radius: var(--newtab-controls-radius);
+  background: var(--newtab-controls-background);
+  backdrop-filter: blur(var(--newtab-controls-blur));
+  box-shadow: var(--shadow);
+  transition: background-color .15s ease-out, border-color .15s ease-out;
+}
+.Overlay:is(:hover, :focus-within), #super-settings:is(:hover, :focus-visible),
+.bm-trigger:is(:hover, :focus-visible) {
+  background: var(--newtab-controls-hover-background);
+  border-color: var(--control-border);
+}
+#super-settings:active, .bm-trigger:active { background: var(--pressed-bg); }
+#super-settings img { display: block; }
+@media (max-width: 600px) {
+  #super-settings span { display: none; }
+  #super-settings { width: var(--newtab-controls-height); padding: 0; }
+}
+@media (forced-colors: active) {
+  .Overlay, #super-settings, .bm-trigger { backdrop-filter: none; border-color: ButtonText; }
+  #super-settings img { display: none; }
+  #super-settings::before {
+    content: "";
+    width: 22px;
+    height: 22px;
+    forced-color-adjust: none;
+    background: ButtonText;
+    mask: url("../icons/super-icon.svg") center / contain no-repeat;
+  }
+}
 
-/* Keep the photo credit and location at opposite ends of the footer. */
-.Unsplash .credit {grid-template-columns:1fr 1fr;}
-.Unsplash .credit > .controls {display:none;}
+/* Keep credits on their own background without covering the full bottom edge. */
+.Unsplash .credit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.Unsplash .credit > .controls, .Unsplash .location:empty { display: none; }
+.Unsplash .photo, .Unsplash .location, .Giphy .credit > a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: var(--space-1) var(--space-2);
+  background: var(--newtab-controls-background);
+  color: var(--text);
+  border-radius: var(--control-radius);
+  font: var(--font-control)/var(--leading-body) var(--ui-font);
+}
+.Unsplash .location { justify-self: end; }
+.Unsplash .credit a { color: inherit; }
+@media (max-width: 600px) {
+  .Unsplash .credit { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .Unsplash .location { justify-self: start; text-align: start; }
+}
 
 /* Scope project styling to the configuration panel, preserving widget and
    background customization on the dashboard itself. */

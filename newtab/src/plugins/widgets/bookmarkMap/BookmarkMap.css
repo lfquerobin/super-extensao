@@ -4,15 +4,8 @@
   min-width: 42px;
   min-height: 42px;
   padding: .3em;
-  border: 1px solid var(--line);
-  border-radius: var(--newtab-controls-radius);
-  background: var(--newtab-controls-background);
-  color: var(--accent);
   font: inherit;
   cursor: pointer;
-}
-.bm-trigger:is(:hover, :focus-visible) {
-  background: var(--newtab-controls-hover-background);
 }
 .bm-dialog {
   --bm-inset: clamp(var(--space-4), 4vw, 60px);
@@ -590,8 +583,9 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   gap: 7px;
   width: min(310px, calc(100% - 2 * var(--bm-inset) - 48px));
   padding: 10px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border-radius: var(--newtab-controls-radius);
+  border-color: var(--newtab-controls-border);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
   box-shadow: var(--shadow);
 }
 .bm-spotify-brand, .bm-spotify-controls { display: flex; align-items: center; gap: 3px; }
@@ -630,6 +624,8 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
   font-size: var(--font-description);
   font-variant-numeric: tabular-nums;
 }
+.bm-spotify { --spotify-progress: #1ed760; }
+:is(:root[data-super-theme="light"], :root[data-theme="light"]) .bm-spotify { --spotify-progress: #16704a; }
 .bm-spotify progress {
   width: 100%;
   min-width: 0;
@@ -637,10 +633,10 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
   border: 0;
   border-radius: 8px;
   overflow: hidden;
-  accent-color: #1ed760;
+  accent-color: var(--spotify-progress);
 }
 .bm-spotify progress::-webkit-progress-bar { background: var(--line); }
-.bm-spotify progress::-webkit-progress-value { background: #1ed760; }
+.bm-spotify progress::-webkit-progress-value { background: var(--spotify-progress); }
 .bm-spotify-controls .ui-button {
   --icon-size: 16px;
   flex: none;
@@ -656,6 +652,11 @@ button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset:
   background: transparent;
 }
 .bm-spotify-controls svg { display: block; }
+.bm-spotify-controls .ui-button:not(.bm-spotify-play):enabled:hover { background: var(--hover-bg); }
+.bm-spotify-controls .bm-spotify-play:focus-visible {
+  outline-color: var(--bg) !important;
+  outline-offset: calc(-2 * var(--focus-width)) !important;
+}
 .bm-spotify-controls .bm-spotify-play {
   --icon-size: 18px;
   width: 34px;

@@ -1,24 +1,10 @@
-.Overlay
-    transition: opacity 0.15s ease-out
+.Overlay.ui-actions
     position: absolute
     top: var(--newtab-controls-inset, var(--space-3))
     left: var(--newtab-controls-inset, var(--space-3))
-    box-sizing: border-box
-    min-height: var(--newtab-controls-height)
     gap: var(--space-1)
     margin: 0
     padding: var(--space-1)
-    border: 1px solid var(--line)
-    border-radius: var(--newtab-controls-radius, var(--card-radius))
-    background: var(--newtab-controls-background, var(--surface))
-    color: var(--text)
-    box-shadow: var(--shadow)
-    opacity: var(--newtab-controls-opacity, 0.5)
-    backdrop-filter: blur(var(--newtab-controls-blur, 12px))
-
-    &:hover, &:focus-within
-        opacity: var(--newtab-controls-active-opacity, 1)
-        background: var(--newtab-controls-hover-background, var(--raised))
 
     .ui-button, .overlay-loading
         width: var(--button-height)
@@ -31,11 +17,18 @@
     .ui-button
         background: transparent
         border-color: transparent
-        color: var(--muted)
+        color: var(--accent)
 
-        &:hover, &[aria-pressed="true"]
+        &:hover, &:focus-visible
+            background: var(--hover-bg)
+
+        &[aria-pressed="true"]
             background: var(--accent-bg)
-            color: var(--accent)
+            color: var(--interactive)
+            border-color: currentColor
+
+        &:active
+            background: var(--pressed-bg)
 
         &.ui-button-danger
             color: var(--danger)

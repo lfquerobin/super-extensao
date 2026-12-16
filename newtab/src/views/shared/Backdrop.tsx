@@ -5,16 +5,26 @@ import { db } from "../../db/state";
 
 type Layer = React.HTMLAttributes<HTMLDivElement> & { ready?: boolean };
 export default function Backdrop({ ready = true, style, ...content }: Layer) {
-  const [visible, setVisible] = React.useState(false);
+  const [settled, setSettled] = React.useState<string>();
   const { display } = useValue(db, "background");
   const focused = useValue(db, "focus");
-  React.useEffect(() => setVisible(ready), [ready]);
+  const next = ready ? style?.backgroundImage : undefined;
+  if (!next) return null;
+  // Retain the previous DOM layer until the replacement has fully appeared.
+  const images = settled && settled !== next ? [settled, next] : [next];
   const radius = focused ? 0 : display.blur;
   const shade = focused ? 0 : Math.abs(display.luminosity || 0);
   const effects: React.CSSProperties = radius
     ? { filter: "blur(" + radius + "px)", transform: "scale(" + (1 + radius / 500) + ")" }
     : {};
-  return <div className="fullscreen" style={{ opacity: Number(visible), transition: "opacity 150ms ease-in-out" }}>
-    <div {...content} style={{ ...style, ...effects, opacity: shade ? 1 - shade : style?.opacity }} />
+  // Apply the user's luminosity once to the composite, even during a crossfade.
+  return <div className="fullscreen" style={{ opacity: shade ? 1 - shade : style?.opacity }}>
+    {images.map(image => <div {...content} key={image}
+      style={{ ...style, ...effects, backgroundImage: image, opacity: undefined }}
+      data-wallpaper-incoming={image !== settled || undefined}
+      onAnimationEnd={event => {
+        if (event.target === event.currentTarget && event.animationName === "wallpaper-in" && image === next)
+          setSettled(image);
+      }} />)}
   </div>;
 }

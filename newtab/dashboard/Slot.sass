@@ -26,8 +26,8 @@
         top: 50%
         --shift-block: -50%
 
-    &:is(.topCentre, .topRight)
+    &.topCentre
         top: 0
 
-    &.topLeft
-        top: 2rem
+    &:is(.topLeft, .topRight)
+        top: calc(var(--newtab-controls-inset) + var(--newtab-controls-height))
