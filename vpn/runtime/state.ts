@@ -196,8 +196,15 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 				]);
 				if (current() && cached.credentials && (cached.time || 0) > Date.now() && prediction &&
 					rtc.levelOfControl === "controlled_by_this_extension" && rtc.value === WebRTCState.DISABLED &&
-					await adoptProxy(server, current) && current() && await canKeepNetworkAllowance()) {
-					return { Username: cached.credentials.Username, Password: cached.credentials.Password };
+					await adoptProxy(server, current) && current()) {
+					// Privacy settings can change while the controller is still waking up.
+					const [proxy, allowed, protectedPrediction, latestRtc] = await Promise.all([
+						hasProxy(), canKeepNetworkAllowance(), chromiumPrediction(chrome).isProtected(), chromiumPrivacy(chrome).read(),
+					]);
+					if (current() && (cached.time || 0) > Date.now() && proxy && allowed && protectedPrediction &&
+						latestRtc.levelOfControl === "controlled_by_this_extension" && latestRtc.value === WebRTCState.DISABLED) {
+						return { Username: cached.credentials.Username, Password: cached.credentials.Password };
+					}
 				}
 			}
 		} catch (error) { handleError(error); }

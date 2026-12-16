@@ -188,14 +188,14 @@ function stateFixture(options = {}) {
       bootstrapNetworkGuard:async()=>{events.push(['bootstrap-guard']);},
       networkGuard:{block:async()=>events.push(['block']),open:async valid=>valid(),disarm:async()=>{},status:async()=>({armed:true,blocked:!options.allow})}},
     '../engine/chromium-prediction':{chromiumPrediction:()=>({isProtected:async()=>options.privacy})},
-    '../engine/chromium-privacy':{chromiumPrivacy:()=>({read:async()=>({value:'disable_non_proxied_udp',levelOfControl:'controlled_by_this_extension'})})},
+    '../engine/chromium-privacy':{chromiumPrivacy:()=>({read:async()=>({value:'disable_non_proxied_udp',levelOfControl:options.rtcControl ?? 'controlled_by_this_extension'})})},
     './webrtc/state':{WebRTCState:{DISABLED:'disable_non_proxied_udp'}},
     '../engine/tunnel-probe':{verifyTunnel:async()=>true},
     '../engine/routing':{usesVpn:()=>true},
     './notifications/privacyWarning':{emitPrivacyWarning:noop},
     './tools/failures':{handleError:e=>errors.push(e)},
     './tools/proxy':{getFixedServerConfig:()=>({rules:{}}),invalidateProxyOperations:noop,
-      adoptProxy:async()=>{events.push(['adopt']); return options.match !== false;},
+      adoptProxy:async()=>{events.push(['adopt']); Object.assign(options, options.onAdopt); return options.match !== false;},
       setProxyToWaiterHost:async()=>{events.push(['waiter']);},
       hasProxy:async()=>events.some(([kind])=>kind==='apply'||kind==='adopt'),clearProxy:async()=>true,proxyToServer:async(server,split,guard)=>{if(guard())events.push(['apply',server.name]);return guard();}},
     './account/credentials/getConnectionCredentials':{cancelNextCredentialFetch:noop,loadCredentials:async()=>c,getCredentials:()=>credentials.promise,loadCachedCredentials:async()=>({credentials:options.saved ? c : undefined,time:Date.now()+60000})},
@@ -232,7 +232,10 @@ test('VPN runtime keeps a verified session on worker wake and blocks on missing 
   assert.equal(live.state.isCurrentStateConnected(), true);
   assert.ok(live.events.some(([kind])=>kind==='adopt'));
   assert.ok(!live.events.some(([kind])=>['bootstrap-guard','block','waiter','apply'].includes(kind)));
-  for (const config of [{allow:false,privacy:true},{allow:true,privacy:false},{allow:true,privacy:true,match:false}]) {
+  for (const config of [{allow:false,privacy:true},{allow:true,privacy:false},{allow:true,privacy:true,match:false},
+    {allow:true,privacy:true,onAdopt:{privacy:false}},
+    {allow:true,privacy:true,onAdopt:{rtcControl:'controlled_by_other_extensions'}},
+    {allow:true,privacy:true,onAdopt:{allow:false}}]) {
     const failed = stateFixture({saved:server('a'), ...config});
     await failed.state.waitForReadyState();
     assert.equal(failed.state.isCurrentStateConnected(), false);
