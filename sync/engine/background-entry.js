@@ -20,6 +20,7 @@ const failurePrefix = "super-sync-failed-";
 const failures = new Set();
 let unlockingProfiles = false;
 const originalUnlock = controller.unlock.bind(controller);
+const originalCancel = controller.cancelSync.bind(controller);
 const key = (id) => `superSync:engine[${id}]`;
 const storage = {
   async load(id) {
@@ -246,13 +247,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     const stageLabel = stage?.[locale] || stage?.en;
     const text = (uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
       + (stageLabel ? ` (${stageLabel})` : "");
-    if (code === "SyncCancelled") {
-      const state = await storage.load(id);
-      if (state?.journal) {
-        state.journal.paused = true;
-        await storage.save(id, state);
-      }
-    }
+    if (code === "SyncCancelled") await pauseJournal(id);
     const lockedNow =
       unlockingProfiles ||
       (await configuration())
@@ -334,21 +329,18 @@ controller.checkAccount = async (id) => {
 
   return enqueue(id, undefined, true);
 };
-controller.cancelSync = async (id, keepEnabled) => {
-  if (!active.has(id)) return originalCancel(id, keepEnabled);
-  active.get(id).abort.abort();
-  await (
-    await Account.get(id)
-  ).setData({
-    scheduled: false,
-    checkScheduled: false,
-    ...(!keepEnabled ? { enabled: false } : {}),
-  });
+async function pauseJournal(id) {
   const state = await storage.load(id);
-  if (state?.journal) {
+  if (state?.journal && !state.journal.paused) {
     state.journal.paused = true;
     await storage.save(id, state);
   }
+}
+controller.cancelSync = async (id, keepEnabled) => {
+  active.get(id)?.abort.abort();
+  // Also clear the profile timer when recovery is scheduled but not running yet.
+  await originalCancel(id, keepEnabled);
+  await pauseJournal(id);
 };
 controller.assertOwnSyncIdle = async (id) => {
   if (!(await unlocked()) || active.has(id)) throw new Error("SyncProfileBusy");

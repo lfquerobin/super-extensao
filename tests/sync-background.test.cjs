@@ -33,7 +33,10 @@ function boot(config = {}) {
     async checkAccount(id) { calls.push(['legacy-check', id]); }
     async scheduleSync(id) { calls.push(['schedule', id]); }
     async scheduleCheck(id) { calls.push(['schedule-check', id]); }
-    async cancelSync(id) { calls.push(['legacy-cancel', id]); }
+    async cancelSync(id, keepEnabled) {
+      calls.push(['legacy-cancel', id]);
+      await accounts[id].setData({scheduled:false, checkScheduled:false, ...(!keepEnabled ? {enabled:false} : {})});
+    }
     async getUnlocked() { return !store['superSync:accountsLocked']; }
     async unlock() { store['superSync:accountsLocked'] = null; }
     _isRequest(data) { return data?.channel === 'super-sync' && data.type === 'syncAccount'; }
@@ -92,6 +95,18 @@ test('failed real syncs notify once per profile until success, including across 
   fails = true;
   await f.controller.syncAccount('a');
   assert.equal(f.calls.filter(([type]) => type === 'failure-notice').length, 1);
+});
+test('cancel before recovery starts keeps backups and prevents rescheduling on unlock', async () => {
+  const f = boot();
+  await new Promise(resolve => setImmediate(resolve));
+  f.store['superSync:engine[a]'] = { schema:1, journal:{stage:'apply'}, backups:['snapshot'] };
+  f.accounts.a.data.scheduled = true;
+  await f.controller.cancelSync('a', true);
+  await f.controller.unlock();
+  assert.equal(f.accounts.a.data.scheduled, false);
+  assert.equal(f.accounts.a.data.enabled, true);
+  assert.equal(f.store['superSync:engine[a]'].journal.paused, true);
+  assert.deepEqual(f.store['superSync:engine[a]'].backups, ['snapshot']);
 });
 test('cancelled syncs do not post a failure notification', async () => {
   const f = boot({execute: async () => { throw Object.assign(Error('cancelled'), {code:'SyncCancelled'}); }});
