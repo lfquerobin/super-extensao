@@ -20,7 +20,8 @@
   const configTimeout = setTimeout(ready, 1500);
   const blocked = new Map();
   const roots = new WeakSet();
-  const observers = new Set();
+  const observers = new Map();
+  const collected = new FinalizationRegistry(observer => observers.delete(observer));
   const mediaHandlers = [];
   let scheduled = false;
   function shouldBlock() { return blocking && !interacted; }
@@ -60,7 +61,15 @@
   function scheduleScan() {
     if (scheduled || !shouldBlock()) return;
     scheduled = true;
-    queueMicrotask(() => {scheduled = false; if (shouldBlock()) scan(document);});
+    queueMicrotask(() => {
+      scheduled = false;
+      if (!shouldBlock()) return;
+      // querySelectorAll cannot cross shadow boundaries, even for open roots.
+      for (const ref of [...observers.values()]) {
+        const root = ref.deref();
+        if (root) scan(root);
+      }
+    });
   }
   function observe(root) {
     if (roots.has(root)) return;
@@ -74,7 +83,8 @@
       // Don't retain removed media indefinitely on long-lived feeds.
       for (const media of blocked.keys()) if (!media.isConnected) blocked.delete(media);
     });
-    observers.add(observer);
+    observers.set(observer, new WeakRef(root));
+    collected.register(root, observer, observer);
     observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:attributes});
     scan(root);
   }
@@ -119,7 +129,11 @@
         blocking = false;release(true);
         if (HTMLMediaElement.prototype.play === patchedPlay) HTMLMediaElement.prototype.play = nativePlay;
         if (Element.prototype.attachShadow === patchedShadow) Element.prototype.attachShadow = attachShadow;
-        for (const observer of observers) observer.disconnect();observers.clear();
+        for (const observer of observers.keys()) {
+          observer.disconnect();
+          collected.unregister(observer);
+        }
+        observers.clear();
         for (const [type,handler] of mediaHandlers) document.removeEventListener(type,handler,true);
         for (const type of ['pointerdown','touchstart','keydown','click']) window.removeEventListener(type,interact,true);
         document.removeEventListener('super-extensao:autoplay-config',configure);

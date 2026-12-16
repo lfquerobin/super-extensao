@@ -129,6 +129,18 @@ test('autoplay: malformed setting does not release, closed shadow root covered, 
  p.config({block:false,disabled:true});assert.equal(p.w.HTMLMediaElement.prototype.play,p.native);
  assert.equal(p.video.autoplay,true);
 });
+test('autoplay: reactivating blocking reaches previously observed open and closed roots',async t=>{
+ const p=page();t.after(()=>p.w.close());p.w.eval(source('autoplay-main.js'));
+ p.config({block:false});
+ const media=['open','closed'].map(mode=>{
+  const root=p.w.document.body.appendChild(p.w.document.createElement('div')).attachShadow({mode});
+  root.innerHTML='<video autoplay></video>';
+  return root.querySelector('video');
+ });
+ await pause();assert.ok(media.every(el=>el.autoplay));
+ p.config({block:true});await pause();assert.ok(media.every(el=>!el.autoplay));
+ p.config({block:false,disabled:true});assert.ok(media.every(el=>el.autoplay));
+});
 test('autoplay: bridge exposes only policy and drops stale result',async t=>{
  const p=page();t.after(()=>p.w.close());let changed;const pending=[],events=[];
  p.w.chrome={runtime:{id:'test',sendMessage:()=>new Promise(r=>pending.push(r)),onMessage:{addListener:f=>changed=f}}};
