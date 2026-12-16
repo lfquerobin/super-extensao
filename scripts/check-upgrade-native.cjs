@@ -25,7 +25,8 @@ async function main() {
   const archive=path.join(temp,"base.tar");
   fs.mkdirSync(previous);
   execFileSync("git",["archive","-o",archive,"31867d1","--",".",":(exclude)vendor"],{cwd:root});
-  execFileSync("tar",["-xf",archive,"-C",previous]);
+  // Git Bash tar interprets the drive letter in C:\... as a remote host.
+  execFileSync("tar",["-xf",path.basename(archive),"-C",path.basename(previous)],{cwd:temp});
   stage(previous,extension);
   const old=await launch("1.9.46");
   const url=old.url();
