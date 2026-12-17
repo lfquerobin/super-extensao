@@ -1,9 +1,10 @@
 {
   "name": "super-extensao",
-  "version": "2.1.17",
+  "version": "2.1.18",
   "private": true,
-  "description": "Extensão Chromium com limpeza ao sair, controle de autoplay e proteção da última aba.",
+  "description": "Extensão modular para Helium e Chromium com nova guia, sincronização, VPN, limpeza, autoplay e controle de abas.",
   "scripts": {
+    "package": "node scripts/package.cjs",
     "test:audit": "node --test --test-concurrency=2 tests/audit-*.cjs",
     "test": "node --test --test-concurrency=2 tests/*.test.cjs",
     "build:vpn": "npm run build --prefix vpn && npm run build:vpn-ui",

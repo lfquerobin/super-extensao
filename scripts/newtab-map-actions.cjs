@@ -50,7 +50,15 @@ module.exports = async function checkMapActions(page) {
   await page.mouse.wheel(0, 150);
   await page.waitForFunction(id => document.querySelector(`[data-tools-for="${id}"]`)?.scrollTop > 0, folder.id);
   assert.equal(await frame.evaluate(el => el.scrollTop), offset);
-  const clearOfCorner = el => {
+  // ResizeObserver positions the menu after the viewport dimensions change.
+  // Check the actual hit target once both layout and scrolling have settled.
+  const clearOfCorner = ({selector, scroll}) => {
+    const el = document.querySelector(selector);
+    if (!el) return false;
+    if (scroll) {
+      const menu = el.closest(".bm-node-tools");
+      menu.scrollTop = menu.scrollHeight;
+    }
     const rect = el.getBoundingClientRect();
     const corner = document.querySelector(".bm-library-trigger button").getBoundingClientRect();
     return (rect.right <= corner.left || rect.bottom <= corner.top) &&
@@ -58,8 +66,9 @@ module.exports = async function checkMapActions(page) {
   };
   await page.setViewportSize({width:360,height:400});
   await page.waitForFunction(() => document.querySelector(".bm-viewport").clientWidth === 360);
-  await tools.evaluate(el => el.scrollTop = el.scrollHeight);
-  assert.ok(await tools.locator(".bm-remove-action").evaluate(clearOfCorner), "last action covered");
+  await page.waitForFunction(clearOfCorner, {
+    selector: `[data-tools-for="${folder.id}"] .bm-remove-action`, scroll: true
+  }, {timeout: 3000});
   await page.keyboard.press("Escape");
   await tools.waitFor({state: "hidden"});
   await page.mouse.move(0, 0);
@@ -69,7 +78,7 @@ module.exports = async function checkMapActions(page) {
   await locate.waitFor();
   for (const [width,height] of [[320,360],[360,400]]) {
     await page.setViewportSize({width,height});
-    assert.ok(await locate.evaluate(clearOfCorner), "locate covered at "+width);
+    await page.waitForFunction(clearOfCorner, {selector: ".bm-locate"}, {timeout: 3000});
   }
   await page.keyboard.press("Escape");
   await locate.waitFor({state:"hidden"});

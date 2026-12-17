@@ -1,0 +1,21 @@
+name: Sugerir melhoria
+description: Proponha uma mudança na extensão ou na documentação.
+title: "[Sugestão] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: O que você está tentando fazer?
+      description: Descreva a dificuldade usando um exemplo sem dados pessoais.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Como a extensão poderia ajudar?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Que alternativas você já tentou?

@@ -1,6 +1,6 @@
 importScripts("preferences.js", "i18n.js", "rules.js", "modules.js", "module-host.js");
-importScripts("navigation-rules.js", "tab-guard.js");
-importScripts("cleanup.js");
+importScripts("navigation-rules.js", "src/tabs/tab-guard.js");
+importScripts("src/cleanup/cleanup.js");
 importScripts("toolbar-view.js");
 
 async function handleVpnNotification(notificationId, buttonIndex = 0) {

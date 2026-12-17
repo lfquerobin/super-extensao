@@ -16,19 +16,23 @@ async function bounded(operation,ms,step){
 }
 async function main(){
   const errors=[];
-  context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:!process.argv.includes('--visible'),
-    ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
-  context.on('weberror',event=>errors.push(event.error().message));
-  let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+  let worker,anchor;
+  async function launch(){
+    context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:!process.argv.includes('--visible'),
+      ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+    context.on('weberror',event=>errors.push(event.error().message));
+    worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+    await bounded(worker.evaluate(()=>SuperModuleHost.ready),10000,'initializing modules');
+    anchor=await context.newPage();
+    await anchor.goto('chrome://extensions/');
+    const devMode=anchor.locator('extensions-toolbar #devMode, developer-mode-switch #dev-switch:visible').first();
+    const development = () => anchor.evaluate(async () =>
+      (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
+    if (!await development()) await devMode.click();
+    await anchor.waitForFunction(async () => (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
+  }
+  await launch();
   const origin=worker.url().replace(/\/background\.js$/,'');
-  await worker.evaluate(()=>SuperModuleHost.ready);
-  const anchor=await context.newPage();
-  await anchor.goto('chrome://extensions/');
-  const devMode=anchor.locator('extensions-toolbar #devMode, developer-mode-switch #dev-switch:visible').first();
-  const development = () => anchor.evaluate(async () =>
-    (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
-  if (!await development()) await devMode.click();
-  await anchor.waitForFunction(async () => (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
   async function diagnostics(){
     const info=await anchor.evaluate(async()=>{
       const extensions=await chrome.developerPrivate.getExtensionsInfo();
@@ -165,6 +169,14 @@ async function main(){
   await change('cleanup',false);
   await change('tabs',false);
   assert.equal(await worker.evaluate(async()=> (await chrome.tabs.query({pinned:true})).some(tab=>tab.url===chrome.runtime.getURL('spare-tab.html'))),false);
+  // Start the sync scenario in a fresh browser process. This also verifies
+  // persistence without chaining eight rapid runtime.reload calls on one CDP session.
+  await context.close();
+  await launch();
+  await settings();
+  const restored=await bounded(page.evaluate(()=>chrome.runtime.sendMessage({action:'modules:status'})),5000,'module status after restart');
+  assert.deepEqual(restored.modules,{vpn:false,autoplay:false,cleanup:false,tabs:false,sync:true,newtab:true});
+  console.log('PASS worker answers with persisted module state after browser restart');
   for(const id of ['sync','newtab'])await change(id,false);
   await settings();
   assert.equal(await page.locator('.main-nav button:visible').count(),1);

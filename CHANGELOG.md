@@ -1,0 +1,52 @@
+# Histórico de alterações
+
+Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
+
+## 2.1.18
+
+- O leitor de Markdown mantém a posição ao redimensionar a janela logo após reabrir um capítulo.
+- A distribuição inclui o ZIP instalável, o arquivo de verificação SHA-256 e os avisos de terceiros.
+- O guia de instalação agora tem capturas dos temas claro e escuro e uma versão em inglês.
+- Os scripts de limpeza, proteção de abas e parte do popup passaram para `src/`. Atualize todos os arquivos, inclusive essa pasta.
+
+**Antes de instalar**, confira a limpeza automática. Ela vem ativada para o histórico de navegação. Para preservá-lo, desative Limpeza em Módulos antes de fechar a última janela.
+
+## 2.1.17
+
+- Notas de rodapé no leitor de Markdown podem ser consultadas ao passar o ponteiro ou navegar pelo teclado.
+
+## 2.1.16
+
+- A rolagem permite alcançar a última linha visual do capítulo.
+
+## 2.1.15
+
+- O rodapé do leitor deixa de exibir notificações vazias da biblioteca.
+
+## 2.1.14
+
+- Ajustes de largura e de posição de leitura durante a redistribuição do texto.
+
+## 2.1.13
+
+- Recuperação de credenciais rejeitadas na sincronização, no GitHub, no Spotify, na VPN e nos provedores de fundos.
+
+## 2.1.12
+
+- Reconexão do Google Drive a partir de erros da sincronização e alinhamento do ícone de erro.
+
+## 2.1.11
+
+- Correções de limpeza, estado das abas, roteamento da VPN e integridade das credenciais.
+
+## 2.1.10
+
+- Escolha entre popup e painel lateral em Módulos.
+
+## 2.1.9
+
+- Biblioteca do GitHub na Nova guia com repositórios salvos e tokens criptografados localmente.
+
+## 2.1.7 e 2.1.8
+
+- Sincronização de configurações criptografadas com restauração seletiva e integração ao arquivo de favoritos ou abas.

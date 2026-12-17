@@ -164,7 +164,7 @@ test("global header locale updates all local tabs, dynamic messages and both emb
       "navigation-rules.js",
       "ui.js",
       "popup.js",
-      "tools-popup.js",
+      "src/popup/tools-popup.js",
     ]);
     await tick();
     const doc = ui.w.document;

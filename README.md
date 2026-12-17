@@ -1,272 +1,75 @@
+<p align="center"><strong>Português</strong> · <a href="README.en.md" lang="en">English</a></p>
+
+![Super Extensão](assets/banner.png)
+
+[![Versão publicada](https://img.shields.io/github/v/release/lfquerobin/super-extensao?label=vers%C3%A3o&color=7053aa)](https://github.com/lfquerobin/super-extensao/releases/latest)
+[![Testes da extensão](https://github.com/lfquerobin/super-extensao/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/lfquerobin/super-extensao/actions/workflows/testes.yml)
+[![Downloads das versões](https://img.shields.io/github/downloads/lfquerobin/super-extensao/total?label=downloads&color=7053aa)](https://github.com/lfquerobin/super-extensao/releases)
+
 # Super Extensão
 
-<img src="icons/icon128.png" width="88" height="88" alt="Ícone da Super Extensão">
+Organize seus favoritos em um mapa, sincronize abas entre computadores e controle o que o navegador apaga ao sair. Escolha os módulos que usa e abra os controles no popup ou no painel lateral.
 
-Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, abas e configurações, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
+**Helium e Chromium 116+** · Manifest V3 · Português e inglês · Tema claro, escuro ou do sistema
 
-**Versão 2.1.11.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
+**[Baixar a última versão](https://github.com/lfquerobin/super-extensao/releases/latest)** · [Instalar](#instalar-ou-atualizar) · [Guia de uso](docs/guia.md) · [Novidades](CHANGELOG.md) · [Relatar problema](https://github.com/lfquerobin/super-extensao/issues/new/choose)
 
-[Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
+> [!IMPORTANT]
+> **A limpeza do histórico de navegação vem ativada.** Para manter o histórico, clique no ícone da extensão e desative **Limpeza** em **Módulos** antes de fechar a última janela.
+
+![Nova guia da Super Extensão](assets/screenshots/newtab.png)
 
 ## Instalar ou atualizar
 
-1. Baixe o repositório em **Code → Download ZIP** e extraia-o, ou clone:
+1. Em [Releases](https://github.com/lfquerobin/super-extensao/releases/latest), baixe o ZIP da extensão em **Assets**. O nome segue o formato `super-extensao-v2.1.18.zip`.
+2. Extraia o ZIP em uma pasta permanente. A extensão já vem compilada.
+3. Abra `chrome://extensions/`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione a pasta que contém `manifest.json`.
+4. Abra **Módulos** para escolher os recursos. Em navegadores compatíveis, selecione **Visualização → Painel lateral** para manter os controles abertos ao trocar de aba.
 
-   ```sh
-   git clone https://github.com/lfquerobin/super-extensao.git
-   ```
+**Para atualizar**, substitua os arquivos na mesma pasta e clique em **Recarregar** no cartão da extensão. Recarregue as páginas abertas e abra uma nova guia. Se usa sincronização, atualize os dispositivos antes de sincronizar novamente.
 
-2. Abra `chrome://extensions/`, ative **Modo do desenvolvedor** e escolha **Carregar sem compactação**.
-3. Selecione a pasta que contém `manifest.json` e mantenha-a em um local permanente.
-4. Após atualizar os arquivos, clique em **Recarregar** no cartão da extensão. Recarregue sites já abertos para aplicar os scripts de autoplay e abra uma Nova guia para carregar o dashboard atualizado.
+<details>
+<summary>Como conferir o ZIP e instalar pelo Git</summary>
 
-Os arquivos compilados já estão no repositório: instalar a extensão não exige Node.js nem compilação. Desative outras extensões que executem as mesmas rotinas ou disputem a Nova guia e o proxy. Acesso em modo anônimo depende da autorização separada do navegador.
+Compare o hash do ZIP com a linha correspondente em `SHA256SUMS.txt` da mesma versão. No PowerShell, ajuste o nome do arquivo baixado e execute o comando abaixo na pasta de downloads.
 
-## Guia rápido
+```powershell
+Get-FileHash -Algorithm SHA256 .\super-extensao-v2.1.18.zip
+```
 
-| Para fazer isso | Onde encontrar |
+Se os valores forem diferentes, descarte o ZIP. Para instalar pelo Git, clone o projeto e siga o passo 3. Os arquivos compilados já estão no repositório. Para atualizar uma cópia sem alterações locais, execute `git pull --ff-only` dentro da pasta e recarregue a extensão.
+
+```sh
+git clone https://github.com/lfquerobin/super-extensao.git
+```
+
+</details>
+
+## Seis módulos
+
+| Módulo | O que você pode fazer |
 | --- | --- |
-| Escolher tema e idioma | Cabeçalho do popup ou das configurações |
-| Escolher o que abre ao clicar no ícone | **Módulos → Visualização → Popup** (padrão) ou **Painel lateral** nos navegadores compatíveis. A escolha é salva neste navegador e vale a partir do próximo clique. |
-| Abrir a seção atual em uma página completa | **Abrir em uma guia** no popup |
-| Buscar uma configuração | **Ctrl + K** na página de opções, depois **↑**, **↓** e **Enter** |
-| Ativar ou desativar recursos | **Módulos** |
-| Escolher o que apagar ao sair ou pausar a limpeza | **Limpeza → Geral** |
-| Proteger sites ou limpar só os sites selecionados | **Limpeza → Cookies**, **Cache** ou **Armazenamento local**. Cada tipo tem sua própria lista |
-| Permitir ou bloquear reprodução por domínio | **Autoplay** |
-| Proteger a última aba e configurar a aba reserva | **Abas** |
-| Configurar Google Drive ou Git e transferir perfis | **Sincronização → Conexões**, **Novo perfil** e **Backup** |
-| Conectar a conta Proton | **VPN → Entrar com a conta Proton** |
-| Configurar regras da VPN por site | **VPN → Recursos → Tunelamento dividido** |
-| Personalizar fundos e adicionar o Mapa de favoritos | Engrenagem da **Nova guia** |
-
-As configurações são gravadas automaticamente. Se uma gravação falhar, corrija o campo ou use **Tentar novamente**. Para encerrar o navegador com a proteção da última aba ativa, feche a janela pelo **X** ou use **Sair**.
-
-## Usar
-
-### Preferências e navegação
-
-Em **Módulos**, ative somente o que você usa: Limpeza, Autoplay, Abas, Sincronização, VPN e Nova guia. Alterar um interruptor salva e recarrega a extensão automaticamente; recarregue páginas já abertas para atualizar as integrações. Os dados e as configurações são preservados para reativação. A atualização mantém todos os módulos ligados por padrão, até você escolher.
-
-Desligar a VPN desconecta e libera proxy, WebRTC e bloqueios de tráfego controlados pela extensão. Sincronização desligada não inicia o motor nem os agendamentos. Uma sincronização em andamento precisa terminar ou ser cancelada antes de mudar módulos. A Nova guia desligada abre uma página simples, sem dashboard, widgets ou conexões externas; a substituição da guia pelo manifesto permanece. Arquivos e permissões fixas continuam no pacote. [Funcionamento e limites](docs/modulos.md).
-
-O atalho de limpeza no popup abre a prévia das categorias e dos sites afetados. A limpeza só começa depois da confirmação. Use **Pausar** para suspender a limpeza automática.
-
-Na página de opções, a navegação fica na lateral quando houver espaço. A pesquisa aceita termos sem acentos, como `ultima aba`. Pressione **Esc** para voltar sem mudar de seção. A altura ajustável vale apenas para o popup.
-
-Tema e idioma ficam no cabeçalho e atendem toda a extensão. Limpeza, Sincronização e VPN têm submenus fixos; o conteúdo interno continua rolável sem barras visíveis. Arraste a alça inferior para ajustar a altura do popup. A seção selecionada é preservada; a VPN também guarda sua página e rolagem.
-
-A [biblioteca de componentes](docs/ui-components.md) centraliza estrutura, botões, campos, grupos de ações, cartões, avisos e espaçamento. Popup, sincronização, VPN, editor da nova guia e aba de reserva consomem essa base por seus adaptadores. A sincronização usa Vue 3 e controles HTML nativos; a Nova guia usa React. Os motores existentes permanecem. Detalhes da migração e das dependências em [docs/sync-migration.md](docs/sync-migration.md).
-
-### Mapa de favoritos
-
-Na **Nova guia**, abra o editor e selecione **Adicionar widget → Mapa de favoritos**. Posicione a estrela pelos ajustes de exibição do widget e passe o mouse sobre ela ou clique para abrir a árvore. Use as setas para percorrer os nós, **Enter** para ativar e **R** para voltar à raiz.
-
-O mapa abre com os filhos diretos da pasta atual. Os títulos ficam completos em uma linha. Passe o ponteiro sobre um item para destacá-lo em primeiro plano, com o fundo escurecido. Passe sobre pastas sucessivas para seguir a prévia até o link desejado. Clique numa pasta para entrar nela. Para voltar, use a trilha, **Backspace** para subir um nível ou **R** para voltar à raiz. A câmera acompanha o deslocamento do mouse, inclusive sobre a pesquisa e o cabeçalho. Ao retornar à página, a câmera se alinha ao cursor em relação à raiz atual. Arrastar o fundo ou rolar com a roda do mouse ou o trackpad ajusta essa referência. A extensão mantém as animações quando o sistema está com movimento reduzido.
-
-Use **Mover para…** ou pressione **M** sobre um favorito editável. Busque o destino pelo caminho, selecione com as setas e confirme com **Enter**. Em pastas de ordem manual, você pode escolher a posição de inserção. Em ordem alfabética, o mapa posiciona o item. **Esc** cancela a operação. **Home** e **End** levam ao primeiro e ao último item do nível.
-
-Clique com o botão do meio em uma pasta para abrir em segundo plano apenas os links que estão diretamente nela. Acima de 5 desses links, o mapa pede confirmação antes de abrir as guias.
-
-Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. Para usar **Abrir em guia privada**, permita a execução da Super Extensão no modo privado nas configurações do navegador. O módulo de sincronização da Super Extensão leva essa preferência e a regra de ordenação das pastas incluídas no perfil do Google Drive ou Git.
-
-Ao fechar o mapa, a capa do Spotify desaparece com o desfoque e a opacidade configurados. Ao reabrir na mesma guia durante a reprodução, o mapa reaproveita a capa já carregada.
-
-A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar os widgets da Nova guia enquanto o mapa estiver aberto.
-
-#### Biblioteca do GitHub
-
-No canto inferior direito do mapa, abra **GitHub → Adicionar**. Cole a URL ou digite `usuário/repositório`. O nome de exibição é opcional. Para um repositório privado, use um token de leitura do GitHub restrito ao repositório desejado e a **Contents**. Clique em **Salvar** para incluir o repositório na biblioteca. A notificação confirma a gravação local. A extensão verifica o acesso ao abrir o projeto. **Abrir uma vez** permite consultar o conteúdo sem guardar o token.
-
-Use a estrela para fixar um projeto no topo ou filtre por **Favoritos**. O menu de três pontos permite editar o nome, substituir ou esquecer a credencial e remover o cadastro da biblioteca. Remover um cadastro mantém os arquivos no GitHub. **Retomar leitura** usa o último capítulo registrado.
-
-O token salvo é criptografado com AES-GCM, com uma chave de 256 bits não exportável no IndexedDB da extensão. Cada registro está vinculado ao endereço do repositório. A chave permite abrir os repositórios sem digitar outra senha. Quem tiver acesso ao perfil desbloqueado do navegador também poderá usá-los. Para invalidar o token, revogue-o no GitHub.
-
-A categoria **Repositórios, progresso e capítulos favoritos** sincroniza o cadastro e os favoritos no arquivo configurado, inclusive nomes privados. Os tokens e a chave ficam no dispositivo. Em outra instalação, edite o cadastro para informar o token local. Atualize todas as instalações antes de sincronizar a biblioteca.
-
-Clique em **Abrir repositório** para navegar na branch padrão pelo próprio mapa. A raiz passa a ser o repositório e os ramos mostram as pastas com arquivos Markdown. Pressione **F** para buscar no repositório ou abra um capítulo pelo nó do arquivo. Os favoritos do navegador permanecem intactos.
-
-Em **Aa → Rolagem do mouse**, escolha **Linha** (padrão) ou **Parágrafo**. Cada passo da roda avança ou recua suavemente. A preferência fica salva no dispositivo. O rodapé conta as palavras e os caracteres do texto renderizado com os espaços normalizados. O percentual acompanha a posição no capítulo. A previsão de término usa o ritmo da rolagem e desconsidera pausas acima de 30 segundos, saltos grandes e períodos em outra guia.
-
-Em **Aa**, a largura proporcional acompanha o tamanho da fonte. A largura manual anterior continua disponível. O foco em três linhas é opcional. Use **Detalhes** para alternar o rodapé e **Esc** para sair da leitura imersiva. A posição é retomada pelo trecho mesmo se a largura mudar.
-
-O leitor usa a aparência do mapa por padrão. Use **Aa** para ajustar o tema, o tamanho da fonte, as entrelinhas e a largura do texto. A estrela marca capítulos favoritos. **Esc** volta ao mapa do repositório. Clique em **GitHub** para acessar a lista, continuar lendo ou trocar de repositório. A seta no mesmo canto restaura a árvore do navegador.
-
-O dispositivo guarda as preferências, os caminhos dos favoritos e a posição de leitura, inclusive para repositórios privados. Somente consultas sem token entram no histórico de repositórios e no cache offline. Para ler sem conexão, abra antes os capítulos públicos desejados. Imagens externas podem exigir conexão.
-
-#### Mini-player do Spotify
-
-Na **1.9.10**, o mini-player fica no canto superior esquerdo da raiz do Mapa de favoritos. Mostra capa, faixa, artista e progresso e permite pausar, retomar e mudar de faixa no dispositivo Spotify ativo.
-
-Na engrenagem do mapa, marque **Mostrar mini-player do Spotify na raiz**. Crie ou abra um app no [Spotify Dashboard](https://developer.spotify.com/dashboard), cadastre a **URI de redirecionamento** exibida no mapa, informe o **Client ID** e clique em **Conectar Spotify**. Os controles exigem Spotify Premium e uma conta autorizada no app. O login usa PKCE. O Client ID e a sessão ficam neste navegador. O perfil de configurações pode levar as opções visuais do Spotify. **Desconectar Spotify** remove a autorização local.
-
-Clique na capa para abri-la no centro com a maior resolução fornecida pelo Spotify. Nas configurações do mapa, **Usar a capa do álbum como fundo do mapa** faz a arte ocupar a tela com o mesmo zoom e movimento do fundo normal, que volta suavemente ao pausar. A capa também aparece e some suavemente ao abrir ou fechar o mapa e ao ligar ou desligar a opção. Nas trocas de álbum, a nova capa entra sobre a anterior após carregar.
-
-As consultas são feitas enquanto o mapa estiver aberto e a guia estiver visível. A lista de reprodução é consultada na raiz quando o cartão está ativo e em qualquer pasta quando o fundo por álbum está ativo. A reprodução continua no dispositivo Spotify ao fechar o mapa.
-
-### Sincronização de configurações
-
-Atualize a extensão nos dois dispositivos e abra uma Nova guia em cada um para migrar a leitura. Em **Sincronização → Perfis**, abra as opções do perfil de favoritos ou abas que você já usa. Ative **Sincronizar configurações neste arquivo** nos dois dispositivos. Confira as categorias e use a mesma senha de criptografia das configurações. Sincronize primeiro no computador com as preferências desejadas.
-
-O perfil conserva o arquivo, o destino e os agendamentos existentes. As configurações ficam em uma seção criptografada dentro do arquivo de favoritos ou abas. O perfil separado de configurações continua disponível para quem já usa `settings.json`. Evite sincronizar a mesma categoria em dois perfis.
-
-O perfil oferece 12 categorias. Imagens e VPN são opcionais e vêm desmarcadas. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [categorias, limites, conflitos e restauração](docs/sync-settings.md).
-
-### Sincronização de favoritos e abas
-
-Em **Sincronização → Novo perfil**, escolha o serviço e a pasta. A interface oferece somente **Google Drive e Git**, com favoritos, abas ou configurações conforme o perfil, agendamento, sincronização manual, backup de perfis e ações direcionais avançadas. Ações que substituem dados exigem atenção ao sentido escolhido.
-
-Para Google Drive, configure ID e segredo do cliente OAuth próprios em **Conexões**, usando o endereço de redirecionamento exibido. Configure repositório, branch e credenciais do Git no próprio perfil.
-
-Na **1.7.36**, os demais serviços foram desativados no cadastro, na importação e na execução manual/automática. Perfis antigos permanecem disponíveis para exportação ou remoção; suas credenciais e seus dados não são apagados. Um backup que contenha serviços desativados é recusado por inteiro antes de criar perfis.
-
-**Motor próprio Google Drive (1.6.3):** os perfis de favoritos usam `sync/engine` no botão **Sincronizar** e no agendamento existente. O núcleo faz leitura, reconciliação de três versões, escrita condicional, criptografia compatível, backup e aplicação local com checkpoints. Conflitos incompatíveis e exclusões grandes são interrompidos; as ações avançadas permitem escolher o sentido. O painel de comparação foi removido. Perfis com a raiz geral preservam as pastas permanentes e sincronizam seu conteúdo.
-
-Os perfis existentes de favoritos em Google Drive ou Git são aproveitados, incluindo cache e mapeamentos quando consistentes. O motor da Super Extensão também processa abas. Cadastro, OAuth interativo e agendamento ficam em `sync/engine`. Pastas sobrepostas entre perfis são recusadas por enquanto. Os backups ficam no armazenamento local; ainda não há tela de restauração.
-
-Veja [a interface e a compatibilidade](docs/sync-interface.md) e [o escopo do novo motor](docs/sync-engine.md). O JSON padrão omite credenciais. Para transferir senhas, escolha a exportação criptografada e defina uma senha exclusiva para o arquivo. Guarde os arquivos em local privado. O backup de perfis não inclui favoritos ou histórico.
-
-### VPN
-
-Abra **VPN** e entre na conta pela página oficial Proton. O proxy atende este navegador; a disponibilidade dos servidores e a autorização continuam sob controle do serviço e do plano da conta.
-
-Servidores ficam agrupados por país, inicialmente recolhidos, com bandeiras locais, filtros, pesquisa e carregamento em lotes. Os controles locais aparecem antes da busca de servidores terminar. Conta e plano também podem consultar a rede. Em **Recursos → Tunelamento dividido**, escolha excluir sites ou incluir somente os sites listados, com subdomínios opcionais.
-
-Se o servidor escolhido manualmente ficar indisponível, selecione outro. No modo mais rápido, a extensão pode escolher outro servidor após confirmar a indisponibilidade.
-
-Em **VPN → Recursos**, importe domínios de uma pasta de favoritos. Confira a prévia e o modo selecionado antes de importar. A lista é aplicada automaticamente e os domínios repetidos são ignorados. No modo de exclusão, os sites da lista navegam fora do túnel quando a divisão está ativa.
-
-O controle **Bloquear também sites que não usam VPN quando ela cair**, em Recursos, permite manter os sites fora da VPN acessíveis durante falhas. Começa ligado; desligado, respeita o modo de inclusão/exclusão e subdomínios. A alteração é salva e aplicada automaticamente. Sites que exigem VPN continuam bloqueados até a confirmação da conexão.
-
-Em caso de bloqueio, a página local permite consultar o estado, tentar reconectar ou confirmar a liberação sem VPN. Depois da reconexão, **Voltar à página** fica disponível para navegações GET interceptadas. A extensão não reenvia pagamentos nem formulários.
-
-O ícone acompanha a aba:
-
-- **Verde com visto:** conexão confirmada e endereço da aba roteado para a VPN.
-- **Azul com traço:** conexão confirmada e endereço fora do túnel.
-- **Vermelho:** VPN interrompida ou bloqueio de segurança acionado; abra o painel antes de continuar.
-- **Ícone original:** sem conexão confirmada e sem bloqueio sinalizado.
-
-O sinal fica no canto superior direito, preservando o badge de limpeza pausada. Ele é reaplicado após navegação/recarregamento e ativação da aba, mesmo quando a cor continua igual; perda de controle do proxy restaura o ícone normal. Ele representa o roteamento configurado, sem medir tráfego ou verificar externamente o IP. Páginas internas não usam o túnel. Veja [uso e integração](docs/proton-vpn.md) e [interface, indicador e limites](docs/vpn-interface.md).
-
-Para investigar uma falha da VPN, abra `chrome://extensions`, localize a Super Extensão e inspecione o **service worker**. Na aba Console, reproduza a tentativa e execute `getVpnDiagnostics()`. Os últimos 50 eventos registram somente horário, etapa, resultado e código conhecido, sem credenciais ou dados da conta; falhas novas também aparecem como avisos `[Super VPN]`. Esse histórico é temporário e reinicia com o worker. `getLogs()` é o registro legado, dependente de debug, e pode estar vazio.
-
-**A revisão encontrou e corrigiu riscos, mas não certificou ausência de vazamentos.** A [auditoria da 1.7.13](docs/auditoria-vpn.md) registrou limitações do ambiente naquela rodada. Depois houve [medições parciais com conta real](docs/vpn-validacao-pc.md) e [testes em perfis temporários](docs/validacao.md). Permanecem limites na detecção assíncrona e no encerramento de sockets. Para exigir um kill switch de rede no sistema, use VPN/firewall do sistema operacional.
-
-Veja a [arquitetura da VPN](docs/vpn-engine.md) e o [histórico de alterações](docs/historico.md#evolução-da-vpn).
-
-### Nova guia
-
-Abra o editor pela engrenagem ou com a tecla **S**. Use **Esc** para fechar. O botão **Super Extensão** abre os controles da extensão. A importação substitui a configuração do painel. Selecione novamente as imagens locais após importar.
-
-Preferências usam `tabliss/config` em `storage.sync`; imagens e cache usam IndexedDB. O perfil de configurações pode incluir as fotos locais do fundo ativo. Unsplash/GIPHY permitem configurar a chave nas opções do fundo, salva apenas neste dispositivo; sem chave, exibem a orientação correspondente. [Carregamento de imagens e configuração](docs/newtab-images.md). Provedores online dependem dos serviços e de suas cotas. O envio de erros do Tabliss ao Sentry foi desativado. Veja [as modificações](newtab/MODIFICATIONS.md).
-
-O widget de IP consulta `ipwho.is` quando adicionado ao painel. O valor pode ficar em cache pelo intervalo configurado e não confirma o roteamento da VPN. Consulte o [inventário dos widgets](docs/newtab-engine.md) e o [histórico da Nova guia](docs/historico.md#evolução-da-nova-guia).
-
-### Limpeza, Autoplay e Abas
-
-Desde a **1.7.57**, a limpeza registra o resultado por tipo de dado e mantém até 20 relatórios locais por sete dias. Uma execução interrompida preserva os tipos confirmados e marca a chamada sem resposta como não confirmada. O comprovante da sessão automática é salvo junto do resultado e fica separado do histórico exibido. A aba **Geral** mostra a última limpeza por tipo de dado. Abra **Limpezas anteriores** para consultar os demais relatórios.
-
-**Limpar agora** mostra o escopo antes da execução. Se o plano mudar, abra a prévia novamente.
-
-Por padrão, apenas o histórico é selecionado para limpeza. A limpeza é tentada ao fechar a última janela; se interrompida, há recuperação na próxima abertura. O resultado só é registrado após as APIs terminarem com sucesso. **Limpar agora** funciona mesmo com a automação pausada.
-
-Na **1.7.41**, as abas **Cookies**, **Cache** e **Armazenamento local** oferecem **Excluir da limpeza** (preservar a lista) e **Incluir na limpeza** (limpar somente a lista). No modo de exclusão, **Limpar lista de exclusão** remove todos os sites dessa lista após confirmação, sem limpar dados dos sites naquele momento. Cada tipo mantém duas listas independentes, salvas automaticamente; as exceções antigas continuam no modo de preservação. Uma inclusão vazia não apaga dados daquele tipo. Em Favoritos, escolha o tipo e o modo de destino antes de importar, sem alterar os favoritos. Cookies abrangem o domínio registrável inteiro; cache e localStorage usam o endereço informado em HTTP/HTTPS, com entradas separadas para outros subdomínios e portas. Os históricos e formulários continuam globais. [Funcionamento e validação](docs/limpeza-por-site.md). **Última limpeza** e **Limpar agora** aparecem somente em **Geral**. Arquivos baixados, senhas salvas e histórico da Conta Google não são apagados.
-
-Autoplay inicia com padrão **Bloquear**, com regras por domínio/subdomínio. Interação real libera mídia naquele quadro até a próxima navegação. Permitir na extensão continua sujeito às restrições nativas do navegador; páginas internas e protegidas não aceitam os scripts.
-
-A proteção da última aba mantém uma reserva criada pela extensão e preserva abas fixadas pelo usuário. Para encerrar e iniciar a limpeza, feche a janela pelo **X** ou saia do navegador. Não há garantia de a limpeza terminar antes do encerramento do processo.
+| [Nova guia](docs/guia.md#nova-guia) | Personalizar o painel, explorar o [Mapa de favoritos](docs/guia.md#mapa-de-favoritos) e ler arquivos Markdown do [GitHub](docs/guia.md#biblioteca-do-github). |
+| [Sincronização](docs/guia.md#sincronização-de-favoritos-e-abas) | Sincronizar favoritos, abas e [configurações criptografadas](docs/guia.md#sincronização-de-configurações) pelo Google Drive ou Git. |
+| [Limpeza](docs/limpeza-por-site.md) | Escolher o que apagar ao sair e proteger sites nas listas de cookies, cache e armazenamento local. |
+| [Autoplay](docs/guia.md#limpeza-autoplay-e-abas) | Bloquear a reprodução automática e permitir exceções por domínio. |
+| [Abas](docs/guia.md#limpeza-autoplay-e-abas) | Manter a janela aberta ao fechar a última aba. |
+| [VPN](docs/proton-vpn.md) | Conectar sua conta Proton e escolher os sites que usam o proxy do navegador. |
+
+| Popup | Configurações |
+| :---: | :---: |
+| [![Controles do popup](assets/screenshots/popup.png)](assets/screenshots/popup.png) | [![Página de configurações](assets/screenshots/options.png)](assets/screenshots/options.png) |
+
+As preferências são salvas automaticamente. Use **Ctrl + K** nas configurações para encontrar uma opção. Alterar um módulo recarrega a extensão e preserva suas preferências.
 
 ## Permissões e dados
 
-| Permissão | Uso |
-| --- | --- |
-| `browsingData` | Limpeza selecionada |
-| `storage`, `alarms`, `notifications` | Preferências, agendamentos, recuperação e avisos |
-| `sidePanel` | Exibir a extensão ao lado do site e mantê-la aberta ao trocar de aba |
-| `background` | Permite que o navegador continue em segundo plano após fechar a última janela para realizar a limpeza |
-| `favicon` | Ícones dos sites no Mapa de favoritos pela API interna do navegador |
-| `declarativeNetRequest` | Regras de bloqueio durante a proteção e a recuperação da VPN |
-| `tabs`, `tabGroups`, `bookmarks` | Abas, site atual, indicador VPN, sincronização e importação manual de domínios |
-| `unlimitedStorage`, `identity` | Cache e autenticação OAuth |
-| `proxy`, `privacy`, `idle` | VPN, proteção WebRTC e recuperação da conexão |
-| `scripting`, `webRequest`, `webRequestAuthProvider` e acesso HTTP/HTTPS | Integração da VPN, autenticação do proxy e scripts de controle de mídia |
+A extensão substitui a nova guia e solicita acesso aos sites, favoritos, abas e proxy. Desativar módulos mantém as permissões fixas do manifesto. A VPN atua no navegador. A sincronização, a VPN e os widgets online dependem dos serviços configurados.
 
-Limpeza, autoplay e proteção de abas são locais. Sincronização, VPN e widgets online usam os serviços configurados. Os módulos preservam os espaços de armazenamento `superSync:`, `superVpn:` e `tabliss/config`, separados das preferências locais de limpeza/abas/autoplay. O Google Drive usa o token de acesso em memória e armazena o token de renovação no perfil local. Os backups, checkpoints e logs de erro omitem esses tokens.
-
-O worker restringe o armazenamento local e sincronizado aos contextos confiáveis da extensão. O script do Autoplay recebe somente a decisão de bloqueio para o quadro atual. O leitor do GitHub mantém até 96 entradas públicas de até 2 MiB cada. Requisições com token não consultam nem alimentam esse cache.
+[Uso das permissões](docs/guia.md#permissões-e-dados) · [Privacidade](PRIVACY.md) · [Relatar vulnerabilidade](SECURITY.md)
 
 ## Desenvolvimento e testes
 
-Node.js 20.9 ou superior. Para instalar as dependências da suíte:
+[Como contribuir](CONTRIBUTING.md) · [Compilar e testar](docs/desenvolvimento.md) · [Validação](docs/validacao.md) · [Próximos passos](PROXIMOS-PASSOS.md)
 
-```sh
-npm ci
-npm run setup:vpn
-npm run setup:newtab
-npm run setup:sync
-npm run build:i18n
-npm run build:ui
-npm run build:newtab
-npm run build:sync
-npm run build:sync-engine
-npm run build:vpn
-npm run check:ui
-npm test
-npm run test:audit
-npm run check:integrity
-```
-
-`setup:vpn` também fornece o PostCSS usado nos testes da base visual. Para editar e compilar a Sincronização, instale adicionalmente `npm run setup:sync`. A instalação usa apenas o lockfile do módulo. Consulte o [inventário da versão 1.9.49](docs/atualizacoes-origens.md).
-
-| Alteração | Comando |
-| --- | --- |
-| Ícones PNG a partir do SVG da marca | `npm run build:icons` |
-| Templates estáticos e controles DOM do popup | `npm run build:ui` |
-| Todas as interfaces, após preparar os três pacotes do projeto | `npm run build:interfaces` |
-| Conferir artefatos estáticos | `npm run check:ui` |
-| Interface da Sincronização | `npm run build:sync` |
-| Worker com núcleo próprio | `npm run build:sync-engine` |
-| Somente interface da VPN | `npm run build:vpn-ui` |
-| Motor Proton e interface VPN | `npm run build:vpn` |
-| Estilos incorporados dos painéis | `npm run build:panels` |
-| Catálogos globais | `npm run build:i18n` |
-| Nova guia | `npm run setup:newtab` e `npm run build:newtab` |
-
-`build:sync` recompila somente a interface; o worker próprio usa `build:sync-engine`. `build:vpn` preserva `vpn/source` e recompila o motor e a interface. Os dois módulos usam seus próprios lockfiles. Consulte [a documentação da interface Sync](docs/sync-interface.md) e [da VPN](docs/vpn-interface.md) antes de alterar o processo.
-
-Consulte os [resultados e o checklist manual](docs/validacao.md) para distinguir a cobertura automatizada das verificações com serviços reais.
-
-As fontes das páginas estáticas ficam em `ui/templates/`; `popup.html`, `options.html`, `spare-tab.html`, `newtab/index.html` e `ui.js` são gerados por `build:ui`. Consulte [os contratos e adaptadores](docs/ui-components.md) antes de alterar componentes. Incremente a versão conforme `AGENTS.md` ao entregar alterações instaláveis.
-
-## Documentação
-
-| Área | Referências |
-| --- | --- |
-| Projeto | [Próximos passos](PROXIMOS-PASSOS.md) · [Validação e limites](docs/validacao.md) · [Histórico](docs/historico.md) · [Atualizações das origens](docs/atualizacoes-origens.md) |
-| Interface | [Módulos](docs/modulos.md) · [Identidade visual](docs/identidade-visual.md) · [Componentes e idiomas](docs/ui-components.md) |
-| Navegação | [Limpeza por site](docs/limpeza-por-site.md) · [Nova guia](docs/newtab-engine.md) · [Imagens](docs/newtab-images.md) |
-| Sincronização | [Interface e backups](docs/sync-interface.md) · [Motor](docs/sync-engine.md) · [Migração](docs/sync-migration.md) |
-| VPN | [Integração e uso](docs/proton-vpn.md) · [Interface](docs/vpn-interface.md) · [Motor](docs/vpn-engine.md) · [Testes no PC](docs/vpn-validacao-pc.md) |
-| Auditorias | [Integridade](docs/auditoria-integridade.md) · [VPN](docs/auditoria-vpn.md) · [Dependências da VPN](docs/vpn-dependencias.md) |
-
-## Créditos
-
-### Repositórios das extensões de origem
-
-As referências abaixo identificam os projetos de origem. A [revisão das origens](docs/atualizacoes-origens.md) registra as versões consultadas e as adaptações entregues.
-
-| Extensão | Identificador na loja | Repositório público confirmado |
-| --- | --- | --- |
-| Auto Clear History on Exit (Kuuloa) | `hfdaikgklefacppkadgkncadaoehnlla` | [kuuloa-llc/auto-clear-history-on-exit](https://github.com/kuuloa-llc/auto-clear-history-on-exit) — base da adaptação: versão 2.0.9 da instalação local |
-| AutoplayStopper (MV3) | `gcendpekmacfohmhhkbhejjfbepkkkib` | [kenijo/AutoplayStopperMV3](https://github.com/kenijo/AutoplayStopperMV3) |
-| Don't Close Window With Last Tab | `dlnpfhfhmkiebpnlllpehlmklgdggbhn` | [moneytoo/DontCloseWindowWithLastTab](https://github.com/moneytoo/DontCloseWindowWithLastTab) |
-| Tabliss | `hipekcciheckooncpjeljhnekcoolahp` | [joelshepherd/tabliss](https://github.com/joelshepherd/tabliss) — referência histórica: 2.6.0 |
-| Floccus | `fnaicdffflnofjppbagibeoednhnbjhg` | [floccusaddon/floccus](https://github.com/floccusaddon/floccus) — referência histórica: 5.13.0 (MPL-2.0) |
-| Proton VPN | [`jplgfhpmjnbigmhklmmbgecoobifkmpa`](https://chromewebstore.google.com/detail/proton-vpn-fast-secure/jplgfhpmjnbigmhklmmbgecoobifkmpa) | [ProtonVPN/proton-vpn-browser-extension](https://github.com/ProtonVPN/proton-vpn-browser-extension) — [base dos adaptadores: 1.3.6](https://github.com/ProtonVPN/proton-vpn-browser-extension/commit/71d7d86f164a2ee8e50ce5a389c9e5cbe0fd6883) (GPL-3.0) |
-
-A base histórica da limpeza e das traduções foi a [Auto Clear History on Exit 2.0.9](https://chromewebstore.google.com/detail/auto-clear-history-on-exi/hfdaikgklefacppkadgkncadaoehnlla), de Kuuloa. A partir da 1.9.47, `cleanup.js` executa o ciclo local, com os dois catálogos em `_locales`.
-
-As funções de autoplay e proteção da última aba foram reimplementadas após a análise de [AutoplayStopper (MV3)](https://chromewebstore.google.com/detail/autoplaystopper-mv3/gcendpekmacfohmhhkbhejjfbepkkkib) e [Don't Close Window With Last Tab](https://chromewebstore.google.com/detail/dont-close-window-with-last/dlnpfhfhmkiebpnlllpehlmklgdggbhn). Este projeto é independente e não é uma versão oficial dessas extensões.
-
-A página Nova guia teve como base [Tabliss 2.6.0](https://github.com/joelshepherd/tabliss/tree/2.6.0), de Joël Shepherd e colaboradores, com licença GPL-3.0, avisos de dependências e código-fonte incluídos. As modificações da integração são identificadas em `newtab/MODIFICATIONS.md`; esta não é uma publicação oficial do Tabliss.
+Este projeto é independente. Consulte os [créditos das integrações](docs/desenvolvimento.md#créditos) e as [licenças e avisos](LICENSES.md).

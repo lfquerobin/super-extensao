@@ -537,6 +537,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
     const view = area.current!;
     const article = view.querySelector("article")!;
     let pending: number | undefined;
+    let width = view.clientWidth, height = view.clientHeight;
     function persist() {
       if (pending === undefined) return;
       window.clearTimeout(pending);
@@ -545,6 +546,9 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
       if (position.current) save(key, position.current, true);
     }
     function schedule() {
+      // Chromium can scroll a focused reader before ResizeObserver runs.
+      // Neither that adjustment nor our own restore is a new reading position.
+      if (view.scrollTop === anchorTop.current || view.clientWidth !== width || view.clientHeight !== height) return;
       window.clearTimeout(pending);
       pending = window.setTimeout(persist, 220);
     }
@@ -555,6 +559,8 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
     dialog?.addEventListener("cancel", persist, true);
     dialog?.addEventListener("click", persist, true);
     const resize = new ResizeObserver(() => {
+      width = view.clientWidth;
+      height = view.clientHeight;
       updateReadingTail(view, article);
       if (pending === undefined && position.current) restore(view, article);
     });

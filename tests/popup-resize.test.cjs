@@ -27,7 +27,7 @@ async function resizeFixture(t, options = {}) {
     watch(fn) { refresh = fn; },
     t(key) { return require('../_locales/' + locale + '/messages.json')[key].message; },
   };
-  for (const name of ['ui/async-state.js','ui/autosave.js','popup-resize.js']) {
+  for (const name of ['ui/async-state.js','ui/autosave.js','src/popup/popup-resize.js']) {
     w.eval(fs.readFileSync(require.resolve('../' + name),'utf8'));
   }
   await settle();

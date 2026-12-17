@@ -86,7 +86,7 @@ test('side panel ignores popup height and follows only the latest active site', 
     };
   }});
   t.after(f.close);
-  f.w.eval(source('popup-resize.js'));
+  f.w.eval(source('src/popup/popup-resize.js'));
   assert.ok(f.d.getElementById('popupResize').hidden);
   assert.ok(f.d.documentElement.classList.contains('side-panel'));
   assert.ok(f.d.getElementById('toolbarViewGroup').hidden);

@@ -1,0 +1,44 @@
+name: Relatar um problema
+description: Descreva um erro que possa ser reproduzido com dados fictícios.
+title: "[Erro] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Para vulnerabilidades, siga a [política de segurança](https://github.com/lfquerobin/super-extensao/blob/main/SECURITY.md).
+        Remova credenciais, favoritos pessoais e URLs privadas de capturas e logs.
+  - type: input
+    id: environment
+    attributes:
+      label: Versão da extensão, navegador e sistema
+      placeholder: "2.1.18, Chromium 151, Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Onde aconteceu?
+      options:
+        - Nova guia
+        - Limpeza
+        - Autoplay
+        - Abas
+        - Sincronização
+        - VPN
+        - Instalação ou atualização
+        - Interface ou outro
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      description: Indique as configurações relevantes e se o problema apareceu após uma atualização.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: O que você esperava e o que aconteceu?
+    validations:
+      required: true

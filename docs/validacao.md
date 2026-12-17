@@ -1,5 +1,18 @@
 # Validação da Super Extensão
 
+[Reproduzir a suíte](#reproduzir-a-suíte) · [Checklist manual](#checklist-manual) · [Registro de evidências](#registro-de-novas-evidências) · [Resultados no GitHub](https://github.com/lfquerobin/super-extensao/actions/workflows/testes.yml)
+
+## Série 2.1
+
+Para conferir uma versão, compare o commit da [release](https://github.com/lfquerobin/super-extensao/releases) com o commit da execução no GitHub Actions. O [fluxo de testes](../.github/workflows/testes.yml) verifica Node, Chromium, Helium Linux e Helium Windows nas alterações da branch principal. As execuções diárias cobrem os dois ambientes do Helium.
+
+| Referência | Evidência |
+| --- | --- |
+| 2.1.17 · `ec851f9` · [execução 55](https://github.com/lfquerobin/super-extensao/actions/runs/50140558819) | Falharam as quatro suítes. O teste Node do Mapa de favoritos tentou ler um elemento ausente. O teste de instalação e uso falhou nos três navegadores. O Chromium também registrou uma ação encoberta no mapa. |
+| 2.1.11 · `0b521cb` · [execução 48](https://github.com/lfquerobin/super-extensao/actions/runs/49955772079) | Node e Helium Linux/Windows passaram. No Chromium, o teste de módulos excedeu o tempo de espera pelo worker ao alterar a Sincronização. |
+
+Cada resultado vale para o commit indicado. As medições de desempenho e os totais de testes da série 1.9 abaixo são registros históricos. A validação com contas reais, redes externas e leitores de tela depende de verificações separadas.
+
 ## Resultado da 1.9.77
 
 A rodada começou em `2a97367` (1.9.64) e terminou em `90f97fd` (1.9.77). Os testes nativos usaram perfis descartáveis no Windows, sem contas pessoais.
@@ -53,27 +66,46 @@ Os resultados das versões anteriores estão no [histórico de versões e valida
 
 ## Reproduzir a suíte
 
-Siga a [preparação do ambiente](../README.md#desenvolvimento-e-testes). Com as dependências instaladas e os artefatos atualizados, execute na raiz do projeto.
+Siga a [preparação do ambiente](desenvolvimento.md#preparar-o-ambiente). Com as dependências instaladas e os artefatos atualizados, execute na raiz do projeto.
 
 ```sh
 npm run check:ui
 npm run check:integrity
 npm test
+npm run test:audit
 npm test --prefix newtab
+```
+
+Para repetir os cenários da série 2.1 em um navegador de teste, configure o Playwright em `NODE_PATH` e o executável em `CHROMIUM_PATH` conforme o [fluxo de testes](../.github/workflows/testes.yml). Em uma sessão com interface gráfica, execute na raiz.
+
+```sh
+node scripts/check-extension-native.cjs
+node scripts/check-modules-native.cjs --visible
+node scripts/check-newtab-native.cjs
+node scripts/check-reader-native.cjs
+node scripts/check-upgrade-native.cjs
 ```
 
 ## Checklist manual
 
 Use perfis de teste e favoritos fictícios. Repita os cenários afetados por cada mudança e registre o resultado separadamente.
 
+### Pacote e atualização
+
+- [ ] Comparar o SHA-256 do ZIP com `SHA256SUMS.txt` da mesma versão e seguir as [instruções de instalação](../README.md#instalar-ou-atualizar).
+- [ ] Conferir a versão exibida em `chrome://extensions/` e verificar a ausência de erros durante o carregamento.
+- [ ] Atualizar a instalação na mesma pasta e confirmar que preferências, perfis fictícios e progresso de leitura foram preservados.
+
 ### Layout e preferências
 
+- [ ] Alternar entre popup e painel lateral em navegadores compatíveis e conferir a escolha após reiniciar.
+- [ ] Desativar e reativar Sincronização em **Módulos** e conferir o estado após cada recarga.
 - [ ] Abrir todas as abas, assistentes e diálogos nos temas claro, escuro e sistema e em PT-BR/inglês.
 - [ ] Conferir aba de reserva e configurações da Nova guia com tema explícito diferente do sistema e após mudança do sistema.
 - [ ] Rolar com mouse/teclado e ajustar a altura do popup ao mínimo e máximo.
 - [ ] Confirmar cabeçalho/submenus fixos, ausência de rolagem horizontal e acesso aos últimos controles.
-- [ ] Focar buscas, campos e países pela tecla Tab; conferir o contorno inteiro.
-- [ ] Expandir/recolher países da VPN, incluindo nomes longos; conferir as setas dos dois estados.
+- [ ] Usar Tab para passar por buscas, campos e países e conferir se o contorno do foco fica inteiro.
+- [ ] Conferir as setas ao expandir e recolher países da VPN, incluindo nomes longos.
 - [ ] Fechar/reabrir o popup e verificar seção, página da VPN e rolagem preservadas.
 
 ### Google Drive
@@ -85,7 +117,7 @@ Use perfis de teste e favoritos fictícios. Repita os cenários afetados por cad
 - [ ] Conferir a proteção para exclusão total/grande antes de qualquer alteração.
 - [ ] Validar arquivo ausente, nomes duplicados, autorização revogada, bloqueio de outro dispositivo e revisão rejeitada.
 - [ ] Conferir o conteúdo criptografado após sincronizar um perfil com senha.
-- [ ] Fechar o popup durante a execução e depois interromper o worker; conferir retomada sem criar cópias repetidas.
+- [ ] Fechar o popup durante a execução e depois interromper o worker. Conferir a retomada sem criar cópias repetidas.
 - [ ] Inspecionar backup, diário e logs sem publicar favoritos pessoais ou credenciais.
 - [ ] Confirmar em outra máquina que o motor de abas preserva grupos ao reiniciar e que provedores desativados não iniciam sincronizações.
 
@@ -97,14 +129,15 @@ Use perfis de teste e favoritos fictícios. Repita os cenários afetados por cad
 
 - [ ] Autorizar uma conta de teste, conectar e conferir o IP por um serviço externo escolhido para o teste.
 - [ ] Testar os modos excluir e incluir, com domínio exato e subdomínios.
-- [ ] Confirmar verde para endereço roteado e azul para endereço fora do túnel; navegar e trocar de aba.
+- [ ] Ao navegar e trocar de aba, confirmar verde para endereço roteado e azul para endereço fora do túnel.
 - [ ] Conferir páginas internas, rede local e modo anônimo autorizado.
 - [ ] Desconectar e verificar retorno do ícone original, preservando a pausa da limpeza.
 - [ ] Testar perda de rede, reinício e tomada do proxy por outra extensão/política.
-- [ ] Conferir as regras/PAC próprios da 1.6.5 no tráfego real: inclusão/exclusão, subdomínios, redes locais e API de login.
+- [ ] Verificar o tráfego real com as regras de inclusão e exclusão, subdomínios, redes locais e API de login.
 
 ### Limpeza, abas e Nova guia
 
+- [ ] Abrir uma nota de rodapé do leitor por mouse e teclado, alterar a largura do texto, rolar até a última linha e reabrir o capítulo.
 - [ ] Fechar a última janela pelo X e verificar o relatório na próxima abertura.
 - [ ] Interromper uma limpeza de teste e conferir a recuperação posterior.
 - [ ] Conferir cookies protegidos e escopo da limpeza com dados fictícios.
@@ -114,6 +147,6 @@ Use perfis de teste e favoritos fictícios. Repita os cenários afetados por cad
 
 ## Registro de novas evidências
 
-Para cada rodada manual, registre: data, versão/commit, navegador/versão, sistema, cenário, dados fictícios usados e resultado observado. Não inclua senhas, tokens, arquivos de perfis com credenciais ou favoritos pessoais em logs e capturas publicados.
+Para cada rodada manual, registre a data, a versão e o commit, o navegador e sua versão, o sistema, o cenário, os dados fictícios usados e o resultado observado. Não inclua senhas, tokens, arquivos de perfis com credenciais ou favoritos pessoais em logs e capturas publicados.
 
 As próximas entregas e seus critérios de validação estão em [PROXIMOS-PASSOS.md](../PROXIMOS-PASSOS.md).

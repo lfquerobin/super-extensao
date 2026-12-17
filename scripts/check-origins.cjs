@@ -29,7 +29,7 @@ function checkOrigins(base = root) {
       const file = folder + entry.name;
       if (entry.isDirectory()) {
         if (["node_modules","dist","coverage"].includes(entry.name)) continue;
-        if (folder || ["newtab","sync","vpn","scripts","ui","vendor"].includes(entry.name)) inspect(file+"/");
+        if (folder || ["newtab","sync","vpn","scripts","src","ui","vendor"].includes(entry.name)) inspect(file+"/");
         continue;
       }
       if (file !== "manifest.json" && (!/\.(?:[cm]?[jt]sx?|vue|s[ac]ss|css|html)$/.test(file) || file.endsWith(".test.ts"))) continue;
@@ -58,7 +58,7 @@ function checkOrigins(base = root) {
     }
   }
   inspect("");
-  for (const file of ["cleanup.js","_locales/en/messages.json","_locales/pt_BR/messages.json","i18n.js"]) {
+  for (const file of ["src/cleanup/cleanup.js","_locales/en/messages.json","_locales/pt_BR/messages.json","i18n.js"]) {
     if (/Auto Clear History|Kuuloa/i.test(read(file))) findings.push(file);
   }
   if (findings.length) throw Error("Unexpected extension dependency: "+[...new Set(findings)].join(", "));

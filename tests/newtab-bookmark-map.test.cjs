@@ -216,7 +216,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
     }).outputText, {
       exports, document: doc, URL, navigator: w.navigator, CSS: { escape: value => value }, setTimeout, clearTimeout,
-      window: w, localStorage: w.localStorage, AbortController, crypto, TextEncoder, TextDecoder, indexedDB: require("fake-indexeddb").indexedDB,
+      window: w, localStorage: w.localStorage, AbortController: w.AbortController, crypto, TextEncoder, TextDecoder, indexedDB: require("fake-indexeddb").indexedDB,
       caches: { open: async () => ({
         put: async (url, value) => cached.set(url, value),
         match: async url => cached.get(url)?.clone(),

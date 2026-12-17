@@ -22,7 +22,7 @@ function fixture(t) {
     write(dir + "package.json", {});
     write(dir + "package-lock.json", { packages: { "": {} } });
   }
-  for (const file of ["cleanup.js", "i18n.js", "_locales/en/messages.json", "_locales/pt_BR/messages.json"]) write(file, {});
+  for (const file of ["src/cleanup/cleanup.js", "i18n.js", "_locales/en/messages.json", "_locales/pt_BR/messages.json"]) write(file, {});
   return { check: () => checkOrigins(root), write };
 }
 
@@ -59,6 +59,9 @@ test("origin check inspects worker scripts, imports, manifests and remote refere
     assert.throws(check, /newtab\/app.js/, source);
   }
   write("newtab/app.js", "");
+  write("src/popup/tools-popup.js", 'import("floccus/runtime.js")');
+  assert.throws(check, /src\/popup\/tools-popup.js/);
+  write("src/popup/tools-popup.js", "");
   write("manifest.json", { content_scripts: [{ js: ["floccus/main.js"] }] });
   assert.throws(check, /manifest.json/);
 });

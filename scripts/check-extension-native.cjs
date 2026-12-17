@@ -5,14 +5,7 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "super-extension-integrity-"));
 const extension = path.join(temp, "extension");
-fs.mkdirSync(extension);
-for (const name of fs.readdirSync(root)) {
-  if (["icons", "_locales", "ui", "newtab", "sync", "vpn"].includes(name) ||
-      /\.(?:js|css|html)$/.test(name) || name === "manifest.json")
-    fs.cpSync(path.join(root, name), path.join(extension, name), {
-      recursive: true, filter: source => !source.split(path.sep).includes("node_modules"),
-    });
-}
+require("./installed-files.cjs").stage(root, extension);
 async function checkReaderPreferences(page) {
   // The restored spare tab may be active; exercise the actual reader in front.
   await page.bringToFront();
@@ -179,10 +172,15 @@ async function checkReaderPreferences(page) {
   await page.locator(".gh-reader header button").first().click();
   await chapter.click();
   await atEnd();
-  await page.setViewportSize({width:900,height:600});
-  await page.waitForFunction(() => document.querySelector(".gh-page").clientHeight < 600);
-  await atEnd();
-  await page.setViewportSize({width:1280,height:720});
+  for (const size of [{width:900,height:600}, {width:1280,height:720}]) {
+    const previousTail = await view.evaluate(el => el.style.getPropertyValue("--reading-tail"));
+    await page.setViewportSize(size);
+    // The old progress value remains visible until ResizeObserver recomputes
+    // the spacer. Check the actual line after both shrinking and growing.
+    await page.waitForFunction(previous =>
+      document.querySelector(".gh-page").style.getPropertyValue("--reading-tail") !== previous, previousTail);
+    await atEnd();
+  }
   console.log("PASS final visual line, progress, wheel, reopening and resize");
   await page.locator(".gh-reader header button").first().click();
   await chapter.waitFor();

@@ -14,6 +14,14 @@ function stage(root, output) {
         copy(path.join(directory,item.name));
     }
   }
+  // Release 1.9.46 used by the upgrade check still has these files at the root.
+  if (fs.existsSync(path.join(root, "src"))) {
+    for (const file of [
+      "src/cleanup/cleanup.js", "src/tabs/tab-guard.js",
+      "src/popup/modules-popup.js", "src/popup/tools-popup.js",
+      "src/popup/popup-resize.js", "src/popup/popup-domains.css",
+    ]) copy(file);
+  }
   for (const name of ["icons","_locales","sync/js","sync/html","vpn/img","vpn/js","vpn/locales","vpn/engine/routing.js"])
     if (fs.existsSync(path.join(root,name))) copy(name);
 }

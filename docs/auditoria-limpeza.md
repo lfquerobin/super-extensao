@@ -8,7 +8,7 @@ O histórico público da Kuuloa consultado começa no [commit da 2.2.0](https://
 
 ## Revisão das funções
 
-Comparamos `cleanup.js` com os dois workers históricos e `popup.js` com os dois painéis. A triagem procurou sequências de 11 ou mais elementos lexicais, descartando espaços, aspas e parte da pontuação. Também revisamos os caminhos de execução e os dados compartilhados. Os projetos externos foram lidos como texto.
+Comparamos `cleanup.js` (hoje em [`src/cleanup/cleanup.js`](../src/cleanup/cleanup.js)) com os dois workers históricos e `popup.js` com os dois painéis. A triagem procurou sequências de 11 ou mais elementos lexicais, descartando espaços, aspas e parte da pontuação. Também revisamos os caminhos de execução e os dados compartilhados. Os projetos externos foram lidos como texto.
 
 | Área | Observação e decisão |
 | --- | --- |

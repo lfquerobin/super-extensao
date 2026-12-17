@@ -52,7 +52,7 @@ function harness({deferHost = false, singleNewTab = false} = {}) {
     };
   }
   vm.runInContext(fs.readFileSync(path.join(base,'navigation-rules.js'),'utf8'),ctx);
-  vm.runInContext(fs.readFileSync(path.join(base,'tab-guard.js'),'utf8'),ctx);
+  vm.runInContext(fs.readFileSync(path.join(base,'src/tabs/tab-guard.js'),'utf8'),ctx);
   const settle=()=>new Promise(resolve=>setImmediate(()=>setImmediate(resolve)));
   return {emit,settle,chrome,local,session,startHost,get windows(){return windows;},set windows(value){windows=value;},get creates(){return creates;}};
 }

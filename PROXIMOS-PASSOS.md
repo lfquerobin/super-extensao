@@ -1,10 +1,16 @@
 # Próximos passos da Super Extensão
 
-Referência **1.9.77**. A migração dos quatro módulos está registrada no [inventário de origens](docs/atualizacoes-origens.md). Permanecem a validação com serviços reais, a retomada de operações antigas de abas e a revisão linguística e de créditos. Consulte os [resultados e o checklist de validação](docs/validacao.md) antes de iniciar uma nova rodada.
+Consulte o [histórico de versões](CHANGELOG.md) para ver o que já foi entregue e o [roteiro de validação](docs/validacao.md) para repetir os cenários. O [inventário de origens](docs/atualizacoes-origens.md) documenta a migração dos módulos.
 
-## Auditoria de produção antes da 2.0.0
+## Prioridades da série 2.1
 
-Continuar a partir da 1.9.77 e registrar o commit, as versões dos navegadores e as medições antes e depois de cada correção. Dividir as áreas entre agentes, repetir os cenários isolados no Docker e conferir no Helium instalado com perfil temporário. Usar os [resultados da interface](docs/validacao.md) como referência.
+1. **Publicação.** Conferir o resultado do [GitHub Actions](https://github.com/lfquerobin/super-extensao/actions/workflows/testes.yml) para o commit da versão. Em cada [release](https://github.com/lfquerobin/super-extensao/releases), verificar o SHA-256 do ZIP e instalar o pacote em um perfil temporário. Testar a atualização na mesma pasta, com preferências, favoritos e posições de leitura de teste.
+2. **Módulos e interface.** Alternar entre popup e painel lateral. Desativar e reativar Sincronização, recarregar o navegador e confirmar que as preferências persistem. Repetir as provas do leitor com notas de rodapé, alteração de largura e rolagem até a última linha.
+3. **Acesso a serviços.** Simular credenciais rejeitadas, conferir a opção de nova autorização e validar que a recuperação preserva perfis e dados locais. Repetir com contas de teste autorizadas conforme a tabela de [validação em uso real](#validação-em-uso-real).
+
+## Auditoria contínua
+
+Registre o commit, as versões dos navegadores e as medições antes e depois de cada correção. Repita os cenários isolados no Docker e no Helium com perfil temporário. As [medições anteriores](docs/validacao.md#resultado-da-1977) servem de referência para novas comparações.
 
 | Prioridade | Área | O que verificar |
 | --- | --- | --- |
