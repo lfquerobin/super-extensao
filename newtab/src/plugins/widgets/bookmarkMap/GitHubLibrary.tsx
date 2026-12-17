@@ -5,7 +5,7 @@ import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { chapters, Entry, github, GitHubError, markdown, relative, repositoryTree, validTree } from "./githubRepository";
-import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, wheelReading } from "./reading";
+import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, updateReadingTail, wheelReading } from "./reading";
 import RepositoryShelf, { accessChanged, replaceCredential } from "./RepositoryShelf";
 import "./GitHubLibrary.css";
 
@@ -517,7 +517,9 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
   useLayoutEffect(() => {
     if (!ready) return;
     const view = area.current!;
-    restore(view, view.querySelector("article")!);
+    const article = view.querySelector("article")!;
+    updateReadingTail(view, article);
+    restore(view, article);
   }, [ready, settings, immersive]);
   useEffect(() => {
     if (!ready) return;
@@ -551,6 +553,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
     dialog?.addEventListener("cancel", persist, true);
     dialog?.addEventListener("click", persist, true);
     const resize = new ResizeObserver(() => {
+      updateReadingTail(view, article);
       if (pending === undefined && position.current) restore(view, article);
     });
     resize.observe(article);

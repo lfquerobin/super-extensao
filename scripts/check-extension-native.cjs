@@ -155,6 +155,35 @@ async function checkReaderPreferences(page) {
   assert.equal((await saved()).width,720);
   assert.ok(Math.abs(await view.evaluate(el => el.scrollTop) - start) < 1.5, "Round trip keeps the same wrapped line");
   console.log("PASS stable width drag and reading position within a long paragraph");
+  const lastLineY = () => paragraph.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const view = el.closest(".gh-page");
+    const last = Array.from(range.getClientRects()).at(-1);
+    return last.top - view.getBoundingClientRect().top - parseFloat(getComputedStyle(view).paddingTop);
+  });
+  const atEnd = async () => {
+    await footer.locator('progress[value="100"]').waitFor();
+    assert.ok(Math.abs(await lastLineY()) < 1.5, "Only the last wrapped line remains at the reading edge");
+  };
+  await view.focus();
+  await page.keyboard.press("End");
+  await atEnd();
+  await page.keyboard.press("ArrowUp");
+  await footer.locator('progress:not([value="100"])').waitFor();
+  await view.hover();
+  await page.mouse.wheel(0,120);
+  await atEnd();
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("bm.github.example/book:position:chapter.md"))?.edge === "end");
+  await page.locator(".gh-reader header button").first().click();
+  await chapter.click();
+  await atEnd();
+  await page.setViewportSize({width:900,height:600});
+  await page.waitForFunction(() => document.querySelector(".gh-page").clientHeight < 600);
+  await atEnd();
+  await page.setViewportSize({width:1280,height:720});
+  console.log("PASS final visual line, progress, wheel, reopening and resize");
   await page.locator(".gh-reader header button").first().click();
   await chapter.waitFor();
   await corner.click();

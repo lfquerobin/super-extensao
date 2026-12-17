@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const load = require('./helpers/load-ts.cjs');
 const { JSDOM } = require('jsdom');
 const file = 'newtab/src/plugins/widgets/bookmarkMap/reading.ts';
-const { textCounts, readingPace, nextStop, readingPosition, restoreReadingPosition } = load(file);
+const { textCounts, readingPace, nextStop, readingPosition, restoreReadingPosition, updateReadingTail } = load(file);
 
 test('count readable text with normalized spaces and Unicode characters', () => {
   const result = textCounts({innerText: ' Ação   e\n paz 🌱 ', textContent:'wrong'});
@@ -32,6 +32,31 @@ test('paragraph stops skip rounding noise and respect both ends', () => {
   assert.equal(nextStop(stops,74.9,1,370),200);
   assert.equal(nextStop(stops,370,-1,370),200);
   assert.equal(nextStop(stops,0,-1,370),0);
+});
+
+test('the scroll range ends at the last visual line, including short chapters and inline styles', () => {
+  const dom = new JSDOM('<div style="padding-top:18px"><article><p>Text <b>ends</b></p>\n</article></div>');
+  const w = dom.window, view = w.document.querySelector('div'), article = view.firstElementChild;
+  let height = 400, wrapped = true;
+  Object.defineProperty(view, 'clientHeight', {get:()=>height});
+  article.getBoundingClientRect = () => ({bottom:142 - view.scrollTop});
+  const line = top => ({top:top - view.scrollTop, width:55, height:22});
+  w.Range.prototype.getClientRects = function() {
+    return wrapped && this.startContainer.data === 'Text ' ? [line(54), line(90)] : [line(90)];
+  };
+  function tail() {
+    updateReadingTail(view, article);
+    return view.style.getPropertyValue('--reading-tail');
+  }
+  assert.equal(tail(), '330px');
+  view.scrollTop = 72;
+  height = 320;
+  assert.equal(tail(), '250px');
+  wrapped = false;
+  assert.equal(tail(), '0px');
+  article.replaceChildren();
+  assert.equal(tail(), '0px');
+  dom.window.close();
 });
 
 test('a wrapped line stays anchored across reflow, insertions, legacy offsets and reopening', () => {

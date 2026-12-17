@@ -33,6 +33,37 @@ export function readingTop(view: HTMLElement) {
   return view.getBoundingClientRect().top + view.clientTop + padding;
 }
 
+// Walk backwards only as far as the penultimate line. A single-line chapter
+// already fits, and may contain several inline fragments.
+function lastLineTop(article: HTMLElement) {
+  const doc = article.ownerDocument;
+  const walker = doc.createTreeWalker(article, 5); // SHOW_ELEMENT | SHOW_TEXT
+  while (walker.lastChild()) { /* descend to the last leaf */ }
+  const range = doc.createRange();
+  let top: number | undefined;
+  for (let node: Node | null = walker.currentNode; node && node !== article; node = walker.previousNode()) {
+    const text = node.nodeType === 3;
+    if (text ? !node.textContent?.trim() : !["IMG", "HR"].includes(node.nodeName)) continue;
+    if (text) range.selectNodeContents(node);
+    const boxes = text ? range.getClientRects() : (node as Element).getClientRects();
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const box = boxes[i];
+      if (!box.width || !box.height) continue;
+      if (top !== undefined && box.top + box.height / 2 < top) return top;
+      top = box.top;
+    }
+  }
+}
+
+export function updateReadingTail(view: HTMLElement, article: HTMLElement) {
+  if (!view.clientHeight) return;
+  const last = lastLineTop(article);
+  const padding = parseFloat(view.ownerDocument.defaultView!.getComputedStyle(view).paddingTop) || 0;
+  const space = last === undefined ? 0 : view.clientHeight - padding - (article.getBoundingClientRect().bottom - last);
+  // Keep the spacer outside the observed article so it cannot trigger a resize loop.
+  view.style.setProperty("--reading-tail", Math.max(0, space) + "px");
+}
+
 // A pixel offset alone no longer identifies the same line after reflow. Keep
 // a character index and the block fingerprint, never a copy of the text.
 export type ReadingPosition = {

@@ -521,13 +521,14 @@ template {
   --reading-edge: clamp(14px, 2.5vh, 24px);
   user-select: text; padding: var(--reading-edge) clamp(16px,5vw,70px) 0;
   scroll-padding-block: var(--reading-edge);
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--reading-edge),
+  mask-image: linear-gradient(to bottom, transparent var(--fade-start, 0px), #000 var(--reading-edge),
     #000 calc(100% - var(--reading-edge)), transparent);
 }
+.gh-reader:has(.gh-stats progress[value="100"]) .gh-page { --fade-start: calc(var(--reading-edge) - 2px); }
 @media not (forced-colors: active) {
   .gh-reader[data-focus-lines=true] .gh-page:not(:has(:focus-visible)) {
     --focus-cut: calc(var(--reading-edge) + var(--focus-depth, 100%));
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--reading-edge),
+    mask-image: linear-gradient(to bottom, transparent var(--fade-start, 0px), #000 var(--reading-edge),
       #000 min(calc(100% - var(--reading-edge)), calc(var(--focus-cut) - 8px)),
       #0009 min(calc(100% - var(--reading-edge)), var(--focus-cut)),
       #0009 calc(100% - var(--reading-edge)), transparent);
@@ -561,7 +562,8 @@ template {
 .gh-reader[data-theme=light] .gh-paper { color: #25262b; }
 .gh-reader[data-theme=sepia] { --reader-paper: #f5ead3; }
 .gh-reader[data-theme=sepia] .gh-paper { color: #403124; }
-.gh-page article { margin: auto; padding: 1px 0 10vh; font-family: Georgia, serif; overflow-wrap: anywhere; }
+.gh-page::after { content: ""; display: block; height: var(--reading-tail, 0px); }
+.gh-page article { margin: auto; padding: 1px 0; font-family: Georgia, serif; overflow-wrap: anywhere; }
 .gh-page article pre { max-width: 100%; overflow-x: auto; }
 .gh-page article :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .gh-page article :is(h1,h2,h3,h4) { line-height: 1.3; }
