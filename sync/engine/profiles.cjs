@@ -50,6 +50,34 @@ function profileStore(area) {
       return data[id]=next;
     });
   }
+  // Commit the rotated token and its matching checkpoint together. Never hold
+  // the accounts lock while waiting for an interactive Google prompt.
+  function reconnectDrive(id,previous,credentials,oauth,oldScope,newScope,fileId) {
+    return exclusive(async()=>{
+      if (await lock()) throw Error("SyncProfilesLocked");
+      const all=await read();
+      const current=all[id];
+      const engine="superSync:engine["+id+"]", clients="superSync:oauthClients";
+      const values=await area.get([engine,clients]);
+      const state=values[engine], config=values[clients];
+      if (!current || current.type!=="google-drive" ||
+          JSON.stringify(normalize(current))!==JSON.stringify(previous) ||
+          config?.googleClientId!==oauth.googleClientId || config?.googleClientSecret!==oauth.googleClientSecret ||
+          (state && state.scope!==oldScope) || (state?.fileId || state?.journal?.before?.id)!==fileId)
+        throw Error("SyncProfileChanged");
+      const next={...current,username:credentials.username,refreshToken:credentials.refresh_token,
+        error:null,errorCode:null,errorCount:0,isTransientError:false};
+      if (next.localRoot==="settings" || next.includeSettings) validateSettingsProfile(next,current);
+      all[id]=next;
+      const changes={[accounts]:JSON.stringify(all)};
+      if (state && fileId) {
+        state.scope=newScope;
+        if (state.journal?.scope===oldScope) state.journal.scope=newScope;
+        changes[engine]=state;
+      } else if (state?.journal) throw Error("SyncProfileChanged");
+      await area.set(changes);
+    });
+  }
   async function legacy(id) {
     const cache=await field(key(id,"cache"),{}), mappings=await field(key(id,"mappings"),{});
     return {cache,mapping:{...mappings.bookmarks?.LocalToServer,...mappings.folders?.LocalToServer}};
@@ -111,6 +139,6 @@ function profileStore(area) {
       await area.set({[accounts]:JSON.stringify(all),[locked]:null});
     });
   }
-  return {read,patch,legacy,create,reset,remove,unlock,lock};
+  return {read,patch,reconnectDrive,legacy,create,reset,remove,unlock,lock};
 }
 module.exports = {profileStore,normalize,importId};

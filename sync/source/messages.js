@@ -107,6 +107,20 @@ export const uiMessages = {
     "pt-BR": "Não foi possível interpretar a pasta local deste perfil.",
     en: "This profile’s local folder could not be read.",
   },
+  UiGoogleReconnect: {"pt-BR":"Entrar novamente", en:"Sign in again"},
+  UiGoogleConnecting: {"pt-BR":"Aguardando o Google…", en:"Waiting for Google…"},
+  UiGoogleReconnectHelp: {
+    "pt-BR":"Entre novamente com a mesma conta do Google. Se o erro persistir, confira as credenciais em Conexões.",
+    en:"Sign in again with the same Google account. If the error persists, check your credentials in Connections.",
+  },
+  SyncGoogleLoginFailed: {
+    "pt-BR":"Não foi possível concluir o login. Confira a conta e as credenciais em Conexões.",
+    en:"Could not complete sign-in. Check your account and credentials in Connections.",
+  },
+  SyncGoogleFileUnavailable: {
+    "pt-BR":"A conta escolhida não conseguiu acessar o arquivo deste perfil. Confira a conta e as permissões do Drive.",
+    en:"The selected account could not access this profile’s file. Check your account and Drive permissions.",
+  },
   SyncGoogleAuthorizationRequired: {
     "pt-BR":
       "Confira a configuração do Google em Conexões e a autorização deste perfil.",

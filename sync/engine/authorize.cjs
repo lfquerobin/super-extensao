@@ -2,7 +2,7 @@
 // authorization code, access token or remote error bodies to the UI or logs.
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const nonce = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
-async function authorizeDrive(api = chrome, request = globalThis.fetch.bind(globalThis)) {
+async function authorizeDrive(api = chrome, request = globalThis.fetch.bind(globalThis), fileId) {
   const denied = () => { throw Error("LabelLoginFlowError"); };
   function invoke(run) {
     return new Promise((resolve,reject) => run(value => api.runtime?.lastError ? reject(Error("LabelLoginFlowError")) : resolve(value)));
@@ -38,12 +38,19 @@ async function authorizeDrive(api = chrome, request = globalThis.fetch.bind(glob
     body:new URLSearchParams({client_id,client_secret:config.googleClientSecret || "",redirect_uri,
       grant_type:"authorization_code",code_verifier:verifier,code:params.get("code")}),
   });
-  if (!tokens.access_token || !tokens.refresh_token) denied();
+  if (![tokens.access_token,tokens.refresh_token].every(value=>typeof value==="string" && value)) denied();
   const info = await json("https://www.googleapis.com/drive/v3/about?fields=user/displayName",{
     headers:{Authorization:"Bearer "+tokens.access_token},
   });
   const username = info?.user?.displayName;
   if (typeof username !== "string") denied();
+  if (fileId) {
+    const path = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId);
+    try {
+      const file = await json(path+"?fields=id,trashed",{headers:{Authorization:"Bearer "+tokens.access_token}});
+      if (file.id!==fileId || file.trashed) denied();
+    } catch {throw Error("SyncGoogleFileUnavailable");}
+  }
   return {username,refresh_token:tokens.refresh_token};
 }
 module.exports = {authorizeDrive};

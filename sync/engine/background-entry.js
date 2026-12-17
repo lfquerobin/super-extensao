@@ -7,8 +7,10 @@ import { synchronize, profileScope, supportsOwnEngine } from "./runner.cjs";
 import { createGitClient } from "./git";
 import { fingerprint } from "./crypto.cjs";
 import { isSupportedProvider } from "../providers.cjs";
+import { authorizeDrive } from "./authorize.cjs";
 
-const {controller,accounts:Account}=service();
+const {controller,accounts:Account,profiles}=service();
+const reconnecting = new Set();
 const configuration = async () => {
   const result=await chrome.storage.local.get({"superSync:accountsLocked":null,"superSync:oauthClients":{}});
   return {accountsLocked:result["superSync:accountsLocked"],oauthClients:result["superSync:oauthClients"]};
@@ -91,7 +93,7 @@ async function supported(account) {
   const changes = {
     enabled: false, syncIntervalEnabled: false, syncOnStartupEnabled: false,
     scheduled: false, checkScheduled: false, syncing: false,
-    clickCountEnabled: false, pendingChanges: null, error: null,
+    clickCountEnabled: false, pendingChanges: null, error: null, errorCode: null,
   };
   if (Object.entries(changes).some(([key, value]) => account.getData()[key] !== value))
     await account.setData(changes);
@@ -205,6 +207,7 @@ async function execute(id, strategy, abort, dryRun = false) {
       syncing: 0.05,
       scheduled: false,
       error: null,
+      errorCode: null,
       lastAttempt: Date.now(),
     });
     controller.updateStatus();
@@ -257,6 +260,7 @@ async function execute(id, strategy, abort, dryRun = false) {
         .accountsLocked;
     if (!lockedNow)
       await account.setData({
+        errorCode: code === "SyncCancelled" ? null : code,
         error:
           code === "SyncCancelled"
             ? null
@@ -296,7 +300,39 @@ async function execute(id, strategy, abort, dryRun = false) {
     if (!dryRun) await reportSyncOutcome(id, provider, outcome);
   }
 }
+// The toolbar popup can disappear as soon as the OAuth window gains focus.
+controller.reconnectDrive = async id => {
+  if (!(await unlocked())) throw Error("SyncProfilesLocked");
+  if (reconnecting.has(id) || active.has(id)) throw Error("SyncProfileBusy");
+  reconnecting.add(id);
+  let retry, checkOnly;
+  try {
+    const profile = (await Account.get(id)).getData();
+    if (profile.type !== "google-drive") throw Error("SyncProfileChanged");
+    if (profile.syncing || profile.scheduled) throw Error("SyncProfileBusy");
+    const {oauthClients:oauth} = await configuration();
+    const state = await storage.load(id);
+    const fileId = state?.fileId || state?.journal?.before?.id;
+    const oldScope = await fingerprint(profileScope(profile,oauth));
+    let credentials;
+    try {credentials = await authorizeDrive(chrome,undefined,fileId);}
+    catch (error) {
+      throw Error(error.message==="SyncGoogleFileUnavailable" ? error.message : "SyncGoogleLoginFailed");
+    }
+    const newScope = await fingerprint(profileScope({...profile,refreshToken:credentials.refresh_token},oauth));
+    if (!(await unlocked())) throw Error("SyncProfilesLocked");
+    await profiles.reconnectDrive(id,profile,credentials,oauth,oldScope,newScope,fileId);
+    // Only resume a known destination. Never replay a one-time overwrite.
+    retry = fileId && profile.error && !state.journal;
+    checkOnly = profile.notifyOnly;
+  } finally {
+    reconnecting.delete(id);
+    await controller.updateStatus();
+  }
+  if (retry) return checkOnly ? controller.checkAccount(id) : controller.syncAccount(id);
+};
 function enqueue(id, strategy, dryRun) {
+  if (reconnecting.has(id)) return;
   if (active.has(id)) {
     const current = active.get(id);
     if (
@@ -361,7 +397,7 @@ controller.restoreSettings = async (id,entryId) => {
       await account.setData({enabled:false,syncOnStartupEnabled:false,syncIntervalEnabled:false,scheduled:false,checkScheduled:false});
       const scope = await fingerprint(profileScope(input.profile,input.oauth));
       if (await require("./settings.cjs").restore(input,entryId,scope)) requestReload();
-      await account.setData({pendingChanges:null,error:null});
+      await account.setData({pendingChanges:null,error:null,errorCode:null});
       await controller.updateStatus();
     } finally {await input.client?.close?.();}
   });
@@ -383,7 +419,7 @@ controller.cancelSync = async (id, keepEnabled) => {
   await pauseJournal(id);
 };
 controller.assertOwnSyncIdle = async (id) => {
-  if (!(await unlocked()) || active.has(id)) throw new Error("SyncProfileBusy");
+  if (!(await unlocked()) || active.has(id) || reconnecting.has(id)) throw new Error("SyncProfileBusy");
 };
 controller.resetOwnSync = async (id) => {
   await controller.assertOwnSyncIdle(id);
@@ -479,7 +515,7 @@ globalThis.SuperPreferences.locale.watch((locale) => {
   return i18n.load();
 });
 let moduleOperations = 0;
-for (const name of ['syncAccount','checkAccount']) {
+for (const name of ['syncAccount','checkAccount','reconnectDrive']) {
   const operation = controller[name].bind(controller);
   controller[name] = async (...args) => {
     if (globalThis.SuperModuleHost && !SuperModuleHost.isEnabled('sync')) return;

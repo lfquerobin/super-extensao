@@ -15,8 +15,7 @@
     <p class="sync-destination">{{destination}}</p>
     <UiAsyncState :kind="level" :text="summary" :progress="progress"
       :detail="status==='error' ? lastSync : ''"
-      :retry="status==='error' && !actionError ? t('UiRetry') : ''"
-      :disabled="!available" @retry="onTriggerSync" />
+      :retry="inlineAction" :disabled="busy" @retry="recover" />
     <UiNotice v-if="supported && data.localRoot!=='settings' && data.failsafe===false" kind="warning">{{t('StatusFailsafeoff')}}</UiNotice>
     <UiNotice v-if="data.ignoredBookmarks && status!=='syncing' && !data.error" kind="warning">
       {{t('SyncIgnoredBookmarks').replace('{count}',data.ignoredBookmarks)}}
@@ -27,9 +26,7 @@
       <router-link :to="settings" class="sync-button ui-button">
         <SyncIcon aria-hidden="true">mdi-cog-outline</SyncIcon>{{t("LabelOptions")}}
       </router-link>
-      <router-link v-if="status==='authorize'" :to="settings" class="sync-button ui-button ui-button-primary">
-        {{t("LabelAuthorize")}}
-      </router-link>
+      <router-link v-if="needsLogin" to="/connections" class="sync-button ui-button">{{t("UiConnections")}}</router-link>
       <UiButton v-else-if="status==='syncing'" :disabled="cancelling" @click="cancel">
         {{t("LabelCancelsync")}}
       </UiButton>
@@ -40,6 +37,9 @@
     <details class="ui-disclosure sync-advanced" v-if="supported">
       <summary>{{t("UiAdvanced")}}</summary>
       <UiActions>
+        <UiButton v-if="needsLogin && status==='error'" :disabled="!available" @click="onTriggerSync">
+          {{t("UiRetry")}}
+        </UiButton>
         <UiButton v-for="(item,direction) in directions" :key="direction" :disabled="!available" @click="confirmDirection=direction">
           {{t(item.title)}}
         </UiButton>
@@ -118,6 +118,21 @@ export default {
       if(!p.enabled && !p.syncIntervalEnabled && !p.syncOnStartupEnabled) return "disabled";
       return p.lastSync ? "ok" : "ready";
     },
+    needsLogin(){
+      if(this.status==="authorize") return true;
+      const {type,error,errorCode}=this.data;
+      if(this.status!=="error" || type!=="google-drive") return false;
+      if(errorCode) return errorCode==="SyncGoogleAuthorizationRequired";
+      // Existing profiles only stored the translated text, including stage and HTTP status.
+      return Object.values(uiMessages.SyncGoogleAuthorizationRequired).some(text=>String(error).startsWith(text));
+    },
+    inlineAction(){
+      if(this.needsLogin) {
+        if(this.busy) return this.t("UiGoogleConnecting");
+        return this.t(this.status==="authorize"?"LabelAuthorize":"UiGoogleReconnect");
+      }
+      return this.status==="error" && !this.actionError ? this.t("UiRetry") : "";
+    },
     indicator(){return indicators[this.status];},
     available(){return this.supported && !this.busy && !["syncing","scheduled","authorize"].includes(this.status);},
     hasInlineRetry(){return (this.status==="error" && !this.actionError) || (this.retrySync && this.available);},
@@ -142,7 +157,9 @@ export default {
           const stage = this.progress===100 ? "SyncFinishing" : this.progress>=60 ? "SyncApplying" : "SyncComparing";
           return this.t(stage) + " · " + this.progress + "%";
         }
-        case "error":return p.error;
+        case "error":
+          if(!this.needsLogin) return p.error;
+          return this.t("UiGoogleReconnectHelp") + (String(p.error).match(/ \(HTTP \d{3}\)$/)?.[0] || "");
         case "scheduled":return this.t("DescriptionSyncscheduled");
         case "authorize":return this.t("DescriptionAuthorizationneeded");
         case "pending":return changes.initial ? this.t("DescriptionPendingInitialSync")
@@ -181,6 +198,10 @@ export default {
       try {await this.$store.dispatch("CANCEL_SYNC",this.account.id);}
       catch (error) {this.actionError=Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed";}
       finally {this.cancelling=false;}
+    },
+    recover(){
+      if(this.needsLogin) return this.perform("RECONNECT_DRIVE");
+      return this.onTriggerSync();
     },
     onTriggerSync(){if(this.available) return this.perform("TRIGGER_SYNC");},
     runDirection(){

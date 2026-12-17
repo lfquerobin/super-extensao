@@ -66,7 +66,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
         controller.scheduleSyncOrCheck(account);
     }
   }
-  const allowed=new Set(["syncAccount","getUnlocked","scheduleSync","cancelSync","scheduleAll","unlock","resetOwnSync","assertOwnSyncIdle","settingsHistory","restoreSettings"]);
+  const allowed=new Set(["reconnectDrive","syncAccount","getUnlocked","scheduleSync","cancelSync","scheduleAll","unlock","resetOwnSync","assertOwnSyncIdle","settingsHistory","restoreSettings"]);
   const controller={
     enabled:true,
     stopTimers() {for (const timer of timers.values()) clearTimeout(timer);timers.clear();},
@@ -143,6 +143,6 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
       api.alarms.get(name).then(alarm=>{if (!alarm && controller.enabled) return api.alarms.create(name,{periodInMinutes:1});}).catch(()=>{});
     },
   };
-  return {controller,accounts};
+  return {controller,accounts,profiles};
 }
 module.exports={service,accountRepository};

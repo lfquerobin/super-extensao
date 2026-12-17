@@ -574,7 +574,13 @@ select:not([multiple]):not([size]) {
    Empty alternative text keeps the decoration out of live announcements. */
 .ui-async-state[data-state="success"] { --state-symbol: "✓"; }
 .ui-async-state[data-state="warning"] { --state-symbol: "!"; }
-.ui-async-state[data-state="error"] { --state-symbol: "×"; }
+.ui-async-state[data-state="error"] { --state-symbol: ""; }
+.ui-async-state[data-state="error"] > p:first-child:not(:has(*)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
 .ui-async-state:is([data-state="success"], [data-state="warning"], [data-state="error"]):not(:has(> :is(p,.ui-title):first-child))::before,
 .ui-async-state:is([data-state="success"], [data-state="warning"], [data-state="error"]) > :is(p,.ui-title):first-child::before {
   content: var(--state-symbol) / "";
@@ -587,6 +593,18 @@ select:not([multiple]):not([size]) {
   font: 700 1em/1 var(--ui-font);
   margin-inline-end: var(--field-gap);
   vertical-align: middle;
+}
+/* Draw both strokes and the circle together, independent of font metrics. */
+.ui-async-state[data-state="error"]:not(:has(> :is(p,.ui-title):first-child))::before,
+.ui-async-state[data-state="error"] > :is(p,.ui-title):first-child::before {
+  width: 1.35em;
+  height: 1.35em;
+  margin-block-start: max(0px, (1lh - 1.35em) / 2);
+  border: 0;
+  background: currentColor;
+  mask: url("/icons/circle-x.svg") center / contain no-repeat;
+  forced-color-adjust: preserve-parent-color;
+  line-height: inherit;
 }
 /* Reserve the spinner immediately, but don't flash it on quick saves. */
 .ui-async-state[aria-busy="true"]:not(:has(.ui-progress, > :is(p,.ui-title):first-child))::before,

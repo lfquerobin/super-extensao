@@ -60,6 +60,7 @@ export const actionsDefinition={
     return logger.download("super-extensao-sync.json",new Blob([bytes],{type:"application/json"}));
   },
   DOWNLOAD_LOGS:(_,anonymous)=>downloadSyncLogs({logger,version:chrome.runtime.getManifest().version,anonymous}),
+  RECONNECT_DRIVE:(_,id)=>send("reconnectDrive",id),
   TRIGGER_SYNC:(_,id)=>send("syncAccount",id),
   TRIGGER_SYNC_UP:(_,id)=>send("syncAccount",id,"overwrite"),
   TRIGGER_SYNC_DOWN:(_,id)=>send("syncAccount",id,"slave"),

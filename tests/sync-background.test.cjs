@@ -47,7 +47,8 @@ function boot(config = {}) {
     async onchange() {}
   }
   const dependencies = {
-    './controller.cjs':{service:()=>({controller:new Controller(),accounts:{get:async id=>accounts[id],getAllAccounts:async()=>Object.values(accounts)}})},
+    './authorize.cjs':{authorizeDrive:config.authorize},
+    './controller.cjs':{service:()=>({controller:new Controller(),profiles:{reconnectDrive:config.reconnect},accounts:{get:async id=>accounts[id],getAllAccounts:async()=>Object.values(accounts)}})},
     './logger.cjs':{logger:{log(value){calls.push(['log',value]);}}},
     './tabs.cjs':{createTabResource:()=>({})},
     '../source/catalog.cjs':{i18n:{setLocales(){},async load(){}}},
@@ -228,4 +229,42 @@ test('retired profiles clear stale status and cannot report bookmark visits', as
   assert.equal(f.accounts.b.data.clickCountEnabled, false);
   await f.controller.onVisitUrl({ url: 'https://example.test/' });
   assert.equal(f.calls.filter(([kind, id]) => id === 'b' && ['own', 'legacy'].includes(kind)).length, 0);
+});
+
+test("Drive reconnect waits for login, prevents duplicate prompts and retries only the right profile",async()=>{
+  let finish,started;
+  const opened=new Promise(resolve=>{started=resolve;});
+  const f=boot({
+    authorize:async(_api,_request,id)=>{
+      assert.equal(id,"remote");
+      started();
+      return new Promise(resolve=>{finish=resolve;});
+    },
+    reconnect:async(id,previous,credentials)=>{
+      assert.equal(id,"a");
+      assert.equal(previous.refreshToken,"private");
+      f.accounts.a.data.refreshToken=credentials.refresh_token;
+    },
+  });
+  f.store["superSync:engine[a]"]={fileId:"remote"};
+  f.accounts.a.data.error="Google";
+  const login=f.controller.reconnectDrive("a");
+  await opened;
+  await assert.rejects(f.controller.reconnectDrive("a"),/SyncProfileBusy/);
+  await f.controller.syncAccount("a");
+  assert.equal(f.calls.some(([name])=>name==="own"),false);
+  finish({refresh_token:"renewed",username:"Name"});
+  await login;
+  assert.deepEqual(f.calls.filter(([name])=>name==="own"),[["own","a","default",false]]);
+  assert.equal(f.accounts.b.data.refreshToken,"private");
+  assert.equal(f.accounts.a.data.error,null);
+  assert.equal(f.accounts.a.data.errorCode,null);
+});
+test("Drive sign-in cancellation does not write, retry or expose provider errors",async()=>{
+  const f=boot({authorize:async()=>{throw Error("private");}});
+  await assert.rejects(f.controller.reconnectDrive("a"),/^Error: SyncGoogleLoginFailed$/);
+  assert.equal(f.accounts.a.data.refreshToken,"private");
+  assert.equal(f.calls.some(([name])=>name==="own"),false);
+  f.accounts.a.data.type="git";
+  await assert.rejects(f.controller.reconnectDrive("a"),/SyncProfileChanged/);
 });

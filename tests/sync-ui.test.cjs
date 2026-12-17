@@ -1054,3 +1054,40 @@ test("existing Git profile enables encrypted settings in place without replacing
   assert.equal(stored().includeSettings,false);
   assert.deepEqual(ui.warnings,[]);
 });
+
+test("Drive login works from the profile card for stored errors in either language and new error codes",async()=>{
+  const saved={...profile,type:"google-drive",refreshToken:"test-only",
+    error:"Confira a configuração do Google em Conexões e a autorização deste perfil. (autenticação) (HTTP 400)"};
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved,other:profile})}});
+  try {
+    const card=ui.component("AccountCard"), doc=ui.w.document;
+    const action=()=>doc.querySelector(".sync-profile [data-action=retry]");
+    assert.equal(action().textContent,"Entrar novamente");
+    assert.match(doc.querySelector(".sync-profile").textContent,/HTTP 400/);
+    assert.match(doc.querySelector(".sync-profile details").textContent,/Tentar novamente/);
+    let finish;
+    ui.w.chrome.runtime.sendMessage=message=>{
+      assert.equal(message.type,"reconnectDrive");
+      assert.deepEqual(Array.from(message.params),["saved"]);
+      assert.equal(finish,undefined);
+      return new Promise(resolve=>{finish=resolve;});
+    };
+    action().click();action().click();await tick();
+    assert.equal(action().disabled,true);
+    finish({error:"SyncGoogleLoginFailed"});await tick();
+    assert.equal(action().disabled,false);
+    assert.match(doc.body.textContent,/Não foi possível concluir o login/);
+    assert.equal(card.data.refreshToken,"test-only");
+    card.actionError="";
+    card.data.error="Check the Google configuration in Connections and this profile’s authorization. (HTTP 401)";
+    await tick();assert.equal(action().textContent,"Entrar novamente");
+    card.data.error="Other (HTTP 400)";await tick();
+    assert.equal(action().textContent,"Tentar novamente");
+    card.data.errorCode="SyncGoogleAuthorizationRequired";await tick();
+    assert.equal(action().textContent,"Entrar novamente");
+    card.data.type="git";await tick();assert.equal(action().textContent,"Tentar novamente");
+    card.data.type="google-drive";card.data.refreshToken=null;await tick();
+    assert.equal(action().textContent,"Autorizar");
+    assert.deepEqual(ui.warnings,[]);
+  } finally {ui.close();}
+});

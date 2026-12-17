@@ -181,3 +181,50 @@ test("scheduler respects explicit commands, checks, transient backoff and offlin
   assert.equal(dueAction({...p,scheduled:true},690000),"sync");
   assert.equal(dueAction({...p,syncIntervalEnabled:false},750000),null);
 });
+
+test("Drive reconnect verifies access to the previous file before returning credentials",async()=>{
+  const api={permissions:{contains:(_,cb)=>cb(true)},
+    storage:{local:{get:async()=>({"superSync:oauthClients":{googleClientId:"client"}})}},
+    identity:{getRedirectURL:()=>"https://test.chromiumapp.org/",launchWebAuthFlow:({url},cb)=>
+      cb(api.identity.getRedirectURL()+"?code=code&state="+new URL(url).searchParams.get("state"))}};
+  let file={id:"other"};
+  const request=async(url,init)=>{
+    if(url.endsWith("/token")) return Response.json({access_token:"access",refresh_token:"new"});
+    assert.equal(init.headers.Authorization,"Bearer access");
+    if(url.includes("/about?")) return Response.json({user:{displayName:"Test"}});
+    assert.equal(url,"https://www.googleapis.com/drive/v3/files/known?fields=id,trashed");
+    return Response.json(file);
+  };
+  await assert.rejects(authorizeDrive(api,request,"known"),/SyncGoogleFileUnavailable/);
+  file={id:"known",trashed:true};
+  await assert.rejects(authorizeDrive(api,request,"known"),/SyncGoogleFileUnavailable/);
+  file.trashed=false;
+  assert.deepEqual(await authorizeDrive(api,request,"known"),{username:"Test",refresh_token:"new"});
+});
+
+test("Drive token rotation preserves the checkpoint and other profiles in a single guarded write",async()=>{
+  const {normalize}=require("../sync/engine/profiles.cjs");
+  const oauth={googleClientId:"client"}, credentials={username:"Name",refresh_token:"new"};
+  const saved={type:"google-drive",localRoot:"1",refreshToken:"old",error:"failed",lastSync:123,bookmark_file:"work.xbel"};
+  const initial={a:saved,b:{type:"git",label:"Other"}};
+  const state={"superSync:accounts":JSON.stringify(initial),"superSync:oauthClients":oauth,
+    "superSync:engine[a]":{scope:"oldScope",fileId:"known",mapping:{x:1},journal:{scope:"oldScope",paused:true}}};
+  let writes=0;
+  const store=profileStore({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).map(k=>[k,state[k]]))),
+    set:async patch=>{writes++;Object.assign(state,patch);}});
+  const renew=()=>store.reconnectDrive("a",normalize(saved),credentials,oauth,"oldScope","newScope","known");
+  state["superSync:accountsLocked"]="locked";
+  await assert.rejects(renew(),/SyncProfilesLocked/);delete state["superSync:accountsLocked"];
+  state["superSync:accounts"]=JSON.stringify({...initial,a:{...saved,refreshToken:"changed"}});
+  await assert.rejects(renew(),/SyncProfileChanged/);
+  assert.equal(writes,0);
+  state["superSync:accounts"]=JSON.stringify(initial);
+  await renew();
+  assert.equal(writes,1);
+  const result=await store.read();
+  assert.deepEqual(result.b,initial.b);
+  assert.equal(result.a.refreshToken,"new");
+  assert.equal(result.a.lastSync,123);
+  assert.equal(result.a.error,null);
+  assert.deepEqual(state["superSync:engine[a]"],{scope:"newScope",fileId:"known",mapping:{x:1},journal:{scope:"newScope",paused:true}});
+});
