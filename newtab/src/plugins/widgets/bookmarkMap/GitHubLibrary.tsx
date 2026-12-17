@@ -303,6 +303,13 @@ function ReaderPreferences({ settings, onChange }: {
     setOpen(false);
     button.current?.focus({ preventScroll: true });
   }
+  useLayoutEffect(() => {
+    if (!open) return;
+    const options = panel.current!;
+    // Measure once per opening. Moving the slider under the pointer reverses small drags.
+    const width = options.parentElement!.getBoundingClientRect().width;
+    options.style.setProperty("--options-reach", width / 2 + "px");
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
@@ -484,9 +491,18 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
   }, [attempt]);
 
   const ready = state === "ready" || state === "offline";
+  const anchorTop = useRef<number>();
   function capture() {
     const view = area.current;
-    if (ready && view) position.current = readingPosition(view, view.querySelector("article")!);
+    // Reuse the original character until the user scrolls. Recapturing each
+    // newly wrapped line gradually walks backwards through a long paragraph.
+    if (!ready || !view || view.scrollTop === anchorTop.current) return;
+    position.current = readingPosition(view, view.querySelector("article")!) ?? position.current;
+    anchorTop.current = view.scrollTop;
+  }
+  function restore(view: HTMLElement, article: HTMLElement) {
+    restoreReadingPosition(view, article, position.current);
+    anchorTop.current = view.scrollTop;
   }
   function changeSettings(next: typeof defaults) {
     capture();
@@ -501,7 +517,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
   useLayoutEffect(() => {
     if (!ready) return;
     const view = area.current!;
-    restoreReadingPosition(view, view.querySelector("article")!, position.current);
+    restore(view, view.querySelector("article")!);
   }, [ready, settings, immersive]);
   useEffect(() => {
     if (!ready) return;
@@ -521,7 +537,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
       if (pending === undefined) return;
       window.clearTimeout(pending);
       pending = undefined;
-      position.current = readingPosition(view, article) ?? position.current;
+      capture();
       if (position.current) save(key, position.current, true);
     }
     function schedule() {
@@ -535,7 +551,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
     dialog?.addEventListener("cancel", persist, true);
     dialog?.addEventListener("click", persist, true);
     const resize = new ResizeObserver(() => {
-      if (pending === undefined && position.current) restoreReadingPosition(view, article, position.current);
+      if (pending === undefined && position.current) restore(view, article);
     });
     resize.observe(article);
     resize.observe(view);

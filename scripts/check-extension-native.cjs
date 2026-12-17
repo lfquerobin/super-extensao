@@ -19,7 +19,8 @@ async function checkReaderPreferences(page) {
   await page.route("https://api.github.com/**", route =>
     route.request().url().includes("/trees/")
       ? route.fulfill({json: {tree: [{path: "chapter.md", type: "blob", sha: "a".repeat(40)}]}})
-      : route.fulfill({body: "# Capítulo\n\n" + "Texto para leitura.\n\n".repeat(40)}));
+      : route.fulfill({body: "# Capítulo\n\n" + "Texto para leitura.\n\n".repeat(40) +
+          "Um parágrafo longo com várias quebras de linha. ".repeat(100)}));
   await page.evaluate(async () => {
     await chrome.storage.sync.set({"tabliss/config/locale": "pt-BR"});
     await chrome.storage.local.set({"superBookmarkMap/openOnNewTab": true});
@@ -120,6 +121,34 @@ async function checkReaderPreferences(page) {
   assert.equal((await saved()).focusLines,true);
   assert.equal((await saved()).compact,true);
   console.log("PASS proportional/manual width, three-line focus, compact footer, immersive Escape, position after reflow and reopening");
+  const paragraph = view.locator("article p").last();
+  await view.evaluate((el,delta) => { el.scrollTop += delta + 800; }, await lineY(paragraph));
+  const start = await view.evaluate(el => el.scrollTop);
+  await toggle.click();
+  await panel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  const width = panel.locator('input[min="460"]');
+  await width.scrollIntoViewIfNeeded();
+  const track = await width.boundingBox();
+  const fraction = await width.evaluate(el => (el.valueAsNumber - Number(el.min)) / (Number(el.max) - Number(el.min)));
+  const x = track.x + 7 + (track.width - 14) * fraction; // 14px thumb
+  const y = track.y + track.height / 2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  let previous = 720;
+  for (let step = 1; step <= 32; step++) {
+    await page.mouse.move(x + 4 * step,y);
+    const current = Number(await width.inputValue());
+    assert.ok(current >= previous, "A rightward drag must never narrow the text");
+    previous = current;
+  }
+  assert.ok(previous > 900);
+  assert.ok(Math.abs((await width.boundingBox()).x - track.x) < 1, "Width slider stays put");
+  await page.mouse.move(x,y,{steps:32});
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  assert.equal((await saved()).width,720);
+  assert.ok(Math.abs(await view.evaluate(el => el.scrollTop) - start) < 1.5, "Round trip keeps the same wrapped line");
+  console.log("PASS stable width drag and reading position within a long paragraph");
   await page.locator(".gh-reader header button").first().click();
   await chapter.waitFor();
   await corner.click();
