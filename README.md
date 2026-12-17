@@ -4,7 +4,7 @@
 
 Extensão pessoal para Helium e navegadores Chromium, com Nova guia, sincronização de favoritos, abas e configurações, VPN no navegador, limpeza ao sair, controle de autoplay e proteção da última aba.
 
-**Versão 2.1.9.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
+**Versão 2.1.10.** Temas escuro, claro e sistema, com idiomas PT-BR e inglês compartilhados entre os módulos. Requer Chromium 116 ou superior, conforme o manifesto. Consulte os [resultados de desempenho e validação](docs/validacao.md).
 
 [Instalação](#instalar-ou-atualizar) · [Guia rápido](#guia-rápido) · [Permissões](#permissões-e-dados) · [Desenvolvimento](#desenvolvimento-e-testes)
 
@@ -27,6 +27,7 @@ Os arquivos compilados já estão no repositório: instalar a extensão não exi
 | Para fazer isso | Onde encontrar |
 | --- | --- |
 | Escolher tema e idioma | Cabeçalho do popup ou das configurações |
+| Escolher o que abre ao clicar no ícone | **Módulos → Visualização → Popup** (padrão) ou **Painel lateral** nos navegadores compatíveis. A escolha é salva neste navegador e vale a partir do próximo clique. |
 | Abrir a seção atual em uma página completa | **Abrir em uma guia** no popup |
 | Buscar uma configuração | **Ctrl + K** na página de opções, depois **↑**, **↓** e **Enter** |
 | Ativar ou desativar recursos | **Módulos** |
@@ -182,6 +183,7 @@ A proteção da última aba mantém uma reserva criada pela extensão e preserva
 | --- | --- |
 | `browsingData` | Limpeza selecionada |
 | `storage`, `alarms`, `notifications` | Preferências, agendamentos, recuperação e avisos |
+| `sidePanel` | Exibir a extensão ao lado do site e mantê-la aberta ao trocar de aba |
 | `background` | Permite que o navegador continue em segundo plano após fechar a última janela para realizar a limpeza |
 | `favicon` | Ícones dos sites no Mapa de favoritos pela API interna do navegador |
 | `declarativeNetRequest` | Regras de bloqueio durante a proteção e a recuperação da VPN |

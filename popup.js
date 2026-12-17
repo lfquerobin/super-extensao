@@ -127,6 +127,42 @@ function draftSaver(section, write, label) {
     get failed() {return Boolean(queue.error);}
   };
 }
+async function initToolbarView() {
+  if (!chrome.sidePanel?.setPanelBehavior || !chrome.action?.setPopup) return;
+  const select = $("toolbarView");
+  const feedback = $("toolbarViewSave");
+  $("toolbarViewGroup").hidden = false;
+  const save = draftSaver("toolbarView", async ({view}) => {
+    const result = await chrome.runtime.sendMessage({action:"toolbar:setView", view});
+    if (!result?.ok) throw Error("Toolbar view change failed");
+  });
+  select.addEventListener("change", () => {
+    if (["popup", "sidepanel"].includes(select.value)) save.set({view:select.value});
+  });
+  let revision = 0;
+  function display(view) {
+    if (!save.has("view")) select.value = view === "sidepanel" ? view : "popup";
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.toolbarView) return;
+    revision++;
+    display(changes.toolbarView.newValue);
+  });
+  async function load() {
+    const start = revision;
+    try {
+      const {toolbarView} = await chrome.storage.local.get({toolbarView:"popup"});
+      if (revision === start) display(toolbarView);
+      select.disabled = false;
+      feedback.replaceChildren();
+    } catch {
+      SuperAsyncState.renderAsyncState(feedback, {
+        kind:"error", text:SuperI18n.t("uiToolbarViewReadFailed"), retry:SuperI18n.t("uiModulesRetry")
+      }, load);
+    }
+  }
+  await load();
+}
 const EXCEPTION_LISTS = {
   cookies: {key:"excludedSites", tab:"exceptions", prefix:""},
   cache: {key:"excludedCacheSites", tab:"cache", prefix:"cache"},
@@ -484,6 +520,7 @@ async function init() {
     if (!themeSave.has("value")) $("theme").value = theme;
   });
   window.addEventListener("unload", stopTheme, { once: true });
+  void initToolbarView().catch(showError);
   const {popupView:savedView} = await chrome.storage.local.get({popupView:null});
   if (CLEANUP_TABS.includes(savedView?.lastCleanupTab)) lastCleanupTab = savedView.lastCleanupTab;
   const section = new URLSearchParams(location.search).get("section");

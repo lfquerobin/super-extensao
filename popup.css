@@ -96,6 +96,8 @@ body[data-active-tab="vpn"] > main > footer { display:none!important; }
 
 /* Keep the resize grip and header reachable while the selected panel scrolls. */
 html { height:var(--popup-height,580px); overflow:hidden; }
+html.side-panel { height:100dvh; }
+html.side-panel body { width:100%; max-width:720px; }
 body { height:min(100%,100dvh); min-height:0; padding:0; display:flex; flex-direction:column; overflow:hidden; }
 body > header { flex-shrink:0; }
 body > main { flex:1; min-height:0; overflow-y:auto; padding-bottom:var(--space-2); }

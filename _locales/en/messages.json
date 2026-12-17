@@ -776,6 +776,11 @@
   "uiCleanupReportInclude": {
     "message": "Limited to selected origins"
   },
+  "uiToolbarView": {"message": "View"},
+  "uiViewPopup": {"message": "Popup"},
+  "uiViewSidePanel": {"message": "Side panel"},
+  "uiToolbarViewHelp": {"message": "Your choice takes effect the next time you click the extension icon. The side panel stays open when you switch tabs."},
+  "uiToolbarViewReadFailed": {"message": "Could not load your preferred view."},
   "uiOpenOptions": {
     "message": "Open in a tab"
   },

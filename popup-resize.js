@@ -2,6 +2,11 @@
 (() => {
   const MIN = 360, MAX = 600, DEFAULT = 580;
   const grip = document.getElementById("popupResize");
+  if (new URLSearchParams(location.search).get("view") === "sidepanel") {
+    document.documentElement.classList.add("side-panel");
+    grip.hidden = true;
+    return;
+  }
   const feedback = document.getElementById("popupHeightSave");
   let height = DEFAULT;
   let drag = null;

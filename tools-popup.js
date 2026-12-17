@@ -140,11 +140,28 @@
     autoplayEditor = settingsEditor("autoplay", "autoplay", SuperTools.AUTOPLAY_DEFAULTS, SuperTools.autoplaySettings,
       applyAutoplay, renderAutoplay, (a,b) => differences(flatten(a),flatten(b)), sameAutoplay);
     SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");autoplayEditor.redraw(); });
-    try {
-      const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-      if (tab?.url && /^https?:\/\//u.test(tab.url)) currentHost=new URL(tab.url).hostname;
-    } catch {}
-    $("currentAutoplayHost").textContent=currentHost || SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");
+    let revision = 0;
+    async function refreshHost() {
+      const read = ++revision;
+      currentHost = "";
+      $("currentAutoplayRule").disabled = true;
+      let host = "";
+      try {
+        const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+        if (/^https?:\/\//u.test(tab?.url)) host = new URL(tab.url).hostname;
+      } catch {}
+      if (read !== revision) return;
+      currentHost = host;
+      $("currentAutoplayHost").textContent = host || SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");
+      autoplayEditor.redraw();
+    }
+    if (new URLSearchParams(location.search).get("view") === "sidepanel") {
+      chrome.tabs.onActivated.addListener(refreshHost);
+      chrome.tabs.onUpdated.addListener((id, changes, tab) => {
+        if (tab.active && changes.url) void refreshHost();
+      });
+    }
+    await refreshHost();
     await autoplayEditor.refresh();
     $("autoplayEnabled").addEventListener("change",handle(event => changeAutoplay({enabled:event.target.checked}), "autoplay"));
     $("autoplayDefault").addEventListener("change",handle(event => changeAutoplay({globalBehavior:event.target.value}), "autoplay"));

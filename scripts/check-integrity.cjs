@@ -46,7 +46,7 @@ function checkIntegrity(root = path.resolve(__dirname, "..")) {
         visit(match[1], relative, "manifest.json");
     }
   };
-  const refs = [manifest.background?.service_worker, manifest.action?.default_popup, manifest.options_page,
+  const refs = [manifest.background?.service_worker, manifest.action?.default_popup, manifest.side_panel?.default_path, manifest.options_page,
     "sync/html/options.html", "sync/js/options.js", "vpn/interface.js",
     "newtab/main.js", "newtab/reader.js", "newtab/polyfills.js", "newtab/integration.js", "newtab/main.css", "newtab/integration.css",
     "autoplay-main.js", "autoplay-bridge.js", "vpn-auth-bridge.js", "vpn/js/transmit.js",

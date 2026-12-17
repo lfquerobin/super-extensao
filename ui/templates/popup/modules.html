@@ -1,4 +1,14 @@
 <section id="panel-modules" aria-labelledby="tab-modules" hidden>
+  <div id="toolbarViewGroup" hidden>
+    <ui-field class="field"><span data-i18n="uiToolbarView">Visualização</span>
+      <ui-control id="toolbarView" as="select" aria-describedby="toolbarViewHelp" disabled>
+        <option value="popup" data-i18n="uiViewPopup">Popup</option>
+        <option value="sidepanel" data-i18n="uiViewSidePanel">Painel lateral</option>
+      </ui-control>
+    </ui-field>
+    <ui-note id="toolbarViewHelp" data-i18n="uiToolbarViewHelp">A escolha vale para o próximo clique no ícone da extensão. O painel lateral permanece aberto ao trocar de aba.</ui-note>
+    <div id="toolbarViewSave"></div>
+  </div>
   <ui-heading class="section-heading"><ui-title data-i18n="uiModules">Módulos</ui-title></ui-heading>
   <ui-note class="note" data-i18n="uiModulesHelp">Ative somente o que você usa. Os dados dos módulos desligados são preservados.</ui-note>
   <ui-note class="note" data-i18n="uiModulesRestart">A alteração é salva automaticamente e recarrega a extensão. Recarregue as páginas abertas para atualizar suas integrações.</ui-note>

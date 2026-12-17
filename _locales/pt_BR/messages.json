@@ -776,6 +776,11 @@
   "uiCleanupReportInclude": {
     "message": "Limitada às origens selecionadas"
   },
+  "uiToolbarView": {"message": "Visualização"},
+  "uiViewPopup": {"message": "Popup"},
+  "uiViewSidePanel": {"message": "Painel lateral"},
+  "uiToolbarViewHelp": {"message": "A escolha vale para o próximo clique no ícone da extensão. O painel lateral permanece aberto ao trocar de aba."},
+  "uiToolbarViewReadFailed": {"message": "Não foi possível carregar a visualização escolhida."},
   "uiOpenOptions": {
     "message": "Abrir em uma guia"
   },

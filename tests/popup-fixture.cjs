@@ -19,6 +19,7 @@ async function fixture(initial={},options={}) {
       return {ok:true,cleared:true};
     }},
     permissions:{request:async()=>true},bookmarks:{getTree:async()=>[{id:'0',title:'',children:[{id:'1',title:'Sites',children:[{url:'https://cookie.example/path'},{url:'https://new.example'}]}]}]}};
+  options.configureChrome?.(w.chrome);
   w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.confirm=()=>true;
   w.eval(['ui.js','preferences.js','i18n.js','rules.js','ui/bookmark-preview.js','ui/domain-list.js','ui/async-state.js','ui/autosave.js','ui/modal.js','ui/confirmation.js','ui/domain-editor.js','ui/bookmark-importer.js','navigation-rules.js','popup.js','tools-popup.js',...(options.settings?['options.js']:[])].map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n;\n'));
   const style=w.document.createElement('style');style.textContent=fs.readFileSync(path.join(root,'popup.css'),'utf8').replace(/@import[^;]+;/g,'');w.document.head.append(style);

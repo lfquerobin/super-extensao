@@ -28,7 +28,8 @@
           label?.firstElementChild?.firstChild?.textContent || label?.firstChild?.textContent ||
           target.getAttribute("aria-label");
         if (name?.trim() && !target.closest("[hidden]:not(section)")) {
-          entries.push({tab, section, title:name.trim(), target});
+          const keywords = target.id === "toolbarView" ? target.textContent : "";
+          entries.push({tab, section, title:name.trim(), target, keywords});
         }
       }
     }
