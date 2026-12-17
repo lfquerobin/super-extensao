@@ -838,12 +838,23 @@ test("the Vue 3 backup view exports compatible profiles and imports Git without 
 });
 
 
-test("Google Drive login handles denial and autosaves synthetic OAuth credentials", async () => {
+test("Google Drive settings delegate to the worker, handle denial and reload the saved credential", async () => {
  const original={...profile,type:"google-drive",password:"encryption-secret",refreshToken:"old-private-refresh"};
  const config={permissionsGranted:false,local:{"superSync:accounts":JSON.stringify({saved:original}),"superSync:oauthClients":{googleClientId:"test-client",googleClientSecret:"test-secret"}}};
  const ui=await boot(config);
  try {
   await ui.route("/options/saved");const drive=ui.component("OptionsGoogleDrive"),options=ui.component("AccountOptions");
+  const {authorizeDrive}=require("../sync/engine/authorize.cjs");
+  const {profileStore,normalize}=require("../sync/engine/profiles.cjs");
+  const send=ui.w.chrome.runtime.sendMessage;
+  ui.w.chrome.runtime.sendMessage=async message=>{
+    if (message.type!=="reconnectDrive") return send(message);
+    assert.deepEqual(Array.from(message.params),["saved"]);
+    const credentials=await authorizeDrive(ui.w.chrome,ui.w.fetch || fetch).catch(()=>null);
+    if (!credentials) return {error:"SyncGoogleLoginFailed"};
+    await profileStore(ui.w.chrome.storage.local).reconnectDrive("saved",normalize(original),credentials,ui.local["superSync:oauthClients"],{});
+    return {params:[]};
+  };
   await drive.authenticate();await tick();assert.ok(drive.authError);assert.equal(drive.authenticating,false);assert.equal(options.data.refreshToken,"old-private-refresh");
   config.permissionsGranted=true;
   Object.defineProperty(ui.w.crypto,"subtle",{value:require("node:crypto").webcrypto.subtle});
@@ -853,6 +864,8 @@ test("Google Drive login handles denial and autosaves synthetic OAuth credential
   assert.equal(drive.authError,"");assert.equal(drive.authenticating,false);assert.equal(requests.length,2);
   assert.equal(options.data.refreshToken,"new-private-refresh");assert.equal(options.data.username,"Synthetic Account");assert.equal(options.data.password,"encryption-secret");
   assert.equal(JSON.parse(ui.local["superSync:accounts"]).saved.refreshToken,"new-private-refresh");
+  options.data.refreshToken="stale-window";
+  options.data.label="Edited";
   await tick();const saved=JSON.parse(ui.local["superSync:accounts"]).saved;assert.equal(saved.refreshToken,"new-private-refresh");assert.equal(saved.password,"encryption-secret");assert.ok(!JSON.stringify(saved).includes("synthetic-access"));
   assert.deepEqual(ui.warnings,[]);
  } finally {ui.close();}
@@ -1091,3 +1104,89 @@ test("Drive login works from the profile card for stored errors in either langua
     assert.deepEqual(ui.warnings,[]);
   } finally {ui.close();}
 });
+
+test("starting Drive login in a popup transfers the draft once before OAuth and resumes in the new tab",async t=>{
+  const popup=await boot();
+  t.after(()=>popup.close());
+  await popup.route("/new");
+  const wizard=popup.component("NewAccount");
+  Object.assign(wizard,{label:"Work",currentStep:2});
+  let launch,draft;
+  popup.w.chrome.tabs.create=async options=>{launch=options;return {id:42};};
+  const start=wizard.advance();await tick();
+  assert.equal(launch.active,false);
+  const id=new URL(launch.url).searchParams.get("handoff");
+  popup.w.chrome.runtime.onMessage.emit({action:"sync:takeDraft",id},
+    {id:"test",frameId:0,url:launch.url,tab:{id:42}},value=>{draft=value;});
+  await start;
+  assert.equal(draft.authorize,true);
+  assert.equal(wizard.currentStep,2);
+  assert.equal(popup.local["superSync:accounts"],undefined);
+  let active=false;
+  const tab=await boot({local:{"superSync:oauthClients":{googleClientId:"test-client"}},
+    oauthFlow:({url})=>{
+      assert.equal(active,true);
+      return "https://test.chromiumapp.org/?code=code&state="+new URL(url).searchParams.get("state");
+    }});
+  t.after(()=>tab.close());
+  const {w}=tab;
+  w.document.getElementById("syncApp").dataset.handoff=id;
+  w.chrome.tabs.getCurrent=async()=>({id:42});
+  w.chrome.tabs.update=async(target,options)=>{active=target===42 && options.active;};
+  const send=w.chrome.runtime.sendMessage;
+  w.chrome.runtime.sendMessage=async msg=>msg.action==="sync:takeDraft" && msg.id===id?draft:send(msg);
+  Object.defineProperty(w.crypto,"subtle",{value:require("node:crypto").webcrypto.subtle});
+  w.fetch=async url=>Response.json(url.includes("oauth2.googleapis.com")?
+    {access_token:"access",refresh_token:"temporary"}:{user:{displayName:"Name"}});
+  await tab.route("/new");
+  const resumed=tab.component("NewAccount");
+  for(let i=0;i<20 && resumed.busy;i++) await tick();
+  assert.equal(resumed.currentStep,3);
+  assert.equal(resumed.refreshToken,"temporary");
+  assert.equal(resumed.label,"Work");
+  assert.equal(tab.local["superSync:accounts"],undefined);
+  assert.deepEqual(tab.warnings,[]);
+});
+
+for(const [code,button,notifyOnly] of [
+  ["SyncGitAuthorizationRequired","Atualizar credencial",false],
+  ["SyncGitAccessDenied","Revisar acesso",true],
+  ["SyncGitNotFound","Revisar acesso",false],
+]){
+  test("Git recovery targets the right field and retries only after persistence: "+code,async t=>{
+    const saved={...profile,errorCode:code,error:"Access failed",notifyOnly};
+    const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved,other:profile})}});
+    t.after(()=>ui.close());
+    const doc=ui.w.document;
+    const action=doc.querySelector(".sync-profile [data-action=retry]");
+    assert.equal(action.textContent,button);
+    action.click();await tick();
+    assert.equal(ui.app.$route.path,"/options/saved");
+    const field=doc.querySelector("[data-git-secret]");
+    assert.equal(field.type,"password");
+    assert.equal(doc.activeElement,code==="SyncGitNotFound"?doc.querySelector("[data-git-url]"):field);
+    const retry=Array.from(doc.querySelectorAll("button")).find(b=>b.textContent==="Tentar novamente");
+    assert.ok(retry);
+    let release;
+    const dispatch=ui.app.$store.dispatch.bind(ui.app.$store);
+    ui.app.$store.dispatch=async(type,value)=>{
+      if(type==="STORE_ACCOUNT") await new Promise(resolve=>{release=resolve;});
+      return dispatch(type,value);
+    };
+    field.value="new-token";
+    field.dispatchEvent(new ui.w.Event("input",{bubbles:true}));await tick();
+    assert.equal(retry.disabled,true);
+    release();await tick();
+    assert.equal(retry.disabled,false);
+    const profiles=JSON.parse(ui.local["superSync:accounts"]);
+    assert.equal(profiles.saved.password,"new-token");
+    assert.equal(profiles.other.password,profile.password);
+    retry.click();retry.click();await tick();
+    assert.equal(ui.app.$route.path,"/");
+    const calls=ui.calls.filter(msg=>["syncAccount","checkAccount"].includes(msg.type));
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].type,notifyOnly?"checkAccount":"syncAccount");
+    assert.deepEqual(Array.from(calls[0].params),["saved"]);
+    assert.deepEqual(ui.warnings,[]);
+  });
+}

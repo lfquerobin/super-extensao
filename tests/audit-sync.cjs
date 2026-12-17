@@ -43,7 +43,7 @@ test('Drive limita paginação sem fim a dez páginas',async()=>{
   await assert.rejects(f.client.read(name),{code:'SyncGoogleRequestFailed'});
   assert.equal(f.calls.length,11);
 });
-for(const [status,code] of [[400,'SyncGoogleAuthorizationRequired'],[401,'SyncGoogleAuthorizationRequired'],[403,'SyncGoogleAuthorizationRequired'],[429,'SyncGoogleRateLimited'],[500,'SyncGoogleRequestFailed'],[503,'SyncGoogleRequestFailed']]){
+for(const [status,code] of [[400,'SyncGoogleAuthorizationRequired'],[401,'SyncGoogleAuthorizationRequired'],[403,'SyncGoogleAccessDenied'],[429,'SyncGoogleRateLimited'],[500,'SyncGoogleRequestFailed'],[503,'SyncGoogleRequestFailed']]){
   test('Drive OAuth '+status+' restringe diagnóstico e interrompe a operação',async()=>{
     const f=fixture({auth:()=>new Response('fake-sensitive-body',{status})});
     await assert.rejects(f.client.read(name),e=>{
@@ -56,6 +56,13 @@ for(const [status,code] of [[400,'SyncGoogleAuthorizationRequired'],[401,'SyncGo
     assert.equal(f.calls.length,1);
   });
 }
+test('Drive distingue limite temporário de falta de permissão ao listar arquivos',async()=>{
+  for(const [headers,code] of [[{'Retry-After':'30'},'SyncGoogleRateLimited'],[{},'SyncGoogleAccessDenied']]){
+    const f=fixture({list:()=>new Response('fake-sensitive-body',{status:403,headers})});
+    await assert.rejects(f.client.read(name),{code,status:403,requestStage:'list'});
+    assert.deepEqual(f.calls.map(c=>c.method),['POST','GET']);
+  }
+});
 test('Drive recusa JSON interrompido sem expor o corpo',async()=>{
   const f=fixture({list:()=>new Response('{"fake-body":')});
   await assert.rejects(f.client.read(name),{code:'SyncInvalidResponse'});

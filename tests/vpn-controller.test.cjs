@@ -366,3 +366,13 @@ test('blank token responses preserve the previous VPN session and allow a later 
   await f.store.refresh(async current => ({...current, accessToken:'new', refreshToken:'next'}));
   assert.deepEqual(f.events, ['write']);
 });
+
+test("VPN snapshots localize rejected sessions without masking blocking warnings or permission errors", () => {
+  const {connectionView,requiresSignIn}=load("presentation");
+  const state={name:"off",data:{error:{httpStatus:401,Error:"private"}}};
+  assert.equal(connectionView(state,false,"private").state.error.message,"VpnSessionUnavailable");
+  assert.equal(connectionView(state,false,"VpnTrafficBlocked").state.error.message,"VpnTrafficBlocked");
+  assert.equal(requiresSignIn({httpStatus:403}),false);
+  assert.equal(requiresSignIn({httpStatus:503}),false);
+  assert.equal(requiresSignIn({Code:10013}),true);
+});

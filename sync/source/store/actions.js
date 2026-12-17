@@ -38,7 +38,14 @@ export const actionsDefinition={
   async STORE_ACCOUNT({state,dispatch},{id,data}) {
     assertSupportedProvider(state.accounts[id]?.data.type);
     assertSupportedProvider(data.type);
-    await profiles.patch(id,Object.fromEntries(Object.entries(data).filter(([key])=>settings.has(key))));
+    const patch=Object.fromEntries(Object.entries(data).filter(([key])=>settings.has(key)));
+    // Drive credentials are rotated atomically by the worker. A stale editor
+    // in another tab must never write the previous Google account back.
+    if (data.type==="google-drive") {
+      delete patch.refreshToken;
+      delete patch.username;
+    }
+    await profiles.patch(id,patch);
     await dispatch("LOAD_ACCOUNTS");
   },
   async DELETE_ACCOUNT({dispatch},id) {
@@ -61,6 +68,7 @@ export const actionsDefinition={
   },
   DOWNLOAD_LOGS:(_,anonymous)=>downloadSyncLogs({logger,version:chrome.runtime.getManifest().version,anonymous}),
   RECONNECT_DRIVE:(_,id)=>send("reconnectDrive",id),
+  CHECK_ACCOUNT:(_,id)=>send("checkAccount",id),
   TRIGGER_SYNC:(_,id)=>send("syncAccount",id),
   TRIGGER_SYNC_UP:(_,id)=>send("syncAccount",id,"overwrite"),
   TRIGGER_SYNC_DOWN:(_,id)=>send("syncAccount",id,"slave"),

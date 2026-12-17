@@ -262,7 +262,12 @@ export class HttpTransport<S extends HttpSession> {
     )
       throw new HttpError("VpnHttpSessionChanged");
     custom.forEach((value, name) => headers.set(name, value));
-    if (!headers.has("x-pm-uid") && !headers.has("authorization"))
+    // The single-use selector authorizes a login exchange. A rejected bearer
+    // from the previous session must not be attached to that request.
+    const fork = method === "GET" && /^auth\/sessions\/forks\/[^/]+$/.test(
+      url.pathname.slice(new URL(this.ports.baseUrl).pathname.length),
+    );
+    if (!fork && !headers.has("x-pm-uid") && !headers.has("authorization"))
       new Headers(this.ports.authorization(session)).forEach((value, name) =>
         headers.set(name, value),
       );

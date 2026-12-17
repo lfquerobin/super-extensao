@@ -449,6 +449,28 @@ export const uiMessages = {
       "O perfil mudou com uma operação pendente. Confira os dados antes de redefinir o cache.",
     en: "The profile changed while an operation was pending. Check your data before resetting the cache.",
   },
+  UiEditCredential: {"pt-BR":"Atualizar credencial",en:"Update credential"},
+  UiCheckGitAccess: {"pt-BR":"Revisar acesso",en:"Review access"},
+  SyncGitAuthorizationRequired: {
+    "pt-BR": "O servidor Git recusou a credencial. Confira o usuário e atualize a senha ou o token.",
+    en: "The Git server rejected the credential. Check your username and update your password or token.",
+  },
+  SyncGitAccessDenied: {
+    "pt-BR": "Acesso negado. Confira as permissões do token no repositório e na branch.",
+    en: "Access denied. Check the token’s permissions for this repository and branch.",
+  },
+  SyncGitNotFound: {
+    "pt-BR": "Repositório não encontrado. Confira o endereço e se a conta tem acesso.",
+    en: "Repository not found. Check the address and your account’s access.",
+  },
+  SyncGitRateLimited: {
+    "pt-BR": "O servidor Git limitou as requisições. Aguarde e tente novamente.",
+    en: "The Git server limited requests. Wait and try again.",
+  },
+  SyncGoogleAccessDenied: {
+    "pt-BR": "O Google Drive negou o acesso. Confira as permissões do arquivo e do aplicativo.",
+    en: "Google Drive denied access. Check the file and app permissions.",
+  },
   SyncGitRequestFailed: {
     "pt-BR": "Não foi possível concluir o acesso ao repositório Git. Confira a conexão e as credenciais do perfil e tente novamente.",
     en: "The Git repository could not be reached or updated. Check the connection and profile credentials and try again.",

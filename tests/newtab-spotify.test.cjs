@@ -10,10 +10,12 @@ function fixture(cache = new Map()) {
   const responses = [];
   let authorize, callbackState;
   const redirect = "https://test.chromiumapp.org/spotify";
+  const listeners = new Set();
+  const changed = changes => listeners.forEach(listener => listener(changes,"local"));
   const local = {
     async get(keys) { return Object.fromEntries(keys.map(key => [key, values[key]])); },
-    async set(data) { Object.assign(values, data); },
-    async remove(key) { delete values[key]; },
+    async set(data) { Object.assign(values, data); changed(data); },
+    async remove(key) { delete values[key]; changed({[key]:undefined}); },
   };
   const app = load(resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/spotify.ts"), {
     localStorage: {
@@ -21,7 +23,9 @@ function fixture(cache = new Map()) {
       setItem: (key, value) => cache.set(key, value),
       removeItem: key => cache.delete(key),
     },
-    chrome: { storage: { local }, identity: {
+    chrome: { storage: { local, onChanged: {
+      addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener),
+    } }, identity: {
       getRedirectURL: () => redirect,
       async launchWebAuthFlow({ url, interactive }) {
         assert.equal(interactive, true);
@@ -45,7 +49,7 @@ function fixture(cache = new Map()) {
     await app.connectSpotify();
     return (await app.readSpotifySettings()).session;
   }
-  return { app, id, token, connect, requests, responses, invalidateState: () => { callbackState = "invalid"; }, authorize: () => authorize };
+  return { app, id, token, connect, requests, responses, invalidateState: (invalid = true) => { callbackState = invalid ? "invalid" : undefined; }, authorize: () => authorize };
 }
 
 test("the player is off by default and signs in with a verified PKCE callback", async () => {
@@ -489,4 +493,91 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     dom.window.close();
     [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = previous;
   }
+});
+
+test("expired Spotify authorization can be renewed in the player without replaying a command", async t => {
+  const React = require("../newtab/node_modules/react");
+  const { createRoot } = require("../newtab/node_modules/react-dom/client");
+  const { act } = require("../newtab/node_modules/react-dom/test-utils");
+  const { JSDOM } = require("jsdom");
+  const fs = require("node:fs"), ts = require("typescript"), vm = require("node:vm");
+  const dom = new JSDOM("<main></main>", { pretendToBeVisual: true, url:"https://extension.test/" });
+  const previous = [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT];
+  [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = [dom.window, dom.window.document, true];
+  const root = createRoot(document.querySelector("main"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    dom.window.close();
+    [global.window, global.document, global.IS_REACT_ACT_ENVIRONMENT] = previous;
+  });
+  const f = fixture(), session = await f.connect();
+  await f.app.saveSpotifySetting({albumBackground:true});
+  const source = resolve(__dirname, "../newtab/src/plugins/widgets/bookmarkMap/SpotifyPlayer.tsx");
+  const code = ts.transpileModule(fs.readFileSync(source, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
+  });
+  const exports = {}, dependencies = {
+    react: React, "./spotify": f.app, "../../../locales/ui": { t: value => value },
+    "../../../ui": require("./newtab-ui-fixture.cjs"), "../../../views/shared": {Icon:()=>null},
+  };
+  vm.runInNewContext(code.outputText, {
+    exports, document, AbortController, localStorage:dom.window.localStorage,
+    setTimeout, clearTimeout, setInterval, clearInterval, require:id=>dependencies[id] || {},
+  });
+  function Player() {
+    const {settings} = exports.useSpotifySettings(true);
+    return settings && React.createElement(exports.SpotifyMiniPlayer, {
+      key:settings.session, settings, showPlayer:true, active:true, onArtwork(){},
+      openSettings(){assert.fail("recovery must open Spotify directly");},
+    });
+  }
+  const song = () => Response.json({item:{type:"track",name:"Test song",duration_ms:60000,
+    external_urls:{spotify:"https://open.spotify.com/track/test"}}});
+  const status = status => new Response(null,{status});
+  const button = name => [...document.querySelectorAll("button")].find(b=>b.textContent===name);
+  const mount = () => act(async()=>root.render(React.createElement(Player)));
+  const signIn = async () => {
+    await act(async()=>button("Sign in again").click());
+    // PKCE uses node:crypto's worker pool, outside the React microtask queue.
+    for (let i=0; i<100 && button("Working…"); i++)
+      await act(async()=>new Promise(resolve=>setTimeout(resolve,1)));
+  };
+  f.responses.push(song());
+  await mount();
+  f.responses.push(status(401),status(400));
+  await act(async()=>document.querySelector('[aria-label="Next track"]').click());
+  assert.match(document.body.textContent,/session has expired/);
+  await act(async()=>root.render(null));
+  await mount();
+  f.invalidateState();
+  await signIn();
+  assert.match(document.querySelector('[role=alert]').textContent,/Could not connect Spotify/);
+  const failed = await f.app.readSpotifySettings();
+  assert.equal(failed.connected,false);
+  assert.equal(failed.requiresLogin,true);
+  assert.equal(failed.session,session);
+  f.invalidateState(false);
+  f.responses.push(f.token("restored"),song());
+  await signIn();
+  const restored = await f.app.readSpotifySettings();
+  assert.equal(restored.connected,true);
+  assert.equal(restored.requiresLogin,false);
+  assert.equal(restored.albumBackground,true);
+  assert.equal(restored.clientId,f.id);
+  assert.notEqual(restored.session,session);
+  assert.equal(f.requests.filter(r=>r.url.endsWith("/next")).length,1);
+  assert.equal(f.requests.at(-1).method,"GET");
+  assert.equal(f.requests.at(-1).headers.Authorization,"Bearer restored");
+  assert.match(document.body.textContent,/Test song/);
+  await assert.rejects(f.app.connectSpotify(session),{kind:"auth"});
+  for (const [code,message,retry] of [[403,/denied access/,false],[503,/Could not update/,true],[429,/asked us to wait/,false]]) {
+    await act(async()=>root.render(null));
+    f.responses.push(status(code));
+    await mount();
+    assert.match(document.body.textContent,message);
+    assert.equal(!!button("Try again"),retry);
+    assert.equal(button("Sign in again"),undefined);
+    assert.equal((await f.app.readSpotifySettings()).connected,true);
+  }
+  assert.equal(f.responses.length,0);
 });

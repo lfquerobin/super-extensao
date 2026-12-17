@@ -560,3 +560,82 @@ test('IP widget validates address syntax before replacing cached data', async ()
   for (ip of ['0.0.0.0', '::1', '::ffff:192.0.2.1'])
     assert.equal((await api.getIpInfo(loader)).ip, ip);
 });
+
+test('GIPHY recovery checks the new key, preserves rejected edits and resumes without a second API request', async () => {
+  const ui = dom(), saved = [], keys = { giphy: 'old-key', unsplash: 'untouched' };
+  const f = fixture({ keys, mocks: {
+    '../../../hooks': { useObjectUrl: () => null },
+    '../../../views/shared/Backdrop': { __esModule: true, default: () => null },
+  }, fetch: async url => {
+    if (typeof url === 'string') return new Response(new Blob(['image'], { type: 'image/webp' }));
+    if (new URL(url.url).searchParams.get('api_key') !== 'verified') return new Response('private', { status: 401 });
+    return Response.json({ data: { url: 'https://giphy.com/gifs/one', images: { original: { webp: 'https://media.giphy.com/a.webp' } } } });
+  }});
+  const Giphy = f.load('plugins/backgrounds/giphy/Giphy.tsx').default;
+  const doc = ui.d.window.document, storage = f.storage['superNewtab:imageProviders'];
+  try {
+    await act(async () => {
+      ui.root.render(React.createElement(Giphy, {data: {tag: 'nature'}, setCache: gif => saved.push(gif), loader: {push(){}, pop(){}}}));
+      await tick();
+    });
+    assert.equal(doc.querySelector('button').textContent, 'Update credential');
+    await act(async () => doc.querySelector('button').click());
+    const key = doc.querySelector('input');
+    assert.equal(key.type, 'password'); assert.equal(key.value, '');
+    key.value = 'bad';
+    await act(async () => { Simulate.submit(doc.querySelector('form')); await tick(); });
+    assert.equal(storage.giphy, 'old-key');
+    assert.equal(f.storage['superNewtab:imageProviders'].giphy, 'old-key');
+    assert.equal(key.value, 'bad');
+    assert.doesNotMatch(doc.body.textContent, /private|old-key|bad/);
+    key.value = 'verified';
+    await act(async () => { Simulate.submit(doc.querySelector('form')); await tick(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 360)); });
+    assert.equal(f.storage['superNewtab:imageProviders'].giphy, 'verified');
+    assert.equal(f.storage['superNewtab:imageProviders'].unsplash, 'untouched');
+    assert.equal(f.calls.length, 4);
+    assert.equal(saved.length, 1);
+    assert.equal(doc.querySelector('[role=alert]'), null);
+  } finally { await ui.close(); }
+});
+
+test('image credential recovery separates missing keys, denied permission, rate limit and CDN failures', async () => {
+  const ui = dom(), f = fixture({keys: {giphy:'current'}, fetch: async url =>
+    typeof url === 'string' ? new Response('',{status:403}) : Response.json({data:{url:'https://giphy.com/one',images:{original:{webp:'https://media.giphy.com/img'}}}})});
+  const { ProviderStatus } = f.load('plugins/backgrounds/shared/ProviderAccess.tsx');
+  const { ProviderError } = f.load('plugins/backgrounds/shared/provider.ts');
+  const doc = ui.d.window.document;
+  let retries = 0;
+  const show = async error => act(async () => ui.root.render(React.createElement(ProviderStatus, {
+    provider:'unsplash', error, retry:()=>retries++, verify:async()=>assert.fail('unexpected key change'),
+  })));
+  try {
+    await show(new ProviderError('key'));
+    await act(async()=>doc.querySelector('button').click());
+    assert.match(doc.body.textContent,/Unsplash Access Key/);
+    await act(async()=>doc.querySelector('button[type=button]').click());
+    assert.equal(doc.querySelector('input'),null);
+    await show(new ProviderError('http',403));
+    assert.match(doc.body.textContent,/permissions/);
+    assert.equal(doc.querySelectorAll('button').length,2);
+    for (const error of [new ProviderError('http',429), new ProviderError('network'), new ProviderError('image')]) {
+      await show(error);
+      assert.equal(doc.querySelector('button').textContent,'Try again');
+      await act(async()=>doc.querySelector('button').click());
+    }
+    assert.equal(retries,3);
+    await assert.rejects(f.load('plugins/backgrounds/giphy/api.ts').getGif({tag:'test'}, {push(){},pop(){}}), e=>e.code==='image');
+    const quota = fixture({keys:{unsplash:'old'}, fetch:async()=>new Response('',{status:403,headers:{'X-Ratelimit-Remaining':'0'}})});
+    await assert.rejects(quota.load('plugins/backgrounds/unsplash/api.ts').fetchImages(photoConfig), e=>e.status===429);
+  } finally {await ui.close();}
+});
+
+test('background recovery never overwrites a newer key from another tab or commits a cancelled check', async () => {
+  const f = fixture({keys:{unsplash:'active'}});
+  const {saveProviderKey} = f.load('plugins/backgrounds/shared/provider.ts');
+  const op = new AbortController();
+  await assert.rejects(saveProviderKey('unsplash','late',{previous:'old',signal:op.signal}), e=>e.code==='changed');
+  op.abort();
+  await assert.rejects(saveProviderKey('unsplash','late',{previous:'active',signal:op.signal}), e=>e.code==='changed');
+  assert.equal(f.storage['superNewtab:imageProviders'].unsplash,'active');
+});

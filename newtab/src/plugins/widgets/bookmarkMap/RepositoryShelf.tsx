@@ -10,7 +10,7 @@ type Metadata = { name: string; favorite: boolean; restricted: boolean };
 type Item = Metadata & { repo: string; credential: boolean };
 type Props = {
   recent: string[]; busy: boolean; active?: string;
-  open(repo: string, token: string, resume?: string, temporary?: boolean): void;
+  open(repo: string, token: string, resume?: string, temporary?: boolean, revision?: string): void;
   forget(repo: string): void;
 };
 const key = (repo: string) => "bm.github." + repo + ":repository";
@@ -19,9 +19,31 @@ const area = browser.storage.local;
 const locks = (navigator as Navigator & {locks?: { request(name: string, action: () => Promise<void>): Promise<void> }}).locks;
 const itemKey = /^bm\.github\.([\w-]+\/[\w.-]+):repository$/;
 const isRecord = (m: Metadata) => m && typeof m.name === "string" && typeof m.favorite === "boolean" && typeof m.restricted === "boolean";
-export function accessChanged(repo: string, changes: Record<string, {newValue?: unknown}>) {
+// A delayed storage event for our own verified replacement must not close the
+// reopened book. Other tabs' replacements and removals still invalidate it.
+function tokenRevision(value?: {iv?: number[]}) {
+  const iv = value?.iv;
+  return Array.isArray(iv) ? iv.join(".") : undefined;
+}
+export function accessChanged(repo: string, changes: Record<string, {newValue?: unknown}>, revision?: string) {
   const record = changes[key(repo)];
-  return vault(repo) in changes || (!!record && record.newValue === undefined);
+  const changed = changes[vault(repo)];
+  return (!!record && record.newValue === undefined) || (!!changed &&
+    (!revision || tokenRevision(changed.newValue as {iv?: number[]}) !== revision));
+}
+
+export async function replaceCredential(repo: string, token: string, previous: string | undefined,
+  signal: AbortSignal, onWrite: (revision: string) => void) {
+  const sealed = await sealToken(repo,token);
+  const write = async () => {
+    const data = await area.get([key(repo),vault(repo)]);
+    const record = data[key(repo)];
+    if (signal.aborted || !isRecord(record) || tokenRevision(data[vault(repo)]) !== previous) throw Error();
+    onWrite(tokenRevision(sealed)!);
+    await area.set({[key(repo)]:{...record,restricted:true},[vault(repo)]:sealed});
+  };
+  if (locks) await locks.request(key(repo),write);
+  else await write();
 }
 async function records(): Promise<Item[]> {
   const storage = area as typeof area & {getKeys?(): Promise<string[]>};
@@ -136,7 +158,7 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
         const metadata = data[key(item.repo)], sealed = data[vault(item.repo)];
         if (!isRecord(metadata) || ((item.credential || metadata.restricted) && !sealed)) throw Error();
         const secret = sealed ? await openToken(item.repo,sealed) : "";
-        if (alive.current && unlocking.current === item.repo) open(item.repo,secret,resume);
+        if (alive.current && unlocking.current === item.repo) open(item.repo,secret,resume,false,tokenRevision(sealed));
       } finally { unlocking.current = undefined; }
     },t("Could not unlock this credential. Edit the token to replace it."));
   }

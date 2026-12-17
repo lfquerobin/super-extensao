@@ -43,7 +43,7 @@ import {
 	type MachineState,
 	type ConnectionPhase,
 } from "../engine/state";
-import { connectionView } from "../engine/presentation";
+import { connectionView, requiresSignIn } from "../engine/presentation";
 import {
 	proxyHost,
 	proxyPort,
@@ -103,7 +103,7 @@ function present(
 			: state.data.error
 	) as ApiError | Error | ErrorDump | undefined;
 	const server = state.data.server;
-	notifyStateChange(phase, { server, error });
+	notifyStateChange(phase, { server, error: requiresSignIn(error) ? {message: "VpnSessionUnavailable"} : error });
 	const revision = connectionLifecycle.capture();
 	if (phase !== "connected" && !state.data.blocked)
 		void networkGuard

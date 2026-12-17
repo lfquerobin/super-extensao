@@ -1,3 +1,4 @@
+export declare function requiresSignIn(reason: unknown): boolean;
 /** Public worker snapshot. No tokens, proxy credentials or internal endpoint. */
 export declare function connectionView(current: {
     name?: string;

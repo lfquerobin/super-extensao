@@ -1,3 +1,5 @@
+import {requiresSignIn} from "../engine/presentation";
+import {asyncStateMarkup} from "../../ui/async-state.js";
 import {createAutoSave} from "../../ui/autosave.js";
 import {normalizeBookmarkDomain} from "./bookmarks";
 import {confirmAction, cancelConfirmation} from "../../ui/confirmation.js";
@@ -31,6 +33,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     offline: window.navigator.onLine === false,
     incognitoAllowed: undefined,
     networkBlocked: false,
+    needsLogin: false,
     connectionUncertain: false,
     serversLoading: false,
     serversError: "",
@@ -63,12 +66,24 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   let bookmarkImporter;
   const t = (key) => messages[key]?.[model.locale] || messages[key]?.en || key;
   const activeRoute = bindActiveRoute(root, browser, t);
+  const disabledAction = action => {
+    if (model.busy || (model.serversLoading && action === "refresh")) return true;
+    if (["fastest", "random", "connect", "recent"].includes(action))
+      return model.needsLogin || model.serversLoading || model.serversError;
+    return model.needsLogin && ["retry-fastest", "retry-connection"].includes(action);
+  };
   const button = (label, action, extra = "", kind = "") =>
-    `<ui-button type="button" class="vpn-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${model.busy || (model.serversLoading && action === "refresh") || ((model.serversLoading || model.serversError) && ["fastest", "random", "connect", "recent"].includes(action)) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
-  const errorText = (error) =>
-    messages[error?.message]
+    `<ui-button type="button" class="vpn-button ${kind} ${kind === "vpn-primary" ? "ui-button-primary" : kind === "vpn-danger" ? "ui-button-danger" : ""}" data-action="${action}" ${disabledAction(action) ? "disabled" : ""} ${extra}>${e(label)}</ui-button>`;
+  const presentError = (error) => {
+    if (requiresSignIn(error)) {
+      model.needsLogin = true;
+      return "";
+    }
+    if (error?.httpStatus === 403) return t("accessDenied");
+    return messages[error?.message]
       ? t(error.message)
       : error?.Error || error?.message || t("requestFailed");
+  };
   const uncertainError = (error) =>
     /^Vpn(Storage|Worker|OperationPending)/.test(error?.message || "");
   const blockedError = (error) =>
@@ -206,8 +221,11 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
         : null;
     const freeOpen = Boolean(root.querySelector("[data-free]")?.open);
     root.lang = model.locale;
+    const recovery = model.snapshot.signedIn && model.needsLogin ? asyncStateMarkup({
+      kind: "error", text: t("sessionRejected"), retry: t("signInAgain"), action: "login", disabled: model.busy,
+    }) : "";
     root.innerHTML = renderUi(
-      `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t("loginHelp"))}</p>${button(t("login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card"><p>${e(t("blockedHelp"))}</p><ui-button as="a" class="vpn-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</ui-button>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
+      `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${recovery}${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t(model.needsLogin ? "sessionRejected" : "loginHelp"))}</p>${button(t(model.needsLogin ? "signInAgain" : "login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card"><p>${e(t("blockedHelp"))}</p><ui-button as="a" class="vpn-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</ui-button>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
     );
     activeRoute.sync(model.page === "connection" && model.snapshot.signedIn && !model.offline &&
       !model.networkBlocked && status() === "connected" ? model.state : undefined);
@@ -288,7 +306,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     const check = () =>
       engine.checkConnection(attemptTime).catch((error) => {
         model.connectionUncertain ||= uncertainError(error);
-        model.error = errorText(error);
+        model.error = presentError(error);
         render();
       });
     connectionTimer = setInterval(check, 3000);
@@ -316,7 +334,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
             model.connectionUncertain = uncertainError(partial.state.error);
             model.networkBlocked = blockedError(partial.state.error);
             model.error = partial.state.error
-              ? errorText(partial.state.error)
+              ? presentError(partial.state.error)
               : "";
           }
           if (!model.dirty) restoreRules();
@@ -331,19 +349,20 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
         if (!snapshot.signedIn) model.featureEdits.clear();
         model.snapshot = snapshot;
         if (stateRevision === revision) {
+          model.needsLogin = false;
           model.state = snapshot.state || { state: "disconnected" };
           model.connectionUncertain = uncertainError(snapshot.state?.error);
           model.networkBlocked = blockedError(snapshot.state?.error);
           model.error = snapshot.state?.error
-            ? errorText(snapshot.state.error)
+            ? presentError(snapshot.state.error)
             : "";
         }
         if (!model.dirty) restoreRules();
         if (model.state.state === "connecting") startChecking();
       } catch (error) {
         model.connectionUncertain ||= uncertainError(error);
-        if (model.snapshot.signedIn) model.serversError = errorText(error);
-        else model.error = errorText(error);
+        if (model.snapshot.signedIn) model.serversError = presentError(error);
+        else model.error = presentError(error);
       } finally {
         model.serversLoading = false;
         model.loading = false;
@@ -367,7 +386,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     } catch (error) {
       model.connectionUncertain ||= uncertainError(error);
       model.networkBlocked ||= blockedError(error);
-      model.error = errorText(error);
+      model.error = presentError(error);
     } finally {
       model.busy = false;
       render();
@@ -464,6 +483,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
         await engine.signOut();
         if (disposed) return;
         model.featureEdits.clear();
+        model.needsLogin = false;
         model.snapshot = {signedIn: false}; resetImporter(); model.state = {state: "disconnected"}; model.dirty = false; stopChecking();
       });
       return;
@@ -559,6 +579,13 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   };
   const unsubscribe = engine.subscribe((type, data) => {
     if (disposed) return;
+    if (type === "loginComplete" && model.needsLogin) {
+      // Refresh only the account and server list. Connection actions remain explicit.
+      const reload = () => { if (!disposed && model.needsLogin) void refresh(true); };
+      if (loadingPromise) void loadingPromise.then(reload);
+      else reload();
+      return;
+    }
     if (type === "servers" && Array.isArray(data)) {
       model.snapshot.servers = data;
       render();
@@ -574,7 +601,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       model.state = { state: data.state, server: data.server };
       model.connectionUncertain = uncertainError(data.error);
       model.networkBlocked = blockedError(data.error);
-      model.error = data.error ? errorText(data.error) : "";
+      model.error = data.error ? presentError(data.error) : "";
       if (data.state === "connecting") startChecking();
       else stopChecking();
       if (data.state === "logged-out") {
@@ -652,7 +679,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       model.networkBlocked = blockedError(connection.state?.error);
       model.connectionUncertain = uncertainError(connection.state?.error);
       if (connection.state?.error)
-        model.error = errorText(connection.state.error);
+        model.error = presentError(connection.state.error);
     } else if (stateRevision !== initialRevision) {
       model.snapshot.signedIn = model.state.state !== "logged-out";
       model.loading = false;

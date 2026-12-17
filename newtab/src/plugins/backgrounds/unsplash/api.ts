@@ -43,8 +43,8 @@ function photo(source: Source): Image {
   };
 }
 
-export async function fetchImages(filter: Filters): Promise<Image[]> {
-  const key = await readProviderKey("unsplash");
+export async function fetchImages(filter: Filters, credential?: string): Promise<Image[]> {
+  const key = credential ?? await readProviderKey("unsplash");
   const headers = new Headers();
   headers.set("Authorization", "Client-ID " + key);
   const result = await request(criteria(filter), json, { headers, cache: "no-cache", redirect: "error" });

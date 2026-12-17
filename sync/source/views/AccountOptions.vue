@@ -26,7 +26,11 @@
         <SyncIcon aria-hidden="true">{{section.icon}}</SyncIcon> {{t(section.title)}}
       </SyncCardTitle>
       <SyncCardBody>
-        <component v-if="section.id==='server'" :is="data.type==='git'?'OptionsGit':'OptionsGoogleDrive'" :profile="data" />
+        <template v-if="section.id==='server'">
+          <OptionsGit v-if="data.type==='git'" :profile="data" :review="$route.query.access==='git'"
+            :can-retry="canRetry" @retry="retryGit"/>
+          <OptionsGoogleDrive v-else :profile="data" :disabled="saving || !saved || !!saveError" @refresh="reloadProfile" />
+        </template>
         <template v-if="section.id==='folder'">
           <template v-if="!settings">
             <OptionSyncFolder :value="data.localRoot" @input="data.localRoot=$event" />
@@ -114,6 +118,7 @@ export default {
       saveError: "",
       saving: false,
       deleted: false,
+      retrying: false,
     };
   },
   computed: {
@@ -130,6 +135,11 @@ export default {
     loading() {
       const account = this.$store.state.accounts[this.id];
       return Object.keys(account?.data ?? {}).length === 0;
+    },
+    canRetry() {
+      const profile=this.$store.state.accounts[this.id]?.data;
+      return this.saved && !this.saving && !this.saveError && !this.invalid && !this.retrying && !!profile &&
+        !profile.scheduled && profile.syncing!==true && !Number.isFinite(profile.syncing);
     },
     saved() {
       return this.savedData === JSON.stringify(this.data);
@@ -189,6 +199,19 @@ export default {
     return this.deleted || this.saved || (!this.autoSave.error && !this.error);
   },
   methods: {
+    async retryGit() {
+      if (!this.canRetry || this.data.type!=="git") return;
+      this.retrying=true;
+      this.actionError="";
+      try {
+        // A credential edit can involve multiple keystrokes. Retry only on
+        // request after the final write, never replay a one-time override.
+        const id=this.id;
+        await this.$store.dispatch(this.data.notifyOnly?"CHECK_ACCOUNT":"TRIGGER_SYNC",id);
+        if (this.id===id) await this.$router.push("/");
+      } catch {this.actionError=this.t("SyncActionFailed");}
+      finally {this.retrying=false;}
+    },
     async reloadProfile() {
       try {
         await this.$store.dispatch("LOAD_ACCOUNTS");

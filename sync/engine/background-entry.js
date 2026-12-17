@@ -7,7 +7,7 @@ import { synchronize, profileScope, supportsOwnEngine } from "./runner.cjs";
 import { createGitClient } from "./git";
 import { fingerprint } from "./crypto.cjs";
 import { isSupportedProvider } from "../providers.cjs";
-import { authorizeDrive } from "./authorize.cjs";
+import { authorizeDrive, isDriveAuthError } from "./authorize.cjs";
 
 const {controller,accounts:Account,profiles}=service();
 const reconnecting = new Set();
@@ -271,6 +271,7 @@ async function execute(id, strategy, abort, dryRun = false) {
           "SyncGoogleRequestFailed",
           "SyncGoogleNetworkFailed",
           "SyncGitRequestFailed",
+          "SyncGitRateLimited",
           "SyncGitRevisionChanged",
           "SyncGoogleRateLimited",
           "SyncRequestTimedOut",
@@ -321,9 +322,10 @@ controller.reconnectDrive = async id => {
     }
     const newScope = await fingerprint(profileScope({...profile,refreshToken:credentials.refresh_token},oauth));
     if (!(await unlocked())) throw Error("SyncProfilesLocked");
-    await profiles.reconnectDrive(id,profile,credentials,oauth,oldScope,newScope,fileId);
-    // Only resume a known destination. Never replay a one-time overwrite.
-    retry = fileId && profile.error && !state.journal;
+    const authFailure = isDriveAuthError(profile,uiMessages);
+    await profiles.reconnectDrive(id,profile,credentials,oauth,{oldScope,newScope,fileId,authFailure});
+    // A sign-in from settings must not clear or replay an unrelated failure.
+    retry = fileId && authFailure && !state.journal;
     checkOnly = profile.notifyOnly;
   } finally {
     reconnecting.delete(id);

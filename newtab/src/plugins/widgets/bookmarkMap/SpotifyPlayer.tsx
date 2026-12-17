@@ -53,7 +53,10 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
     setBusy(true);
     setMessage("");
     try { await action(); }
-    catch { setMessage(failure); }
+    catch (error) {
+      setMessage(error instanceof SpotifyError && (error.kind === "rate" || error.kind === "quota")
+        ? "Spotify asked us to wait before trying again." : failure);
+    }
     finally { setBusy(false); }
   }
   // saveSpotifySetting serializes writes under the same lock in every tab.
@@ -120,7 +123,7 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
           void run(connectSpotify, "Could not connect Spotify. Check the Client ID, redirect URI and account access.");
         }
       }}>
-      {t(settings?.connected && !changed ? "Disconnect Spotify" : "Connect Spotify")}
+      {t(settings?.connected && !changed ? "Disconnect Spotify" : settings?.requiresLogin && !changed ? "Sign in again" : "Connect Spotify")}
     </UiButton>
     {message && <p role="alert">{t(message)}</p>}
     {saveFailed && <UiAsyncState kind="error" text={t("Could not save the Spotify setting.")} retry={t("Try again")} onRetry={() => void save({})} />}
@@ -132,14 +135,43 @@ const formatTime = (time: number) => {
   const seconds = Math.floor(time / 1000);
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 };
-function errorMessage(error: unknown) {
-  if (error instanceof SpotifyError) {
-    if (error.kind === "auth") return "Reconnect Spotify in the map settings.";
-    if (error.kind === "rate" || error.kind === "quota") return "Spotify asked us to wait before trying again.";
-    if (error.kind === "permission") return "Playback controls require an authorized Spotify Premium account.";
-    if (error.kind === "device") return "Start playing a song on a Spotify device.";
-  }
+type PlaybackFailure = SpotifyError["kind"] | "controls";
+function errorMessage(kind: PlaybackFailure) {
+  if (kind === "rate" || kind === "quota") return "Spotify asked us to wait before trying again.";
+  if (kind === "permission") return "Spotify denied access to playback. Check your account permissions.";
+  if (kind === "controls") return "Playback controls require an authorized Spotify Premium account.";
+  if (kind === "device") return "Start playing a song on a Spotify device.";
   return "Could not update Spotify playback.";
+}
+
+function SpotifySignIn({ settings, expired, openSettings }: {
+  settings: SpotifySettings; expired: boolean; openSettings(): void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const configured = validSpotifyClient(settings.clientId) && Boolean(spotifyRedirect());
+  async function signIn() {
+    if (busy) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      // The settings watcher remounts the player for the new session. Only
+      // playback status is requested, never the previous player command.
+      await connectSpotify(settings.session);
+    } catch (error) {
+      setFailure(error instanceof SpotifyError && (error.kind === "rate" || error.kind === "quota")
+        ? errorMessage(error.kind) : "Could not connect Spotify. Check the Client ID, redirect URI and account access.");
+    } finally { setBusy(false); }
+  }
+  return <>
+    {failure ? <p role="alert">{t(failure)}</p>
+      : expired && <p role="status">{t("Your Spotify session has expired.")}</p>}
+    <UiButton className="ui-button-secondary ui-button-compact" disabled={busy} aria-busy={busy}
+      onClick={configured ? signIn : openSettings}>
+      {t(busy ? "Working…" : expired && configured ? "Sign in again" : "Connect Spotify")}
+    </UiButton>
+    {failure && configured && <UiButton className="ui-button-compact" onClick={openSettings}>{t("Bookmark map settings")}</UiButton>}
+  </>;
 }
 
 type AlbumArtwork = { src: string; title: string };
@@ -328,7 +360,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   useEffect(() => {
     if (!active || !showPlayer) setViewer(undefined);
   }, [active, showPlayer]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PlaybackFailure>();
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
   const command = useRef<(value: SpotifyCommand) => void>();
@@ -352,7 +384,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   useEffect(() => {
     if (!settings.connected || !listening) {
       setTrack(undefined);
-      setError("");
+      setError(undefined);
       return;
     }
     if (!active) return;
@@ -367,10 +399,13 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
     const schedule = (delay: number, force = false) => {
       if (document.visibilityState !== "hidden") timer = setTimeout(() => poll(force), Math.min(delay, 2147483647));
     };
-    const failed = (reason: unknown, signal: AbortSignal, retryPoll = true) => {
+    const failed = (reason: unknown, signal: AbortSignal, control = false) => {
       if (signal.aborted) return;
-      setError(errorMessage(reason));
+      const kind = reason instanceof SpotifyError ? reason.kind : "network";
+      setError(control && kind === "permission" ? "controls" : kind);
       if (reason instanceof SpotifyError) {
+        // Playback status may still be readable when controls are forbidden.
+        if (control && kind === "permission") { schedule(15000); return; }
         if (reason.kind === "auth" || reason.kind === "permission") {
           setTrack(undefined);
           void savePreview(settings, null, Date.now(), false);
@@ -378,7 +413,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
         }
         if (reason.kind === "rate" || reason.kind === "quota") { schedule(Math.max(reason.retryAt - Date.now(), 1000)); return; }
       }
-      if (retryPoll) schedule(15000);
+      schedule(15000);
     };
     const poll = async (force = false) => {
       if (running || document.visibilityState === "hidden") return;
@@ -390,7 +425,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
         if (signal.aborted) return;
         setTrack(playback);
         setNow(Date.now());
-        setError("");
+        setError(undefined);
         schedule(playback?.playing ? 10000 : 15000);
       } catch (reason) { failed(reason, signal); }
       finally { if (running === controller) running = undefined; }
@@ -407,7 +442,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
       setBusy(true);
       void spotifyCommand(value, signal, settings.session).then(() => {
         if (!signal.aborted) {
-          setError("");
+          setError(undefined);
           if (value === "pause" || value === "play") {
             const time = Date.now();
             setTrack(previous => previous && {
@@ -421,7 +456,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
           }
           schedule(550, true);
         }
-      }, reason => failed(reason, signal)).finally(() => {
+      }, reason => failed(reason, signal, true)).finally(() => {
         if (running === controller) running = undefined;
         if (!signal.aborted) {
           commandPending = false;
@@ -463,8 +498,8 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   return <>
     {showPlayer && <UiCard as="section" className="bm-spotify" aria-label="Spotify">
       {!track && <header className="bm-spotify-brand">Spotify</header>}
-      {!settings.connected ? <UiButton className="ui-button-secondary ui-button-compact"
-        onClick={openSettings}>{t("Connect Spotify")}</UiButton> : <>
+      {!settings.connected || error === "auth" ? <SpotifySignIn settings={settings}
+        expired={settings.requiresLogin || error === "auth"} openSettings={openSettings} /> : <>
         {track ? <>
           <div className="bm-spotify-track">
             {openArtwork ? <button type="button" className="bm-spotify-cover" onClick={openArtwork}
@@ -497,9 +532,11 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
             <span aria-hidden="true">{formatTime(track.duration)}</span>
           </div>
         </> : !error && <p role="status">{t(track === undefined ? "Loading Spotify playback…" : "Start playing a song on a Spotify device.")}</p>}
-        {error && <p role="status">{t(error)}{" "}
-          {error.startsWith("Reconnect") ? <UiButton className="ui-button-compact" onClick={openSettings}>{t("Bookmark map settings")}</UiButton>
-            : <UiButton className="ui-button-compact" onClick={() => retry.current?.()}>{t("Try again")}</UiButton>}
+        {error && <p role="status">{t(errorMessage(error))}{" "}
+          {(error === "permission" || error === "controls") &&
+            <UiButton className="ui-button-compact" onClick={openSettings}>{t("Bookmark map settings")}</UiButton>}
+          {(error === "network" || error === "device") &&
+            <UiButton className="ui-button-compact" onClick={() => retry.current?.()}>{t("Try again")}</UiButton>}
         </p>}
       </>}
     </UiCard>}

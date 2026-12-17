@@ -53,4 +53,10 @@ async function authorizeDrive(api = chrome, request = globalThis.fetch.bind(glob
   }
   return {username,refresh_token:tokens.refresh_token};
 }
-module.exports = {authorizeDrive};
+// Older records only contain the translated text, stage and HTTP status.
+function isDriveAuthError({error,errorCode},messages) {
+  if (!error) return false;
+  if (errorCode) return errorCode==="SyncGoogleAuthorizationRequired";
+  return Object.values(messages.SyncGoogleAuthorizationRequired).some(text=>String(error).startsWith(text));
+}
+module.exports = {authorizeDrive,isDriveAuthError};

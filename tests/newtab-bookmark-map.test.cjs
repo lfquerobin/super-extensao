@@ -206,7 +206,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const requests = [];
   const cached = new Map();
   let offline = false;
-  let pendingTree;
+  let pendingTree, githubFailure;
   function load(name) {
     const file = path.join(source, name);
     if (modules.has(file)) return modules.get(file);
@@ -224,6 +224,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       fetch: async (url, options) => {
         requests.push({ url, options });
         if (offline) throw Error("offline");
+        if (githubFailure) return new Response("sensitive response", githubFailure);
         if (pendingTree && url.includes("/trees/")) await pendingTree;
         return url.includes("/trees/") ? Response.json({ tree: ["10.md", "2.md", "a.txt"].map((path, i) =>
           ({ path: "Arc/" + path, type: "blob", sha: String(i).repeat(40) })) }) :
@@ -393,6 +394,54 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(!JSON.stringify(w.localStorage).includes("dummy-test-only"));
     await act(async () => query(".gh-star").click());
     assert.equal(values["bm.github.user/saved:repository"].favorite,true);
+    const savedKey = "githubVault:user/saved";
+    const expired = values[savedKey];
+    const submitToken = async value => {
+      query(".gh-credential input").value = value;
+      await act(async () => Simulate.submit(query(".gh-credential")));
+      await act(settle);
+    };
+    githubFailure = {status:401};
+    await act(async () => {query(".gh-open").click(); await settle();});
+    assert.equal(query(".gh-error button").textContent,"Update credential");
+    assert.doesNotMatch(query(".gh-error").textContent,/sensitive response/);
+    await act(async () => query(".gh-error button").click());
+    assert.equal(query(".gh-credential input").value,"");
+    await submitToken("invalid-token");
+    assert.equal(values[savedKey],expired);
+    assert.match(query(".gh-shelf [role=alert]").textContent,/rejected/);
+    await act(async () => query(".gh-credential button").click());
+    assert.equal(values[savedKey],expired);
+    githubFailure = {status:403,headers:{"X-RateLimit-Remaining":"0"}};
+    await act(async () => {query(".gh-open").click(); await settle();});
+    assert.equal(query(".gh-error button").textContent,"Try again");
+    assert.match(query(".gh-error").textContent,/request limit/);
+    githubFailure = {status:403};
+    await act(async () => query(".gh-error button").click());
+    assert.match(query(".gh-error").textContent,/permissions/);
+    await act(async () => query(".gh-error button").click());
+    githubFailure = undefined;
+    await submitToken("renewed-test-only");
+    assert.equal(query(".gh-library")?.textContent,undefined);
+    assert.notEqual(values[savedKey],expired);
+    assert.equal(values["bm.github.user/saved:repository"].favorite,true);
+    assert.equal(requests.at(-1).options.headers.Authorization,"Bearer renewed-test-only");
+    const renewed = values[savedKey];
+    await act(async () => storage.onChanged.fire({[savedKey]:{newValue:renewed}}, "local"));
+    const arc = query('[data-bookmark-id="repo/Arc"]');
+    if (arc.getAttribute("aria-expanded") !== "true") await act(async () => arc.click());
+    githubFailure = {status:401};
+    await act(async () => query(".bm-link").click());
+    assert.equal(query(".gh-reader .gh-error button").textContent,"Update credential");
+    await act(async () => query(".gh-error button").click());
+    githubFailure = undefined;
+    await submitToken("reader-test-only");
+    assert.equal(query(".gh-reader strong").lastChild.textContent,"2.md");
+    assert.equal(requests.at(-1).options.headers.Authorization,"Bearer reader-test-only");
+    assert.ok(!/reader-test-only|renewed-test-only/.test(JSON.stringify([values,w.localStorage])));
+    await backToMap();
+    await act(async () => storage.local.set({[savedKey]:expired}));
+    await openLibrary();
     await act(async () => query(".gh-library").dispatchEvent(new w.Event("cancel",{cancelable:true})));
     await openLibrary();
     await act(async () => {query(".gh-open").click(); await settle();});

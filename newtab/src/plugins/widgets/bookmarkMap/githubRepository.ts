@@ -63,6 +63,11 @@ async function remember(cache: Cache, url: string, response: Response, signal: A
   await Promise.all(keys.slice(0, Math.max(0, keys.length - 96)).map(key => cache.delete(key)));
 }
 
+type Failure = "auth" | "forbidden" | "missing" | "rate" | "network";
+export class GitHubError extends Error {
+  constructor(public kind: Failure) { super(kind); }
+}
+
 export async function github(repo: string, token: string, sha: string, signal: AbortSignal) {
   if (!repository(repo) || (sha && !/^[a-f0-9]{40}$/i.test(sha))) throw Error();
   const url = "https://api.github.com/repos/" + repo + "/git/" +
@@ -88,7 +93,15 @@ export async function github(repo: string, token: string, sha: string, signal: A
     throw error;
   }
   if (response.status === 304 && saved) return { response: saved, offline: false };
-  if (!response.ok) throw Error(String(response.status));
+  if (!response.ok) {
+    if (response.status === 401) throw new GitHubError("auth");
+    if (response.status === 429 || (response.status === 403 &&
+      (response.headers.get("X-RateLimit-Remaining") === "0" || response.headers.has("Retry-After"))))
+      throw new GitHubError("rate");
+    if (response.status === 403) throw new GitHubError("forbidden");
+    if (response.status === 404) throw new GitHubError("missing");
+    throw new GitHubError("network");
+  }
   if (cache && !signal.aborted) {
     // The caller still receives the original response, including any parse error.
     const data = sha ? undefined : await response.clone().json().catch(() => undefined);

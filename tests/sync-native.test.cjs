@@ -212,7 +212,7 @@ test("Drive token rotation preserves the checkpoint and other profiles in a sing
   let writes=0;
   const store=profileStore({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).map(k=>[k,state[k]]))),
     set:async patch=>{writes++;Object.assign(state,patch);}});
-  const renew=()=>store.reconnectDrive("a",normalize(saved),credentials,oauth,"oldScope","newScope","known");
+  const renew=()=>store.reconnectDrive("a",normalize(saved),credentials,oauth,{oldScope:"oldScope",newScope:"newScope",fileId:"known",authFailure:true});
   state["superSync:accountsLocked"]="locked";
   await assert.rejects(renew(),/SyncProfilesLocked/);delete state["superSync:accountsLocked"];
   state["superSync:accounts"]=JSON.stringify({...initial,a:{...saved,refreshToken:"changed"}});

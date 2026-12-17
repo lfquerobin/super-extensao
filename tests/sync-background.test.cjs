@@ -47,7 +47,7 @@ function boot(config = {}) {
     async onchange() {}
   }
   const dependencies = {
-    './authorize.cjs':{authorizeDrive:config.authorize},
+    './authorize.cjs':{...require('../sync/engine/authorize.cjs'),authorizeDrive:config.authorize},
     './controller.cjs':{service:()=>({controller:new Controller(),profiles:{reconnectDrive:config.reconnect},accounts:{get:async id=>accounts[id],getAllAccounts:async()=>Object.values(accounts)}})},
     './logger.cjs':{logger:{log(value){calls.push(['log',value]);}}},
     './tabs.cjs':{createTabResource:()=>({})},
@@ -248,6 +248,7 @@ test("Drive reconnect waits for login, prevents duplicate prompts and retries on
   });
   f.store["superSync:engine[a]"]={fileId:"remote"};
   f.accounts.a.data.error="Google";
+  f.accounts.a.data.errorCode="SyncGoogleAuthorizationRequired";
   const login=f.controller.reconnectDrive("a");
   await opened;
   await assert.rejects(f.controller.reconnectDrive("a"),/SyncProfileBusy/);
@@ -267,4 +268,20 @@ test("Drive sign-in cancellation does not write, retry or expose provider errors
   assert.equal(f.calls.some(([name])=>name==="own"),false);
   f.accounts.a.data.type="git";
   await assert.rejects(f.controller.reconnectDrive("a"),/SyncProfileChanged/);
+});
+test("Drive sign-in from profile settings does not clear or retry unrelated failures",async()=>{
+  let renewed=false;
+  const f=boot({
+    authorize:async()=>({username:"Test",refresh_token:"new"}),
+    reconnect:async(id,previous,credentials,config,checkpoint)=>{
+      assert.equal(checkpoint.authFailure,false);
+      renewed=true;
+    },
+  });
+  f.accounts.a.data.error="Conflict";
+  f.accounts.a.data.errorCode="SyncConflict";
+  f.store["superSync:engine[a]"]={fileId:"remote"};
+  await f.controller.reconnectDrive("a");
+  assert.equal(renewed,true);
+  assert.equal(f.calls.some(([name])=>name==="own"),false);
 });

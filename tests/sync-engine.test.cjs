@@ -99,7 +99,7 @@ test('canceling while waiting for the next Drive read stops verification', async
   assert.equal(listings, 1);
 });
 test('authorization and rate failures never expose response bodies or credentials', async () => {
-  for (const [status, code] of [[400, 'SyncGoogleAuthorizationRequired'], [401, 'SyncGoogleAuthorizationRequired'], [429, 'SyncGoogleRateLimited'], [500, 'SyncGoogleRequestFailed']]) {
+  for (const [status, code] of [[400, 'SyncGoogleAuthorizationRequired'], [401, 'SyncGoogleAuthorizationRequired'], [403, 'SyncGoogleAccessDenied'], [429, 'SyncGoogleRateLimited'], [500, 'SyncGoogleRequestFailed']]) {
     const f = fixture({ fetch: async () => new Response('private-refresh private-secret', { status }) });
     await assert.rejects(() => f.reader.read(profile.bookmark_file), (error) => error.code === code && !error.message.includes('private'));
   }

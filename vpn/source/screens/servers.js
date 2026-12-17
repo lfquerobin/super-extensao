@@ -17,7 +17,7 @@ export function createServerViews({model, t, country, button, openCountries}) {
         .slice(0, limit)
         .map((server) => {
           const label = server.name + (server.city ? " · " + server.city : "");
-          const unavailable = model.serversLoading || model.serversError || !server.available || !server.allowed;
+          const unavailable = model.needsLogin || model.serversLoading || model.serversError || !server.available || !server.allowed;
           return `<ui-button type="button" class="vpn-server" data-action="connect" data-server="${e(server.id)}" ${model.busy || unavailable ? "disabled" : ""} aria-label="${e(t("connect") + " " + label)}"><span><strong>${e(server.name)}</strong><small>${e(server.city || country(server.country))}${server.secureCore ? " · Secure Core" : ""}</small></span><span class="vpn-server-meta">${e(!server.allowed ? t("paid") : !server.available ? t("maintenance") : Number.isFinite(server.load) ? `${Math.round(server.load)}% ${t("load")}` : t("connect"))}</span></ui-button>`;
         })
         .join("") +

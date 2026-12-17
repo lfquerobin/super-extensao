@@ -5,7 +5,7 @@ import { t } from "../../../locales/ui";
 import Backdrop from "../../../views/shared/Backdrop";
 import { Icon, IconButton } from "../../../views/shared/icons";
 import { useProviderImage } from "../shared/useProviderImage";
-import { ProviderStatus, useProviderRevision } from "../shared/ProviderAccess";
+import { ProviderStatus, useProviderRevision, useProviderRequest } from "../shared/ProviderAccess";
 import { buildLink, fetchImages } from "./api";
 import { Image, Props, defaultData } from "./types";
 import "../shared/online.css";
@@ -21,6 +21,7 @@ export default function Photos({ data, cache, loader, setCache, setData }: Props
   const revision = useProviderRevision();
   const [failure, fail] = React.useState<unknown>();
   const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  const { request, verify } = useProviderRequest("unsplash", key => fetchImages(prefs, key), retry);
   const [visible, show] = React.useState<Image>();
   React.useEffect(() => {
     if (timeout === Number.MAX_SAFE_INTEGER)
@@ -29,7 +30,7 @@ export default function Photos({ data, cache, loader, setCache, setData }: Props
   const candidate = useRotatingCache(async () => {
     loader.push();
     fail(null);
-    try { return await fetchImages(prefs); }
+    try { return await request(); }
     finally { loader.pop(); }
   }, { cache: gallery, setCache }, paused ? Infinity : timeout * 1000,
   [by, collections, featured, search, topics, revision, attempt], fail);
@@ -54,7 +55,7 @@ export default function Photos({ data, cache, loader, setCache, setData }: Props
   return <div className="Unsplash fullscreen">
     <Backdrop className="image fullscreen" ready={!!ready}
       style={{ backgroundImage: ready ? "url(" + ready + ")" : undefined }} />
-    <ProviderStatus error={failure} retry={retry} />
+    <ProviderStatus provider="unsplash" error={failure} retry={retry} verify={verify} />
     {credit && <div className="credit">
       <div className="photo">
         <a href={referral(credit.imageLink)} rel="noopener noreferrer">{t("Photo")}</a>,{" "}

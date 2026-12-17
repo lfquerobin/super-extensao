@@ -239,3 +239,15 @@ test('real transport adapter discards results after an account change in another
  const pending=f.api.fetchJson('vpn/v2');await tick();f.externalSwitch();response.resolve(json({oldAccount:true}));
  await assert.rejects(pending,error=>error.code==='VpnHttpSessionChanged');assert.equal(f.calls.length,1);
 });
+
+test('re-authentication exchanges the selector without the rejected session headers',async()=>{
+ const f=fixture();
+ await f.client.json("auth/sessions/forks/selector");
+ const {headers}=f.calls[0].init;
+ assert.equal(headers.has("authorization"),false);
+ assert.equal(headers.has("x-pm-uid"),false);
+ assert.equal(headers.get("x-pm-appversion"),"test");
+ await f.client.json("vpn/v2");
+ assert.equal(f.calls[1].init.headers.get("authorization"),"Bearer private-old");
+ assert.equal(f.refreshes.length,0);
+});

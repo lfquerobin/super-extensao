@@ -4,20 +4,69 @@ import { createPortal } from "react-dom";
 import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
-import { chapters, Entry, github, markdown, relative, repositoryTree, validTree } from "./githubRepository";
+import { chapters, Entry, github, GitHubError, markdown, relative, repositoryTree, validTree } from "./githubRepository";
 import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, wheelReading } from "./reading";
-import RepositoryShelf, { accessChanged } from "./RepositoryShelf";
+import RepositoryShelf, { accessChanged, replaceCredential } from "./RepositoryShelf";
 import "./GitHubLibrary.css";
 
-type Connection = { repo: string; token: string; resume?: string; temporary?: boolean };
+type Target = { repo: string; resume?: string; temporary?: boolean; revision?: string };
+type Connection = Target & { token: string };
+type Problem = { message: string; credential?: boolean; retry?: boolean };
+function problem(reason: unknown): Problem {
+  if (reason instanceof GitHubError) {
+    switch (reason.kind) {
+      case "auth": return { message: t("GitHub rejected this token. Enter a new one."), credential: true };
+      case "forbidden": return { message: t("GitHub denied access. Check the repository permissions."), credential: true, retry: true };
+      case "missing": return { message: t("GitHub could not find this content. Check the address and access."), credential: true, retry: true };
+      case "rate": return { message: t("GitHub reached its request limit. Try again later."), retry: true };
+    }
+  }
+  return { message: t("GitHub is unavailable. Check your connection and try again."), retry: true };
+}
+
+function AccessError({error, update, retry}: {error: Problem; update(): void; retry(): void}) {
+  const alert = useRef<HTMLDivElement>(null);
+  // A long shelf can otherwise leave the recovery action below the viewport.
+  useLayoutEffect(() => { alert.current?.scrollIntoView?.({block:"nearest"}); }, [error]);
+  return <div className="gh-error ui-notice ui-notice-error" role="alert" ref={alert}>
+    {error.message}
+    <div className="gh-buttons">
+      {error.credential && <UiButton onClick={update}>{t("Update credential")}</UiButton>}
+      {error.retry && <UiButton onClick={retry}>{t("Try again")}</UiButton>}
+    </div>
+  </div>;
+}
+
+function CredentialForm({target, busy, submit, cancel}: {
+  target: Target; busy: boolean; submit(token: string): void; cancel(): void;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  return <form className="gh-credential" onSubmit={event => {
+    event.preventDefault();
+    const token = field.current!.value.trim();
+    if (token && !busy) submit(token);
+  }}>
+    <strong>{target.repo}</strong>
+    <label>{t("Read-only token for private repositories")}
+      <UiInput ref={field} type="password" required pattern=".*\S.*" autoFocus autoComplete="off" maxLength={4096} disabled={busy} />
+    </label>
+    <small>{target.temporary ? t("This token is only used for this session.")
+      : t("The saved token will only change after GitHub confirms access.")}</small>
+    <div className="gh-buttons">
+      <UiButton onClick={cancel}>{t("Cancel")}</UiButton>
+      <UiButton type="submit" className="ui-button-primary" disabled={busy}>{t("Verify and continue")}</UiButton>
+    </div>
+  </form>;
+}
+
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
 
 // The shelf unmounts while reading, but a different tab can still replace
 // the credential or remove the repository through synchronization.
-function watchAccess(connection: Connection, invalidate: () => void) {
+function watchAccess(connection: Connection, invalidate: () => void, revision = () => connection.revision) {
   if (connection.temporary) return;
   const changed = (changes: Record<string, {newValue?: unknown}>, area: string) => {
-    if (area === "local" && accessChanged(connection.repo, changes)) invalidate();
+    if (area === "local" && accessChanged(connection.repo, changes, revision())) invalidate();
   };
   browser.storage.onChanged.addListener(changed);
   return () => browser.storage.onChanged.removeListener(changed);
@@ -73,7 +122,8 @@ export default function GitHubLibrary({ active, children }: {
   const [recent, setRecent] = useState(() => read<string[]>("recent", []));
   const [request, connect] = useState<Connection>();
   const [book, setBook] = useState<Book>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
+  const [recovery, recover] = useState<Target>();
   const [filter, search] = useState("");
   const [path, select] = useState("");
   const [favorites, star] = useState<string[]>([]);
@@ -84,11 +134,20 @@ export default function GitHubLibrary({ active, children }: {
   const index = list.findIndex(item => item.path === path);
   const tree = useMemo(() => book && repositoryTree(book.repo, list), [book, list]);
   const showing = active && (open || !!path);
+  function editCredential(target?: Target) {
+    // Keep the intended chapter but never prefill or persist the rejected token.
+    recover(target && {repo:target.repo,resume:target.resume,temporary:target.temporary,revision:target.revision});
+    setOpen(true);
+    select("");
+    connect(undefined);
+    setError(undefined);
+  }
   function close() {
+    recover(undefined);
     setOpen(false);
     select("");
     connect(undefined);
-    setError("");
+    setError(undefined);
   }
   function exit() {
     close();
@@ -122,12 +181,14 @@ export default function GitHubLibrary({ active, children }: {
     const controller = new AbortController();
     const { signal } = controller;
     const { repo, token } = request;
+    let revision = request.revision;
     const unwatch = watchAccess(request, () => {
       controller.abort();
       connect(undefined);
-      setError("");
-    });
-    setError("");
+      setError(undefined);
+      recover(undefined);
+    }, () => revision);
+    setError(undefined);
     search("");
     toggle(false);
     github(repo, token, "", signal).then(async ({ response, offline }) => {
@@ -136,10 +197,19 @@ export default function GitHubLibrary({ active, children }: {
       const { tree, truncated } = data;
       if (signal.aborted) return;
       if (!tree.some((item: Entry) => item.type === "blob" && markdown.test(item.path))) {
-        setError(t("No matching Markdown files."));
+        setError({message:t("No matching Markdown files.")});
         return;
       }
-      setBook({ ...request, entries: tree, offline, truncated });
+      if (recovery && !request.temporary) {
+        try {
+          await replaceCredential(repo,token,request.revision,signal,next => { revision = next; });
+        } catch {
+          if (!signal.aborted) setError({message:t("Could not save. Check the fields and try again.")});
+          return;
+        }
+        if (signal.aborted) return;
+      }
+      setBook({ ...request, revision, entries: tree, offline, truncated });
       star(read(repo + ":stars", []));
       if (!token && request.temporary) {
         const updated = [repo, ...recent.filter(item => item !== repo)].slice(0, 8);
@@ -148,8 +218,8 @@ export default function GitHubLibrary({ active, children }: {
       }
       close();
       if (request.resume && chapters(tree).some(item => item.path === request.resume)) select(request.resume);
-    }).catch(() => {
-      if (!signal.aborted) setError(t("Could not open repository. Check the address, access and connection."));
+    }).catch(reason => {
+      if (!signal.aborted) setError(problem(reason));
     });
     return () => { controller.abort(); unwatch?.(); };
   }, [request]);
@@ -174,6 +244,7 @@ export default function GitHubLibrary({ active, children }: {
     {showing && createPortal(<dialog ref={modal} className="gh-library" data-reading={!!path}
     aria-label={t("GitHub library")}>
     {book && index >= 0 ? <Reader key={path} {...{ book, list, index, select, close, storage }}
+      updateCredential={() => editCredential({...book,resume:path})}
       favorite={favorites.includes(path)} onStar={() => {
         const next = favorites.includes(path) ? favorites.filter(p => p !== path) : [...favorites, path];
         star(next);
@@ -182,18 +253,22 @@ export default function GitHubLibrary({ active, children }: {
     <section className="gh-shelf">
       <header><Icon name="github" size={22} /><strong>{t("GitHub library")}</strong>
         <UiButton aria-label={t("Close")} onClick={close}><Icon name="x" size={17}/></UiButton></header>
-      <RepositoryShelf recent={recent} busy={!!request && !error} active={book?.repo}
-        open={(repo,token,resume,temporary) => connect({repo,token,resume,temporary})}
+      {recovery ? <CredentialForm target={recovery} busy={!!request && !error}
+        submit={token => connect({...recovery,token})} cancel={() => editCredential()} />
+        : <RepositoryShelf recent={recent} busy={!!request && !error} active={book?.repo}
+        open={(repo,token,resume,temporary,revision) => connect({repo,token,resume,temporary,revision})}
         forget={repo => {
           if (book?.repo === repo) { setBook(undefined); star([]); }
           if (recent.includes(repo)) {
             const next = recent.filter(item => item !== repo);
             setRecent(next); save("recent",next,true);
           }
-          connect(undefined); setError("");
-        }}/>
-      {error ? <p role="alert">{error}</p> : request && <p role="status">{t("Loading…")}</p>}
-      {book && !request && <>
+          connect(undefined); setError(undefined);
+        }}/>}
+      {error && request ? recovery ? <p role="alert">{error.message}</p>
+        : <AccessError error={error} update={() => editCredential(request)} retry={() => connect({...request})} />
+        : request && <p role="status">{t("Loading…")}</p>}
+      {book && !request && !recovery && <>
         <strong>{book.repo} · {list.length} Markdown {book.offline && " · Offline"}</strong>
         {book.truncated && <p role="alert">{t("GitHub returned a partial file list.")}</p>}
         {last && list.some(item => item.path === last) &&
@@ -304,7 +379,8 @@ function ReaderPreferences({ settings, onChange }: {
   </>;
 }
 
-function Reader({ book, list, index, select, close, favorite, onStar, storage }: {
+function Reader({ book, list, index, select, close, favorite, onStar, storage, updateCredential }: {
+  updateCredential(): void;
   storage: ReturnType<typeof useLibraryStorage>;
   book: Book; list: Entry[]; index: number; select(path: string): void; close(): void;
   favorite: boolean; onStar(): void;
@@ -321,6 +397,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
   const immersiveButton = useRef<HTMLButtonElement>(null);
   const [attempt, retry] = useState(0);
   const [state, change] = useState("loading");
+  const [failure, fail] = useState<Problem>();
   const { save, notice } = storage;
   const key = repo + ":position:" + path;
   const position = useRef<ReadingPosition>();
@@ -332,6 +409,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
     const view = area.current!;
     const article = view.querySelector("article")!;
     change("loading");
+    fail(undefined);
     Promise.all([github(repo, token, sha, signal), import(/* webpackChunkName: "reader" */ "./renderChapter")])
       .then(async ([{ response, offline }, { renderChapter }]) => {
       const source = await response.text();
@@ -401,7 +479,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       position.current = read<ReadingPosition | undefined>(key, undefined);
       save(repo + ":last", path, true);
       change(offline || book.offline ? "offline" : "ready");
-    }).catch(() => { if (!signal.aborted) change("failed"); });
+    }).catch(reason => { if (!signal.aborted) { change("failed"); fail(problem(reason)); } });
     return () => { controller.abort(); observer?.disconnect(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [attempt]);
 
@@ -493,7 +571,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage }:
       <ReaderPreferences settings={settings} onChange={changeSettings} />
     </header>
     {state === "loading" && <p role="status">{t("Loading…")}</p>}
-    {state === "failed" && <UiButton onClick={() => retry(attempt + 1)}>{t("Chapter unavailable. Retry")}</UiButton>}
+    {failure && <AccessError error={failure} update={updateCredential} retry={() => retry(attempt + 1)} />}
     <div className="gh-paper">
       <div className="gh-page" ref={area} tabIndex={0}>
         <article style={{ fontSize: settings.size, lineHeight: settings.spacing,

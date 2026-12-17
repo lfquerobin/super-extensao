@@ -148,6 +148,15 @@ export const messages = {
       "O serviço retornou uma sessão inválida. Entre na conta novamente.",
     en: "The service returned an invalid session. Sign in again.",
   },
+  signInAgain: { "pt-BR": "Entrar novamente", en: "Sign in again" },
+  sessionRejected: {
+    "pt-BR": "Não foi possível validar a sessão. Entre novamente na sua conta Proton.",
+    en: "Your session could not be verified. Sign in to your Proton account again.",
+  },
+  accessDenied: {
+    "pt-BR": "A Proton negou o acesso. Confira as permissões da conta e do plano.",
+    en: "Proton denied access. Check your account permissions and plan.",
+  },
   VpnSessionUnavailable: {
     "pt-BR": "Entre na conta Proton para conectar.",
     en: "Sign in to your Proton account to connect.",

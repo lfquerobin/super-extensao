@@ -71,12 +71,13 @@ class GoogleDriveReader {
       };
       if (
         response.status === 401 ||
-        response.status === 403 ||
         (response.status === 400 &&
           url === "https://oauth2.googleapis.com/token")
       )
         httpError("SyncGoogleAuthorizationRequired");
-      if (response.status === 429) httpError("SyncGoogleRateLimited");
+      if (response.status === 429 || (response.status === 403 && response.headers.get("retry-after")))
+        httpError("SyncGoogleRateLimited");
+      if (response.status === 403) httpError("SyncGoogleAccessDenied");
       if (response.status === 412) httpError("SyncRemoteFileChanged");
       if (response.status === 409) httpError("SyncCreateConflict");
       if (!response.ok) httpError("SyncGoogleRequestFailed");

@@ -1,7 +1,7 @@
 <template>
   <div>
     <UiActions>
-      <UiButton :disabled="authenticating" @click="authenticate">{{ t('LabelLogingoogle') }}</UiButton>
+      <UiButton :disabled="authenticating || disabled" @click="authenticate">{{ t('LabelLogingoogle') }}</UiButton>
       <span v-if="profile.refreshToken">{{profile.username}}</span>
     </UiActions>
     <p class="caption">{{t(profile.refreshToken?'DescriptionLoggedingoogle':'DescriptionLogingoogle')}}</p>
@@ -12,25 +12,28 @@
   </div>
 </template>
 <script>
-import {authorizeDrive} from "../../engine/authorize.cjs";
+import {uiMessages} from "../messages";
 import {driveFile} from "./profileControls";
 import OptionPassphrase from "./OptionPassphrase.vue";
 import {validSettingsFile} from "../../settings-profile.cjs";
 export default {
   computed:{settings(){return this.profile.localRoot==="settings";}},
-  name:"OptionsGoogleDrive",props:{profile:Object},components:{OptionPassphrase},
+  name:"OptionsGoogleDrive",props:{profile:Object,disabled:Boolean},emits:["refresh"],components:{OptionPassphrase},
   data:()=>({authError:"",authenticating:false}),
   methods:{
     driveFile,settingsFile(value){return validSettingsFile(value,this.profile.type);},
     async authenticate(){
-      if (this.authenticating) return;
+      if (this.authenticating || this.disabled) return;
       this.authError="";
       this.authenticating=true;
-      const target=this.profile;
+      const id=this.$route.params.accountId;
       try {
-        const {username,refresh_token}=await authorizeDrive();
-        if (this.profile===target) Object.assign(target,{username,refreshToken:refresh_token});
-      } catch {this.authError=this.t("LabelLoginFlowError");}
+        // The worker retains the operation if the OAuth window closes the popup.
+        await this.$store.dispatch("RECONNECT_DRIVE",id);
+        if (this.$route.params.accountId===id) this.$emit("refresh");
+      } catch (error) {
+        this.authError=this.t(Object.hasOwn(uiMessages,error.message)?error.message:"LabelLoginFlowError");
+      }
       finally {this.authenticating=false;}
     },
   },

@@ -100,16 +100,20 @@ test('real login adapter fails closed on native storage errors',async()=>{
  const f=nativeLoginFixture();f.chrome.runtime.lastError={message:'native private details'};await assert.rejects(f.flow.begin({host:'https://account.proton.me'}),e=>e.message==='VpnStorageFailed');assert.equal(f.requests.length,0);
 });
 test('real fork facade commits through the owned flow and returns only the public acknowledgment',async()=>{
- const f=nativeLoginFixture();const state=new URL(await f.flow.begin({host:'https://account.proton.me'})).searchParams.get('state');let refresh=0;
+ const f=nativeLoginFixture();const state=new URL(await f.flow.begin({host:'https://account.proton.me'})).searchParams.get('state');let refresh=0;const notices=[];const current={data:{error:{httpStatus:401}}};
  const mocks={
+ '../state':{getCurrentStateIfDefined:()=>current},
+ '../tools/broadcastMessage':{broadcastMessage:(...args)=>notices.push(args)},
  '../account/fork/consumeFork':{consumeFork:input=>f.flow.complete(input)},
  '../config':{appId:'ours'},'../tools/triggerPromise':{triggerPromise:p=>p.catch(()=>{})},
- '../account/user/getUser':{getFreshUser:async()=>{refresh++;}},'../log/log':{error:()=>{}},
+ '../account/user/getUser':{getFreshUser:async()=>{refresh++;return {VPN:{}};}},'../log/log':{error:()=>{}},
  '../tools/translate':{vpnText:key=>key},'../tools/getErrorMessage':{getErrorAsString:e=>e.message},
  };
  const {forkSession}=load('vpn/runtime/messaging/forkSession.ts',mocks);
  const message={extension:'ours',token:'correlation',payload:{state,selector:'selector',persistent:true,keyPassword:'private-password'}};
  const response=await forkSession(message);assert.equal(response.type,'success');assert.equal(response.token,'correlation');assert.equal(refresh,1);assert.equal(f.saved.length,1);assert.ok(!JSON.stringify(response).includes('private'));assert.equal((await forkSession(message)).type,'error');assert.equal(f.saved.length,1);assert.equal(refresh,1);
+ assert.deepEqual(notices, [['loginComplete',null]]);
+ assert.equal(current.data.error,undefined);
 });
 test('request-fork facade delegates pending state to worker and openForkTab awaits native opening failures',async()=>{
  let call;const mocks={'../../tools/sendMessageToBackground':{sendMessageToBackground:async(type,data)=>{call={type,data};return 'https://account.proton.me/authorize';}}};

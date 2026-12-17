@@ -263,6 +263,8 @@
 .gh-tools, .gh-tools > div, .gh-row > div, .gh-open, .gh-buttons, .gh-notice, .gh-access {
   display: flex; gap: 8px; align-items: center; min-width: 0;
 }
+.gh-error .gh-buttons, .gh-credential .gh-buttons { flex-wrap: wrap; margin-top: var(--space-2); }
+.gh-reader .gh-error { background: var(--surface); }
 .gh-tools > div { flex: 1; position: relative; }
 .gh-tools > div > i { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
 .gh-tools input { width: 100%; padding-left: 35px; min-width: 0; }

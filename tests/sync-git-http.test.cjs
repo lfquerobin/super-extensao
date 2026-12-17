@@ -184,3 +184,27 @@ test("compiled workers upgrade an existing Git profile with one file and one com
     await a.send("restoreSettings",history[0].id);
     assert.equal(a.local.theme,"light");
   });
+
+test("compiled Git worker distinguishes denied credentials, permissions and temporary failures",async t=>{
+  let status,headers;
+  const server=http.createServer((_req,res)=>{
+    res.writeHead(status,headers);
+    res.end("private-response");
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>server.close());
+  const url="http://127.0.0.1:"+server.address().port+"/mock.git";
+  const device=worker(url,{}, {username:"test",password:"test-only"});
+  for(const [httpStatus,code,transient,extra] of [
+    [401,"SyncGitAuthorizationRequired",false],[403,"SyncGitAccessDenied",false],
+    [404,"SyncGitNotFound",false],[429,"SyncGitRateLimited",true],
+    [403,"SyncGitRateLimited",true,{"X-RateLimit-Remaining":"0"}],[503,"SyncGitRequestFailed",true],
+  ]){
+    status=httpStatus;headers=extra || {};
+    await device.send("checkAccount");
+    const account=JSON.parse(device.local["superSync:accounts"]).device;
+    assert.equal(account.errorCode,code);
+    assert.equal(account.isTransientError,transient);
+    assert.doesNotMatch(account.error,/private-response|test-only/);
+  }
+});

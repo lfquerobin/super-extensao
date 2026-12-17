@@ -1599,3 +1599,65 @@ test("catalog changes give a localized recovery action and disappear after refre
   await ui.app.refresh();
   assert.doesNotMatch(ui.w.document.body.textContent,/Refresh it and try again/);
 });
+
+test("rejected Proton session offers direct sign-in, retains protections and only reloads after confirmation", async t => {
+  const initial = snapshot();
+  initial.state = {state:"blocked",error:{message:"VpnTrafficBlocked"}};
+  const ui = await boot(initial);
+  t.after(() => ui.close());
+  const doc = ui.w.document;
+  let loads = 0;
+  ui.engine.load = async progress => {
+    loads++;
+    progress(initial);
+    throw {httpStatus:401,Code:401,authRetried:true,Error:"private upstream text"};
+  };
+  await ui.app.refresh();
+  const login = () => doc.querySelector('[data-action="login"]');
+  assert.equal(login().textContent,"Entrar novamente");
+  assert.ok(doc.querySelector('[data-action="retry-connection"]').disabled);
+  assert.equal(doc.querySelector('[data-action="disconnect"]').disabled,false);
+  assert.match(doc.querySelector(".vpn-error").textContent,/bloquead/i);
+  assert.doesNotMatch(doc.body.textContent,/private upstream text/);
+  await ui.app.navigate("account");
+  assert.equal(login().textContent,"Entrar novamente");
+  await ui.click("login");
+  assert.equal(loads,1);
+  assert.ok(login(),"opening a tab does not confirm a new session");
+  assert.deepEqual(ui.calls.filter(([name])=>name!=="view"),[["login"]]);
+  ui.engine.load = async () => { loads++; return initial; };
+  ui.broadcast("loginComplete",null);
+  await tick();
+  assert.equal(loads,2);
+  assert.equal(login(),null);
+  assert.deepEqual(ui.calls.filter(([name])=>name!=="view"),[["login"]]);
+  assert.match(doc.querySelector(".vpn-error").textContent,/bloquead/i);
+});
+
+test("permission, quota and network failures do not request a new Proton session", async t => {
+  const ui = await boot(snapshot());
+  t.after(() => ui.close());
+  const doc = ui.w.document;
+  for (const httpStatus of [403,429,503]) {
+    ui.engine.load = async () => { throw {httpStatus,Error:"Service unavailable"}; };
+    await ui.app.refresh();
+    assert.equal(doc.querySelector('[data-action="login"]'),null);
+    if (httpStatus===403) assert.match(doc.body.textContent,/permissões da conta/);
+    else assert.ok(doc.querySelector('[data-action="refresh"]'));
+  }
+});
+
+test("a rejected VPN operation keeps sign-in available after cancellation without replay", async t => {
+  const ui = await boot(snapshot());
+  t.after(() => ui.close());
+  const doc = ui.w.document;
+  let attempts=0;
+  ui.engine.connect = async () => {attempts++;throw Error("VpnSessionUnavailable");};
+  ui.engine.signIn = async () => {throw Error("Cancelled");};
+  await ui.click("fastest");
+  await ui.click("login");
+  assert.match(doc.body.textContent,/Cancelled/);
+  assert.equal(doc.querySelector('[data-action="login"]').disabled,false);
+  assert.equal(doc.querySelector('[data-action="fastest"]').disabled,true);
+  assert.equal(attempts,1);
+});

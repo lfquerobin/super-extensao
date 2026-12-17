@@ -5,7 +5,7 @@ const accounts = "https://accounts.spotify.com";
 const api = "https://api.spotify.com/v1/me/player";
 const privateRequest = { redirect: "error", cache: "no-store", credentials: "omit" } as const;
 
-type Config = { enabled: boolean; albumBackground: boolean; clientId: string; session: string };
+type Config = { enabled: boolean; albumBackground: boolean; clientId: string; session: string; requiresLogin?: boolean };
 type Grant = { access: string; refresh: string; expires: number; session: string };
 type TokenResponse = { access_token?: string; refresh_token?: string; expires_in?: number };
 type StorageChanges = Record<string, unknown>;
@@ -32,7 +32,7 @@ type LockManager = { request<T>(name: string, callback: () => Promise<T>): Promi
 const lock = <T>(action: () => Promise<T>) =>
   (navigator as Navigator & { locks: LockManager }).locks.request(settingsKey, action);
 
-export type SpotifySettings = { enabled: boolean; albumBackground: boolean; clientId: string; connected: boolean; session: string };
+export type SpotifySettings = Config & { connected: boolean };
 export const validSpotifyClient = (value: string) => /^[a-f\d]{32}$/i.test(value);
 export const spotifyRedirect = () => chromeApi()?.identity?.getRedirectURL("spotify") || "";
 
@@ -47,12 +47,12 @@ async function read() {
   const values = storage ? await storage.get([settingsKey, grantKey]) : {};
   const config = { ...defaultConfig, ...(values[settingsKey] as Partial<Config> | undefined) };
   const grant = values[grantKey] as Grant | undefined;
-  return { config, grant: grant?.session === config.session ? grant : undefined };
+  return { config, grant: !config.requiresLogin && grant?.session === config.session ? grant : undefined };
 }
 
 export async function readSpotifySettings(): Promise<SpotifySettings> {
   const { config, grant } = await read();
-  return { enabled: config.enabled, albumBackground: config.albumBackground, clientId: config.clientId, session: config.session, connected: Boolean(grant) };
+  return { enabled: config.enabled, albumBackground: config.albumBackground, clientId: config.clientId, session: config.session, connected: Boolean(grant), requiresLogin: config.requiresLogin === true };
 }
 
 export function watchSpotifySettings(listener: () => void) {
@@ -82,6 +82,7 @@ export function saveSpotifySetting(patch: Partial<Pick<Config, "enabled" | "albu
     const storage = chromeApi()!.storage.local;
     if (next.clientId !== config.clientId) {
       next.session = crypto.randomUUID();
+      delete next.requiresLogin;
       await storage.set({ [settingsKey]: next });
       clearSpotifyPreview();
       await storage.remove(grantKey);
@@ -95,10 +96,19 @@ export function disconnectSpotify() {
   return lock(async () => {
     const { config } = await read();
     const storage = chromeApi()!.storage.local;
-    await storage.set({ [settingsKey]: { ...config, session: crypto.randomUUID() } });
+    await storage.set({ [settingsKey]: { ...config, session: crypto.randomUUID(), requiresLogin: false } });
     clearSpotifyPreview();
     await storage.remove(grantKey);
   });
+}
+
+// Called under the same lock as sign-in and settings writes. All open tabs
+// can distinguish a rejected grant from an intentional disconnect.
+async function expireGrant(config: Config) {
+  const storage = chromeApi()!.storage.local;
+  await storage.set({ [settingsKey]: { ...config, requiresLogin: true } });
+  clearSpotifyPreview();
+  await storage.remove(grantKey);
 }
 
 const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
@@ -146,8 +156,10 @@ async function exchange(params: URLSearchParams, signal?: AbortSignal, previous?
   return { access: result.access_token, refresh, expires: Date.now() + result.expires_in * 1000 };
 }
 
-export async function connectSpotify() {
+export async function connectSpotify(expectedSession?: string) {
+  checkCooldown();
   const { config } = await read();
+  if (expectedSession !== undefined && config.session !== expectedSession) throw new SpotifyError("auth");
   const redirect = spotifyRedirect();
   if (!validSpotifyClient(config.clientId) || !redirect) throw new SpotifyError("auth");
   const verifier = random(), state = random();
@@ -160,7 +172,8 @@ export async function connectSpotify() {
   const returned = callback && new URL(callback);
   const expected = new URL(redirect);
   if (!returned || returned.origin !== expected.origin || returned.pathname !== expected.pathname ||
-      returned.searchParams.get("state") !== state) throw new SpotifyError("auth");
+      returned.searchParams.has("error") || returned.searchParams.getAll("code").length !== 1 ||
+      returned.searchParams.getAll("state").length !== 1 || returned.searchParams.get("state") !== state) throw new SpotifyError("auth");
   const code = returned.searchParams.get("code");
   if (!code) throw new SpotifyError("auth");
   const token = await exchange(new URLSearchParams({
@@ -171,7 +184,7 @@ export async function connectSpotify() {
     if (latest.session !== config.session || latest.clientId !== config.clientId) throw new SpotifyError("auth");
     const session = crypto.randomUUID();
     await chromeApi()!.storage.local.set({
-      [settingsKey]: { ...latest, session },
+      [settingsKey]: { ...latest, session, requiresLogin: false },
       [grantKey]: { ...token, session },
     });
   });
@@ -191,8 +204,7 @@ async function access(signal: AbortSignal, session: string, command: boolean, re
       return token.access;
     } catch (error) {
       if (error instanceof SpotifyError && error.kind === "auth") {
-        clearSpotifyPreview();
-        await chromeApi()!.storage.local.remove(grantKey);
+        await expireGrant(config);
       }
       throw error;
     }
@@ -219,11 +231,10 @@ async function request(signal: AbortSignal, session: string, command?: SpotifyCo
   if (response.status === 403) throw new SpotifyError("permission");
   if (response.status === 401) {
     await lock(async () => {
-      const { grant } = await read();
+      const { config, grant } = await read();
       // A different tab may already have renewed the grant or switched accounts.
       if (grant?.session !== session || grant.access !== token) return;
-      clearSpotifyPreview();
-      await chromeApi()!.storage.local.remove(grantKey);
+      await expireGrant(config);
     });
     throw new SpotifyError("auth");
   }

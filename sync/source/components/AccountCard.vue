@@ -37,7 +37,7 @@
     <details class="ui-disclosure sync-advanced" v-if="supported">
       <summary>{{t("UiAdvanced")}}</summary>
       <UiActions>
-        <UiButton v-if="needsLogin && status==='error'" :disabled="!available" @click="onTriggerSync">
+        <UiButton v-if="(needsLogin || gitAccess) && status==='error'" :disabled="!available" @click="onTriggerSync">
           {{t("UiRetry")}}
         </UiButton>
         <UiButton v-for="(item,direction) in directions" :key="direction" :disabled="!available" @click="confirmDirection=direction">
@@ -66,6 +66,7 @@ import {confirmAction} from "../../../ui/confirmation.js";
 import {isSupportedProvider} from "../../providers.cjs";
 import {i18n} from "../catalog.cjs";
 import {uiMessages} from "../messages";
+import {isDriveAuthError} from "../../engine/authorize.cjs";
 const indicators={
   disabled:["mdi-pause-circle-outline","StatusDisabled"],
   syncing:["mdi-sync","StatusSyncing"],
@@ -120,13 +121,14 @@ export default {
     },
     needsLogin(){
       if(this.status==="authorize") return true;
-      const {type,error,errorCode}=this.data;
-      if(this.status!=="error" || type!=="google-drive") return false;
-      if(errorCode) return errorCode==="SyncGoogleAuthorizationRequired";
-      // Existing profiles only stored the translated text, including stage and HTTP status.
-      return Object.values(uiMessages.SyncGoogleAuthorizationRequired).some(text=>String(error).startsWith(text));
+      return this.status==="error" && this.data.type==="google-drive" && isDriveAuthError(this.data,uiMessages);
+    },
+    gitAccess(){
+      return this.status==="error" && this.data.type==="git" &&
+        ["SyncGitAuthorizationRequired","SyncGitAccessDenied","SyncGitNotFound"].includes(this.data.errorCode);
     },
     inlineAction(){
+      if(this.gitAccess) return this.t(this.data.errorCode==="SyncGitAuthorizationRequired"?"UiEditCredential":"UiCheckGitAccess");
       if(this.needsLogin) {
         if(this.busy) return this.t("UiGoogleConnecting");
         return this.t(this.status==="authorize"?"LabelAuthorize":"UiGoogleReconnect");
@@ -200,6 +202,7 @@ export default {
       finally {this.cancelling=false;}
     },
     recover(){
+      if(this.gitAccess) return this.$router.push({...this.settings,query:{access:"git"}});
       if(this.needsLogin) return this.perform("RECONNECT_DRIVE");
       return this.onTriggerSync();
     },

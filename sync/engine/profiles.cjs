@@ -52,7 +52,7 @@ function profileStore(area) {
   }
   // Commit the rotated token and its matching checkpoint together. Never hold
   // the accounts lock while waiting for an interactive Google prompt.
-  function reconnectDrive(id,previous,credentials,oauth,oldScope,newScope,fileId) {
+  function reconnectDrive(id,previous,credentials,oauth,{oldScope,newScope,fileId,authFailure}) {
     return exclusive(async()=>{
       if (await lock()) throw Error("SyncProfilesLocked");
       const all=await read();
@@ -65,8 +65,8 @@ function profileStore(area) {
           config?.googleClientId!==oauth.googleClientId || config?.googleClientSecret!==oauth.googleClientSecret ||
           (state && state.scope!==oldScope) || (state?.fileId || state?.journal?.before?.id)!==fileId)
         throw Error("SyncProfileChanged");
-      const next={...current,username:credentials.username,refreshToken:credentials.refresh_token,
-        error:null,errorCode:null,errorCount:0,isTransientError:false};
+      const next={...current,username:credentials.username,refreshToken:credentials.refresh_token};
+      if (authFailure) Object.assign(next,{error:null,errorCode:null,errorCount:0,isTransientError:false});
       if (next.localRoot==="settings" || next.includeSettings) validateSettingsProfile(next,current);
       all[id]=next;
       const changes={[accounts]:JSON.stringify(all)};

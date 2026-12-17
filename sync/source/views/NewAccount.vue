@@ -116,6 +116,7 @@ export default {
       for(const key of draftFields) this[key]=draft[key];
       const tab=await chrome.tabs.getCurrent();
       await chrome.tabs.update(tab.id,{active:true});
+      if(draft.authorize && !this.git && this.currentStep===2) await this.signIn();
     } catch {this.createError=this.t("UiDraftTransferFailed");}
     finally {this.busy=false;}
   },
@@ -152,12 +153,23 @@ export default {
       event.preventDefault();
       if(this.busy) return;
       this.busy=true;
+      try {await this.transferDraft(false);}
+      finally {this.busy=false;}
+    },
+    async transferDraft(authorize){
       this.transfer=new AbortController();
       try {
         const draft=Object.fromEntries(draftFields.map(key=>[key,this[key]]));
-        await openWizardTab(draft,this.transfer.signal);
+        await openWizardTab({...draft,authorize},this.transfer.signal);
       } catch {this.createError=this.t("UiDraftTransferFailed");}
-      finally {this.busy=false;this.transfer=null;}
+      finally {this.transfer=null;}
+    },
+    async signIn(){
+      try {
+        const {username,refresh_token}=await authorizeDrive();
+        if(this.git || this.currentStep!==2) return;
+        Object.assign(this,{username,refreshToken:refresh_token,currentStep:3});
+      } catch {this.createError=this.t("LabelLoginFlowError");}
     },
     selectTarget(root){
       if ((root==="settings")!==this.settings) {
@@ -182,9 +194,11 @@ export default {
         this.busy=true;
         try {
           if(!await this.$store.dispatch("REQUEST_NETWORK_PERMISSIONS")) throw Error();
-          const {username,refresh_token}=await authorizeDrive();
-          if(this.git || this.currentStep!==2) return;
-          Object.assign(this,{username,refreshToken:refresh_token});
+          // A new profile has no durable ID. Transfer its one-time draft
+          // before opening Google so the wizard survives loss of popup focus.
+          if(location.pathname==="/popup.html" && new URLSearchParams(location.search).get("view")!=="sidepanel")
+            return await this.transferDraft(true);
+          return await this.signIn();
         } catch {this.createError=this.t("LabelLoginFlowError");return;}
         finally {this.busy=false;}
       }

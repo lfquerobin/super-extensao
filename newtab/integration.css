@@ -123,6 +123,8 @@ dialog.Settings::backdrop {background:var(--scrim);backdrop-filter:blur(4px);}
 *::-webkit-scrollbar {display:none!important;width:0!important;height:0!important;}
 
 .background-provider-status {position:fixed;left:20px;bottom:64px;max-width:min(440px,calc(100vw - 40px));padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--card-radius);background:var(--surface);color:var(--text);font:var(--font-control)/var(--leading-body) var(--ui-font);pointer-events:auto;z-index:5;}
+.background-provider-status {box-sizing:border-box;max-height:calc(100dvh - 80px);overflow:auto;}
+.background-provider-status .ui-form {display:grid;gap:var(--space-3);max-width:340px;}
 .background-provider-status p {margin:0 0 var(--space-2);}
 .Settings .provider-access {padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--se-line);margin-bottom:var(--space-4);}
 .Settings .provider-access .ui-actions {align-items:flex-start;flex-direction:column;gap:var(--space-3);}

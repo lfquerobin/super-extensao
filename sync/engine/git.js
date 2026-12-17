@@ -27,11 +27,15 @@ function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
   let revision, parents;
   const network = {
     url, onAuth:()=>({username:profile.username,password:profile.password}),
-    http:{request:args=>{
+    http:{request:async args=>{
       if (new URL(args.url).origin!==address.origin) fail("SyncGitPermissions");
       const timeout=AbortSignal.timeout(60000);
-      return request({...args,signal:signal?AbortSignal.any([signal,timeout]):timeout,
+      const response=await request({...args,signal:signal?AbortSignal.any([signal,timeout]):timeout,
         fetchOptions:{redirect:profile.allowRedirects?"follow":"error",cache:"no-store",credentials:profile.includeCredentials?"include":"omit"}});
+      // Some hosts signal an exhausted request quota with 403 instead of 429.
+      if (response.statusCode===403 && (response.headers?.["retry-after"] || response.headers?.["x-ratelimit-remaining"]==="0"))
+        fail("SyncGitRateLimited");
+      return response;
     }},
   };
   async function run(task) {
@@ -47,6 +51,14 @@ function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
     } catch(error) {
       if (signal?.aborted) fail("SyncCancelled");
       if (error.code?.startsWith?.("Sync")) throw error;
+      // isomorphic-git handles the initial auth challenge. Only its final
+      // rejection reaches here. Do not persist the provider's response body.
+      if (error.code==="HttpError") {
+        const status=error.data?.statusCode;
+        const code=({203:"SyncGitAuthorizationRequired",401:"SyncGitAuthorizationRequired",
+          403:"SyncGitAccessDenied",404:"SyncGitNotFound",429:"SyncGitRateLimited"})[status];
+        if (code) throw Object.assign(Error(code),{code,status});
+      }
       if (error.code==="PushRejectedError" ||
           error.code==="GitPushError" && /stale|non-fast-forward|cannot lock ref|failed to update ref|fetch first/i.test(error.message))
         fail("SyncGitRevisionChanged");

@@ -1,3 +1,10 @@
+/** Only an authentication rejection should prompt a new Proton sign-in. */
+export function requiresSignIn(reason: unknown): boolean {
+  const error = reason as {message?: string; httpStatus?: number; Code?: number} | null;
+  return error?.httpStatus === 401 || error?.Code === 10013 ||
+    error?.message === "VpnSessionUnavailable" || error?.message === "VpnInvalidSessionResponse";
+}
+
 /** Public worker snapshot. No tokens, proxy credentials or internal endpoint. */
 export function connectionView(
   current: {
@@ -7,6 +14,8 @@ export function connectionView(
   confirmed: boolean,
   errorMessage?: string,
 ) {
+  if (requiresSignIn(current.data?.error) && errorMessage !== "VpnTrafficBlocked")
+    errorMessage = "VpnSessionUnavailable";
   const signedIn = current.name === 'on' || current.name === 'off';
   const state = !signedIn
     ? 'logged-out'

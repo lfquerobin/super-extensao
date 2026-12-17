@@ -1,7 +1,7 @@
-import { UiField, UiInput, UiStack, UiNote, UiActions, UiAsyncState } from "../../../ui";
+import { UiButton, UiForm, UiField, UiInput, UiStack, UiNote, UiActions, UiAsyncState } from "../../../ui";
 import React from "react";
 import { t } from "../../../locales/ui";
-import { Provider, storedKey, saveProviderKey, watchProviderKeys, errorMessage } from "./provider";
+import { Provider, ProviderError, storedKey, saveProviderKey, watchProviderKeys, errorMessage } from "./provider";
 export function useProviderRevision(): number {
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
@@ -52,7 +52,76 @@ export function ProviderAccess({ provider }: { provider: Provider }) {
       retry={failed ? t("Try again") : undefined} onRetry={() => loadFailed ? setReload(value => value + 1) : void save(key)} />
   </UiStack>;
 }
-export function ProviderStatus({ error, retry }: { error: unknown; retry: () => void }) {
+// A verified request already returned the requested background. Consume it once
+// on the storage refresh instead of charging another request against the quota.
+export function useProviderRequest<T>(provider: Provider, load: (key?: string) => Promise<T>, retry: () => void) {
+  const verified = React.useRef<{ value: T; key: string }>();
+  const request = async () => {
+    const cached = verified.current;
+    verified.current = undefined;
+    if (cached && cached.key === await storedKey(provider)) return cached.value;
+    return load();
+  };
+  const verify = async (key: string, signal: AbortSignal) => {
+    const previous = await storedKey(provider);
+    if (signal.aborted) return;
+    const value = await load(key);
+    if (signal.aborted) return;
+    await saveProviderKey(provider, key, { previous, signal });
+    if (signal.aborted) return;
+    verified.current = { value, key };
+    if (key === previous) retry(); // No storage event for unchanged values.
+  };
+  return {request, verify};
+}
+
+type Verify = (key: string, signal: AbortSignal) => Promise<void>;
+function ReplaceKey({ provider, verify, cancel }: { provider: Provider; verify: Verify; cancel(): void }) {
+  const [busy, setBusy] = React.useState(false), [failure, fail] = React.useState("");
+  const operation = React.useRef<AbortController>();
+  React.useEffect(() => () => operation.current?.abort(), []);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const input = event.currentTarget.querySelector("input")!;
+    const key = input.value.trim();
+    if (!key || operation.current) return;
+    const controller = operation.current = new AbortController();
+    setBusy(true); fail("");
+    try {
+      await verify(key, controller.signal);
+      if (!controller.signal.aborted) cancel();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      operation.current = undefined; setBusy(false); fail(errorMessage(error));
+    }
+  };
+  return <UiForm onSubmit={submit} onKeyDown={event => {if (event.key === "Escape" && !busy) cancel();}}>
+    <UiField>{provider === "unsplash" ? t("Unsplash Access Key") : t("GIPHY API key")}
+      <UiInput autoFocus type="password" required pattern=".*\S.*" maxLength={4096} autoComplete="off" disabled={busy}/>
+    </UiField>
+    <UiNote>{t("The key will be stored on this device once access is confirmed.")}</UiNote>
+    {failure && <UiAsyncState kind="error" text={failure}/>}
+    <UiActions>
+      <UiButton type="submit" className="ui-button-primary" disabled={busy} aria-busy={busy}>
+        {busy ? t("Checking access…") : t("Verify and continue")}
+      </UiButton>
+      <UiButton disabled={busy} onClick={cancel}>{t("Cancel")}</UiButton>
+    </UiActions>
+  </UiForm>;
+}
+
+export function ProviderStatus({ provider, error, retry, verify }: {
+  provider: Provider; error: unknown; retry(): void; verify: Verify;
+}) {
+  const [editing, edit] = React.useState(false);
+  React.useEffect(() => { if (!error) edit(false); }, [error]);
   if (!error) return null;
-  return <div className="background-provider-status"><UiAsyncState kind="error" text={errorMessage(error)} retry={t("Try again")} onRetry={retry} /></div>;
+  const access = error instanceof ProviderError &&
+    (error.code === "key" || (error.code === "http" && (error.status === 401 || error.status === 403)));
+  return <div className="background-provider-status">
+    {access && editing ? <ReplaceKey provider={provider} verify={verify} cancel={() => edit(false)}/>
+      : <UiAsyncState kind="error" text={errorMessage(error)} retry={access ? t("Update credential") : t("Try again")}
+        onRetry={access ? () => edit(true) : retry}/>}
+    {access && !editing && error.status === 403 && <UiButton onClick={retry}>{t("Try again")}</UiButton>}
+  </div>;
 }
