@@ -5,6 +5,7 @@ import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { chapters, Entry, github, GitHubError, markdown, relative, repositoryTree, validTree } from "./githubRepository";
+import { footnotePreviews } from "./footnotePreview";
 import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, updateReadingTail, wheelReading } from "./reading";
 import RepositoryShelf, { accessChanged, replaceCredential } from "./RepositoryShelf";
 import "./GitHubLibrary.css";
@@ -422,6 +423,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
       const source = await response.text();
       if (signal.aborted) return;
       article.innerHTML = renderChapter(source);
+      footnotePreviews(view, article, signal);
       article.querySelectorAll("a").forEach(link => {
         const href = link.getAttribute("href") || "";
         if (/^https?:\/\//i.test(href)) {

@@ -18,6 +18,7 @@ async function main(){
     for(const reducedMotion of ['no-preference','reduce']){
       const page=await browser.newPage({reducedMotion});
       await checkReader(page);
+      await checkFootnotes(page);
       await page.close();
       console.log('PASS fade, keyboard, range controls, real wheel, inline styles, hard breaks, wrapping, blank lines, tabs and reverse',reducedMotion,browser.version());
     }
@@ -89,5 +90,59 @@ async function checkReader(page){
     await page.waitForTimeout(320);
     assert.equal(await page.locator('input').inputValue(),'49');
     assert.equal(await page.locator('main').evaluate(el=>el.scrollTop),before);
+}
+async function checkFootnotes(page) {
+  const source = 'Primeira[^a], segunda[^b] e repetida[^b].\n\n' +
+    'Linha de leitura.\n\n'.repeat(18) + 'Última[^c].\n\n' +
+    '[^a]: Nota curta.\n\n[^b]: **Detalhe** ' + 'texto longo '.repeat(60) + '\n\n[^c]: Fim.';
+  await page.setContent('<style>*{box-sizing:border-box}article{font:20px/1.6 serif}</style>' +
+    '<dialog open class="gh-library" data-reading="true"><div class="gh-reader" data-theme="sepia">' +
+    '<div class="gh-paper" style="width:300px;max-height:320px"><div class="gh-page" tabindex="0">' +
+    '<article>' + renderer.renderChapter(source) + '</article></div></div></div></dialog>');
+  await page.addStyleTag({path:path.join(root,'GitHubLibrary.css')});
+  await page.addScriptTag({content:'window.exports={};'+compile('reading.ts')+compile('footnotePreview.ts')});
+  await page.evaluate(() => {
+    const view=document.querySelector('.gh-page'), article=view.firstElementChild;
+    window.chapter=new AbortController();
+    window.exports.wheelReading(view, article, 'line');
+    window.exports.footnotePreviews(view, article, chapter.signal);
+  });
+  const refs=page.locator('.footnote-ref a'), tip=page.getByRole('tooltip');
+  const view=page.locator('.gh-page'), position=()=>view.evaluate(el=>[el.scrollTop,el.scrollHeight]);
+  const before=await position();
+  await refs.nth(1).hover();
+  await tip.waitFor();
+  assert.equal(await tip.locator('strong').innerText(),'Detalhe');
+  assert.equal(await tip.locator('a,[id]').count(),0);
+  const box=await tip.boundingBox(), bounds=await view.boundingBox();
+  assert.ok(box.x>=bounds.x && box.x+box.width<=bounds.x+bounds.width && box.y+box.height<=bounds.y+bounds.height);
+  await tip.hover();
+  await page.mouse.wheel(0,120);
+  await page.waitForFunction(()=>document.querySelector('[role=tooltip]')?.scrollTop>0);
+  await page.waitForTimeout(250);
+  assert.ok(await tip.isVisible());
+  assert.deepEqual(await position(),before);
+  await page.mouse.move(1,1);
+  await tip.waitFor({state:'hidden'});
+  await refs.nth(2).hover();
+  await tip.waitFor();
+  assert.equal(await tip.locator('strong').innerText(),'Detalhe');
+  await page.keyboard.press('Escape');
+  await tip.waitFor({state:'hidden'});
+  assert.deepEqual(await position(),before);
+  await view.focus();
+  await page.keyboard.press('Tab');
+  await tip.waitFor();
+  assert.equal((await tip.innerText()).trim(),'Nota curta.');
+  await view.evaluate(el=>el.scrollTop+=50);
+  await tip.waitFor({state:'hidden'});
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await tip.waitFor();
+  assert.equal((await tip.innerText()).trim(),'Fim.');
+  await page.evaluate(()=>chapter.abort());
+  assert.equal(await tip.count(),0);
+  console.log('PASS footnote previews, formatting, repeated references, isolated scrolling, keyboard and cleanup');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

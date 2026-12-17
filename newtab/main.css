@@ -573,6 +573,19 @@ template {
 .gh-page pre, .gh-page table { display: block; overflow: auto; }
 .gh-page :is(td,th) { padding: .3em .6em; border: 1px solid; }
 .gh-page .footnotes { font-size: .85em; }
+.gh-page .footnote-ref a:is(:hover,:focus-visible) { text-decoration-thickness: 2px; }
+.gh-footnote-preview {
+  position: absolute; z-index: 2; width: max-content; max-width: min(28rem, 100% - 16px);
+  overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; user-select: text;
+  padding: 12px 16px; border-radius: var(--control-radius); font: 1rem/1.5 Georgia, serif;
+  background: color-mix(in srgb, var(--reader-paper) 94%, currentColor);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  box-shadow: var(--shadow-menu);
+}
+.gh-reader[data-theme=map] .gh-footnote-preview { font-family: var(--ui-font); }
+.gh-footnote-preview > :first-child { margin-top: 0; }
+.gh-footnote-preview > :last-child { margin-bottom: 0; }
+.gh-footnote-preview pre { white-space: pre-wrap; }
 
 .gh-reader footer { width: 100%; box-sizing: border-box; position: relative; }
 .gh-reader footer .gh-stats {
