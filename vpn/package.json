@@ -12,25 +12,25 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "countries-and-timezones": "3.8.0",
-    "flag-icons": "7.3.2",
+    "countries-and-timezones": "3.11.0",
+    "flag-icons": "7.8.0",
     "webextension-polyfill": "^0.12.0"
   },
   "devDependencies": {
-    "@babel/core": "8.1.2",
-    "@babel/preset-env": "8.0.7",
-    "@types/chrome": "0.2.9",
+    "@babel/core": "8.1.7",
+    "@babel/preset-env": "8.1.5",
+    "@types/chrome": "0.3.10",
     "@types/firefox-webext-browser": "143.0.1",
     "@types/node": "25.9.9",
     "ajv": "8.20.0",
     "cssnano": "7.1.9",
-    "fflate": "0.8.3",
-    "postcss": "8.5.32",
+    "fflate": "0.8.4",
+    "postcss": "8.5.35",
     "postcss-selector-parser": "7.2.1",
-    "terser": "5.51.2",
+    "terser": "5.51.4",
     "terser-webpack-plugin": "5.6.1",
     "ts-loader": "9.6.2",
     "typescript": "6.0.3",
-    "webpack": "5.112.2"
+    "webpack": "5.113.0"
   }
 }
