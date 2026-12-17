@@ -153,15 +153,15 @@
   border-radius: var(--control-radius); scrollbar-color: var(--muted) transparent;
   box-shadow: var(--shadow-menu);
 }
-.gh-notice {
+.gh-paper .gh-notice {
   position: absolute; bottom: var(--space-2); inset-inline: var(--space-2);
   display: flex; justify-content: center; pointer-events: none;
 }
-.gh-notice small:not(:empty) {
+.gh-paper .gh-notice small:not(:empty) {
   color: var(--text); background: var(--raised); box-shadow: var(--shadow-menu);
   font-size: var(--font-caption); padding: 5px var(--space-3); border-radius: var(--control-radius);
 }
-.gh-notice .ui-button { pointer-events: auto; }
+.gh-paper .gh-notice .ui-button { pointer-events: auto; }
 .gh-page {
   flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
   --reading-edge: clamp(14px, 2.5vh, 24px);
@@ -263,7 +263,7 @@
 }
 .gh-shelf > header:first-child { font-size: 18px; letter-spacing: -.4px; margin-bottom: 5px; }
 .gh-picker { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
-.gh-tools, .gh-tools > div, .gh-row > div, .gh-open, .gh-buttons, .gh-notice, .gh-access {
+.gh-tools, .gh-tools > div, .gh-row > div, .gh-open, .gh-buttons, .gh-picker .gh-notice, .gh-access {
   display: flex; gap: 8px; align-items: center; min-width: 0;
 }
 .gh-error .gh-buttons, .gh-credential .gh-buttons { flex-wrap: wrap; margin-top: var(--space-2); }
@@ -318,10 +318,10 @@
 .gh-picker form small { line-height: 1.55; }
 .gh-picker [role=alert] { color: var(--danger); }
 .gh-buttons { justify-content: flex-end; }
-.gh-notice { position: fixed; z-index: 2; bottom: 22px; left: 20px; right: 20px; padding: 13px 16px;
+.gh-picker .gh-notice { justify-content: center; position: fixed; z-index: 2; bottom: 22px; left: 20px; right: 20px; padding: 13px 16px;
   box-shadow: 0 8px 24px #0003; border-radius: 12px; border: 1px solid var(--line);
   color: var(--text); background: var(--raised); font-size: 13px; pointer-events: none; }
-.gh-notice i { color: var(--success); }
+.gh-picker .gh-notice i { color: var(--success); }
 @media (max-width: 360px) {
   .gh-shelf { padding-inline: 12px; }
   .gh-tools .gh-add { font-size: 0; gap: 0; }
