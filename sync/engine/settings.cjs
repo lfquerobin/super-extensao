@@ -2,7 +2,8 @@ const {categories, selectCategories, validPassphrase, validSettingsFile} = requi
 const {encode, decode, fingerprint} = require("./crypto.cjs");
 const {fail, LIMITS} = require("./tree.cjs");
 const {merge, equal} = require("./settings-merge.cjs");
-const adapters = [require("./settings-registry.cjs"), require("./settings-newtab.cjs"), require("./settings-images.cjs")];
+const newtab = require("./settings-newtab.cjs");
+const adapters = [require("./settings-registry.cjs"), newtab, require("./settings-images.cjs")];
 const matches = (changes, area) => adapters.some(adapter => adapter.matches(changes, area));
 const pick = (data, keys) => Object.fromEntries(keys.filter(k => Object.hasOwn(data,k)).map(k => [k,data[k]]));
 const record = v => !!v && typeof v === "object" && !Array.isArray(v);
@@ -43,12 +44,14 @@ async function apply(api, before, target, check) {
   const changed = keys.filter(k=>!equal(before[k],target[k]));
   if (changed.includes("newtab") && keys.includes("images")) changed.push("images");
   if (!changed.length) return false;
+  const {staged,commit} = newtab.stageRepositoryRemovals(api,before,target);
   const write = async data => {
-    for (const adapter of adapters) await adapter.apply(api,pick(data, changed));
+    for (const adapter of adapters) await adapter.apply(api,pick(data, changed),{staging:true});
   };
   try {
-    await write(target);
-    if (!equal(await read(api,keys),target)) fail("SyncSettingsChanged");
+    await write(staged);
+    if (!equal(await read(api,keys),staged)) fail("SyncSettingsChanged");
+    await commit?.();
   } catch (error) {
     try { await write(before); } catch { fail("SyncSettingsRecovery"); }
     throw error;

@@ -107,3 +107,37 @@ test("saved library entries synchronize while credentials stay bound to their de
   await apply(b,{reading:{}});
   assert.deepEqual(b.storage.local.values,{});
 });
+
+test("failed restores keep repository credentials local until all settings are verified", async()=>{
+  const settings = require("../sync/engine/settings.cjs");
+  const repo = "bm.github.team/project:repository", vault = "githubVault:team/project";
+  const original = {[repo]:{name:"Team",favorite:true,restricted:true}, [vault]:{iv:[1],data:[2]}};
+  const local = area(structuredClone(original)), api = {storage:{local}};
+  const before = await settings.read(api,["reading","spotify"]);
+  const target = {reading:{},spotify:{enabled:true}};
+  const set = local.set;
+  local.set = async patch => {
+    if (patch["bookmarkMap:spotify"]) throw Error("quota");
+    return set(patch);
+  };
+  await assert.rejects(settings.apply(api,before,target,async()=>{}),/quota/);
+  assert.deepEqual(local.values,original);
+  // A provider may acknowledge a write without the readback matching.
+  local.set = async () => {};
+  await assert.rejects(settings.apply(api,before,target,async()=>{}),/SyncSettingsChanged/);
+  assert.deepEqual(local.values,original);
+  local.set = set;
+  const remove = local.remove;
+  local.remove = async keys => {
+    if (keys.includes(vault)) throw Error("storage unavailable");
+    return remove(keys);
+  };
+  await assert.rejects(settings.apply(api,before,target,async()=>{}),/storage unavailable/);
+  assert.deepEqual(local.values,original);
+  local.remove = async keys => {
+    if (keys.includes(repo)) assert.ok(keys.includes(vault));
+    return remove(keys);
+  };
+  await settings.apply(api,before,target,async()=>{});
+  assert.deepEqual(local.values,{"bookmarkMap:spotify":{enabled:true}});
+});

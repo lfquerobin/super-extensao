@@ -29,8 +29,6 @@ function base64(bytes) {
 }
 async function decode(content, password, filename) {
   if (!password) return content;
-  // An existing plaintext file can be encrypted by the first successful write.
-  if (content.trimStart().startsWith("<?xml")) return content;
   try {
     let ciphertext = content,
       salt = filename;
@@ -50,10 +48,16 @@ async function decode(content, password, filename) {
       await key(password, salt),
       bytes.slice(16)
     );
-    return new TextDecoder().decode(plain);
+    return new TextDecoder("utf-8", {fatal:true}).decode(plain);
   } catch {
     fail("SyncDecryptionFailed");
   }
+}
+// Only bookmark files permit an initial plaintext XBEL import. Credentials,
+// unlock proofs and settings always require authenticated data with a password.
+async function decodeBookmarks(content, password, filename) {
+  if (content.trimStart().startsWith("<?xml")) return content;
+  return decode(content, password, filename);
 }
 async function encode(content, password) {
   if (!password) return content;
@@ -82,4 +86,4 @@ async function fingerprint(data) {
     byte.toString(16).padStart(2, "0")
   ).join("");
 }
-module.exports = { encode, decode, fingerprint };
+module.exports = { encode, decode, decodeBookmarks, fingerprint };

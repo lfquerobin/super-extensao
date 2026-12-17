@@ -6,11 +6,22 @@ import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { chapters, Entry, github, markdown, relative, repositoryTree, validTree } from "./githubRepository";
 import { readingPace, readingPosition, ReadingPosition, restoreReadingPosition, Step, textCounts, wheelReading } from "./reading";
-import RepositoryShelf from "./RepositoryShelf";
+import RepositoryShelf, { accessChanged } from "./RepositoryShelf";
 import "./GitHubLibrary.css";
 
 type Connection = { repo: string; token: string; resume?: string; temporary?: boolean };
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
+
+// The shelf unmounts while reading, but a different tab can still replace
+// the credential or remove the repository through synchronization.
+function watchAccess(connection: Connection, invalidate: () => void) {
+  if (connection.temporary) return;
+  const changed = (changes: Record<string, {newValue?: unknown}>, area: string) => {
+    if (area === "local" && accessChanged(connection.repo, changes)) invalidate();
+  };
+  browser.storage.onChanged.addListener(changed);
+  return () => browser.storage.onChanged.removeListener(changed);
+}
 const prefix = "bm.github.";
 const defaults = { theme: "map", size: 20, spacing: 1.8, width: 700, step: "line" as Step,
   proportional: true, focusLines: false, compact: false };
@@ -88,6 +99,14 @@ export default function GitHubLibrary({ active, children }: {
     if (!active) exit();
   }, [active]);
   useLayoutEffect(() => {
+    if (!book) return;
+    return watchAccess(book, () => {
+      select("");
+      setBook(undefined);
+      star([]);
+    });
+  }, [book]);
+  useLayoutEffect(() => {
     if (!showing) return;
     const dialog = modal.current!;
     const cancel = (event: Event) => { event.preventDefault(); close(); };
@@ -98,11 +117,16 @@ export default function GitHubLibrary({ active, children }: {
       dialog.close();
     };
   }, [showing]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!request) return;
     const controller = new AbortController();
     const { signal } = controller;
     const { repo, token } = request;
+    const unwatch = watchAccess(request, () => {
+      controller.abort();
+      connect(undefined);
+      setError("");
+    });
     setError("");
     search("");
     toggle(false);
@@ -127,7 +151,7 @@ export default function GitHubLibrary({ active, children }: {
     }).catch(() => {
       if (!signal.aborted) setError(t("Could not open repository. Check the address, access and connection."));
     });
-    return () => controller.abort();
+    return () => { controller.abort(); unwatch?.(); };
   }, [request]);
 
   const last = book && read(book.repo + ":last", "");

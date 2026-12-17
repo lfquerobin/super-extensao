@@ -9,7 +9,7 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
   const host = globalThis.SuperModuleHost;
   void Promise.resolve(host?.ready).then(() => {
     if (host && !host.isEnabled("vpn")) return "unavailable";
-    return globalThis.SuperVpnIndicator.activeRoute();
+    return globalThis.SuperVpnIndicator.activeRoute(sender.tab?.windowId ?? message.windowId);
   }).then(reply, () => reply("unavailable"));
   return true;
 });
@@ -64,9 +64,11 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
   }
   // The popup gets just the routing verdict. Do not expose the URL, policy
   // or session, or infer the route from uncommitted settings in the form.
-  async function activeRoute() {
+  async function activeRoute(windowId) {
+    // A persistent side panel can outlive focus changes to unrelated windows.
+    if (!Number.isInteger(windowId) || windowId < 0) return "unavailable";
     const ticket = revision;
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const [tab] = await chrome.tabs.query({ active: true, windowId });
     if (!tab || tab.pendingUrl || !/^https?:$/.test(new URL(tab.url).protocol)) return "unavailable";
     if (!await controlsProxy(!!tab.incognito)) return "unavailable";
     const snapshot = reader();

@@ -98,9 +98,10 @@ async function measure() {
       await page.reload();
       await page.locator(".bm-search input").press("Escape");
       await page.locator(".bm-library-trigger button:last-child").click();
-      await page.locator(".gh-shelf input").first().fill("example/book");
-      await page.locator(".gh-shelf input").first().press("Enter");
-      await page.locator(".bm-link").first().click();
+      await page.locator(".gh-shelf .gh-add").click();
+      await page.locator('.gh-shelf input[placeholder="owner/repository"]').fill("example/book");
+      await page.locator(".gh-buttons .ui-button-secondary").click();
+      await page.locator('.bm-link[data-bookmark-id="repo/chapter.md"]').click();
       await page.locator(".gh-reader article h1").waitFor();
       assert.equal(await page.locator(".gh-reader article h1").textContent(), "Local chapter");
       assert.equal(readerLoads, 1);

@@ -19,7 +19,7 @@ export function bindActiveRoute(root, browser, t) {
       status.focus({preventScroll: true});
     button.hidden = verdict !== "unavailable";
   }
-  function refresh() {
+  async function refresh() {
     const request = ++ticket;
     clearTimeout(timer);
     if (!connection || root.closest("[hidden]")) return;
@@ -34,8 +34,10 @@ export function bindActiveRoute(root, browser, t) {
     paint();
     timer = setTimeout(() => finish(), 3500);
     try {
-      Promise.resolve(browser?.runtime?.sendMessage?.({action:"vpn:activeRoute"}))
-        .then(finish, () => finish());
+      const {id: windowId} = await browser.windows.getCurrent();
+      if (request !== ticket) return;
+      if (!Number.isInteger(windowId) || windowId < 0) return finish();
+      finish(await browser.runtime.sendMessage({action:"vpn:activeRoute", windowId}));
     } catch { finish(); }
   }
   function listen(event, fn) {

@@ -25,7 +25,7 @@ async function main(){
   async function launch(){
     context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:true,
       ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,
-        '--no-proxy-server','--host-resolver-rules=MAP alpha.test 127.0.0.1,MAP bravo.test 127.0.0.1']});
+        '--no-proxy-server','--host-resolver-rules=MAP alpha.test 127.0.0.1,MAP bravo.test 127.0.0.1,MAP * ~NOTFOUND']});
     context.on('weberror',event=>errors.push(event.error().stack || event.error().message));
     worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
     await worker.evaluate(()=>SuperModuleHost.ready);

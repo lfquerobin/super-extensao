@@ -52,6 +52,19 @@ test("legacy profile unlock accepts raw AES-GCM fields and earlier CBC records i
     dav:{type:"webdav",password:"dav password"},
   });
 });
+test("unlock never treats a plaintext bookmark document as a protected credential",async()=>{
+  const password="synthetic-only";
+  const proof=await encode(createHash("sha256").update(password).digest("hex"),password);
+  for (const field of ["password","passphrase"]) {
+    const state={"superSync:accountsLocked":proof,"superSync:accounts":JSON.stringify({
+      git:{type:"git",[field]:' \n<?xml version="1.0"?><xbel/>'}
+    })};
+    const original=structuredClone(state);
+    const store=profileStore({get:async key=>({[key]:state[key]}),set:async patch=>Object.assign(state,patch)});
+    await assert.rejects(store.unlock(password),/SyncDecryptionFailed/);
+    assert.deepEqual(state,original);
+  }
+});
 test("unlock decrypts all old records before committing, failures leave the original credentials untouched",async()=>{
   const password="synthetic-only";
   const encrypted=await encode("original",password);

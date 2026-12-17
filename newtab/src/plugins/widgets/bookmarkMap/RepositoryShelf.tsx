@@ -19,6 +19,10 @@ const area = browser.storage.local;
 const locks = (navigator as Navigator & {locks?: { request(name: string, action: () => Promise<void>): Promise<void> }}).locks;
 const itemKey = /^bm\.github\.([\w-]+\/[\w.-]+):repository$/;
 const isRecord = (m: Metadata) => m && typeof m.name === "string" && typeof m.favorite === "boolean" && typeof m.restricted === "boolean";
+export function accessChanged(repo: string, changes: Record<string, {newValue?: unknown}>) {
+  const record = changes[key(repo)];
+  return vault(repo) in changes || (!!record && record.newValue === undefined);
+}
 async function records(): Promise<Item[]> {
   const storage = area as typeof area & {getKeys?(): Promise<string[]>};
   const data = await area.get(storage.getKeys ? (await storage.getKeys()).filter(k => itemKey.test(k) || k.startsWith("githubVault:")) : null);
@@ -63,6 +67,7 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
   const [pending,wait] = useState(false);
   const alive = useRef(true);
   const revision = useRef(0);
+  const unlocking = useRef<string>();
   const locked = busy || pending;
   const current = items.find(i => i.repo === editing);
   async function refresh() {
@@ -73,8 +78,10 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
   useEffect(() => {
     alive.current = true;
     const update = () => refresh().catch(() => fail(t("Could not load saved repositories.")));
-    const listener = (changes: Record<string,unknown>, location: string) => {
-      if (location === "local" && Object.keys(changes).some(k => itemKey.test(k) || k.startsWith("githubVault:"))) void update();
+    const listener = (changes: Record<string,{newValue?: unknown}>, location: string) => {
+      if (location !== "local") return;
+      if (unlocking.current && accessChanged(unlocking.current, changes)) unlocking.current = undefined;
+      if (Object.keys(changes).some(k => itemKey.test(k) || k.startsWith("githubVault:"))) void update();
     };
     browser.storage.onChanged.addListener(listener);
     void update();
@@ -123,10 +130,14 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
   function enter(item: Item, resume?: string) {
     if (item.restricted && !item.credential) { start(item); fail(t("Enter a token on this device.")); return; }
     void perform(async () => {
-      const data = await area.get([vault(item.repo)]);
-      if (item.credential && !data[vault(item.repo)]) throw Error();
-      const secret = data[vault(item.repo)] ? await openToken(item.repo,data[vault(item.repo)]) : "";
-      if (alive.current) open(item.repo,secret,resume);
+      unlocking.current = item.repo;
+      try {
+        const data = await area.get([key(item.repo), vault(item.repo)]);
+        const metadata = data[key(item.repo)], sealed = data[vault(item.repo)];
+        if (!isRecord(metadata) || ((item.credential || metadata.restricted) && !sealed)) throw Error();
+        const secret = sealed ? await openToken(item.repo,sealed) : "";
+        if (alive.current && unlocking.current === item.repo) open(item.repo,secret,resume);
+      } finally { unlocking.current = undefined; }
     },t("Could not unlock this credential. Edit the token to replace it."));
   }
   function action(item: Item, kind: string) {

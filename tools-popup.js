@@ -91,13 +91,17 @@
     $("autoplayEnabled").checked = settings.enabled;
     $("autoplayInactive").hidden = persisted.enabled;
     $("autoplayDefault").value = settings.globalBehavior;
-    $("currentAutoplayRule").value = settings.siteSettings[currentHost] || "default";
+    renderRules(settings.siteSettings);
+    renderCurrentRule();
+  }
+  function renderCurrentRule() {
+    const persisted = currentAutoplay;
+    $("currentAutoplayRule").value = displayedRules[currentHost] || "default";
     $("currentAutoplayRule").disabled = !currentHost;
-    if (currentHost && persisted.enabled) {
+    if (currentHost && persisted?.enabled) {
       const policy = SuperTools.policyForSettings(currentHost,persisted);
       $("currentAutoplayEffective").textContent = SuperI18n.t(policy.matched?"uiAutoplayMatched":"uiAutoplayGlobal",{action:SuperI18n.text(policy.block?"Bloqueando":"Permitindo"),domain:policy.matched});
     } else $("currentAutoplayEffective").textContent = "";
-    renderRules(settings.siteSettings);
   }
   let displayedRules = {};
   function renderRules(rules) {
@@ -140,25 +144,30 @@
     autoplayEditor = settingsEditor("autoplay", "autoplay", SuperTools.AUTOPLAY_DEFAULTS, SuperTools.autoplaySettings,
       applyAutoplay, renderAutoplay, (a,b) => differences(flatten(a),flatten(b)), sameAutoplay);
     SuperI18n.watch(()=>{ $("currentAutoplayHost").textContent=currentHost||SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");autoplayEditor.redraw(); });
-    let revision = 0;
+    let revision = 0, windowId;
     async function refreshHost() {
       const read = ++revision;
       currentHost = "";
       $("currentAutoplayRule").disabled = true;
-      let host = "";
+      let host = "", tab;
       try {
-        const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
-        if (/^https?:\/\//u.test(tab?.url)) host = new URL(tab.url).hostname;
+        [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+        if (!tab?.pendingUrl && /^https?:\/\//u.test(tab?.url))
+          host = SuperTools.normalizeHostname(new URL(tab.url).hostname);
       } catch {}
       if (read !== revision) return;
+      windowId = tab?.windowId;
       currentHost = host;
       $("currentAutoplayHost").textContent = host || SuperI18n.text("Abra um site HTTP/HTTPS para ajustar sua regra");
-      autoplayEditor.redraw();
+      // Navigation changes the effective rule, not the saved list or its focus.
+      if (currentAutoplay) renderCurrentRule();
     }
     if (new URLSearchParams(location.search).get("view") === "sidepanel") {
-      chrome.tabs.onActivated.addListener(refreshHost);
+      const localWindow = tab => windowId === undefined || tab?.windowId === windowId;
+      chrome.tabs.onActivated.addListener(info => { if (localWindow(info)) return refreshHost(); });
       chrome.tabs.onUpdated.addListener((id, changes, tab) => {
-        if (tab.active && changes.url) void refreshHost();
+        if (tab.active && localWindow(tab) && (changes.url || changes.status === "complete" || tab.pendingUrl))
+          void refreshHost();
       });
     }
     await refreshHost();

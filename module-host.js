@@ -261,6 +261,8 @@
     const id = message?.channel === 'super-sync' ? 'sync' : message?.channel === 'super-vpn' ? 'vpn' : null;
     if (!control && (!id || message.respondTo === 'none' || message.type === 'status:update')) return;
     if (control && !internal(sender)) return;
+    if (message.action === 'modules:set' &&
+        !['popup.html','options.html'].some(path => sender.url.split(/[?#]/, 1)[0] === api.runtime.getURL(path))) return;
     if (id === 'sync' && !internal(sender)) return;
     const failure = error => reply(control ? {ok:false,error:error.message} : id === 'sync'
       ? {channel:'super-sync',type:message.type+'Response',error:error.message,params:[]}

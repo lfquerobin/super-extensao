@@ -222,6 +222,21 @@ test('module settings reject foreign senders and malformed values',async()=>{
   assert.equal(w.calls.filter(call=>call==='write').length,0);
 });
 
+test('only the extension settings surfaces can change module state', async () => {
+  const w = worker();
+  await w.host.ready;
+  const change = {action:'modules:set',id:'cleanup',value:false};
+  for (const path of ['newtab/index.html','popup.html.other','spare-tab.html','vpn-blocked.html']) {
+    assert.equal(await w.message(change,{id:'test',url:w.chrome.runtime.getURL(path)}),undefined);
+  }
+  assert.equal(w.calls.includes('write'),false);
+  for (const path of ['popup.html?view=sidepanel#/','options.html?section=modules']) {
+    const current = worker();
+    const response = await current.message(change,{id:'test',url:current.chrome.runtime.getURL(path)});
+    assert.equal(response.ok,true);
+  }
+});
+
 test('storage read failure starts no module and provides no editable status',async()=>{
   const w=worker({}, {readFail:true});let starts=0;w.host.register('vpn',()=>starts++);
   await assert.rejects(w.host.ready);assert.equal(starts,0);

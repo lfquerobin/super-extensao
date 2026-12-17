@@ -3,6 +3,7 @@ const grantKey = "bookmarkMap:spotifyGrant";
 const scopes = "user-read-playback-state user-modify-playback-state";
 const accounts = "https://accounts.spotify.com";
 const api = "https://api.spotify.com/v1/me/player";
+const privateRequest = { redirect: "error", cache: "no-store", credentials: "omit" } as const;
 
 type Config = { enabled: boolean; albumBackground: boolean; clientId: string; session: string };
 type Grant = { access: string; refresh: string; expires: number; session: string };
@@ -132,7 +133,7 @@ async function rateLimited(response: Response) {
 async function exchange(params: URLSearchParams, signal?: AbortSignal, previous?: Grant) {
   checkCooldown();
   const response = await fetch(accounts + "/api/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params, signal,
+    ...privateRequest, method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params, signal,
   });
   if (response.status === 429) throw await rateLimited(response);
   if (response.status === 400 || response.status === 401) throw new SpotifyError("auth");
@@ -205,7 +206,7 @@ async function request(signal: AbortSignal, session: string, command?: SpotifyCo
   const url = command ? api + "/" + command : api;
   const send = (token: string) => {
     checkCooldown();
-    return fetch(url, { method, headers: { Authorization: "Bearer " + token }, signal });
+    return fetch(url, { ...privateRequest, method, headers: { Authorization: "Bearer " + token }, signal });
   };
   let token = await access(signal, session, Boolean(command));
   let response = await send(token);

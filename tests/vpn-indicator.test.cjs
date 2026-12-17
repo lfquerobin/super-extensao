@@ -16,7 +16,7 @@ function boot() {
   }
   const chrome = {
     runtime: { id:"test", getURL: (value) => "chrome-extension://test/"+value, onMessage:event("message") },
-    tabs: { query: async () => tabs, onActivated: event("activate"), onUpdated: event("update"), onRemoved: event("remove"), onCreated: event("create"), onReplaced: event("replace") },
+    tabs: { query: async options => options.windowId === undefined ? tabs : tabs.filter(tab => tab.windowId === options.windowId), onActivated: event("activate"), onUpdated: event("update"), onRemoved: event("remove"), onCreated: event("create"), onReplaced: event("replace") },
     windows: { onFocusChanged: event("focus") },
     storage: { onChanged: event("storage") },
     proxy: { settings: { get: (_options, done) => done({
@@ -43,7 +43,8 @@ function boot() {
 }
 test("tab status uses the confirmed route and reveals just a verdict to the extension UI", async () => {
   const ui=boot();
-  const message={action:"vpn:activeRoute"};
+  ui.tabs[0].windowId=8;
+  const message={action:"vpn:activeRoute",windowId:8};
   const sender={id:"test",url:"chrome-extension://test/popup.html#vpn"};
   const read=()=>new Promise(resolve=>assert.equal(ui.listeners.message(message,sender,resolve),true));
   for(const url of ["https://example.org/popup.html","chrome-extension://test/other.html","chrome-extension://test/popup.html.bad"]) {
@@ -67,6 +68,19 @@ test("tab status uses the confirmed route and reveals just a verdict to the exte
   ui.setState({connected:true});
   ui.loseProxy();
   assert.equal(await read(),"unavailable");
+});
+test("side panels report only the active route in their own window", async () => {
+  const ui=boot();
+  ui.tabs[0].windowId=8;
+  ui.tabs[1].windowId=9;
+  ui.setState({connected:true,includeOnly:["example.com"]});
+  const sender={id:"test",url:"chrome-extension://test/popup.html?view=sidepanel#/"};
+  const read=windowId=>new Promise(resolve=>ui.listeners.message({action:"vpn:activeRoute",windowId},sender,resolve));
+  assert.equal(await read(9),"direct");
+  assert.equal(await read(8),"protected");
+  for (const id of [undefined,-2,"9",10]) assert.equal(await read(id),"unavailable");
+  sender.tab={windowId:9};
+  assert.equal(await read(8),"direct");
 });
 test("route colors follow effective exclusions, subdomains, include-only and local bypasses", () => {
   const { api } = boot();

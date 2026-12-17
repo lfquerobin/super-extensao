@@ -92,6 +92,8 @@ test('side panel ignores popup height and follows only the latest active site', 
   assert.ok(f.d.getElementById('toolbarViewGroup').hidden);
   const host = f.d.getElementById('currentAutoplayHost');
   assert.equal(host.textContent,'first.example');
+  let redraws = 0;
+  f.w.SuperDomainList.renderDomainList = () => { redraws++; };
   f.w.chrome.tabs.query = () => new Promise(resolve=>{resolveOlder = resolve;});
   const older = activate();
   assert.ok(f.d.getElementById('currentAutoplayRule').disabled);
@@ -100,8 +102,18 @@ test('side panel ignores popup height and follows only the latest active site', 
   resolveOlder([{url:'https://older.example/'}]);
   await older;
   assert.equal(host.textContent,'current.example');
-  f.w.chrome.tabs.query = async()=>[{url:'chrome://settings'}];
+  f.w.chrome.tabs.query = async()=>[{windowId:5,url:'https://current.example/',pendingUrl:'https://pending.example/'}];
   await activate();
   assert.ok(f.d.getElementById('currentAutoplayRule').disabled);
+  f.w.chrome.tabs.query = async()=>[{windowId:5,url:'https://site.example./'}];
+  update(1,{status:'complete'},{active:true,windowId:5});
+  await tick();
+  assert.equal(host.textContent,'site.example');
+  f.w.chrome.tabs.query = async()=>[{url:'chrome://settings'}];
+  await activate({windowId:6});
+  assert.equal(host.textContent,'site.example');
+  await activate({windowId:5});
+  assert.ok(f.d.getElementById('currentAutoplayRule').disabled);
+  assert.equal(redraws,0);
   assert.deepEqual(f.errors,[]);
 });

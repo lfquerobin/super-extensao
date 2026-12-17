@@ -67,9 +67,13 @@
       const regular = tabs.filter(tab => !isOwned(tab));
       if (!protectedWindow || regular.length >= 2) {
         for (const spare of spares) {
-          const current = await chrome.tabs.get(spare.id);
-          if (current.windowId !== window.id || (current.pendingUrl || current.url) !== spareUrl) continue;
-          if (isOwned(current) && current.pinned && tabs.length > 1) {
+          // The regular tabs may have closed or moved since getAll(). Check
+          // ownership and the number of remaining tabs in the same snapshot.
+          const siblings = await chrome.tabs.query({windowId:window.id});
+          const current = siblings.find(tab => tab.id === spare.id);
+          if (!current || closingWindows.has(window.id) || (current.pendingUrl || current.url) !== spareUrl) continue;
+          if (protectedWindow && siblings.filter(tab => !isOwned(tab)).length < 2) break;
+          if (isOwned(current) && current.pinned && siblings.length > 1) {
             await chrome.tabs.remove(spare.id);
             tabs = tabs.filter(tab => tab.id !== spare.id);
           } else {

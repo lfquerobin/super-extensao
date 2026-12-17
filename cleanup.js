@@ -44,10 +44,13 @@ const SuperCleanup = (() => {
 
   function normalizeManualSettings(snapshot) {
     if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) return null;
+    // Installation defaults are not consent. Legacy popups can omit newer
+    // types, but only an explicit boolean may select a type for deletion.
+    const keys = Object.keys(selection);
+    const provided = keys.filter(key => Object.hasOwn(snapshot, key));
+    if (!provided.length || provided.some(key => typeof snapshot[key] !== "boolean")) return null;
     return {
-      ...Object.fromEntries(Object.entries(selection).map(([key, fallback]) =>
-        [key, snapshot[key] === undefined ? fallback : snapshot[key] === true]
-      )),
+      ...Object.fromEntries(keys.map(key => [key, Object.hasOwn(snapshot, key) && snapshot[key]])),
       ...Object.fromEntries(
         Object.values(ClearRules.SITE_FILTERS).flatMap((filter) => [
           ...[filter.excludeKey, filter.includeKey]
@@ -177,11 +180,11 @@ const SuperCleanup = (() => {
     if (sessionId && settings.completedCleanupSession?.id === sessionId)
       return { cleared: true, startedAt: settings.completedCleanupSession.startedAt };
     if (trigger === "manual") {
-      if (expectedPlan === undefined) Object.assign(settings, normalizeManualSettings(settingsSnapshot));
+      if (expectedPlan === undefined) Object.assign(settings, settingsSnapshot);
     } else {
-      if (!settings.enabled) return skip;
+      if (settings.enabled !== true) return { ...skip, suppressed: true };
       if (settings.paused) {
-        if (!(Date.parse(settings.pauseUntil) <= startedAt)) return skip;
+        if (!(Date.parse(settings.pauseUntil) <= startedAt)) return { ...skip, suppressed: true };
         await handleResume();
       }
       if (trigger === "exit" && (await chrome.windows.getAll()).length) return skip;
@@ -244,11 +247,12 @@ const SuperCleanup = (() => {
           changed = true;
         }
       }
+      const suppressed = trigger !== "manual" && (current.enabled !== true || Boolean(current.paused));
       if (
         changed || windows.length ||
         !SuperModuleHost.isEnabled("cleanup") ||
         current[moduleKey] !== true ||
-        (trigger !== "manual" && (current.enabled !== true || current.paused))
+        suppressed
       ) {
         for (const entry of report.items) {
           if (entry.status === "running" || entry.status === "pending") entry.status = "skipped";
@@ -261,7 +265,7 @@ const SuperCleanup = (() => {
           await finishCleanupReport(report, reports);
         }
         if (changed && (trigger === "manual" || step === steps[0])) throw Error("CleanupSettingsChanged");
-        return skip;
+        return { ...skip, suppressed };
       }
       try {
         await removeCleanupStep(step);
@@ -413,7 +417,9 @@ const SuperCleanup = (() => {
   }
   async function clearPendingSession(trigger, session) {
     const result = await requestClear(trigger, { sessionId: session.id });
-    if (result.cleared && pendingId(await local.get(sessionFields)) === session.id) {
+    // An intentionally skipped exit must not turn into a deferred deletion
+    // when a timed pause expires. Actual failures remain eligible for retry.
+    if ((result.cleared || result.suppressed) && pendingId(await local.get(sessionFields)) === session.id) {
       await local.set(sessionFields);
     }
     return result;
@@ -521,6 +527,8 @@ const SuperCleanup = (() => {
       return { ok: false, error: String(reason) };
     }
     if (!confirmed) return { ok: false, error: "Missing confirmed settings" };
+    if (expectedPlan !== undefined && ClearRules.cleanupPlanToken(ClearRules.cleanupSteps(confirmed)) !== expectedPlan)
+      return { ok: false, error: "CleanupSettingsChanged" };
     const { cleared } = await requestClear("manual", { expectedPlan, settingsSnapshot: confirmed });
     return { ok: true, cleared };
   }

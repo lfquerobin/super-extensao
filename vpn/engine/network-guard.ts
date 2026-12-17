@@ -31,18 +31,25 @@ export class NetworkGuard {
   }
   open(valid: () => Promise<boolean>): Promise<boolean> {
     const revision = this.revision;
+    // block() and disarm() invalidate this attempt immediately, including
+    // while a proxy check or the browser's final rule readback is pending.
+    const stale = () => revision !== this.revision;
     return this.serial(async () => {
-      if (revision !== this.revision || !(await valid())) return false;
+      if (stale() || !(await valid()) || stale()) return false;
       const before = await this.ports.status();
       if (!before.armed) throw new Error("VpnTrafficGuardFailed");
-      if (revision !== this.revision || !(await valid())) return false;
+      if (stale() || !(await valid()) || stale()) return false;
       try {
         await this.ports.allow();
-        if (revision !== this.revision || !(await valid())) {
+        if (stale() || !(await valid()) || stale()) {
           await this.ports.revoke();
           return false;
         }
         const after = await this.ports.status();
+        if (stale()) {
+          await this.ports.revoke();
+          return false;
+        }
         if (!after.armed || after.blocked)
           throw new Error("VpnTrafficGuardFailed");
         return true;

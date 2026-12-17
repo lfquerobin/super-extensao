@@ -17,14 +17,14 @@ async function bounded(operation,ms,step){
 async function main(){
   const errors=[];
   context=await chromium.launchPersistentContext(path.join(temp,'profile'),{executablePath:process.env.CHROMIUM_PATH,headless:!process.argv.includes('--visible'),
-    ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--load-extension=${extension}`]});
+    ignoreDefaultArgs:['--disable-extensions'],args:['--host-resolver-rules=MAP * ~NOTFOUND',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
   context.on('weberror',event=>errors.push(event.error().message));
   let worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   const origin=worker.url().replace(/\/background\.js$/,'');
   await worker.evaluate(()=>SuperModuleHost.ready);
   const anchor=await context.newPage();
   await anchor.goto('chrome://extensions/');
-  const devMode=anchor.locator('extensions-toolbar #devMode');
+  const devMode=anchor.locator('extensions-toolbar #devMode, developer-mode-switch #dev-switch:visible').first();
   const development = () => anchor.evaluate(async () =>
     (await chrome.developerPrivate.getProfileConfiguration()).inDeveloperMode);
   if (!await development()) await devMode.click();
@@ -105,14 +105,22 @@ async function main(){
   await page.setViewportSize({width:600,height:760});
   assert.equal(await page.locator('.main-nav').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await page.screenshot({path:path.join(review,'modules-enabled-dark.png'),animations:'disabled'});
+  // Navigate directly to the local fixture instead of racing the New Tab override.
+  async function fixture(url,body) {
+    await context.route(url,route=>route.fulfill({contentType:'text/html',body}));
+    const [tab]=await Promise.all([
+      context.waitForEvent('page'),
+      worker.evaluate(url=>chrome.tabs.create({url}),url),
+    ]);
+    await tab.waitForURL(url);
+    return tab;
+  }
+  const account=await fixture('https://account.proton.me/','<!doctype html><title>Test</title>');
   await worker.evaluate(async()=>{
     await chrome.proxy.settings.set({scope:'regular',value:{mode:'fixed_servers',rules:{singleProxy:{scheme:'http',host:'localhost',port:12345}}}});
     await chrome.privacy.network.webRTCIPHandlingPolicy.set({value:'disable_non_proxied_udp',scope:'regular'});
     await chrome.declarativeNetRequest.updateDynamicRules({addRules:[{id:880001,priority:1,action:{type:'block'},condition:{urlFilter:'||synthetic-block.invalid',resourceTypes:['main_frame']}}]});
   });
-  const account=await context.newPage();
-  await account.route('https://account.proton.me/', route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Test</title>'}));
-  await account.goto('https://account.proton.me/');
   assert.equal(await account.evaluate(()=>chrome.runtime.sendMessage.toString().includes('jplgfhpm')),true);
   await change('vpn',false);
   assert.equal(await account.evaluate(()=>!!chrome.runtime?.sendMessage?.toString().includes('jplgfhpm')),false);
@@ -127,9 +135,7 @@ async function main(){
   assert.notEqual(off.proxy,'controlled_by_this_extension');assert.notEqual(off.privacy,'controlled_by_this_extension');
   assert.equal(off.rules.length,0);assert.equal(off.diagnostics,'undefined');assert.ok(off.scripts.every(id=>!id.startsWith('super-vpn')));
   console.log('PASS disabled VPN releases owned proxy/privacy/rules and does not initialize its engine');
-  const site=await context.newPage();
-  await site.route('https://modules-test.invalid/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><video autoplay></video>'}));
-  await site.goto('https://modules-test.invalid/');
+  const site=await fixture('https://modules-test.invalid/','<!doctype html><video autoplay></video>');
   assert.equal(await site.evaluate(()=>HTMLMediaElement.prototype.play.toString().includes('[native code]')),false);
   await site.waitForFunction(()=>!document.querySelector('video').autoplay);
   const exposed=await worker.evaluate(async()=>{

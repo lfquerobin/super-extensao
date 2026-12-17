@@ -9,6 +9,34 @@ test('browser restart removes session allowance and worker bootstrap reblocks be
 test('failed block writes still revoke old allowances and failures never release traffic',async()=>{const f=fixture({armed:true,allowed:true});f.ports.installBlock=async()=>{throw Error('storage');};await assert.rejects(f.guard.block(),/storage/);assert.equal(f.shared.allowed,false);assert.equal(f.shared.armed,true);});
 test('false block readback and false allow readback are rejected',async()=>{const f=fixture();f.ports.installBlock=async()=>{};await assert.rejects(f.guard.block(),/GuardFailed/);const g=fixture();await g.guard.block();g.ports.allow=async()=>{};await assert.rejects(g.guard.open(async()=>true),/GuardFailed/);assert.equal(g.shared.allowed,false);});
 test('guard never opens for stale or unconfirmed proxy intent',async()=>{const f=fixture();await f.guard.block();assert.equal(await f.guard.open(async()=>false),false);assert.ok(!f.events.includes('allow'));});
+test('a block during the preflight proxy check prevents even a temporary allowance',async()=>{
+  const f=fixture(),gate=deferred();
+  await f.guard.block();
+  let checks=0;
+  const opening=f.guard.open(async()=>++checks===2 ? gate.promise : true);
+  await tick();
+  assert.equal(checks,2);
+  const fault=f.guard.block();
+  gate.resolve(true);
+  assert.equal(await opening,false);
+  await fault;
+  assert.ok(!f.events.includes('allow'));
+});
+test('a block during final readback revokes the allowance before another install starts',async()=>{
+  const f=fixture(),gate=deferred();
+  await f.guard.block();
+  const status=f.ports.status;
+  f.ports.status=async()=>{if(f.shared.allowed)await gate.promise;return status();};
+  const opening=f.guard.open(async()=>true);
+  await tick();
+  assert.equal(f.shared.allowed,true);
+  const fault=f.guard.block();
+  gate.resolve();
+  assert.equal(await opening,false);
+  await fault;
+  assert.deepEqual(f.events.slice(-3),['revoke','block','revoke']);
+  assert.equal(f.shared.allowed,false);
+});
 test('a concurrent fault revokes an in-flight allow and the late open cannot succeed',async()=>{const f=fixture(),gate=deferred();await f.guard.block();const allow=f.ports.allow;f.ports.allow=async()=>{await gate.promise;await allow();};const opening=f.guard.open(async()=>true);await tick();const fault=f.guard.block();gate.resolve();assert.equal(await opening,false);await fault;assert.equal(f.shared.allowed,false);});
 test('verification failure after opening revokes allowance and a later attempt can retry',async()=>{const f=fixture();await f.guard.block();let count=0;assert.equal(await f.guard.open(async()=>++count<3),false);assert.equal(f.shared.allowed,false);assert.equal(await f.guard.open(async()=>true),true);});
 test('only explicit current release removes the durable blocker',async()=>{const f=fixture();await f.guard.block();await f.guard.disarm(()=>false);assert.equal(f.shared.armed,true);await f.guard.disarm(()=>true);assert.equal(f.shared.armed,false);assert.equal(f.shared.allowed,false);});

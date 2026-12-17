@@ -206,6 +206,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const requests = [];
   const cached = new Map();
   let offline = false;
+  let pendingTree;
   function load(name) {
     const file = path.join(source, name);
     if (modules.has(file)) return modules.get(file);
@@ -223,6 +224,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       fetch: async (url, options) => {
         requests.push({ url, options });
         if (offline) throw Error("offline");
+        if (pendingTree && url.includes("/trees/")) await pendingTree;
         return url.includes("/trees/") ? Response.json({ tree: ["10.md", "2.md", "a.txt"].map((path, i) =>
           ({ path: "Arc/" + path, type: "blob", sha: String(i).repeat(40) })) }) :
           new Response("# Chapter\n\nHello[^1]\n\n[^1]: Note\n\n<script>alert(1)</script>");
@@ -396,6 +398,43 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => {query(".gh-open").click(); await settle();});
     assert.equal(requests.at(-1).options.headers.Authorization,"Bearer dummy-test-only");
     assert.equal(query(".gh-library"),null);
+    // Another tab can forget the saved credential while this one is reading.
+    const vaultKey = "githubVault:user/saved";
+    const sealed = values[vaultKey];
+    const branch = query('[data-bookmark-id="repo/Arc"]');
+    if (branch.getAttribute("aria-expanded") !== "true") await act(async () => branch.click());
+    await act(async () => query(".bm-link").click());
+    const reading = requests.at(-1);
+    assert.equal(reading.options.headers.Authorization, "Bearer dummy-test-only");
+    await act(async () => storage.onChanged.fire({"githubVault:other/book": {}}, "local"));
+    assert.ok(query(".gh-reader"));
+    await act(async () => storage.local.remove(vaultKey));
+    assert.equal(query(".gh-reader"), null);
+    assert.ok(query('[data-bookmark-id="0"]'));
+    assert.equal(reading.options.signal.aborted, true);
+    await act(async () => storage.local.set({[vaultKey]: sealed}));
+    await openLibrary();
+    let releaseTree;
+    pendingTree = new Promise(resolve => { releaseTree = resolve; });
+    await act(async () => {query(".gh-open").click(); await settle();});
+    const loading = requests.at(-1);
+    assert.match(loading.url, /\/trees\//);
+    assert.equal(loading.options.signal.aborted, false);
+    await act(async () => {
+      await storage.local.remove(vaultKey);
+      assert.equal(loading.options.signal.aborted, true);
+      releaseTree();
+    });
+    assert.ok(query('[data-bookmark-id="0"]'));
+    assert.equal(query(".gh-access").textContent, "Token required");
+    await act(async () => storage.local.set({[vaultKey]: sealed}));
+    await act(async () => {query(".gh-open").click(); await settle();});
+    assert.equal(query(".gh-library"), null);
+    const metadataKey = "bm.github.user/saved:repository";
+    const metadata = values[metadataKey];
+    await act(async () => storage.local.remove(metadataKey));
+    assert.ok(query('[data-bookmark-id="0"]'));
+    await act(async () => storage.local.set({[metadataKey]: metadata}));
     await openLibrary();
     await act(async () => query(".gh-row button[aria-expanded]").click());
     await act(async () => query(".gh-menu button:nth-child(2)").click());

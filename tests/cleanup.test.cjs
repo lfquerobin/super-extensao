@@ -186,6 +186,38 @@ test('uma lista não confirma a seleção manual e não pode apagar o histórico
   assert.equal(w.calls.length, 0);
   assert.equal(w.state.lastClearTime, undefined);
 });
+test('pedidos manuais incompletos nunca herdam a exclusão de histórico', async () => {
+  for (const settings of [{}, {excludedSites:[]}, {clearCache:'true'}, {clearCookies:true,clearHistory:1}]) {
+    const w = worker();
+    const reply = await new Promise(resolve => w.listeners.message({action:'clearNow',settings},popupSender,resolve));
+    assert.equal(reply.ok,false);
+    assert.equal(w.calls.length,0);
+  }
+  const w = worker();
+  const reply = await new Promise(resolve => w.listeners.message({action:'clearNow',settings:{clearCache:true}},popupSender,resolve));
+  assert.equal(reply.cleared,true);
+  assert.deepEqual(plain(w.calls),[{method:'remove',options:{since:0},data:{cache:true}}]);
+});
+
+test('a seleção e o plano da confirmação manual devem concordar mesmo com preferências atuais iguais ao plano', async () => {
+  const w = worker();
+  const expectedPlan = R.cleanupPlanToken(R.cleanupSteps(defaults));
+  const settings = {...defaults,clearHistory:false,clearCache:true};
+  const reply = await new Promise(resolve => w.listeners.message({action:'clearNow',settings,expectedPlan}, popupSender, resolve));
+  assert.equal(reply.error,'CleanupSettingsChanged');
+  assert.equal(w.calls.length,0);
+});
+
+test('fechamento durante pausa não vira limpeza retroativa quando a pausa termina', async () => {
+  const w = worker({pendingSession:{id:'paused-session'},paused:true,pauseUntil:new Date(Date.now()+60000).toISOString()});
+  await vm.runInContext('SuperCleanup.handleWindowRemoved(7)',w.context);
+  assert.equal(w.calls.length,0);
+  const next = worker({...plain(w.state),pauseUntil:new Date(Date.now()-60000).toISOString()});
+  await vm.runInContext('SuperCleanup.handleStartup()',next.context);
+  assert.equal(next.calls.length,0);
+  await vm.runInContext('SuperCleanup.handleWindowRemoved(8)',next.context);
+  assert.equal(next.calls.length,1);
+});
 test('manifest usa identidade nova e permissões da sincronização', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(base, 'manifest.json'), 'utf8'));
   assert.equal(manifest.manifest_version, 3); assert.equal(manifest.key, undefined); assert.equal(manifest.update_url, undefined);

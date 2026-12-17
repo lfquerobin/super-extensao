@@ -187,7 +187,19 @@ async function replace(area,before,after,prefix) {
   if (Object.keys(set).length) await area.set(set);
   if (remove.length) await area.remove(remove);
 }
-async function apply(api,data) {
+// Credentials never enter a snapshot, so rollback cannot recreate them. Keep
+// each removed entry visible until its metadata and vault key can go together.
+function stageRepositoryRemovals(api,before,target) {
+  if (!target.reading) return {staged:target};
+  const removed = Object.keys(before.reading).filter(k =>
+    /^[\w-]+\/[\w.-]+:repository$/.test(k) && !Object.hasOwn(target.reading,k));
+  if (!removed.length) return {staged:target};
+  const reading = {...target.reading};
+  for (const key of removed) reading[key] = before.reading[key];
+  const keys = removed.flatMap(key => [github + key, "githubVault:" + key.slice(0,-":repository".length)]);
+  return {staged:{...target,reading}, commit:()=>api.storage.local.remove(keys)};
+}
+async function apply(api,data,{staging=false}={}) {
   validate(data);
   const {local,sync} = api.storage;
   if (data.newtab) {
@@ -202,12 +214,6 @@ async function apply(api,data) {
   if (data.map) await replace(local,extract(current,mapPrefix,k => Object.hasOwn(mapRules,k)),data.map,mapPrefix);
   if (data.reader) await replace(local,extract(current,github,k => k === "style"),
     Object.keys(data.reader).length ? {style:data.reader} : {},github);
-  if (data.reading) {
-    const before = extract(current,github,k => progress.test(k));
-    const removed = Object.keys(before).filter(k => /^[\w-]+\/[\w.-]+:repository$/.test(k) && !Object.hasOwn(data.reading,k));
-    await replace(local,before,data.reading,github);
-    if (removed.length) await local.remove(removed.map(k => "githubVault:" + k.slice(0,-11)));
-  }
   if (data.spotify) {
     // Same lock as the authorization flow. Preserve this device's current grant.
     const save = async () => {
@@ -221,6 +227,12 @@ async function apply(api,data) {
     if (globalThis.navigator?.locks) await navigator.locks.request(spotifyKey,save);
     else await save();
   }
+  if (data.reading) {
+    const reading = extract(current,github,k => progress.test(k));
+    const {staged,commit} = staging ? {staged:data} : stageRepositoryRemovals(api,{reading},data);
+    await replace(local,reading,staged.reading,github);
+    await commit?.();
+  }
 }
 function matches(changes,area) {
   return Object.keys(changes).some(key => {
@@ -231,4 +243,4 @@ function matches(changes,area) {
       || (key.startsWith(mapPrefix) && Object.hasOwn(mapRules,key.slice(mapPrefix.length)));
   });
 }
-module.exports = {read,apply,validate,matches};
+module.exports = {read,apply,validate,matches,stageRepositoryRemovals};

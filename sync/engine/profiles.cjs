@@ -103,7 +103,6 @@ function profileStore(area) {
           delete data.iv;
         } else {
           for (const field of ["password","passphrase"]) if (data[field]) {
-            if (data[field].startsWith("<?xml")) throw Error("SyncDecryptionFailed");
             data[field]=await decode(data[field],password,data.username || "");
           }
         }

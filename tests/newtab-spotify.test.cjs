@@ -107,6 +107,11 @@ test("playback is scoped to the active, enabled authorization and retries an exp
   await f.app.disconnectSpotify();
   assert.equal((await f.app.readSpotifySettings()).connected, false);
   assert.equal(f.requests.length, count + 1);
+  for (const call of f.requests) {
+    assert.equal(call.redirect, "error");
+    assert.equal(call.cache, "no-store");
+    assert.equal(call.credentials, "omit");
+  }
 });
 
 test("Spotify rate limits suspend subsequent reads and commands across tabs", async () => {

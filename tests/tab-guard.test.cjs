@@ -19,6 +19,7 @@ function harness({deferHost = false, singleNewTab = false} = {}) {
     windows:{async getAll(){return clone(windows);},onCreated:event('windowCreated'),onRemoved:event('windowRemoved')},
     runtime:{getURL:file=>'chrome-extension://test/'+file,onStartup:event('startup'),onInstalled:event('installed')},
     tabs:{onCreated:event('created'),onUpdated:event('updated'),onRemoved:event('removed'),onAttached:event('attached'),onDetached:event('detached'),onMoved:event('moved'),onActivated:event('activated'),
+      async query({windowId}){return clone(windows.find(win=>win.id===windowId)?.tabs || []);},
       async get(id){return clone(windows.flatMap(win=>win.tabs).find(tab=>tab.id===id));},
       async create(options){
         creates++;const win=windows.find(w=>w.id===options.windowId);if(!win)throw new Error('missing window');
@@ -108,6 +109,20 @@ test('desativar a proteção com apenas a reserva troca a página sem fechar a j
   h.emit('storage',{tabGuard:{newValue:h.local.tabGuard}},'local');await h.settle();
   assert.deepEqual(h.windows[0].tabs.map(({id,pinned,url})=>[id,pinned,url]),[[10,false,'chrome://newtab/']]);
   assert.equal(h.creates,1);
+});
+
+test('a reserva não fecha a janela se a última aba comum sair depois da leitura inicial',async()=>{
+  const h=harness();await h.settle();
+  const snapshot=h.chrome.windows.getAll;
+  h.chrome.windows.getAll=async()=>{
+    const previous=await snapshot();
+    h.windows[0].tabs=h.windows[0].tabs.filter(tab=>tab.id===10);
+    return previous;
+  };
+  h.local.tabGuard={enabled:false};
+  h.emit('storage',{tabGuard:{newValue:h.local.tabGuard}},'local');
+  await h.settle();
+  assert.deepEqual(h.windows[0].tabs.map(({id,pinned,url})=>[id,pinned,url]),[[10,false,'chrome://newtab/']]);
 });
 
 test('restauração tardia verifica os dois interruptores e respeita navegação pendente',async()=>{

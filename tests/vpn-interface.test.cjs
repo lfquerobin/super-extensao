@@ -232,8 +232,8 @@ async function openCountry(ui, key) {
 
 test("connected VPN reports the current tab independently and ignores stale route replies",async()=>{
   const pending=[], listeners=new Set();
-  const browser={runtime:{sendMessage(message) {
-    assert.equal(message.action,"vpn:activeRoute");
+  const browser={windows:{getCurrent:async()=>({id:73})},runtime:{sendMessage(message) {
+    assert.deepEqual(plain(message),{action:"vpn:activeRoute",windowId:73});
     return new Promise(resolve=>pending.push(resolve));
   }},tabs:{onActivated:{addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)}}};
   const ui=await boot(snapshot(),{browser});
@@ -242,13 +242,16 @@ test("connected VPN reports the current tab independently and ignores stale rout
     assert.equal(row(),null);
     ui.broadcast("changeState",{state:"connected",server:{name:"Server"}});
     assert.equal(row().dataset.vpnRoute,"checking");
+    await tick();
     const stale=pending.shift();
     listeners.forEach(fn=>fn());
+    await tick();
     pending.shift()("direct");await tick();
     stale("protected");await tick();
     assert.match(row().textContent,/fora do túnel/);
     assert.equal(ui.w.document.querySelector(".vpn-status").textContent,"Conectado");
     listeners.forEach(fn=>fn());
+    await tick();
     pending.shift()(undefined);await tick();
     assert.match(row().textContent,/indisponível/);
     assert.equal(row().querySelector("button").hidden,false);
@@ -257,6 +260,11 @@ test("connected VPN reports the current tab independently and ignores stale rout
     assert.match(row().textContent,/Esta aba usa a VPN/);
     await ui.preferences.locale.set("en");
     assert.match(row().textContent,/This tab uses the VPN/);
+    browser.windows.getCurrent=async()=>{throw Error("window closed");};
+    listeners.forEach(fn=>fn());
+    await tick();
+    assert.equal(row().dataset.vpnRoute,"unavailable");
+    assert.equal(pending.length,0);
     ui.broadcast("changeState",{state:"disconnected"});
     assert.equal(row(),null);
   } finally {await ui.close();}

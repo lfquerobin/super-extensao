@@ -1,7 +1,7 @@
 "use strict";
 const {fail} = require("./tree.cjs");
 const {selectCategories, validPassphrase} = require("../settings-profile.cjs");
-const {decode} = require("./crypto.cjs");
+const {decode,decodeBookmarks} = require("./crypto.cjs");
 const {equal} = require("./settings-merge.cjs");
 
 // An encrypted JSON envelope uses only hex and standard base64. Its alphabet
@@ -38,7 +38,7 @@ async function verifyResume(journal,profile,outerKey) {
   if (!journal.preferences) return;
   const key = secret(profile);
   if (!profile.includeSettings || !validPassphrase(key)) fail("SyncProfileChanged");
-  const {content} = split(await decode(journal.payload,outerKey,profile.bookmark_file));
+  const {content} = split(await decodeBookmarks(journal.payload,outerKey,profile.bookmark_file));
   if (!content) fail("SyncSettingsRecovery");
   await decode(content,key,profile.bookmark_file);
 }

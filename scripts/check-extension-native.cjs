@@ -29,9 +29,9 @@ async function checkReaderPreferences(page) {
   const corner = page.locator(".bm-library-trigger button");
   const githubBox = await corner.boundingBox();
   await corner.click();
-  const repo = page.locator(".gh-shelf input").first();
-  await repo.fill("example/book");
-  await repo.press("Enter");
+  await page.locator(".gh-shelf .gh-add").click();
+  await page.locator('.gh-shelf input[placeholder="owner/repository"]').fill("example/book");
+  await page.locator(".gh-buttons .ui-button-secondary").click();
   const chapter = page.locator('.bm-link[data-bookmark-id="repo/chapter.md"]');
   await chapter.waitFor();
   assert.equal(await corner.count(), 1);

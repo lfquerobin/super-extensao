@@ -21,7 +21,7 @@ const local = require("./local.cjs");
 const embedded = require("./embedded.cjs");
 const mapSettings = require("./map-settings.cjs");
 const { normalizeRootTitles, protectRoot } = require("./root.cjs");
-const { decode, encode, fingerprint } = require("./crypto.cjs");
+const { decodeBookmarks, encode, fingerprint } = require("./crypto.cjs");
 function prepareRemote(input, previous) {
   const tree = copy(input),
     seen = new Set();
@@ -226,7 +226,7 @@ async function synchronizeCore({
       if (Number.isSafeInteger(Number(value)))
         knownHigh = Math.max(knownHigh, Number(value));
     const document = embedded.split(file.exists
-      ? await decode(file.content, encryptionPassword, profile.bookmark_file) : "");
+      ? await decodeBookmarks(file.content, encryptionPassword, profile.bookmark_file) : "");
     const remote = file.exists
       ? prepareRemote(
           mapSettings.parse(
