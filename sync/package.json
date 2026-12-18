@@ -5,22 +5,22 @@
   "description": "Interface Vue 3 e compilação independente da sincronização",
   "license": "MPL-2.0",
   "dependencies": {
-    "@isomorphic-git/lightning-fs": "4.10.3",
+    "@isomorphic-git/lightning-fs": "4.10.5",
     "buffer": "6.0.3",
     "htmlparser2": "10.1.0",
-    "humanize-duration": "3.35.0",
-    "isomorphic-git": "1.42.6",
+    "humanize-duration": "3.36.1",
+    "isomorphic-git": "1.45.12",
     "process": "0.11.10",
     "stream-browserify": "3.0.0",
-    "vue": "3.5.45",
+    "vue": "3.5.47",
     "vue-router": "4.6.5"
   },
   "devDependencies": {
     "@mdi/font": "7.4.47",
-    "@vue/compiler-sfc": "3.5.45",
+    "@vue/compiler-sfc": "3.5.47",
     "css-loader": "7.1.5",
     "mini-css-extract-plugin": "2.10.2",
     "vue-loader": "17.4.2",
-    "webpack": "5.112.2"
+    "webpack": "5.113.0"
   }
 }
