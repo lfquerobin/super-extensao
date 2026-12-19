@@ -11,8 +11,8 @@ const cleanup = {
   clearCookies: false, clearDownloads: false, clearFormData: false,
   clearLocalStorage: false, cleanupNotifications: true,
 };
-// Changing the running VPN or disabling the sync engine requires local actions.
-const moduleIds = ["cleanup", "autoplay", "tabs", "newtab"];
+// The sync master switch controls whether this device receives any updates.
+const moduleIds = modules.ids.filter(id => id !== "sync");
 const vpnToggles = ["auto-connect", "secure-core", "notifications-enabled", "recents", "reconnect-fastest"];
 const split = "split-tunneling";
 const vpnKey = key => "superVpn:" + key;

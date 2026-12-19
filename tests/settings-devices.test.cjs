@@ -84,18 +84,20 @@ for (const type of ["google-drive", "git"]) {
     const doc = await client.document();
     assert.deepEqual(doc.data, {
       appearance:{theme:"light",locale:"en"}, autoplay:{siteSettings:{"school.test":"allow"}},
-      tabs:{newTabLast:true}, modules:{tabs:false}
+      tabs:{newTabLast:true}, modules:{tabs:false,vpn:false}
     });
     assert.doesNotMatch(JSON.stringify(await a.state()),/private-|example-settings-password/);
     const preview = await b.run({dryRun:true});
     assert.equal(preview.local,4);
     assert.equal(b.local.theme,"dark");
     assert.equal(await b.state(),undefined);
+    b.profile.settingsConsent = true;
     assert.equal((await b.run()).reload,true);
     assert.equal(b.local.theme,"light");
     assert.equal(b.sync["tabliss/config/locale"],"en");
     assert.equal(b.local["superVpn:session"],"home-session");
     assert.equal(b.local["superModules:tabs"],false);
+    assert.equal(b.local["superModules:vpn"],false);
     assert.equal(b.local.clearCookies,undefined);
 
     a.local.theme = "system";

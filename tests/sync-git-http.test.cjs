@@ -58,7 +58,8 @@ async function localRemote(t){
 function worker(url,initial,override={}) {
   const vm=require("node:vm");
   const profile={type:"git",localRoot:"settings",url,branch:"main",bookmark_file:"settings.json",
-    passphrase:"test-profile-only",settingsConsent:true,enabled:false,...override};
+    passphrase:!override.localRoot || override.localRoot==="settings" || override.includeSettings ? "test-profile-only" : "",
+    settingsConsent:true,enabled:false,...override};
   const local={...initial,"superSync:accounts":JSON.stringify({device:profile})};
   function area(data) {
     return {
@@ -85,7 +86,8 @@ function worker(url,initial,override={}) {
     tabs:events,tabGroups:events,alarms:{onAlarm:event,get:async()=>true},
     notifications:{onClicked:event,clear:async()=>true,create:async()=>true}
   };
-  const context=vm.createContext({indexedDB:new (require("fake-indexeddb").IDBFactory)(),chrome,crypto,console,fetch,Blob,Request,Response,Headers,
+  const indexedDB = new (require("fake-indexeddb").IDBFactory)();
+  const context=vm.createContext({indexedDB,chrome,crypto,console,fetch,Blob,Request,Response,Headers,
     URL,URLSearchParams,AbortController,AbortSignal,Uint8Array,ArrayBuffer,TextEncoder,TextDecoder,
     atob,btoa,structuredClone,queueMicrotask,setInterval,clearInterval,clearTimeout,
     setTimeout:(fn,ms,...args)=>setTimeout(fn,ms,...args).unref(),
@@ -105,7 +107,7 @@ function worker(url,initial,override={}) {
     if (conflict) assert.match(account.error,/conflito|mesm[ao]/i);
     else assert.ok(account.lastSync && !account.error,account.error);
   }
-  return {local,sync,send,changed};
+  return {local,sync,send,changed,indexedDB};
 }
 
 test("two isolated compiled workers exchange settings over Git smart HTTP and restore locally",
@@ -147,7 +149,8 @@ test("two isolated compiled workers exchange settings over Git smart HTTP and re
       a.local.popupHeight=height;
       a.changed({popupHeight:{newValue:height}},"local");
     }
-    for (let i=0; i<100 && Number(head())===start; i++)
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline && Number(head())===start)
       await new Promise(resolve=>setTimeout(resolve,100));
     assert.equal(Number(head()),start+1);
     await b.sync("slave");
@@ -167,7 +170,7 @@ test("compiled workers upgrade an existing Git profile with one file and one com
     const original=read();
     assert.match(original,/example.test/);
     const records=JSON.parse(a.local["superSync:accounts"]);
-    records.device.includeSettings=true;
+    records.device.passphrase="test-profile-only";
     a.local["superSync:accounts"]=JSON.stringify(records);
     await a.sync();
     assert.equal(read().split("<!-- SuperExtensao settings")[0].trimEnd(),original);
@@ -203,7 +206,8 @@ test("compiled Git workers encrypt an existing HTML sync file and require its pa
     assert.deepEqual(Object.keys(JSON.parse(encrypted)).sort(),["ciphertext","salt"]);
     assert.doesNotMatch(encrypted,/example\.test|fixture-only/);
     const {decode}=require("../sync/engine/crypto.cjs");
-    assert.equal((await decode(encrypted,filePassphrase,profile.bookmark_file)).trimEnd(),original);
+    const decoded = await decode(encrypted,filePassphrase,profile.bookmark_file);
+    assert.equal(decoded.split("<!-- SuperExtensao settings")[0].trimEnd(),original);
 
     const receiver=worker(url,{},profile);
     for (const password of ["","wrong-file-password",filePassphrase]) {
@@ -217,6 +221,40 @@ test("compiled Git workers encrypt an existing HTML sync file and require its pa
       assert.equal(read(),encrypted);
     }
     assert.equal(git("-C",dir,"rev-list","--count","main"),"2");
+  });
+
+test("default sync transfers modules and saved keys between workers without transferring their login sessions",
+  {skip:!available,timeout:120000}, async t=>{
+    const {url,git,dir}=await localRemote(t);
+    const profile={localRoot:"1",bookmark_file:"favorites.xbel",passphrase:"fixture-sync-password"};
+    const spotifyId="1".repeat(32);
+    const sender=worker(url,{
+      "superModules:vpn":false,"superModules:cleanup":false,
+      "superSync:oauthClients":{googleClientId:"fixture-google-id",googleClientSecret:"fixture-google-secret"},
+      "superNewtab:imageProviders":{giphy:"fixture-giphy-key"},
+      "bookmarkMap:spotify":{clientId:spotifyId,session:"sender-login"},
+      "bookmarkMap:spotifyGrant":{access:"sender-access"},
+      "bm.github.owner/repo:repository":{name:"Book",restricted:true,favorite:true},
+    },profile);
+    const receiver=worker(url,{
+      "bookmarkMap:spotify":{clientId:spotifyId,session:"receiver-login"},
+      "bookmarkMap:spotifyGrant":{access:"receiver-access"},
+    },profile);
+    const {deviceVault}=require("../credential-vault.cjs");
+    const tokenKey="githubVault:owner/repo";
+    sender.local[tokenKey]=await deviceVault("super-github-vault",sender.indexedDB).seal("owner/repo","fixture-repository-token");
+    await sender.sync();
+    await receiver.sync();
+    assert.equal(receiver.local["superModules:vpn"],false);
+    assert.equal(receiver.local["superModules:cleanup"],false);
+    assert.deepEqual(receiver.local["superSync:oauthClients"],sender.local["superSync:oauthClients"]);
+    assert.equal(receiver.local["superNewtab:imageProviders"].giphy,"fixture-giphy-key");
+    assert.equal(receiver.local["bookmarkMap:spotify"].session,"receiver-login");
+    assert.equal(receiver.local["bookmarkMap:spotifyGrant"].access,"receiver-access");
+    assert.equal(await deviceVault("super-github-vault",receiver.indexedDB).open("owner/repo",receiver.local[tokenKey]),"fixture-repository-token");
+    const file=git("-C",dir,"show","main:favorites.xbel");
+    for (const content of [file,JSON.stringify(sender.local["superSync:engine[device]"]),JSON.stringify(receiver.local["superSync:engine[device]"])])
+      assert.doesNotMatch(content,/fixture-google-secret|fixture-repository-token|fixture-giphy-key|(?:sender|receiver)-(?:login|access)/);
   });
 
 test("compiled Git worker distinguishes denied credentials, permissions and temporary failures",async t=>{

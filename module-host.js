@@ -40,6 +40,21 @@
           (await dnr.getSessionRules()).some(rule => (rule.id >= 880001 && rule.id <= 880005 || rule.id >= 881000 && rule.id <= 884000))) throw Error('ModuleVpnReleaseFailed');
     }
   }
+  async function prepareSyncedVpnDisable() {
+    await host.ready;
+    if (!values.vpn) return;
+    if (!enabled('vpn') || changing) throw Error('ModuleChanging');
+    stopping.add('vpn');
+    const resume = () => stopping.delete('vpn');
+    try {
+      await stops.get('vpn')?.(false);
+      await releaseVpn();
+      return resume;
+    } catch (error) {
+      resume();
+      throw error;
+    }
+  }
   async function clearAlarms(id) {
     for (const alarm of await api.alarms.getAll()) {
       if (id === 'sync' ? alarm.name.startsWith('super-sync:') : id === 'vpn' ? alarm.name.startsWith('superVpn:') : ['pause-resume', 'cleanup-report-expiration'].includes(alarm.name))
@@ -182,6 +197,7 @@
   }
   const host = globalThis.SuperModuleHost = {
     isEnabled: enabled, isLoading: () => values === undefined, listen, releaseVpn,
+    prepareSyncedVpnDisable,
     register(id, start) {factories.push({id,start});},
     onStop(id, stop) {stops.set(id,stop);},
     message(id, handler) {routes.set(id,handler);},

@@ -128,6 +128,8 @@ async function synchronizeCore({
   dryRun = false,
   progress = async () => {},
   validate = async () => {},
+  acceptSettingsChange,
+  updatedScope,
 }) {
   if (!supportsOwnEngine(profile))
     fail("SyncUnsupportedProvider");
@@ -157,7 +159,7 @@ async function synchronizeCore({
     signal,
   });
   if (profile.localRoot === "settings")
-    return require("./settings.cjs").syncSettings({api,profile,id,client,storage,scope,signal,validate,progress,dryRun});
+    return require("./settings.cjs").syncSettings({api,profile,id,client,storage,scope,signal,validate,acceptSettingsChange,updatedScope,progress,dryRun});
   if (git && !validOptionalPassphrase(encryptionPassword)) fail("UiInvalidConfig");
   const interrupted = state.journal;
   const file = await client.read(
@@ -453,7 +455,7 @@ async function synchronizeCore({
     reload = await embedded.finish(api,profile,state,journal.preferences,async () => {
       check();
       await validate();
-    });
+    }, acceptSettingsChange);
   } catch (error) {
     if (!["SyncSettingsChanged","SyncSettingsConsent","SyncProfileChanged"].includes(error.code)) throw error;
     preferencesError = error;
@@ -462,6 +464,7 @@ async function synchronizeCore({
   state.mapping = journal.mapping;
   state.highestId = journal.highestId;
   state.fileId = journal.fileId;
+  state.scope = updatedScope?.() || scope;
   state.completedAt = Date.now();
   state.journal = null;
   state.history = [

@@ -6,7 +6,8 @@ const source = fs.readFileSync(require.resolve("../newtab/src/plugins/widgets/bo
 const compiled = ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText;
 function device(indexedDB) {
   const exports = {};
-  vm.runInNewContext(compiled, {crypto,indexedDB,exports,TextEncoder,TextDecoder});
+  const requireVault = require("node:module").createRequire(require.resolve("../newtab/src/plugins/widgets/bookmarkMap/repositoryVault.ts"));
+  vm.runInNewContext(compiled, {indexedDB,exports,require:requireVault});
   return exports;
 }
 test("two tabs share a non-extractable key across restarts, with different ciphertext on every save",async()=>{

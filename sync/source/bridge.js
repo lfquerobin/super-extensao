@@ -17,7 +17,11 @@ const storage={local:{
     const key="superSync:oauthClients";
     return {oauthClients:(await chrome.storage.local.get(key))[key] || oauthClients};
   },
-  set({oauthClients}) {return chrome.storage.local.set({"superSync:oauthClients":oauthClients});},
+  set({oauthClients}) {
+    const key="superSync:oauthClients";
+    const write=()=>chrome.storage.local.set({[key]:oauthClients});
+    return globalThis.navigator?.locks ? navigator.locks.request(key,write) : write();
+  },
 }};
 function bookmarksCall(method,...params) {
   return new Promise((resolve,reject)=>chrome.bookmarks[method](...params,value=>{

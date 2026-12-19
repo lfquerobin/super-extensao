@@ -2,9 +2,9 @@
 // selections are invalid, never an instruction to sync everything.
 const categories = Object.freeze([
   "appearance", "modules", "cleanup", "autoplay", "tabs", "newtab",
-  "map", "spotify", "reader", "reading", "vpn", "images",
+  "map", "spotify", "reader", "reading", "vpn", "images", "credentials",
 ]);
-const defaultCategories = Object.freeze(categories.filter(name => name !== "vpn" && name !== "images"));
+const defaultCategories = Object.freeze(categories.filter(name => !["vpn", "images", "credentials"].includes(name)));
 
 function invalid() {
   throw Object.assign(new Error("UiInvalidConfig"), {code: "UiInvalidConfig"});
@@ -25,6 +25,11 @@ function validOptionalPassphrase(value = "") {
   return value === "" || validPassphrase(value);
 }
 
+function settingsPassword(profile) {
+  if (profile.localRoot === "settings") return profile.type === "git" ? profile.passphrase : profile.password;
+  return profile.passphrase || (profile.type === "git" ? profile.filePassphrase : profile.password);
+}
+
 function validSettingsFile(name, type) {
   if (typeof name !== "string" || name.length > 4096 || !/\.json$/i.test(name) ||
       /[\\\x00-\x1f]|:\/\//.test(name)) return false;
@@ -37,8 +42,7 @@ function validSettingsFile(name, type) {
 // disabled, but cannot be activated or synchronized without a passphrase.
 function validateSettingsProfile(data, previous, importing = false) {
   const embedded = data.localRoot !== "settings" && data.includeSettings === true;
-  const key = embedded ? data.passphrase || (data.type === "google-drive" && data.password) :
-    data.type === "git" ? data.passphrase : data.password;
+  const key = settingsPassword(data);
   if (!embedded && !validSettingsFile(data.bookmark_file, data.type)) invalid();
   const previousKey = data.type === "git" ? previous?.passphrase : previous?.password;
   const incomplete = !key && !data.enabled && !data.syncIntervalEnabled && !data.syncOnStartupEnabled &&
@@ -47,7 +51,7 @@ function validateSettingsProfile(data, previous, importing = false) {
   data.settingsCategories = selectCategories(data.settingsCategories);
   if (data.settingsConsent !== undefined && typeof data.settingsConsent !== "boolean") invalid();
   const targetChanged = previous && ["includeSettings","localRoot", "type", "url", "branch", "bookmark_file",
-    "refreshToken", "passphrase", "password"].some(k => previous[k] !== data[k]);
+    "refreshToken", "passphrase", "password", "filePassphrase"].some(k => previous[k] !== data[k]);
   const previousSelection = previous?.settingsCategories ?? defaultCategories;
   const permissionsChanged = previous && ["cleanup", "modules", "vpn"].some(category =>
     !Array.isArray(previousSelection) || previousSelection.includes(category) !== data.settingsCategories.includes(category));
@@ -55,4 +59,4 @@ function validateSettingsProfile(data, previous, importing = false) {
   return data;
 }
 
-module.exports = {categories, defaultCategories, selectCategories, validPassphrase, validOptionalPassphrase, validSettingsFile, validateSettingsProfile};
+module.exports = {categories, defaultCategories, selectCategories, validPassphrase, validOptionalPassphrase, settingsPassword, validSettingsFile, validateSettingsProfile};

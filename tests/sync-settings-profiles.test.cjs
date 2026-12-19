@@ -1,6 +1,6 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
-const {defaultCategories, selectCategories, validSettingsFile} = require("../sync/settings-profile.cjs");
+const {categories, defaultCategories, selectCategories, validSettingsFile} = require("../sync/settings-profile.cjs");
 const {profileStore, normalize} = require("../sync/engine/profiles.cjs");
 const {profileScope} = require("../sync/engine/runner.cjs");
 const {serialize, readFile, prepareImport, importBatch} = require("../sync/source/backups.cjs");
@@ -53,7 +53,7 @@ test("settings consent is local and invalidated when the destination changes", a
   }
 });
 
-test("profile backup on another device keeps category choices but requires its own permission and credentials", async () => {
+test("a migrated settings profile uses every category and still requires local credentials and consent", async () => {
   const source=[drive,git].map(profile=>normalize({...profile,settingsConsent:true,enabled:true,settingsCategories:["reader","vpn"]}));
   const bytes = await serialize(source);
   assert.doesNotMatch(Buffer.from(bytes).toString(),/passphrase|git-token|local-token|settingsConsent/);
@@ -65,7 +65,7 @@ test("profile backup on another device keeps category choices but requires its o
   for (const id of imported.ids) {
     const data=(await device.read())[id];
     assert.equal(data.localRoot,"settings");
-    assert.deepEqual(data.settingsCategories,["reader","vpn"]);
+    assert.deepEqual(data.settingsCategories,categories);
     assert.equal(data.settingsConsent,false);
     assert.equal(data.enabled,false);
     await assert.rejects(device.patch(id,{enabled:true}),/UiInvalidConfig/);

@@ -1,6 +1,6 @@
 "use strict";
 const {fail} = require("./tree.cjs");
-const {selectCategories, validPassphrase} = require("../settings-profile.cjs");
+const {selectCategories, validPassphrase, settingsPassword} = require("../settings-profile.cjs");
 const {decode} = require("./crypto.cjs");
 const {equal} = require("./settings-merge.cjs");
 
@@ -17,10 +17,9 @@ function split(text) {
 function append(text, content) {
   return content ? text.trimEnd()+"\n"+marker+" v1 "+content+" -->\n" : text;
 }
-const secret = profile => profile.passphrase || (profile.type==="google-drive" ? profile.password : "");
 async function plan(api,profile,state,content,dryRun) {
   if (!profile.includeSettings) return {content};
-  const password = secret(profile);
+  const password = settingsPassword(profile);
   if (!api || !validPassphrase(password)) fail("SyncSettingsInvalid");
   if (!content && (state.embedded?.base || profile.strategy==="slave")) fail("SyncSettingsRecovery");
   const keys = selectCategories(profile.settingsCategories);
@@ -36,7 +35,7 @@ async function plan(api,profile,state,content,dryRun) {
 }
 async function verifyResume(journal,profile,text) {
   if (!journal.preferences) return;
-  const key = secret(profile);
+  const key = settingsPassword(profile);
   if (!profile.includeSettings || !validPassphrase(key)) fail("SyncProfileChanged");
   const {content} = split(text);
   if (!content) fail("SyncSettingsRecovery");
@@ -44,20 +43,21 @@ async function verifyResume(journal,profile,text) {
 }
 async function verify(api,profile,step,accepted) {
   if (!step) return;
-  if (!profile.includeSettings || !equal(step.keys,selectCategories(profile.settingsCategories))) fail("SyncProfileChanged");
+  const keys = selectCategories(profile.settingsCategories);
+  if (!profile.includeSettings || !step.keys.every(key=>keys.includes(key))) fail("SyncProfileChanged");
   const settings = require("./settings.cjs");
   const current = await settings.read(api,step.keys);
   if (accepted && equal(current,step.target)) return;
   if (!equal(current,step.before)) fail("SyncSettingsChanged");
   settings.checkConsent(profile,current,step.target);
 }
-async function finish(api,profile,state,step,check) {
+async function finish(api,profile,state,step,check,acceptSettingsChange) {
   if (!step) return false;
   await verify(api,profile,step,true);
   const settings = require("./settings.cjs");
   let reload = false;
   if (!equal(await settings.read(api,step.keys),step.target))
-    reload = await settings.apply(api,step.before,step.target,check);
+    reload = await settings.apply(api,step.before,step.target,check,acceptSettingsChange);
   state.embedded.base = step.target;
   return reload;
 }

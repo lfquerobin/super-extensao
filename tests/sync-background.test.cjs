@@ -56,6 +56,8 @@ function boot(config = {}) {
       SyncFailureNoticeTitle: {'pt-BR':'Falha na sincronização'}, SyncFailureNoticeBody: {'pt-BR':'Abra a sincronização.'},
     }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
     './crypto.cjs': { fingerprint },
+    './settings-state.cjs': {...require('../sync/engine/settings-state.cjs')},
+    './settings-merge.cjs': {...require('../sync/engine/settings-merge.cjs')},
     '../providers.cjs': require('../sync/providers.cjs'),
     './git': { createGitClient: () => ({}) },
     './runner.cjs': { ...require('../sync/engine/runner.cjs'), async synchronize(input) { calls.push(['own', input.id, input.profile.strategy, input.dryRun]); await input.validate(); return config.execute ? config.execute(input) : { local: 0, server: 0 }; } },

@@ -5,8 +5,8 @@ export const uiMessages = {
     en: "The same setting changed on both devices. Review categories, then use Download once or Upload once in advanced actions to replace one side.",
   },
   SyncSettingsConsent: {
-    "pt-BR": "Abra as opções do perfil e autorize alterações de limpeza e VPN neste dispositivo ou desmarque as categorias afetadas.",
-    en: "Open profile options and allow cleanup and VPN changes on this device or deselect affected categories.",
+    "pt-BR": "Abra as opções do perfil e autorize a aplicação das preferências de limpeza e VPN neste dispositivo.",
+    en: "Open profile options and allow synced cleanup and VPN settings on this device.",
   },
   SyncSettingsInvalid: {
     "pt-BR": "Configurações inválidas. Confira o arquivo .json, as categorias e a senha de criptografia.",
@@ -15,6 +15,10 @@ export const uiMessages = {
   SyncSettingsChanged: {
     "pt-BR": "As configurações mudaram durante a sincronização. Tente novamente.",
     en: "Settings changed during sync. Try again.",
+  },
+  SyncSettingsVpnStop: {
+    "pt-BR": "A VPN não pôde liberar a conexão deste navegador. Confira a VPN e tente sincronizar novamente.",
+    en: "The VPN could not release this browser's connection. Check the VPN and sync again.",
   },
   SyncSettingsRecovery: {
     "pt-BR": "A restauração automática falhou. Confira o histórico local nas opções do perfil antes de sincronizar novamente.",

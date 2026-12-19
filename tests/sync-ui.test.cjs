@@ -510,6 +510,7 @@ test("wizard discards credentials on provider change and validates destinations 
   await wizard.advance();
   assert.equal(wizard.currentStep, 3);
   wizard.bookmark_file = "bookmarks.xbel";
+  wizard.passphrase = "wizard-settings-password";
   await wizard.advance();
   await tick();
   assert.equal(wizard.currentStep, 4);
@@ -531,6 +532,7 @@ test("Git wizard creates an engine-compatible profile", async () => {
       server: "https://example.test/dav/",
       username: "test",
       password: "test",
+      passphrase: "wizard-settings-password",
       localRoot: "1",
       currentStep: 2,
     });
@@ -985,7 +987,7 @@ test("only the requested options tab can take a wizard draft, once and in memory
 });
 
 for (const adapter of ["git","google-drive"]) {
-  test("settings wizard validates encryption, persists categories and separates credentials on "+adapter, async t=>{
+  test("settings wizard requires encryption and includes all settings on "+adapter, async t=>{
     const ui=await boot();
     t.after(()=>ui.close());
     await ui.route("/new");
@@ -996,15 +998,7 @@ for (const adapter of ["git","google-drive"]) {
     await tick();
     assert.equal(wizard.bookmark_file,"settings.json");
     assert.equal(wizard.ready,false);
-    assert.equal(doc.querySelectorAll(".sync-category-grid input:checked").length,10);
-    const categories=ui.component("SettingsCategories");
-    categories.$el.querySelector("button").click();
-    await tick();
-    assert.equal(doc.querySelectorAll(".sync-category-grid input:checked").length,12);
-    categories.$el.querySelectorAll("button")[1].click();
-    await tick();
-    assert.equal(wizard.settingsCategories.includes("images"),false);
-    assert.equal(wizard.settingsCategories.includes("vpn"),false);
+    assert.equal(doc.querySelector(".sync-category-grid"),null);
     wizard.passphrase="encryption-test-phrase";
     wizard.bookmark_file="../unsafe.json";
     assert.equal(wizard.ready,false);
@@ -1016,7 +1010,9 @@ for (const adapter of ["git","google-drive"]) {
     const [[id,data]]=Object.entries(JSON.parse(ui.local["superSync:accounts"]));
     assert.equal(data.localRoot,"settings");
     assert.equal(data.settingsConsent,false);
-    assert.equal(data.settingsCategories.length,10);
+    assert.ok(data.settingsCategories.includes("credentials"));
+    assert.ok(data.settingsCategories.includes("images"));
+    assert.ok(data.settingsCategories.includes("vpn"));
     assert.equal(data.password,adapter==="git"?"local-token":"encryption-test-phrase");
     if(adapter==="git") assert.equal(data.passphrase,"encryption-test-phrase");
     await ui.route("/");
@@ -1024,7 +1020,7 @@ for (const adapter of ["git","google-drive"]) {
     await ui.route("/options/"+id);
     const stored=()=>JSON.parse(ui.local["superSync:accounts"])[id];
     const options=ui.component("AccountOptions");
-    const edit=ui.component("SettingsCategories");
+    const edit=ui.component("SettingsConsent");
     edit.authorize();
     doc.querySelector('[data-confirm=cancel]').click();
     await tick();
@@ -1033,16 +1029,13 @@ for (const adapter of ["git","google-drive"]) {
     doc.querySelector('[data-confirm=accept]').click();
     await tick();
     assert.equal(stored().settingsConsent,true);
-    edit.toggle("vpn",true);
-    await tick();
-    assert.equal(stored().settingsConsent,false);
-    assert.equal(stored().settingsCategories.includes("vpn"),true);
     options.data.bookmark_file="another.xbel";
     await tick();
     assert.equal(stored().bookmark_file,"settings.json");
     options.data.bookmark_file="another.json";
     await tick();
     assert.equal(stored().bookmark_file,"another.json");
+    assert.equal(stored().settingsConsent,false);
     assert.deepEqual(ui.warnings,[]);
   });
 }
@@ -1072,29 +1065,23 @@ test("settings history restores only a confirmed entry and sends its ID",async t
   assert.deepEqual(ui.warnings,[]);
 });
 
-test("existing Git profile enables encrypted settings in place without replacing credentials",async t=>{
+test("existing Git profile includes settings as soon as its encryption password is configured",async t=>{
   const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
   t.after(()=>ui.close());
   await ui.route("/options/saved");
   const stored=()=>JSON.parse(ui.local["superSync:accounts"]).saved;
   const options=ui.component("AccountOptions");
-  assert.match(ui.w.document.body.textContent,/Sincronizar configurações neste arquivo/);
-  options.data.includeSettings=true;
-  await tick();
-  assert.ok(!stored().includeSettings);
+  assert.doesNotMatch(ui.w.document.body.textContent,/Sincronizar configurações neste arquivo/);
+  assert.match(ui.w.document.body.textContent,/inclui as configurações e as chaves cadastradas/);
   options.data.passphrase="separate-test-phrase";
   await tick();
-  assert.equal(stored().includeSettings,true);
+  assert.equal(stored().passphrase,"separate-test-phrase");
+  assert.equal(ui.app.$store.state.accounts.saved.data.includeSettings,true);
   assert.equal(stored().password,profile.password);
   assert.equal(stored().bookmark_file,profile.bookmark_file);
   assert.equal(stored().localRoot,profile.localRoot);
-  assert.equal(stored().settingsCategories.length,10);
-  ui.component("SettingsCategories").toggle("images",true);
-  await tick();
-  assert.equal(stored().settingsCategories.includes("images"),true);
-  options.data.includeSettings=false;
-  await tick();
-  assert.equal(stored().includeSettings,false);
+  assert.ok(ui.app.$store.state.accounts.saved.data.settingsCategories.includes("images"));
+  assert.ok(ui.app.$store.state.accounts.saved.data.settingsCategories.includes("credentials"));
   assert.deepEqual(ui.warnings,[]);
 });
 

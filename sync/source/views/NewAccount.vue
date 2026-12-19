@@ -45,11 +45,9 @@
           <OptionFileType v-if="!settings" :value="bookmark_file_type" @input="bookmark_file_type=$event" />
           <OptionPassphrase v-if="!settings" file-password :value="filePassphrase" @input="filePassphrase=$event" />
         </template>
-        <SyncSwitch v-if="!settings" :label="t('IncludeSettings')" :input-value="includeSettings"
-          @change="includeSettings=$event; settingsConsent=false" />
-        <UiNote v-if="includeSettings">{{t("IncludeSettingsHelp")}}</UiNote>
-        <OptionPassphrase v-if="!git || settings || includeSettings" :required="settings || includeSettings" :value="passphrase" @input="passphrase=$event" />
-        <SettingsCategories v-if="settings || includeSettings" :value="settingsCategories" @input="settingsCategories=$event" v-model:consent="settingsConsent"/>
+        <UiNote>{{t("SettingsAutomatic")}}</UiNote>
+        <OptionPassphrase v-if="!reusesFilePassword" required :settings-password="git && !settings" :value="passphrase" @input="passphrase=$event" />
+        <SettingsConsent v-model:consent="settingsConsent" />
       </section>
       <section v-else-if="currentStep===4">
         <OptionAutoSync :value="enabled" @input="enabled=$event"/>
@@ -75,8 +73,8 @@
 <script>
 import {openWizardTab} from "../wizardTransfer";
 import {authorizeDrive} from "../../engine/authorize.cjs";
-import {defaultCategories,validPassphrase,validOptionalPassphrase,validSettingsFile} from "../../settings-profile.cjs";
-import SettingsCategories from "../components/SettingsCategories.vue";
+import {categories,validPassphrase,validOptionalPassphrase,validSettingsFile} from "../../settings-profile.cjs";
+import SettingsConsent from "../components/SettingsConsent.vue";
 import OptionSyncFolder from "../components/OptionSyncFolder";
 import OptionPassphrase from "../components/OptionPassphrase";
 import OptionNotifyOnly from "../components/OptionNotifyOnly";
@@ -91,13 +89,13 @@ const defaultConnection=()=>({
 });
 const defaultDraft=()=>({
   adapter:"google-drive",label:"",currentStep:0,
-  includeSettings:false,settingsCategories:[...defaultCategories],settingsConsent:false,localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
+  settingsConsent:false,localRoot:null,enabled:true,syncIntervalEnabled:true,syncInterval:15,syncOnStartupEnabled:false,
   notifyOnly:false,notificationsEnabled:false,strategy:"default",nestedSync:true,...defaultConnection(),
 });
 const draftFields=Object.keys(defaultDraft());
 export default {
   name:"NewAccount",
-  components:{SettingsCategories,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
+  components:{SettingsConsent,OptionAutoSync,OptionSyncInterval,OptionSyncIntervalEnabled,OptionSyncOnStartup,OptionSyncStrategy,
     OptionNestedSync,OptionFileType,OptionSyncFolder,OptionNotifyOnly,OptionPassphrase},
   data:()=>({
     providers:[{id:"google-drive",icon:"mdi-google-drive",label:"Google Drive"},{id:"git",icon:"mdi-git",label:"Git"}],
@@ -132,17 +130,18 @@ export default {
   },
   computed:{
     consentScope(){
-      return this.settings || this.includeSettings?JSON.stringify([this.adapter,this.server,this.branch,this.bookmark_file,this.refreshToken,this.passphrase,this.password]):null;
+      return JSON.stringify([this.adapter,this.server,this.branch,this.bookmark_file,this.refreshToken,this.passphrase,this.password,this.filePassphrase]);
     },
     git(){return this.adapter==="git";},
     title(){return ["LabelChooseadapter","LabelAccountlabel",this.git?"LabelServersetup":"LabelGoogledrivesetup",
       "LabelSyncfoldersetup","LabelSyncbehaviorsetup","LabelAccountcreated"][this.currentStep];},
     nextLabel(){return this.currentStep===2 && !this.git?"LabelLogingoogle":this.currentStep===4?"UiCreate":"LabelContinue";},
     settings(){return this.localRoot==="settings";},
+    reusesFilePassword(){return this.git && !this.settings && !this.passphrase && validPassphrase(this.filePassphrase);},
     fileRule(){return this.settings?value=>validSettingsFile(value,this.adapter):this.git?gitFile:driveFile;},
     validTarget(){
       return !!this.localRoot && this.fileRule(this.bookmark_file) &&
-        (!(this.settings || this.includeSettings) || validPassphrase(this.passphrase)) &&
+        (this.reusesFilePassword || validPassphrase(this.passphrase)) &&
         (!this.git || (!!this.branch.trim() && (this.settings || validOptionalPassphrase(this.filePassphrase))));
     },
     ready(){
@@ -181,7 +180,6 @@ export default {
         this.bookmark_file=root==="settings"?"settings.json":"bookmarks.xbel";
         this.passphrase="";
         this.filePassphrase="";
-        this.includeSettings=false;
         this.settingsConsent=false;
         this.syncOnStartupEnabled=root==="settings";
       }
@@ -224,13 +222,11 @@ export default {
         const details=this.git?{url:this.server,password:this.password,branch:this.branch,bookmark_file_type:this.bookmark_file_type}
           :{password:this.passphrase,refreshToken:this.refreshToken,bookmark_file_type:"xbel"};
         if (this.git && !this.settings && this.filePassphrase) details.filePassphrase=this.filePassphrase;
-        if (this.settings || this.includeSettings) {
-          if (this.settings) details.bookmark_file_type="xbel";
-          else details.includeSettings=true;
-          details.settingsCategories=[...this.settingsCategories];
-          details.settingsConsent=this.settingsConsent;
-          if(this.git) details.passphrase=this.passphrase;
-        }
+        if (this.settings) details.bookmark_file_type="xbel";
+        else details.includeSettings=true;
+        details.settingsCategories=[...categories];
+        details.settingsConsent=this.settingsConsent;
+        if(this.git && this.passphrase) details.passphrase=this.passphrase;
         await this.$store.dispatch("CREATE_ACCOUNT",{
           type:this.adapter,...Object.fromEntries(shared.map(key=>[key,this[key]])),...details,
         });

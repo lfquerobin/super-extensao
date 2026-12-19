@@ -238,6 +238,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       cancelAnimationFrame: id => animationFrames.delete(id),
       require(id) {
         if (id === "markdown-it" || id === "markdown-it-footnote") return require("../newtab/node_modules/" + id);
+        if (id === "../../../../../credential-vault.cjs") return require("../credential-vault.cjs");
         if (id in mocks) return mocks[id];
         if (id.endsWith(".css")) return {};
         if (id.startsWith("./")) {

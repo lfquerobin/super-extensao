@@ -25,13 +25,13 @@ const secrets = {
   "superVpn:credentials": {Password:"private"},
   "superVpn:connectedServer": {server:"private"},
   "superVpn:config": {policy:"private"}, "superVpn:loginFlow":"secret",
-  "superModules:vpn":false, "superModules:sync":false, "superSync:accounts":"private",
+  "superModules:sync":false, "superSync:accounts":"private",
   popupView:"private", paused:true, pauseUntil:123, lastClearTime:42, activeCleanupReport:"private"
 };
 
 test("two clean profiles converge without exporting runtime data or credentials", async () => {
   const a = device({
-    ...secrets, theme:"light", popupHeight:510, "superModules:tabs":false, "superModules:cleanup":false,
+    ...secrets, theme:"light", popupHeight:510, "superModules:tabs":false, "superModules:cleanup":false, "superModules:vpn":false,
     clearHistory:false, clearCookies:true, cookieCleanupMode:"include", includedSites:["xn--bcher-kva.example"],
     excludedCacheSites:["localhost:443"], excludedLocalStorageSites:["[::1]:1234"], cleanupNotifications:false,
     autoplay:{enabled:true,globalBehavior:"allow",siteSettings:{"video.example":"block"}},
@@ -53,6 +53,7 @@ test("two clean profiles converge without exporting runtime data or credentials"
   assert.equal(b.local.pendingClear,false);
   assert.equal(b.local.paused,false);
   assert.equal(b.local["superVpn:session"].uid,"deviceB");
+  assert.equal(b.local["superModules:vpn"],false);
   assert.deepEqual(b.local[vpnSplit],a.local[vpnSplit]);
   assert.equal(b.sync[locale],"en");
   assert.equal(b.local.autoplay.globalBehavior,"allow");
@@ -92,7 +93,7 @@ test("validation rejects malformed fields, untrusted hosts, unauthorized keys be
     {appearance:{popupHeight:601}}, {appearance:{theme:"pink"}}, {appearance:{locale:"other"}},
     {autoplay:{siteSettings:{"a.example:80":"allow"}}}, {autoplay:{siteSettings:{"a.example":"play"}}},
     {autoplay:{siteSettings:JSON.parse('{"__proto__":"allow"}')}}, {tabs:{scope:"all"}},
-    {modules:{vpn:false}}, {modules:{sync:false}}, {modules:{cleanup:0}},
+    {modules:{vpn:"false"}}, {modules:{sync:false}}, {modules:{cleanup:0}},
     {vpn:{session:{}}}, {vpn:{"reconnect-fastest": {value:true}}}, {vpn:{"split-tunneling":{value:[],token:"x"}}},
     {vpn:{"split-tunneling":{value:[{domain:"example.org",withSubDomains:true,password:"x"}]}}}
   ]) {
@@ -105,7 +106,7 @@ test("validation rejects malformed fields, untrusted hosts, unauthorized keys be
 
 test("only portable changes can schedule settings synchronization", () => {
   for (const key of Object.keys(secrets)) assert.equal(registry.matches({[key]:{}},"local"),false);
-  for (const key of ["theme","tabGuard","cleanupNotifications","superModules:tabs",vpnSplit]) {
+  for (const key of ["theme","tabGuard","cleanupNotifications","superModules:tabs","superModules:vpn",vpnSplit]) {
     assert.equal(registry.matches({[key]:{}},"local"),true);
     assert.equal(registry.matches({[key]:{}},"session"),false);
   }

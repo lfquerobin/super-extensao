@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.20
+
+- Perfis de sincronização com senha incluem automaticamente as configurações da extensão e as chaves cadastradas, incluindo as dos repositórios da biblioteca. As sessões de login continuam locais.
+
 ## 2.1.19
 
 - Perfis Git podem proteger o arquivo inteiro de favoritos ou abas com uma senha de criptografia opcional.

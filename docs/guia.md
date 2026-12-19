@@ -67,7 +67,7 @@ Use a estrela para fixar um projeto no topo ou filtre por **Favoritos**. O menu 
 
 O token salvo é criptografado com AES-GCM, com uma chave de 256 bits não exportável no IndexedDB da extensão. Cada registro está vinculado ao endereço do repositório. A chave permite abrir os repositórios sem digitar outra senha. Quem tiver acesso ao perfil desbloqueado do navegador também poderá usá-los. Para invalidar o token, revogue-o no GitHub.
 
-A categoria **Repositórios, progresso e capítulos favoritos** sincroniza o cadastro e os favoritos no arquivo configurado, inclusive nomes privados. Os tokens e a chave ficam no dispositivo. Em outra instalação, edite o cadastro para informar o token local. Atualize todas as instalações antes de sincronizar a biblioteca.
+O perfil de sincronização com senha leva os cadastros, os tokens dos repositórios, o progresso e os capítulos favoritos na seção criptografada do arquivo. Cada dispositivo protege os tokens recebidos com sua própria chave local. Atualize todas as instalações antes de sincronizar a biblioteca.
 
 Clique em **Abrir repositório** para navegar na branch padrão pelo próprio mapa. A raiz passa a ser o repositório e os ramos mostram as pastas com arquivos Markdown. Pressione **F** para buscar no repositório ou abra um capítulo pelo nó do arquivo. Os favoritos do navegador permanecem intactos.
 
@@ -93,11 +93,11 @@ As consultas são feitas enquanto o mapa estiver aberto e a guia estiver visíve
 
 ### Sincronização de configurações
 
-Atualize a extensão nos dois dispositivos e abra uma Nova guia em cada um para migrar a leitura. Em **Sincronização → Perfis**, abra as opções do perfil de favoritos ou abas que você já usa. Ative **Sincronizar configurações neste arquivo** nos dois dispositivos. Confira as categorias e use a mesma senha de criptografia das configurações. Sincronize primeiro no computador com as preferências desejadas.
+Atualize a extensão nos dois dispositivos e abra uma Nova guia em cada um para migrar a leitura. Em **Sincronização → Perfis**, abra as opções do perfil de favoritos ou abas que você já usa. Se o perfil ainda estiver sem senha, configure a **Senha das configurações** em **Dados do perfil**. Use a mesma senha nos dois navegadores e sincronize primeiro no computador com as preferências desejadas.
 
-O perfil conserva o arquivo, o destino e os agendamentos existentes. As configurações ficam em uma seção criptografada dentro do arquivo de favoritos ou abas. O perfil separado de configurações continua disponível para quem já usa `settings.json`. Evite sincronizar a mesma categoria em dois perfis.
+O perfil conserva o arquivo, o destino e os agendamentos existentes. As configurações ficam em uma seção criptografada dentro do arquivo de favoritos ou abas. O perfil separado de configurações continua disponível para quem já usa `settings.json`. Ao migrar para um perfil combinado, pause o agendamento do perfil separado.
 
-O perfil oferece 12 categorias. Imagens e VPN são opcionais e vêm desmarcadas. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [categorias, limites, conflitos e restauração](sync-settings.md).
+As preferências e as chaves cadastradas são incluídas automaticamente. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [o conteúdo sincronizado, os limites e a restauração](sync-settings.md).
 
 ### Sincronização de favoritos e abas
 

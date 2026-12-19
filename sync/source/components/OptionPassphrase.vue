@@ -2,7 +2,7 @@
 <template>
   <div>
     <div class="text-h6" role="heading" aria-level="3">{{ t(label) }}</div>
-    <p class="caption">{{ t(filePassword?'DescriptionFilePassphrase':required?'SettingsPassword':'DescriptionPassphrase') }}</p>
+    <p class="caption">{{ t(filePassword?'DescriptionFilePassphrase':required?'SettingsPassword':settingsPassword?'SettingsPasswordOptional':'DescriptionPassphrase') }}</p>
     <SyncTextField :rules="rules" :value="draft ?? value" :label="t(label)" :type="showPassphrase ? 'text' : 'password'"
       autocomplete="new-password" @input="edit" @blur="commit">
       <template #append>
@@ -18,11 +18,11 @@
 import {validPassphrase,validOptionalPassphrase} from "../../settings-profile.cjs";
 export default {
   name: 'OptionPassphrase', emits: ['input'],
-  props: {required:Boolean,filePassword:Boolean,commitOnBlur:Boolean,value: {type: String, required: true}},
+  props: {required:Boolean,filePassword:Boolean,settingsPassword:Boolean,commitOnBlur:Boolean,value: {type: String, required: true}},
   data: () => ({showPassphrase: false,draft:null}),
   computed: {
-    label() { return this.filePassword ? 'LabelFilePassphrase' : 'LabelPassphrase'; },
-    rules() { return this.filePassword ? [validOptionalPassphrase] : this.required ? [validPassphrase] : []; },
+    label() { return this.filePassword ? 'LabelFilePassphrase' : this.settingsPassword ? 'IncludeSettingsKey' : 'LabelPassphrase'; },
+    rules() { return this.required ? [validPassphrase] : this.filePassword || this.settingsPassword ? [validOptionalPassphrase] : []; },
   },
   methods: {
     edit(value) {

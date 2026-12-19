@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 const { assertSupportedProvider } = require("../providers.cjs");
 
-const { selectCategories, validPassphrase, validOptionalPassphrase, validSettingsFile } = require("../settings-profile.cjs");
+const { selectCategories, settingsPassword, validPassphrase, validOptionalPassphrase, validSettingsFile } = require("../settings-profile.cjs");
 const { importId } = require("../engine/profiles.cjs");
 
 const maxBytes = 1024 * 1024;
@@ -72,7 +72,7 @@ function project(data, secrets) {
     try { result.settingsCategories = selectCategories(data.settingsCategories); }
     catch { throw new Error("InvalidBackup"); }
     // A plain backup has no decryption key. Preserve the remote section until explicitly enabled.
-    result.includeSettings = secrets && validPassphrase(result.passphrase || (result.type==="google-drive" && result.password));
+    result.includeSettings = secrets && validPassphrase(settingsPassword(result));
   }
   if (data.localRoot === "settings") {
     check(validSettingsFile(result.bookmark_file, result.type));

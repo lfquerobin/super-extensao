@@ -3,7 +3,9 @@ const {encode, decode, fingerprint} = require("./crypto.cjs");
 const {fail, LIMITS} = require("./tree.cjs");
 const {merge, equal} = require("./settings-merge.cjs");
 const newtab = require("./settings-newtab.cjs");
-const adapters = [require("./settings-registry.cjs"), newtab, require("./settings-images.cjs")];
+const credentials = require("./settings-credentials.cjs");
+const preferences = [require("./settings-registry.cjs"), newtab, require("./settings-images.cjs")];
+const adapters = [...preferences, credentials];
 const matches = (changes, area) => adapters.some(adapter => adapter.matches(changes, area));
 const pick = (data, keys) => Object.fromEntries(keys.filter(k => Object.hasOwn(data,k)).map(k => [k,data[k]]));
 const record = v => !!v && typeof v === "object" && !Array.isArray(v);
@@ -31,13 +33,13 @@ function parse(text) {
 function checkConsent(profile, before, after) {
   if (profile.settingsConsent !== true &&
       (!equal(before.cleanup,after.cleanup) || !equal(before.vpn,after.vpn) ||
-       before.modules?.cleanup !== after.modules?.cleanup)) fail("SyncSettingsConsent");
+       before.modules?.cleanup !== after.modules?.cleanup || before.modules?.vpn !== after.modules?.vpn)) fail("SyncSettingsConsent");
 }
 function backup(state, data) {
   const entry = {id:crypto.randomUUID(),at:Date.now(),data};
   state.backups = [...(state.backups || []),entry].slice(-5);
 }
-async function apply(api, before, target, check) {
+async function apply(api, before, target, check, acceptSettingsChange) {
   const keys = Object.keys(target);
   await check();
   if (!equal(await read(api,keys),before)) fail("SyncSettingsChanged");
@@ -46,19 +48,30 @@ async function apply(api, before, target, check) {
   if (!changed.length) return false;
   const {staged,commit} = newtab.stageRepositoryRemovals(api,before,target);
   const write = async data => {
-    for (const adapter of adapters) await adapter.apply(api,pick(data, changed),{staging:true});
+    for (const adapter of preferences) await adapter.apply(api,pick(data, changed),{staging:true});
   };
+  let resumeVpn, rollbackCredentials;
+  if (before.modules?.vpn !== false && target.modules?.vpn === false) {
+    try { resumeVpn = await globalThis.SuperModuleHost?.prepareSyncedVpnDisable?.(); }
+    catch { fail("SyncSettingsVpnStop"); }
+  }
   try {
     await write(staged);
+    if (changed.includes("credentials")) rollbackCredentials = await credentials.apply(api,staged,before.credentials || {});
     if (!equal(await read(api,keys),staged)) fail("SyncSettingsChanged");
+    await acceptSettingsChange?.(before,target);
     await commit?.();
   } catch (error) {
-    try { await write(before); } catch { fail("SyncSettingsRecovery"); }
+    try {
+      try { await rollbackCredentials?.(); }
+      finally { await write(before); }
+    } catch { fail("SyncSettingsRecovery"); }
+    finally { resumeVpn?.(); }
     throw error;
   }
   return changed.includes("modules") || changed.includes("vpn");
 }
-async function restore({api,profile,id,storage,validate},entryId,scope) {
+async function restore({api,profile,id,storage,validate,acceptSettingsChange,updatedScope},entryId,scope) {
   const state = await storage.load(id);
   const history = profile.localRoot === "settings" ? state : state?.embedded;
   const entry = history?.backups?.find(b=>b.id===entryId);
@@ -71,13 +84,14 @@ async function restore({api,profile,id,storage,validate},entryId,scope) {
   await validate();
   backup(history,before);
   await storage.save(id,state);
-  const reload = await apply(api,before,target,validate);
+  const reload = await apply(api,before,target,validate,acceptSettingsChange);
+  state.scope = updatedScope?.() || scope;
   state.journal = null;
   await storage.save(id,state);
   return reload;
 }
-async function syncSettings({api,profile,id,client,storage,scope,signal,validate,progress,dryRun}) {
-  const keys = selectCategories(profile.settingsCategories);
+async function syncSettings({api,profile,id,client,storage,scope,signal,validate,acceptSettingsChange,updatedScope,progress,dryRun}) {
+  const requestedKeys = selectCategories(profile.settingsCategories);
   const password = profile.type==="git" ? profile.passphrase : profile.password;
   const name = profile.bookmark_file;
   if (!validSettingsFile(name,profile.type) || !validPassphrase(password)) fail("SyncSettingsInvalid");
@@ -94,6 +108,12 @@ async function syncSettings({api,profile,id,client,storage,scope,signal,validate
   }
   const file = await client.read(name);
   if (state.fileId && file.id!==state.fileId) fail("SyncRemoteReplaced");
+  const pending = state.journal;
+  const resumeSubset = pending?.keys?.length < requestedKeys.length &&
+    pending.keys.every(key=>requestedKeys.includes(key)) &&
+    pending.digest === await fingerprint(file.content || "") &&
+    (!profile.strategy || profile.strategy === "default");
+  const keys = resumeSubset ? pending.keys : requestedKeys;
   const plan = await prepare({api,keys,file,password,name,profile,state,dryRun});
   const {stats,upload,resumed,before,target,payload,merged} = plan;
   if (dryRun) return stats;
@@ -113,7 +133,8 @@ async function syncSettings({api,profile,id,client,storage,scope,signal,validate
     await storage.save(id,state);
   }
   await progress(0.8);
-  const reload = await apply(api,before,target,check);
+  const reload = await apply(api,before,target,check,acceptSettingsChange);
+  state.scope = updatedScope?.() || scope;
   state.base = pick(merged,keys);
   state.fileId = fileId;
   state.journal = null;
@@ -137,6 +158,12 @@ async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
   } else {
     if (pending?.applying && direction==="sync") fail("SyncSettingsRecovery");
     merged = validateData(merge(state.base || {},before,remote,keys,direction));
+  }
+  const reading = merged.reading;
+  if (reading && merged.credentials?.repositories) {
+    merged.credentials.repositories = Object.fromEntries(Object.entries(merged.credentials.repositories)
+      .filter(([repo]) => reading[repo + ":repository"]?.restricted === true));
+    if (!Object.keys(merged.credentials.repositories).length) delete merged.credentials.repositories;
   }
   const target = {...before,...pick(merged,keys)};
   const stats = {

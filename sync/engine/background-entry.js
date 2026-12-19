@@ -8,6 +8,8 @@ import { createGitClient } from "./git";
 import { fingerprint } from "./crypto.cjs";
 import { isSupportedProvider } from "../providers.cjs";
 import { authorizeDrive, isDriveAuthError } from "./authorize.cjs";
+import { protectSettingsState } from "./settings-state.cjs";
+import { equal } from "./settings-merge.cjs";
 
 const {controller,accounts:Account,profiles}=service();
 const reconnecting = new Set();
@@ -26,11 +28,13 @@ const originalCancel = controller.cancelSync.bind(controller);
 const key = (id) => `superSync:engine[${id}]`;
 const storage = {
   async load(id) {
-    return (await chrome.storage.local.get(key(id)))[key(id)];
+    try {
+      return await protectSettingsState(id,(await chrome.storage.local.get(key(id)))[key(id)],true);
+    } catch { throw Object.assign(Error("SyncStorageFailed"),{code:"SyncStorageFailed"}); }
   },
   async save(id, state) {
     try {
-      await chrome.storage.local.set({ [key(id)]: state });
+      await chrome.storage.local.set({ [key(id)]: await protectSettingsState(id,state) });
     } catch {
       throw Object.assign(new Error("SyncStorageFailed"), {
         code: "SyncStorageFailed",
@@ -163,9 +167,10 @@ async function options(account, signal) {
     data.password, data.passphrase, data.includeSettings, data.settingsCategories, data.settingsConsent,
     data.ignorePinnedTabs,
     data.failsafe,
-    ...(data.type === "git" ? [data.username, data.filePassphrase] : []),
+    ...(data.type === "git" ? [data.username, data.filePassphrase] : [clients.googleClientSecret]),
   ]);
-  const expected = await profileConfiguration(profile, oauth);
+  let expected = await profileConfiguration(profile, oauth);
+  let updatedScope;
   async function validate() {
     const lock = await configuration();
     if (lock.accountsLocked)
@@ -179,8 +184,18 @@ async function options(account, signal) {
         code: "SyncProfileChanged",
       });
   }
+  async function acceptSettingsChange(before,target) {
+    if (profile.type!=="google-drive" || equal(before.credentials?.google,target.credentials?.google)) return;
+    const current = (await configuration()).oauthClients;
+    const portable = target.credentials?.google || {};
+    if (["googleClientId","googleClientSecret"].some(key=>(current[key] || "")!==(portable[key] || "")))
+      throw Object.assign(Error("SyncSettingsChanged"),{code:"SyncSettingsChanged"});
+    expected = await profileConfiguration(profile,current);
+    await validate();
+    updatedScope = await fingerprint(profileScope(profile,current));
+  }
   return {
-    validate, api:chrome,
+    validate, acceptSettingsChange, updatedScope:()=>updatedScope, api:chrome,
     id: account.id,
     profile,
     oauth,

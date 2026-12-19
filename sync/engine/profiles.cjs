@@ -1,4 +1,4 @@
-const {defaultCategories,validOptionalPassphrase,validateSettingsProfile} = require("../settings-profile.cjs");
+const {categories,defaultCategories,settingsPassword,validPassphrase,validOptionalPassphrase,validateSettingsProfile} = require("../settings-profile.cjs");
 const {decode} = require("./crypto.cjs");
 const {assertSupportedProvider} = require("../providers.cjs");
 // Created in memory by the backup importer. Never trust a profile ID from a file.
@@ -7,10 +7,18 @@ const accounts = "superSync:accounts", locked = "superSync:accountsLocked";
 const key = (id,name) => "superSync:bookmarks["+id+"]."+name;
 const defaults = {enabled:false, syncIntervalEnabled:false, syncInterval:15, syncOnStartupEnabled:false, strategy:"default",
   failsafe:true, bookmark_file:"bookmarks.xbel", bookmark_file_type:"xbel"};
-function normalize(data) {
+function withDefaults(data) {
   return {...defaults,...(data.type==="git"?{branch:"main"}:{}),
     ...(data.localRoot==="settings"?{bookmark_file:"settings.json",settingsCategories:[...defaultCategories],settingsConsent:false}:{}),
     ...data};
+}
+function normalize(data) {
+  const profile=withDefaults(data);
+  if (["git","google-drive"].includes(profile.type) && profile.localRoot && validPassphrase(settingsPassword(profile))) {
+    if (profile.localRoot!=="settings") profile.includeSettings=true;
+    profile.settingsCategories=[...categories];
+  }
+  return profile;
 }
 function profileStore(area) {
   let queue=Promise.resolve();
@@ -47,6 +55,11 @@ function profileStore(area) {
       else if (data[id].localRoot==="settings" || data[id].includeSettings) {
         delete next.settingsCategories;
         delete next.settingsConsent;
+      }
+      else if (typeof next.settingsConsent!=="undefined") {
+        if (typeof next.settingsConsent!=="boolean") throw Error("UiInvalidConfig");
+        if (["localRoot","url","branch","bookmark_file","password","passphrase","filePassphrase"].some(key=>next[key]!==data[id][key]))
+          next.settingsConsent=false;
       }
       return data[id]=next;
     });
@@ -90,7 +103,7 @@ function profileStore(area) {
       const id=reserved || crypto.randomUUID();
       // A previous attempt can have persisted even if its response was lost.
       if (!Object.hasOwn(all,id)) {
-        const profile=normalize(fields);
+        const profile=withDefaults(fields);
         if (profile.type==="git" && !validOptionalPassphrase(profile.filePassphrase)) throw Error("UiInvalidConfig");
         if (profile.localRoot==="settings" || profile.includeSettings) validateSettingsProfile(profile,null,!!reserved);
         all[id]=profile;

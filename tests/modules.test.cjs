@@ -114,6 +114,22 @@ test('failed VPN release never marks the module disabled or reloads the extensio
   assert.equal(w.state['superModules:vpn'],undefined);assert.equal(w.host.isEnabled('vpn'),true);assert.equal(w.timers.length,0);
 });
 
+test('sync prepares a VPN disable before writing the preference and leaves sync running',async()=>{
+  const w=worker({}, {controlled:true,releaseFail:true});
+  await w.host.ready;
+  w.host.onStop('vpn',async next=>assert.equal(next,false));
+  await assert.rejects(w.host.prepareSyncedVpnDisable(),/ModuleVpnReleaseFailed/);
+  assert.equal(w.host.isEnabled('vpn'),true);
+  w.options.releaseFail=false;
+  const resume=await w.host.prepareSyncedVpnDisable();
+  assert.equal(w.host.isEnabled('vpn'),false);
+  assert.equal(w.host.isEnabled('sync'),true);
+  assert.equal(w.state['superModules:vpn'],undefined);
+  assert.equal(w.timers.length,0);
+  resume();
+  assert.equal(w.host.isEnabled('vpn'),true);
+});
+
 test('module changes refuse to interrupt sync and roll back prepared module state',async()=>{
   const w=worker();await w.host.ready;let rolled=false;
   w.host.onStop('cleanup',async()=>()=>{rolled=true;assert.equal(w.host.isEnabled('cleanup'),true);});
