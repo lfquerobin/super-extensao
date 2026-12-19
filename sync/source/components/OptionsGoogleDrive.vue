@@ -1,11 +1,13 @@
 <template>
-  <div>
-    <UiActions>
+  <div class="ui-stack sync-drive-options">
+    <div class="sync-drive-access">
+      <div>
+        <strong v-if="profile.refreshToken && profile.username">{{ profile.username }}</strong>
+        <UiNote>{{ t(profile.refreshToken ? 'DescriptionLoggedingoogle' : 'DescriptionLogingoogle') }}</UiNote>
+      </div>
       <UiButton :disabled="authenticating || disabled" @click="authenticate">{{ t('LabelLogingoogle') }}</UiButton>
-      <span v-if="profile.refreshToken">{{profile.username}}</span>
-    </UiActions>
-    <p class="caption">{{t(profile.refreshToken?'DescriptionLoggedingoogle':'DescriptionLogingoogle')}}</p>
-    <UiAsyncState :kind="authError?'error':authenticating?'loading':''" :text="authError || t('UiWorking')" />
+    </div>
+    <UiAsyncState v-if="authError || authenticating" :kind="authError ? 'error' : 'loading'" :text="authError || t('UiWorking')" />
     <SyncTextField :label="t('LabelBookmarksfile')" :value="profile.bookmark_file"
       :rules="[settings?settingsFile:driveFile]" :hint="t(settings?'SettingsFile':'DescriptionBookmarksfilegoogle')" @input="profile.bookmark_file=$event" />
     <OptionPassphrase :required="settings" :value="profile.password || ''" @input="profile.password=$event" />

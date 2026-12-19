@@ -418,6 +418,54 @@ body {
 .sync-section-title {
   margin-bottom: var(--section-gap);
 }
+.sync-settings .sync-section-title {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.sync-settings .sync-section-title > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-settings .sync-section-title .ui-button {
+  flex: none;
+}
+.sync-settings .sync-section-title h2 {
+  font-size: var(--font-heading);
+}
+.sync-settings .sync-section-title p {
+  margin: var(--space-1) 0 0;
+}
+.sync-settings .ui-form > :is(.sync-native-field, .ui-card-framed),
+.sync-workspace .sync-drive-options > .sync-native-field {
+  margin: 0;
+}
+.sync-settings .ui-card-framed > .ui-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--card-padding) var(--card-padding) 0;
+}
+.sync-settings .ui-card-framed > .ui-card-body {
+  padding-block-start: var(--space-3);
+}
+.sync-settings .ui-card-body > div > .sync-native-field:first-child {
+  margin-block-start: 0;
+}
+.sync-drive-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.sync-drive-access > div {
+  flex: 1 1 13rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-drive-access strong {
+  display: block;
+  font-weight: var(--weight-title);
+}
 .sync-form label,
 .sync-unlock label {
   margin: var(--section-gap) 0;

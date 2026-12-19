@@ -3,8 +3,8 @@
 <section class="sync-settings">
   <UiHeading class="sync-section-title">
     <div>
-      <p class="sync-eyebrow">{{ data.type }}</p>
       <h2>{{ data.label || folderName || t("LabelOptions") }}</h2>
+      <p v-if="providerName">{{ providerName }}</p>
     </div>
     <router-link class="sync-button ui-button" to="/">{{
       t("LabelBack")
@@ -18,13 +18,13 @@
   <UiAsyncState v-if="loading" kind="loading" :text="t('UiWorking')" />
   <UiNotice v-if="!loading && !supported" kind="warning">{{ t("SyncProviderDisabled") }}</UiNotice>
   <UiButton v-if="!loading && !supported" @click="onDeleteUnsupported">{{ t("LabelRemoveaccount") }}</UiButton>
-  <SyncForm v-if="!loading && supported" class="mt-3 mb-3">
+  <SyncForm v-if="!loading && supported">
     <SyncSwitch v-if="data.localRoot === 'tabs'" :label="t('SyncIgnorePinnedTabs')" :input-value="data.ignorePinnedTabs === true" @change="data.ignorePinnedTabs = $event" />
     <SyncTextField :value="data.label" :label="t('LabelAccountlabel')" :hint="t('DescriptionAccountlabel')" @input="data.label=$event" />
-    <SyncCard v-for="section in sections" :key="section.id" class="mb-4">
-      <SyncCardTitle :id="section.id" role="heading" aria-level="2">
+    <SyncCard v-for="section in sections" :key="section.id">
+      <UiTitle as="h3" :id="section.id">
         <SyncIcon aria-hidden="true">{{section.icon}}</SyncIcon> {{t(section.title)}}
-      </SyncCardTitle>
+      </UiTitle>
       <SyncCardBody>
         <template v-if="section.id==='server'">
           <OptionsGit v-if="data.type==='git'" :profile="data" :review="$route.query.access==='git'"
@@ -118,6 +118,11 @@ export default {
     };
   },
   computed: {
+    providerName() {
+      if (this.data.type === "google-drive") return this.t("LabelAdaptergoogledrive");
+      if (this.data.type === "git") return this.t("LabelAdaptergit");
+      return this.data.type;
+    },
     settings() { return this.data.localRoot==="settings"; },
     keyReady() { return validPassphrase(settingsPassword(this.data)); },
     reuseKey() { return !this.data.passphrase && this.keyReady; },

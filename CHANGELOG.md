@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.22
+
+- A tela de edição dos perfis de sincronização tem títulos alinhados, espaço entre as abas e instruções junto ao campo de senha.
+
 ## 2.1.21
 
 - O widget Links sincroniza os endereços portáveis mesmo quando há links com credenciais locais.
