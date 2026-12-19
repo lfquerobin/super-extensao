@@ -185,6 +185,40 @@ test("compiled workers upgrade an existing Git profile with one file and one com
     assert.equal(a.local.theme,"light");
   });
 
+test("compiled Git workers encrypt an existing HTML sync file and require its password",
+  {skip:!available,timeout:120000}, async t=>{
+    const {url,git,dir}=await localRemote(t);
+    const profile={localRoot:"1",bookmark_file:"favorites.html",bookmark_file_type:"html"};
+    const filePassphrase="fixture-only-file-password";
+    const sender=worker(url,{},profile);
+    const read=()=>git("-C",dir,"show","main:favorites.html");
+    await sender.sync();
+    const original=read();
+    assert.match(original,/https:\/\/example\.test/);
+    const accounts=JSON.parse(sender.local["superSync:accounts"]);
+    accounts.device.filePassphrase=filePassphrase;
+    sender.local["superSync:accounts"]=JSON.stringify(accounts);
+    await sender.sync();
+    const encrypted=read();
+    assert.deepEqual(Object.keys(JSON.parse(encrypted)).sort(),["ciphertext","salt"]);
+    assert.doesNotMatch(encrypted,/example\.test|fixture-only/);
+    const {decode}=require("../sync/engine/crypto.cjs");
+    assert.equal((await decode(encrypted,filePassphrase,profile.bookmark_file)).trimEnd(),original);
+
+    const receiver=worker(url,{},profile);
+    for (const password of ["","wrong-file-password",filePassphrase]) {
+      const profiles=JSON.parse(receiver.local["superSync:accounts"]);
+      profiles.device.filePassphrase=password;
+      receiver.local["superSync:accounts"]=JSON.stringify(profiles);
+      await receiver.send("syncAccount","default");
+      const account=JSON.parse(receiver.local["superSync:accounts"]).device;
+      if (password===filePassphrase) assert.ok(account.lastSync && !account.error,account.error);
+      else assert.equal(account.errorCode,"SyncDecryptionFailed");
+      assert.equal(read(),encrypted);
+    }
+    assert.equal(git("-C",dir,"rev-list","--count","main"),"2");
+  });
+
 test("compiled Git worker distinguishes denied credentials, permissions and temporary failures",async t=>{
   let status,headers;
   const server=http.createServer((_req,res)=>{

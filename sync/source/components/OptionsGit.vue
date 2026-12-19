@@ -17,7 +17,10 @@
     <SyncTextField :label="t('LabelBookmarksfile')" :hint="t(settings?'SettingsFile':'DescriptionBookmarksfilegit')" :rules="[settings?settingsFile:gitFile]"
       :value="profile.bookmark_file" @input="profile.bookmark_file=$event" />
     <OptionPassphrase v-if="settings" required :value="profile.passphrase || ''" @input="profile.passphrase=$event" />
-    <OptionFileType v-else :value="profile.bookmark_file_type" @input="profile.bookmark_file_type=$event" />
+    <template v-else>
+      <OptionFileType :value="profile.bookmark_file_type" @input="profile.bookmark_file_type=$event" />
+      <OptionPassphrase file-password commit-on-blur :value="profile.filePassphrase || ''" @input="profile.filePassphrase=$event" />
+    </template>
     <OptionClientCert :value="profile.includeCredentials" @input="profile.includeCredentials=$event" />
     <OptionAllowRedirects :value="profile.allowRedirects" @input="profile.allowRedirects=$event" />
   </div>

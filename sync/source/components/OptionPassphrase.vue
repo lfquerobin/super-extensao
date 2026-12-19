@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
   <div>
-    <div class="text-h6" role="heading" aria-level="3">{{ t('LabelPassphrase') }}</div>
-    <p class="caption">{{ t(required?'SettingsPassword':'DescriptionPassphrase') }}</p>
-    <SyncTextField :rules="required?[validPassphrase]:[]" :value="value" :label="t('LabelPassphrase')" :type="showPassphrase ? 'text' : 'password'"
-      autocomplete="new-password" @input="$emit('input', $event)">
+    <div class="text-h6" role="heading" aria-level="3">{{ t(label) }}</div>
+    <p class="caption">{{ t(filePassword?'DescriptionFilePassphrase':required?'SettingsPassword':'DescriptionPassphrase') }}</p>
+    <SyncTextField :rules="rules" :value="draft ?? value" :label="t(label)" :type="showPassphrase ? 'text' : 'password'"
+      autocomplete="new-password" @input="edit" @blur="commit">
       <template #append>
         <UiButton :aria-label="showPassphrase ? t('LabelHidepassword') : t('LabelShowpassword')"
           @click="showPassphrase = !showPassphrase">
@@ -15,11 +15,25 @@
   </div>
 </template>
 <script>
-import {validPassphrase} from "../../settings-profile.cjs";
+import {validPassphrase,validOptionalPassphrase} from "../../settings-profile.cjs";
 export default {
-  methods:{validPassphrase},
   name: 'OptionPassphrase', emits: ['input'],
-  props: {required:Boolean,value: {type: String, required: true}},
-  data: () => ({showPassphrase: false}),
+  props: {required:Boolean,filePassword:Boolean,commitOnBlur:Boolean,value: {type: String, required: true}},
+  data: () => ({showPassphrase: false,draft:null}),
+  computed: {
+    label() { return this.filePassword ? 'LabelFilePassphrase' : 'LabelPassphrase'; },
+    rules() { return this.filePassword ? [validOptionalPassphrase] : this.required ? [validPassphrase] : []; },
+  },
+  methods: {
+    edit(value) {
+      if (this.commitOnBlur) this.draft=value;
+      else this.$emit('input',value);
+    },
+    commit() {
+      if (this.draft===null) return;
+      this.$emit('input',this.draft);
+      this.draft=null;
+    },
+  },
 };
 </script>

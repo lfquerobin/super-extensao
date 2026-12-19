@@ -21,7 +21,8 @@ const local = require("./local.cjs");
 const embedded = require("./embedded.cjs");
 const mapSettings = require("./map-settings.cjs");
 const { normalizeRootTitles, protectRoot } = require("./root.cjs");
-const { decodeBookmarks, encode, fingerprint } = require("./crypto.cjs");
+const { decodeBookmarks, encode, fingerprint, isPlainBookmarkFile } = require("./crypto.cjs");
+const { validOptionalPassphrase } = require("../settings-profile.cjs");
 function prepareRemote(input, previous) {
   const tree = copy(input),
     seen = new Set();
@@ -135,7 +136,7 @@ async function synchronizeCore({
   };
   const scope = await fingerprint(profileScope(profile, oauth));
   const git = profile.type === "git";
-  const encryptionPassword = git ? undefined : profile.password;
+  const encryptionPassword = git ? profile.filePassphrase : profile.password;
   const parse = client?.parse || parseXbel;
   const serialize = client?.serialize || serializeXbel;
   let state = (await storage.load(id)) || { schema: 1, scope, backups: [] };
@@ -157,6 +158,7 @@ async function synchronizeCore({
   });
   if (profile.localRoot === "settings")
     return require("./settings.cjs").syncSettings({api,profile,id,client,storage,scope,signal,validate,progress,dryRun});
+  if (git && !validOptionalPassphrase(encryptionPassword)) fail("UiInvalidConfig");
   const interrupted = state.journal;
   const file = await client.read(
     profile.bookmark_file,
@@ -265,10 +267,11 @@ async function synchronizeCore({
     const localChanges = changes(identified.local, target),
       remoteChanges = changes(originalRemote, target);
     const preferences = await embedded.plan(api,profile,state,document.content,dryRun);
+    const encryptExisting = Boolean(encryptionPassword && isPlainBookmarkFile(file.content));
     if (dryRun)
       return {
         local: localChanges.total + (preferences.stats?.local || 0),
-        server: remoteChanges.total + (preferences.stats?.server || 0),
+        server: remoteChanges.total + (preferences.stats?.server || 0) || Number(encryptExisting),
         initial: !previous.tree,
       };
     bookmarks.validateTarget?.(target);
@@ -277,9 +280,7 @@ async function synchronizeCore({
       ? mapSettings.append(serialize(target, identified.highestId), target)
       : document.text, preferences.content);
     // Persist generated IDs and encryption upgrades even if the semantic diff is empty.
-    const needsRemote =
-      rewriteTree || preferences.upload ||
-      Boolean(encryptionPassword && file.content.trimStart().startsWith("<?xml"));
+    const needsRemote = rewriteTree || preferences.upload || encryptExisting;
     const payload = needsRemote
       ? await encode(serialized, encryptionPassword)
       : file.content;
@@ -336,7 +337,10 @@ async function synchronizeCore({
       initial: false,
     };
   check();
-  if (journal === interrupted) await embedded.verifyResume(journal,profile,encryptionPassword);
+  if (journal === interrupted) {
+    const text = await decodeBookmarks(journal.payload, encryptionPassword, profile.bookmark_file);
+    await embedded.verifyResume(journal, profile, text);
+  }
   // A write may have committed before the worker stopped. Identify it by the
   // exact persisted payload and file ID, not by a retry that could duplicate it.
   const alreadyWritten =
@@ -359,6 +363,14 @@ async function synchronizeCore({
         await validate();
         try { await embedded.verify(api, profile, journal.preferences, false); }
         catch (error) { await save(null); throw error; }
+        // An interrupted plaintext write may predate the password configured now.
+        if (encryptionPassword && isPlainBookmarkFile(journal.payload)) {
+          const payload = await encode(journal.payload, encryptionPassword);
+          if (new TextEncoder().encode(payload).length > LIMITS.bytes) fail("SyncFileTooLarge");
+          journal.payload = payload;
+          delete journal.gitCommit;
+          await save(journal);
+        }
         await client.write(
           file,
           journal.payload,

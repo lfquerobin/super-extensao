@@ -105,6 +105,8 @@ Em **Sincronização → Novo perfil**, escolha o serviço e a pasta. A interfac
 
 Para Google Drive, configure ID e segredo do cliente OAuth próprios em **Conexões**, usando o endereço de redirecionamento exibido. Configure repositório, branch e credenciais do Git no próprio perfil.
 
+Para criptografar o arquivo antes do envio, preencha **Senha de criptografia** no perfil Google Drive ou **Senha do arquivo sincronizado** no perfil Git. Use a mesma senha em cada dispositivo que sincroniza esse arquivo. Conserve uma cópia segura da senha. Revisões e commits anteriores podem conservar dados enviados em texto claro.
+
 Se o Drive pedir outra autorização, use **Entrar novamente** no aviso do perfil e escolha a mesma conta do Google. Se o erro persistir, confira as credenciais em **Conexões**.
 
 Na **1.7.36**, os demais serviços foram desativados no cadastro, na importação e na execução manual/automática. Perfis antigos permanecem disponíveis para exportação ou remoção. Suas credenciais e seus dados não são apagados. Um backup que contenha serviços desativados é recusado por inteiro antes de criar perfis.

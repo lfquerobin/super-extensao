@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 const { assertSupportedProvider } = require("../providers.cjs");
 
-const { selectCategories, validPassphrase, validSettingsFile } = require("../settings-profile.cjs");
+const { selectCategories, validPassphrase, validOptionalPassphrase, validSettingsFile } = require("../settings-profile.cjs");
 const { importId } = require("../engine/profiles.cjs");
 
 const maxBytes = 1024 * 1024;
@@ -41,7 +41,7 @@ function project(data, secrets) {
   check(data && fields.has(data.type) && Object.keys(data).length <= 100);
   const result = { type: data.type };
   const portable = ["label", "strategy", ...fields.get(data.type)];
-  const credentials = data.type === "git" ? ["username", "password", "passphrase"]
+  const credentials = data.type === "git" ? ["username", "password", "passphrase", "filePassphrase"]
     : data.type === "google-drive" ? ["password", "passphrase"] : [];
   for (const key of [...portable, ...(secrets ? credentials : [])]) {
     const value = data[key];
@@ -56,7 +56,7 @@ function project(data, secrets) {
       result[key] = value;
     }
   }
-  if (data.type === "git") check(result.url);
+  if (data.type === "git") check(result.url && validOptionalPassphrase(result.filePassphrase));
   for (const key of flags) {
     if (!(key in data)) continue;
     check(typeof data[key] === "boolean");

@@ -21,6 +21,10 @@ function validPassphrase(value) {
   return typeof value === "string" && value.trim().length >= 12 && value.length <= 256;
 }
 
+function validOptionalPassphrase(value = "") {
+  return value === "" || validPassphrase(value);
+}
+
 function validSettingsFile(name, type) {
   if (typeof name !== "string" || name.length > 4096 || !/\.json$/i.test(name) ||
       /[\\\x00-\x1f]|:\/\//.test(name)) return false;
@@ -51,4 +55,4 @@ function validateSettingsProfile(data, previous, importing = false) {
   return data;
 }
 
-module.exports = {categories, defaultCategories, selectCategories, validPassphrase, validSettingsFile, validateSettingsProfile};
+module.exports = {categories, defaultCategories, selectCategories, validPassphrase, validOptionalPassphrase, validSettingsFile, validateSettingsProfile};

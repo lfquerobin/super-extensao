@@ -1,7 +1,7 @@
 "use strict";
 const {fail} = require("./tree.cjs");
 const {selectCategories, validPassphrase} = require("../settings-profile.cjs");
-const {decode,decodeBookmarks} = require("./crypto.cjs");
+const {decode} = require("./crypto.cjs");
 const {equal} = require("./settings-merge.cjs");
 
 // An encrypted JSON envelope uses only hex and standard base64. Its alphabet
@@ -34,11 +34,11 @@ async function plan(api,profile,state,content,dryRun) {
   if (stats.local || upload) settings.backup(state.embedded,before);
   return {content:payload,upload,step:{keys,before,target}};
 }
-async function verifyResume(journal,profile,outerKey) {
+async function verifyResume(journal,profile,text) {
   if (!journal.preferences) return;
   const key = secret(profile);
   if (!profile.includeSettings || !validPassphrase(key)) fail("SyncProfileChanged");
-  const {content} = split(await decodeBookmarks(journal.payload,outerKey,profile.bookmark_file));
+  const {content} = split(text);
   if (!content) fail("SyncSettingsRecovery");
   await decode(content,key,profile.bookmark_file);
 }

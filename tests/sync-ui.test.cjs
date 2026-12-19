@@ -702,6 +702,36 @@ test("native fields autosave Git credentials, booleans and intervals without a S
   } finally { ui.close(); }
 });
 
+test("Git file password is optional and saves after editing without changing its access token", async () => {
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
+  try {
+    await ui.route("/options/saved");
+    const editor=ui.component("OptionPassphrase");
+    const input=editor.$el.querySelector("input");
+    const saved=()=>JSON.parse(ui.local["superSync:accounts"]).saved;
+    const edit=value=>{
+      input.value=value;
+      input.dispatchEvent(new ui.w.Event("input",{bubbles:true}));
+    };
+    assert.equal(input.type,"password");
+    assert.equal(input.value,"");
+    edit("too-short");
+    input.dispatchEvent(new ui.w.Event("blur"));
+    await tick();
+    assert.equal(input.validity.valid,false);
+    assert.equal(saved().filePassphrase,undefined);
+    edit("valid-before-typing-ends");
+    await tick();
+    assert.equal(saved().filePassphrase,undefined);
+    edit("final-file-passphrase");
+    input.dispatchEvent(new ui.w.Event("blur"));
+    await tick();
+    assert.equal(saved().filePassphrase,"final-file-passphrase");
+    assert.equal(saved().password,profile.password);
+    assert.deepEqual(ui.warnings,[]);
+  } finally {ui.close();}
+});
+
 test("Google Drive encryption changes and removal save automatically with a masked field", async () => {
   const original={...profile,type:"google-drive",password:"original-encryption",refreshToken:"private-refresh"};
   const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:original})}});

@@ -53,10 +53,14 @@ async function decode(content, password, filename) {
     fail("SyncDecryptionFailed");
   }
 }
-// Only bookmark files permit an initial plaintext XBEL import. Credentials,
+function isPlainBookmarkFile(content) {
+  return typeof content === "string" && content.trimStart().startsWith("<");
+}
+// Only bookmark files permit an initial plaintext import. Credentials,
 // unlock proofs and settings always require authenticated data with a password.
 async function decodeBookmarks(content, password, filename) {
-  if (content.trimStart().startsWith("<?xml")) return content;
+  if (isPlainBookmarkFile(content)) return content;
+  if (!password && content.trimStart().startsWith("{")) fail("SyncDecryptionFailed");
   return decode(content, password, filename);
 }
 async function encode(content, password) {
@@ -86,4 +90,4 @@ async function fingerprint(data) {
     byte.toString(16).padStart(2, "0")
   ).join("");
 }
-module.exports = { encode, decode, decodeBookmarks, fingerprint };
+module.exports = { encode, decode, decodeBookmarks, fingerprint, isPlainBookmarkFile };

@@ -163,7 +163,7 @@ async function options(account, signal) {
     data.password, data.passphrase, data.includeSettings, data.settingsCategories, data.settingsConsent,
     data.ignorePinnedTabs,
     data.failsafe,
-    ...(data.type === "git" ? [data.username] : []),
+    ...(data.type === "git" ? [data.username, data.filePassphrase] : []),
   ]);
   const expected = await profileConfiguration(profile, oauth);
   async function validate() {

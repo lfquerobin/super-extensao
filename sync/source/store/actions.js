@@ -9,7 +9,7 @@ import folders from "../folders";
 const profiles=profileStore(chrome.storage.local);
 const settings=new Set(["url","username","password","refreshToken","label","branch","bookmark_file","bookmark_file_type","localRoot",
   "strategy","enabled","syncIntervalEnabled","syncInterval","syncOnStartupEnabled","notifyOnly","notificationsEnabled",
-  "allowNetwork","allowRedirects","includeCredentials","nestedSync","ignorePinnedTabs","failsafe","passphrase","includeSettings","settingsCategories","settingsConsent"]);
+  "allowNetwork","allowRedirects","includeCredentials","nestedSync","ignorePinnedTabs","failsafe","passphrase","filePassphrase","includeSettings","settingsCategories","settingsConsent"]);
 function permissions(options) {
   return new Promise(resolve=>chrome.permissions.request(options,ok=>resolve(!chrome.runtime.lastError && !!ok)));
 }

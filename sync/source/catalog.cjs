@@ -112,6 +112,8 @@ const messages = {
   LabelOptionsServerDetails:["Acesso ao serviço","Service access"],
   LabelOptionsSyncBehavior:["Quando e como sincronizar","When and how to sync"],
   LabelPassphrase:["Senha de criptografia","Encryption password"],
+  LabelFilePassphrase:["Senha do arquivo sincronizado","Sync file password"],
+  DescriptionFilePassphrase:["Opcional. Use de 12 a 256 caracteres e configure a mesma senha em todos os dispositivos. Um arquivo criptografado precisa dessa senha para sincronizar.","Optional. Use 12–256 characters and set the same password on each device. An encrypted file requires this password to sync."],
   DescriptionPassphrase:["Use a mesma senha em todos os dispositivos. Guarde uma cópia segura.","Use the same password on each device. Keep a safe copy."],
   LabelPassword:["Senha ou token","Password or token"],
   LabelRemoveaccount:["Remover perfil","Remove profile"],

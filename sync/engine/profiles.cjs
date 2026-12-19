@@ -1,4 +1,4 @@
-const {defaultCategories,validateSettingsProfile} = require("../settings-profile.cjs");
+const {defaultCategories,validOptionalPassphrase,validateSettingsProfile} = require("../settings-profile.cjs");
 const {decode} = require("./crypto.cjs");
 const {assertSupportedProvider} = require("../providers.cjs");
 // Created in memory by the backup importer. Never trust a profile ID from a file.
@@ -42,6 +42,7 @@ function profileStore(area) {
     return mutate(data=>{
       if (!Object.hasOwn(data,id)) throw Error("SyncProfileChanged");
       const next={...data[id],...changes};
+      if (next.type==="git" && !validOptionalPassphrase(next.filePassphrase)) throw Error("UiInvalidConfig");
       if (next.localRoot==="settings" || next.includeSettings) validateSettingsProfile(next,data[id]);
       else if (data[id].localRoot==="settings" || data[id].includeSettings) {
         delete next.settingsCategories;
@@ -90,6 +91,7 @@ function profileStore(area) {
       // A previous attempt can have persisted even if its response was lost.
       if (!Object.hasOwn(all,id)) {
         const profile=normalize(fields);
+        if (profile.type==="git" && !validOptionalPassphrase(profile.filePassphrase)) throw Error("UiInvalidConfig");
         if (profile.localRoot==="settings" || profile.includeSettings) validateSettingsProfile(profile,null,!!reserved);
         all[id]=profile;
       }

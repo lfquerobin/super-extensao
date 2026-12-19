@@ -43,6 +43,7 @@
         <template v-if="git">
           <SyncTextField :value="branch" :label="t('LabelGitbranch')" @input="branch=$event"/>
           <OptionFileType v-if="!settings" :value="bookmark_file_type" @input="bookmark_file_type=$event" />
+          <OptionPassphrase v-if="!settings" file-password :value="filePassphrase" @input="filePassphrase=$event" />
         </template>
         <SyncSwitch v-if="!settings" :label="t('IncludeSettings')" :input-value="includeSettings"
           @change="includeSettings=$event; settingsConsent=false" />
@@ -74,7 +75,7 @@
 <script>
 import {openWizardTab} from "../wizardTransfer";
 import {authorizeDrive} from "../../engine/authorize.cjs";
-import {defaultCategories,validPassphrase,validSettingsFile} from "../../settings-profile.cjs";
+import {defaultCategories,validPassphrase,validOptionalPassphrase,validSettingsFile} from "../../settings-profile.cjs";
 import SettingsCategories from "../components/SettingsCategories.vue";
 import OptionSyncFolder from "../components/OptionSyncFolder";
 import OptionPassphrase from "../components/OptionPassphrase";
@@ -85,7 +86,7 @@ import {
 } from "../components/profileControls";
 
 const defaultConnection=()=>({
-  username:"",password:"",passphrase:"",refreshToken:"",
+  username:"",password:"",passphrase:"",filePassphrase:"",refreshToken:"",
   server:"https://",branch:"main",bookmark_file:"bookmarks.xbel",bookmark_file_type:"xbel",
 });
 const defaultDraft=()=>({
@@ -139,7 +140,11 @@ export default {
     nextLabel(){return this.currentStep===2 && !this.git?"LabelLogingoogle":this.currentStep===4?"UiCreate":"LabelContinue";},
     settings(){return this.localRoot==="settings";},
     fileRule(){return this.settings?value=>validSettingsFile(value,this.adapter):this.git?gitFile:driveFile;},
-    validTarget(){return !!this.localRoot && (!(this.settings || this.includeSettings) || validPassphrase(this.passphrase)) && this.fileRule(this.bookmark_file) && (!this.git || !!this.branch.trim());},
+    validTarget(){
+      return !!this.localRoot && this.fileRule(this.bookmark_file) &&
+        (!(this.settings || this.includeSettings) || validPassphrase(this.passphrase)) &&
+        (!this.git || (!!this.branch.trim() && (this.settings || validOptionalPassphrase(this.filePassphrase))));
+    },
     ready(){
       if(this.currentStep===2) return !this.git || repositoryUrl(this.server);
       if(this.currentStep>=3) return this.validTarget;
@@ -175,6 +180,7 @@ export default {
       if ((root==="settings")!==this.settings) {
         this.bookmark_file=root==="settings"?"settings.json":"bookmarks.xbel";
         this.passphrase="";
+        this.filePassphrase="";
         this.includeSettings=false;
         this.settingsConsent=false;
         this.syncOnStartupEnabled=root==="settings";
@@ -217,6 +223,7 @@ export default {
           "syncOnStartupEnabled","notifyOnly","notificationsEnabled","strategy","nestedSync"];
         const details=this.git?{url:this.server,password:this.password,branch:this.branch,bookmark_file_type:this.bookmark_file_type}
           :{password:this.passphrase,refreshToken:this.refreshToken,bookmark_file_type:"xbel"};
+        if (this.git && !this.settings && this.filePassphrase) details.filePassphrase=this.filePassphrase;
         if (this.settings || this.includeSettings) {
           if (this.settings) details.bookmark_file_type="xbel";
           else details.includeSettings=true;

@@ -5,7 +5,7 @@ const { serialize, readFile, prepareImport, importBatch } = require("../sync/sou
 const password = "file-password-marker";
 const git = {
   type: "git", url: "https://marker-user:marker-password@example.test/a.git?auth=marker-query#marker-hash",
-  username: "marker-login", password: "marker-git", passphrase: "marker-key",
+  username: "marker-login", password: "marker-git", passphrase: "marker-key", filePassphrase: "marker-file-key",
   label: "Example", branch: "main", localRoot: "123", bookmark_file: "test.xbel",
   headers: { Authorization: "marker-header" }, privateKey: "marker-private",
   accessToken: "marker-session", bookmarks: [{ title: "marker-tree" }], history: ["marker-history"],
@@ -26,6 +26,7 @@ test("safe export projects nested and historical data without mutating originals
   assert.equal(restored[0].url, "https://example.test/a.git");
   assert.equal(restored[0].localRoot, null);
   assert.equal(restored[0].password, "");
+  assert.equal(restored[0].filePassphrase, undefined);
   assert.equal(restored[1].localRoot, "tabs");
   assert.equal(restored[1].syncOnStartupEnabled, false);
   assert.deepEqual(profiles, before);
@@ -43,6 +44,7 @@ test("safe export projects nested and historical data without mutating originals
 test("legacy and protected files keep only portable credentials and authenticate before import", async () => {
   const legacy = prepareImport(await readFile(asFile(profiles)));
   assert.equal(legacy[0].password, git.password);
+  assert.equal(legacy[0].filePassphrase, git.filePassphrase);
   assert.equal(legacy[1].password, drive.password);
   assert.equal(legacy[1].refreshToken, undefined);
   assert.equal(legacy[0].headers, undefined);

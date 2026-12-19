@@ -38,11 +38,13 @@ Pastas sobrepostas entre perfis são recusadas por enquanto, para impedir motore
 
 Perfis de favoritos do Google Drive e Git sincronizam **Abrir em guia privada** por item e o **modo de ordenação** por pasta. As preferências acompanham os IDs da sincronização, inclusive ao renomear ou mover um item. Edições simultâneas em preferências diferentes são mescladas e mudanças incompatíveis na mesma preferência geram conflito. As opções gerais de aparência, ponteiro, abertura automática e Spotify ficam no perfil local.
 
-Essas preferências ficam no mesmo arquivo dos favoritos, em metadados próprios da Super Extensão, cobertos pela criptografia do Drive quando habilitada. Um cliente externo que regrave o arquivo pode descartar os metadados. Cada navegador continua controlando a permissão de abrir guias privadas.
+Essas preferências ficam no mesmo arquivo dos favoritos, em metadados próprios da Super Extensão, cobertos pela criptografia opcional do arquivo. Um cliente externo que regrave o arquivo pode descartar os metadados. Cada navegador continua controlando a permissão de abrir guias privadas.
 
 ## Formato e concorrência no Git
 
 O perfil existente determina repositório, branch, caminho e formato do arquivo. O núcleo lê XBEL ou HTML e usa os IDs e mapeamentos que conseguir validar. As credenciais do Git autenticam o acesso ao repositório. O formato do arquivo é o escolhido no perfil.
+
+Com **Senha do arquivo sincronizado**, o Git recebe o mesmo envelope AES-GCM usado no Drive, envolvendo o XBEL ou HTML inteiro. A primeira sincronização com a senha converte um arquivo existente em texto claro mesmo quando nenhum item mudou. Atualize todos os dispositivos antes de ativar a opção e configure a mesma senha em cada perfil. Uma senha ausente ou incorreta interrompe a sincronização do arquivo criptografado. Commits anteriores continuam no histórico do repositório.
 
 Cada publicação usa como pai o commit lido para montar o plano. O transporte confere a revisão anunciada pelo servidor no push, e o servidor rejeita a atualização se a branch mudar durante o envio. O núcleo refaz o plano até duas vezes após uma rejeição por mudança da branch. Edições incompatíveis no mesmo item aparecem como conflito no perfil.
 

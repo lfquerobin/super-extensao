@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.19
+
+- Perfis Git podem proteger o arquivo inteiro de favoritos ou abas com uma senha de criptografia opcional.
+
 ## 2.1.18
 
 - O leitor de Markdown mantém a posição ao redimensionar a janela logo após reabrir um capítulo.
