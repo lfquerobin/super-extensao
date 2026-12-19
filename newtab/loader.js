@@ -7,12 +7,12 @@
     });
   }
   function css(href) {const element = document.createElement('link');element.rel='stylesheet';element.href=href;document.head.append(element);}
-  // Mirror reader preferences and progress for the MV3 worker. The history,
-  // repository tokens and chapter cache are deliberately outside this filter.
+  // Mirror reader preferences, recents and progress for the MV3 worker.
   async function readerStorage() {
     const local = chrome.storage.local;
     if (!local) return;
-    const allowed = key => /^bm\.github\.(?:style|[\w-]+\/[\w.-]+:(?:stars|last|position:[^\0]{1,4096}))$/.test(key);
+    const recent = 'bm.github.recent';
+    const allowed = key => /^bm\.github\.(?:style|recent|[\w-]+\/[\w.-]+:(?:stars|last|position:[^\0]{1,4096}))$/.test(key);
     const marker = 'bm.github.migrated';
     const changed = new Set();
     function mirror(key, value) {
@@ -33,7 +33,7 @@
       const initial = {};
       for (const key of Object.keys(localStorage).filter(allowed)) {
         if (Object.hasOwn(values,key) || changed.has(key)) continue;
-        if (localStorage.getItem(marker)) mirror(key, undefined);
+        if (localStorage.getItem(marker) && (key !== recent || localStorage.getItem(recent + '.migrated'))) mirror(key, undefined);
         else {
           try { initial[key] = JSON.parse(localStorage.getItem(key)); } catch { /* Ignore invalid legacy data. */ }
         }
@@ -41,6 +41,7 @@
       for (const [key,value] of Object.entries(values)) if (allowed(key) && !changed.has(key)) mirror(key,value);
       if (Object.keys(initial).length) await local.set(initial);
       localStorage.setItem(marker,'1');
+      localStorage.setItem(recent + '.migrated','1');
     } finally { loading = false; changed.clear(); }
   }
   async function load() {

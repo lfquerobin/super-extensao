@@ -58,6 +58,8 @@ function boot(config = {}) {
     './crypto.cjs': { fingerprint },
     './settings-state.cjs': {...require('../sync/engine/settings-state.cjs')},
     './settings-merge.cjs': {...require('../sync/engine/settings-merge.cjs')},
+    './settings-profiles.cjs': {...require('../sync/engine/settings-profiles.cjs')},
+    './map-settings.cjs': {...require('../sync/engine/map-settings.cjs')},
     '../providers.cjs': require('../sync/providers.cjs'),
     './git': { createGitClient: () => ({}) },
     './runner.cjs': { ...require('../sync/engine/runner.cjs'), async synchronize(input) { calls.push(['own', input.id, input.profile.strategy, input.dryRun]); await input.validate(); return config.execute ? config.execute(input) : { local: 0, server: 0 }; } },

@@ -57,6 +57,29 @@ function mapStorage(values = {}) {
   };
 }
 
+test("folder styles and opening counts sync by canonical ID, including independent edits", async () => {
+  const a=setup(root([folder('folder-a','Work',[bookmark('item-a','same')])]),null);
+  const b=setup(folder('receiver',''),null);
+  const styles='superBookmarkMap/folderStyles', counts='superBookmarkMap/openCounts';
+  const aSettings=mapStorage({[styles]:{'folder-a':{icon:'star',color:'Blue'}},[counts]:{'item-a':2}});
+  const bSettings=mapStorage();
+  await a.run({settingsStorage:aSettings});
+  await b.run({settingsStorage:bSettings,client:a.remote});
+  const [received]=b.d.tree.children, [item]=received.children;
+  assert.deepEqual(bSettings.values[styles][received.id],{icon:'star',color:'Blue'});
+  assert.equal(bSettings.values[counts][item.id],2);
+  aSettings.values[styles]['folder-a'].color='Pink';
+  bSettings.values[styles][received.id].icon='heart';
+  aSettings.values[counts]['item-a']=3;
+  bSettings.values[counts][item.id]=4;
+  await a.run({settingsStorage:aSettings});
+  await b.run({settingsStorage:bSettings,client:a.remote});
+  await a.run({settingsStorage:aSettings});
+  assert.deepEqual(aSettings.values[styles]['folder-a'],{icon:'heart',color:'Pink'});
+  assert.equal(aSettings.values[counts]['item-a'],5);
+  assert.equal(bSettings.values[counts][item.id],5);
+});
+
 for (const type of ['google-drive', 'git']) {
   test(`${type} synchronizes map preferences by ID, including resets and identical bookmarks`, async () => {
     const a = setup(root([folder('a', 'Folder', [bookmark('one', 'same'), bookmark('two', 'same')]), folder('b', 'Destination')]), null);

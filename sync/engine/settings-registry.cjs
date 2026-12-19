@@ -15,8 +15,12 @@ const cleanup = {
 const moduleIds = modules.ids.filter(id => id !== "sync");
 const vpnToggles = ["auto-connect", "secure-core", "notifications-enabled", "recents", "reconnect-fastest"];
 const split = "split-tunneling";
+const choice = "last-choice", recents = "last-choices";
 const vpnKey = key => "superVpn:" + key;
-const vpnFields = [...vpnToggles, split];
+const vpnFields = [...vpnToggles, split, choice, recents];
+const runtimeChanged = (before,after) => [...vpnToggles,split].some(key=>
+  JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]));
+const choiceFields = ["logicalId","pick","tier","city","exitCountry","entryCountry","excludedFeatures","requiredFeatures","filter"];
 const localKeys = {
   appearance: ["theme", "popupHeight"],
   cleanup: Object.keys(cleanup),
@@ -54,6 +58,21 @@ function validateSplit(config) {
     bool(site.withSubDomains);
     if ("mode" in site) mode(site.mode);
   }
+}
+
+function vpnChoice(value) {
+  fields(value,choiceFields);
+  for (const [key,item] of Object.entries(value)) {
+    if (key === "pick") check(["random","fastest","closest"].includes(item));
+    else if (key === "filter") check(item === "other");
+    else if (["tier","excludedFeatures","requiredFeatures"].includes(key)) check(Number.isSafeInteger(item) && item >= 0);
+    else if (key === "logicalId" && Number.isSafeInteger(item)) continue;
+    else check((key === "city" && item === null) || (typeof item === "string" && item.length <= 256));
+  }
+}
+
+function portableChoice(value) {
+  return Object.fromEntries(choiceFields.filter(key=>Object.hasOwn(value || {},key)).map(key=>[key,value[key]]));
 }
 
 function validate(data) {
@@ -104,6 +123,11 @@ function validate(data) {
     fields(data.vpn, vpnFields);
     for (const [key, value] of Object.entries(data.vpn)) {
       if (key === split) validateSplit(value);
+      else if (key === choice) vpnChoice(value);
+      else if (key === recents) {
+        check(Array.isArray(value) && value.length <= 5);
+        value.forEach(vpnChoice);
+      }
       else bool(value);
     }
   }
@@ -142,7 +166,13 @@ async function read(api, categories) {
     data.vpn = {};
     for (const key of vpnFields) {
       const record = local[vpnKey(key)];
-      if (record !== undefined) data.vpn[key] = key === split ? record : record.value;
+      if (record === undefined) continue;
+      if (key === choice) {
+        const selected = portableChoice(record.value);
+        if (Object.keys(selected).length) data.vpn[key] = selected;
+      } else if (key === recents) {
+        if (Array.isArray(record.value) && record.value.length) data.vpn[key] = record.value.slice(-5).map(row=>portableChoice(row.value));
+      } else data.vpn[key] = key === split ? record : record.value;
     }
   }
   validate(data);
@@ -177,6 +207,15 @@ async function apply(api, data) {
     const current = await local.get(localKeys.vpn);
     for (const key of vpnFields) {
       const name = vpnKey(key);
+      if (key === choice && (Object.hasOwn(data.vpn,key) || Object.hasOwn(current,name))) {
+        patch[name] = {time:Date.now(),value:{...data.vpn[key],connected:current[name]?.value?.connected === true}};
+        continue;
+      }
+      if (key === recents && (Object.hasOwn(data.vpn,key) || Object.hasOwn(current,name))) {
+        const time = Date.now();
+        patch[name] = {time,value:(data.vpn[key] || []).map(value=>({time,value:{...value,connected:true}}))};
+        continue;
+      }
       if (Object.hasOwn(data.vpn, key)) {
         patch[name] = key === split ? data.vpn[key] : {value:data.vpn[key]};
       } else if (Object.hasOwn(current, name)) remove.push(name);
@@ -188,6 +227,11 @@ async function apply(api, data) {
 
 function matches(changes, area) {
   return area === "sync" ? Object.hasOwn(changes, localeKey) :
-    area === "local" && Object.values(localKeys).some(keys => keys.some(key => Object.hasOwn(changes, key)));
+    area === "local" && Object.values(localKeys).some(keys => keys.some(key => {
+      if (!Object.hasOwn(changes,key)) return false;
+      // Changing the live connection alone is local state.
+      return key !== vpnKey(choice) || JSON.stringify(portableChoice(changes[key].oldValue?.value)) !==
+        JSON.stringify(portableChoice(changes[key].newValue?.value));
+    }));
 }
-module.exports = {read, apply, validate, matches};
+module.exports = {read, apply, validate, matches, runtimeChanged};

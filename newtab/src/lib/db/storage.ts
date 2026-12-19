@@ -15,13 +15,19 @@ export const indexeddb = async (
 ): Promise<Session> => {
   const port = indexedDBPort(indexedDB, name);
   const write = port.write;
+  const locks = (globalThis.navigator as Navigator & {
+    locks?: { request(name: string, task: () => Promise<void>): Promise<void> };
+  })?.locks;
   port.write = async changes => {
-    await write(changes);
     // IndexedDB has no storage.onChanged event. Wake the worker only once the
     // local gallery is durable. Never copy photo bytes into chrome.storage.
-    if (name === "tabliss/cache" && changes.some(([, value]) =>
+    const gallery = name === "tabliss/cache" && changes.some(([, value]) =>
       Array.isArray(value) && value.every(photo => photo instanceof Blob)
-    )) {
+    );
+    const persist = () => write(changes);
+    if (gallery && locks) await locks.request("superNewtab:gallery",persist);
+    else await persist();
+    if (gallery) {
       await browser.storage.local.set({ "superNewtab:galleryRevision": crypto.randomUUID() })
         .catch(() => {}); // A scheduled or manual sync still reads IndexedDB.
     }

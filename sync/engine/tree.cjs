@@ -133,6 +133,7 @@ function parseXbel(text) {
   };
 }
 function fromBrowserTree(root) {
+  const {tabFields,pick} = require("./node-metadata.cjs");
   let count = 0;
   function convert(node, depth) {
     if (node?.unmodifiable) fail("SyncManagedBookmarks");
@@ -146,6 +147,7 @@ function fromBrowserTree(root) {
           id: node.id,
           title: node.title,
           url: normalizeUrl(node.url),
+          ...pick(node,tabFields),
         }
       : {
           kind: "folder",
@@ -158,6 +160,7 @@ function fromBrowserTree(root) {
           children: (node.children || []).map((child) =>
             convert(child, depth + 1)
           ),
+          ...pick(node,tabFields),
         };
   }
   const tree = convert(root, 0);

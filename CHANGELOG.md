@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.21
+
+- O widget Links sincroniza os endereços portáveis mesmo quando há links com credenciais locais.
+- A sincronização inclui estilos de pastas, contagem de aberturas, CSS personalizado, galerias inativas, recentes da VPN e do leitor, estado das abas e configurações dos perfis.
+
 ## 2.1.20
 
 - Perfis de sincronização com senha incluem automaticamente as configurações da extensão e as chaves cadastradas, incluindo as dos repositórios da biblioteca. As sessões de login continuam locais.

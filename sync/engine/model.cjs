@@ -1,4 +1,5 @@
 const { fail, normalizeUrl } = require("./tree.cjs");
+const {metadata, mapFields, pick} = require("./node-metadata.cjs");
 const ROOT = "$root";
 const copy = (value) => JSON.parse(JSON.stringify(value));
 function index(tree) {
@@ -107,23 +108,32 @@ function identify(local, remote, previous, hints = {}) {
   return {
     local: {
       kind: "folder", title: "", children: convert(local, ROOT),
-      openPrivately: (local.id === "0" ? remote : local).openPrivately,
-      orderMode: (local.id === "0" ? remote : local).orderMode,
+      ...pick(local.id === "0" ? remote : local,mapFields),
     },
     mapping,
     highestId: high,
   };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const mapFields = ["openPrivately", "orderMode"];
 const bookmarkFields = ["kind", "title", "url", "parent"];
-const fields = [...bookmarkFields, ...mapFields];
+const fields = [...bookmarkFields, ...metadata];
 const recordSame = (a, b) =>
   Boolean(a && b) && fields.every((key) => a[key] === b[key]);
 function mergedValue(before, left, right, onConflict) {
   if (left === right || right === before) return left;
   if (left === before) return right;
   onConflict();
+}
+
+function mergedField(key, before, left, right, onConflict) {
+  if (key === "openCount" && left !== undefined && right !== undefined) {
+    if (before === undefined) return Math.max(left,right);
+    if (left >= before && right >= before) return Math.min(Number.MAX_SAFE_INTEGER,left + (right - before));
+  }
+  // A change of the selected tab is transient. Prefer the shared selection
+  // when two devices select different tabs at the same time.
+  if (key === "tabActive") return left === before ? right : left;
+  return mergedValue(before,left,right,onConflict);
 }
 function merge(base, local, remote, strategy = "default") {
   if (!["default", "overwrite", "slave"].includes(strategy))
@@ -145,7 +155,7 @@ function merge(base, local, remote, strategy = "default") {
       const chosen = strategy === "overwrite" ? left : right;
       if (chosen) {
         result[id] = { ...copy(right || before || {}), ...copy(chosen) };
-        for (const field of mapFields) result[id][field] = chosen[field];
+        for (const field of metadata) result[id][field] = chosen[field];
       }
       continue;
     }
@@ -156,8 +166,8 @@ function merge(base, local, remote, strategy = "default") {
           conflicts.push(id);
           continue;
         }
-        for (const field of mapFields) {
-          node[field] = mergedValue(undefined, left[field], right[field], () => conflicts.push(id));
+        for (const field of metadata) {
+          node[field] = mergedField(field,undefined,left[field],right[field],()=>conflicts.push(id));
         }
       }
       result[id] = node;
@@ -170,7 +180,7 @@ function merge(base, local, remote, strategy = "default") {
     }
     const node = copy(right);
     for (const field of fields) {
-      node[field] = mergedValue(before[field], left[field], right[field], () => conflicts.push(id));
+      node[field] = mergedField(field,before[field],left[field],right[field],()=>conflicts.push(id));
     }
     result[id] = node;
   }
@@ -181,7 +191,7 @@ function merge(base, local, remote, strategy = "default") {
   for (const field of mapFields) {
     const value = strategy === "overwrite" ? local[field]
       : strategy === "slave" ? remote[field]
-      : mergedValue(base?.[field], local[field], remote[field], () => conflicts.push(ROOT));
+      : mergedField(field,base?.[field],local[field],remote[field],()=>conflicts.push(ROOT));
     if (value !== undefined) rootSettings[field] = value;
   }
   if (conflicts.length) fail("SyncConflict");
@@ -252,7 +262,16 @@ function merge(base, local, remote, strategy = "default") {
     for (let id = head; id !== null; id = next.get(id)) merged.push(id);
     order[parent] = merged;
   }
-  return { ...materialize(result, order, remote), ...rootSettings };
+  const tree = materialize(result,order,remote);
+  for (const window of tree.children) {
+    const leaves = (window.children || []).flatMap(item=>item.kind === "folder" ? item.children : [item]);
+    const selected = leaves.filter(item=>item.tabActive);
+    const keep = selected.find(item=>r.nodes[item.id]?.tabActive) || selected[0];
+    for (const item of selected) if (item !== keep) delete item.tabActive;
+    if (window.children?.some(item=>item.tabPinned))
+      window.children = [...window.children.filter(item=>item.tabPinned),...window.children.filter(item=>!item.tabPinned)];
+  }
+  return {...tree,...rootSettings};
 }
 function changes(before, after) {
   const a = index(before),

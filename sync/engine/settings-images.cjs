@@ -1,10 +1,11 @@
 "use strict";
 
-// The New Tab cache mixes remote feeds, online providers and local photos.
-// Access only the current upload gallery. Never enumerate or export the cache.
+// Only arrays of uploaded photos are portable. Other cache entries stay local.
 const backgroundKey = "tabliss/config/background";
-const maxBytes = 3 * 1024 * 1024;
+const maxBytes = 6 * 1024 * 1024;
 const maxFiles = 256;
+const validId = id => typeof id === "string" && /^[\w.-]{1,128}$/.test(id) &&
+  !["__proto__","prototype","constructor"].includes(id);
 
 function fail(code = "SyncInvalidImages") {
   throw Object.assign(new Error(code), {code});
@@ -13,7 +14,7 @@ function fail(code = "SyncInvalidImages") {
 function galleryId(background) {
   if (background?.key !== "background/image") return;
   const {id} = background;
-  if (typeof id !== "string" || !id || id.length > 128 || /[\/\0]/.test(id))
+  if (!validId(id))
     fail();
   return id;
 }
@@ -89,7 +90,7 @@ const signatures = {
 
 function decode(images, createBlobs) {
   if (!images || typeof images !== "object" || Array.isArray(images) ||
-      Object.keys(images).some(key => key !== "gallery")) fail();
+      Object.keys(images).some(key => key !== "gallery" && key !== "stored")) fail();
   if (!Object.hasOwn(images, "gallery")) return [];
   const {gallery: entries} = images;
   if (!Array.isArray(entries) || !entries.length || entries.length > maxFiles) fail();
@@ -113,15 +114,77 @@ function decode(images, createBlobs) {
   return photos;
 }
 
-function validate(data) {
-  if (Object.hasOwn(data, "images")) decode(data.images, false);
+function storedGalleries(api, active, replacement) {
+  const factory = api.indexedDB || globalThis.indexedDB;
+  if (!factory) fail("SyncStorageFailed");
+  return new Promise((resolve,reject) => {
+    const open = factory.open("tabliss/cache",1);
+    const error = () => reject(Object.assign(Error("SyncStorageFailed"),{code:"SyncStorageFailed"}));
+    let blocked = false;
+    open.onerror = error;
+    open.onblocked = () => { blocked = true; error(); };
+    open.onupgradeneeded = () => open.result.createObjectStore("changes");
+    open.onsuccess = () => {
+      const db = open.result, result = {};
+      try {
+        if (blocked) return;
+        const tx = db.transaction("changes",replacement ? "readwrite" : "readonly"), store = tx.objectStore("changes");
+        const cursor = store.openCursor();
+        cursor.onsuccess = () => {
+          const row = cursor.result;
+          if (!row) {
+            if (replacement) for (const id of Object.keys(replacement)) {
+              if (!Object.hasOwn(result,id)) store.add(replacement[id],id);
+            }
+            return;
+          }
+          const {key:id,value} = row;
+          const uploaded = Array.isArray(value) && (value.length || (replacement && Object.hasOwn(replacement,id))) &&
+            value.every(photo=>photo instanceof Blob);
+          if (validId(id) && id!==active && uploaded) {
+            result[id] = value;
+            if (replacement) {
+              if (Object.hasOwn(replacement,id)) row.update(replacement[id]);
+              else row.delete();
+            }
+          } else if (replacement && Object.hasOwn(replacement,id)) {
+            tx.abort();
+            return;
+          }
+          row.continue();
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = error;
+      } catch { error(); }
+      finally { db.close(); }
+    };
+  });
 }
 
-async function read(api, categories) {
-  if (!categories.includes("images")) return {};
-  const id = await activeId(api);
-  const photos = id ? await gallery(api, id) : [];
-  if (!photos.length) return {images:{}};
+function decodeStored(images, createBlobs) {
+  if (!Object.hasOwn(images,"stored")) return;
+  const stored = images.stored;
+  if (!stored || typeof stored!=="object" || Array.isArray(stored) || Object.keys(stored).length > maxFiles) fail();
+  let encoded = (images.gallery || []).reduce((sum,item)=>sum+item.length,0);
+  const result = {};
+  for (const [id,entries] of Object.entries(stored)) {
+    if (!validId(id)) fail();
+    result[id] = decode({gallery:entries},createBlobs);
+    encoded += entries.reduce((sum,item)=>sum+item.length,0);
+    if (encoded > maxBytes * 4 / 3) fail();
+  }
+  return result;
+}
+
+function validate(data) {
+  if (Object.hasOwn(data, "images")) {
+    decode(data.images,false);
+    decodeStored(data.images,false);
+  }
+}
+
+async function encodeGallery(photos) {
+  checkList(photos);
   if (photos.reduce((size, photo) => size + photo.size, 0) > maxBytes) fail();
   const entries = [];
   for (const photo of photos) {
@@ -131,7 +194,20 @@ async function read(api, categories) {
       binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     entries.push("data:" + photo.type + ";base64," + btoa(binary));
   }
-  const result = {images:{gallery:entries}};
+  return entries;
+}
+
+async function read(api, categories) {
+  if (!categories.includes("images")) return {};
+  const id = await activeId(api);
+  const photos = id ? await gallery(api, id) : [];
+  const images = photos.length ? {gallery:await encodeGallery(photos)} : {};
+  if (api.indexedDB || globalThis.indexedDB) {
+    const stored = await storedGalleries(api,id);
+    const entries = Object.entries(stored).filter(([,items])=>items.length);
+    images.stored = Object.fromEntries(await Promise.all(entries.map(async ([key,items])=>[key,await encodeGallery(items)])));
+  }
+  const result = {images};
   validate(result);
   return result;
 }
@@ -139,9 +215,12 @@ async function read(api, categories) {
 async function apply(api, data) {
   if (!Object.hasOwn(data, "images")) return;
   const photos = decode(data.images, true);
+  const stored = decodeStored(data.images,true);
   const id = await activeId(api);
+  if (id && stored && Object.hasOwn(stored,id)) fail();
   if (id) await gallery(api, id, photos);
   else if (photos.length) fail();
+  if (stored) await storedGalleries(api,id,stored);
 }
 
 function matches(changes, area) {

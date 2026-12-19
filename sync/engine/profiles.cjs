@@ -61,6 +61,9 @@ function profileStore(area) {
         if (["localRoot","url","branch","bookmark_file","password","passphrase","filePassphrase"].some(key=>next[key]!==data[id][key]))
           next.settingsConsent=false;
       }
+      if (next.receivedPending && next.localRoot && validPassphrase(settingsPassword(next)) &&
+          (next.type!=="google-drive" || next.refreshToken)) delete next.receivedPending;
+      if (data[id].catalogDetached && ["localRoot","label","url","branch","bookmark_file","password","enabled","syncIntervalEnabled","syncInterval","syncOnStartupEnabled","strategy"].some(key=>next[key]!==data[id][key])) delete next.catalogDetached;
       return data[id]=next;
     });
   }
@@ -80,6 +83,7 @@ function profileStore(area) {
           (state && state.scope!==oldScope) || (state?.fileId || state?.journal?.before?.id)!==fileId)
         throw Error("SyncProfileChanged");
       const next={...current,username:credentials.username,refreshToken:credentials.refresh_token};
+      if (next.receivedPending && next.localRoot && validPassphrase(settingsPassword(next))) delete next.receivedPending;
       if (authFailure) Object.assign(next,{error:null,errorCode:null,errorCount:0,isTransientError:false});
       if (next.localRoot==="settings" || next.includeSettings) validateSettingsProfile(next,current);
       all[id]=next;
@@ -108,6 +112,18 @@ function profileStore(area) {
         if (profile.localRoot==="settings" || profile.includeSettings) validateSettingsProfile(profile,null,!!reserved);
         all[id]=profile;
       }
+      return id;
+    });
+  }
+  function createReceived(draft,key) {
+    return mutate(all=>{
+      const {destination} = require("./settings-profiles.cjs");
+      const existing = Object.entries(all).find(([,profile])=>destination(profile)===key);
+      if (existing) return existing[0];
+      const id = crypto.randomUUID();
+      const profile = withDefaults(draft);
+      if (profile.localRoot === "settings" || profile.includeSettings) validateSettingsProfile(profile,null,true);
+      all[id] = profile;
       return id;
     });
   }
@@ -154,6 +170,6 @@ function profileStore(area) {
       await area.set({[accounts]:JSON.stringify(all),[locked]:null});
     });
   }
-  return {read,patch,reconnectDrive,legacy,create,reset,remove,unlock,lock};
+  return {read,patch,reconnectDrive,legacy,create,createReceived,reset,remove,unlock,lock};
 }
 module.exports = {profileStore,normalize,importId};

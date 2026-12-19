@@ -69,6 +69,8 @@ function createTabResource(api,profile,state={},legacy={}) {
         if (!group || group.windowId!==tab.windowId) fail("SyncLocalTreeChanged");
         if (!byGroup.has(gid)) {
           const child=folder(gid,group.title || groupNames.get(gid) || "Group "+group.id);
+          if (group.color && group.color!=="grey") child.groupColor=group.color;
+          if (group.collapsed) child.groupCollapsed=true;
           byGroup.set(gid,child);
           parent.children.push(child);
         }
@@ -77,7 +79,10 @@ function createTabResource(api,profile,state={},legacy={}) {
       if (markers.has(asUrl(tab))) continue;
       const url=normalizeUrl(pinned(tab)?stored.url:asUrl(tab));
       const title=stored?.url && normalizeUrl(stored.url)===url ? stored.title : tab.title || url;
-      parent.children.push({id,title,url});
+      parent.children.push({id,title,url,
+        ...((profile.ignorePinnedTabs ? stored?.tabPinned : tab.pinned) && {tabPinned:true}),
+        ...(pinned(tab) ? stored?.tabActive && {tabActive:true} : tab.active && {tabActive:true}),
+      });
     }
     const rank=new Map(order.map((id,i)=>[id,i]));
     result.children.sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
@@ -172,6 +177,17 @@ function createTabResource(api,profile,state={},legacy={}) {
     }
     aliases.set(id,{...aliases.get(id),...changes});
   }
+  async function writeMetadata({id,key,value}) {
+    if (key === "groupColor" || key === "groupCollapsed") {
+      if (!id.startsWith("group-")) fail("SyncInvalidFile");
+      const settings = key === "groupColor" ? {color:value || "grey"} : {collapsed:value === true};
+      await tabGroups.update(number(id),settings);
+      return;
+    }
+    if (!/^[0-9]+$/.test(id)) fail("SyncInvalidFile");
+    const tab = await editable(id);
+    await tabs.update(tab.id,key === "tabPinned" ? {pinned:value === true} : {active:true});
+  }
   async function move(id,{parentId,index}) {
     if (parentId==="tabs") {
       order=order.filter(value=>value!==id);
@@ -208,12 +224,26 @@ function createTabResource(api,profile,state={},legacy={}) {
   }
   function validateTarget(tree) {
     for (const win of tree.children) {
-      if (win.kind!=="folder" || !win.children.length) fail("SyncInvalidFile");
+      if (win.kind!=="folder" || !win.children.length || win.groupColor || win.groupCollapsed) fail("SyncInvalidFile");
       for (const entry of win.children) if (entry.kind==="folder" &&
-        (!entry.children.length || entry.children.some(t=>t.kind!=="bookmark"))) fail("SyncInvalidFile");
+        (!entry.children.length || entry.children.some(t=>t.kind!=="bookmark" || t.tabPinned))) fail("SyncInvalidFile");
     }
   }
-  return {getSubTree,create,move,remove,update,validateTarget,
+  function normalizeVerified(actual,target) {
+    const leaves = win=>win.children.flatMap(node=>node.kind==="folder"?node.children:[node]);
+    const marked = new Set(target.children.filter(win=>leaves(win).some(tab=>tab.tabActive)).map(win=>win.id));
+    for (const win of actual.children) if (!marked.has(win.id))
+      for (const tab of leaves(win)) delete tab.tabActive;
+    if (profile.ignorePinnedTabs) {
+      const pinned = new Set(target.children.flatMap(leaves).filter(tab=>tab.tabPinned).map(tab=>tab.id));
+      for (const tab of actual.children.flatMap(leaves)) {
+        if (pinned.has(tab.id)) tab.tabPinned=true;
+        else delete tab.tabPinned;
+      }
+    }
+  }
+  return {getSubTree,create,move,remove,update,writeMetadata,validateTarget,normalizeVerified,
+    syncPins:!profile.ignorePinnedTabs,
     beginPlan(plan,save){bind(plan);checkpoint=save;}};
 }
 module.exports={createTabResource};

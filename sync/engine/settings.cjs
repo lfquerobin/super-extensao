@@ -4,7 +4,8 @@ const {fail, LIMITS} = require("./tree.cjs");
 const {merge, equal} = require("./settings-merge.cjs");
 const newtab = require("./settings-newtab.cjs");
 const credentials = require("./settings-credentials.cjs");
-const preferences = [require("./settings-registry.cjs"), newtab, require("./settings-images.cjs")];
+const registry = require("./settings-registry.cjs");
+const preferences = [registry, newtab, require("./settings-images.cjs")];
 const adapters = [...preferences, credentials];
 const matches = (changes, area) => adapters.some(adapter => adapter.matches(changes, area));
 const pick = (data, keys) => Object.fromEntries(keys.filter(k => Object.hasOwn(data,k)).map(k => [k,data[k]]));
@@ -40,6 +41,12 @@ function backup(state, data) {
   state.backups = [...(state.backups || []),entry].slice(-5);
 }
 async function apply(api, before, target, check, acceptSettingsChange) {
+  const write = () => applySettings(api,before,target,check,acceptSettingsChange);
+  return Object.hasOwn(target,"images") && globalThis.navigator?.locks
+    ? navigator.locks.request("superNewtab:gallery",write) : write();
+}
+
+async function applySettings(api, before, target, check, acceptSettingsChange) {
   const keys = Object.keys(target);
   await check();
   if (!equal(await read(api,keys),before)) fail("SyncSettingsChanged");
@@ -69,7 +76,7 @@ async function apply(api, before, target, check, acceptSettingsChange) {
     finally { resumeVpn?.(); }
     throw error;
   }
-  return changed.includes("modules") || changed.includes("vpn");
+  return changed.includes("modules") || registry.runtimeChanged(before.vpn,target.vpn);
 }
 async function restore({api,profile,id,storage,validate,acceptSettingsChange,updatedScope},entryId,scope) {
   const state = await storage.load(id);
@@ -80,6 +87,10 @@ async function restore({api,profile,id,storage,validate,acceptSettingsChange,upd
   const keys = Object.keys(target);
   if (!keys.length) fail("SyncSettingsRecovery");
   const before = await read(api,keys);
+  if (target.credentials) {
+    if (before.credentials?.profiles) target.credentials.profiles = before.credentials.profiles;
+    else delete target.credentials.profiles;
+  }
   checkConsent(profile,before,target);
   await validate();
   backup(history,before);
@@ -164,6 +175,13 @@ async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
     merged.credentials.repositories = Object.fromEntries(Object.entries(merged.credentials.repositories)
       .filter(([repo]) => reading[repo + ":repository"]?.restricted === true));
     if (!Object.keys(merged.credentials.repositories).length) delete merged.credentials.repositories;
+  }
+  if (merged.images && before.images?.stored && !Object.hasOwn(merged.images,"stored"))
+    merged.images = {...merged.images,stored:before.images.stored};
+  const background = (merged.newtab ?? before.newtab)?.background;
+  if (background?.key === "background/image" && merged.images?.stored?.[background.id]) {
+    const {[background.id]:active,...stored} = merged.images.stored;
+    merged.images = {...merged.images,gallery:merged.images.gallery || active,stored};
   }
   const target = {...before,...pick(merged,keys)};
   const stats = {

@@ -1,4 +1,4 @@
-# Configurações entre dispositivos · 2.1.20
+# Configurações entre dispositivos · 2.1.21
 
 ## Usar o arquivo que já existe
 
@@ -14,18 +14,21 @@ O destino e os agendamentos são preservados. As configurações circulam em uma
 | Dados | Conteúdo |
 | --- | --- |
 | Aparência, módulos e controles | Tema, idioma, popup, estado de limpeza, autoplay, abas, Nova guia e VPN, regras por site e preferências de limpeza e abas |
-| Nova guia e imagens | Fundo, layout, widgets, notas, tarefas, links, localização do clima e até 256 fotos do fundo ativo, somando até 3 MiB. Formatos PNG, JPEG, GIF, BMP, WebP e AVIF |
-| Mapa e leitor | Preferências do mapa e do leitor, biblioteca de repositórios, tokens cadastrados, progresso e capítulos favoritos |
+| Nova guia e imagens | Fundo, layout, widgets, CSS personalizado, notas, tarefas, links e localização do clima. As galerias ativas e inativas aceitam até 256 fotos por galeria e aproximadamente 6 MiB somados. Formatos PNG, JPEG, GIF, BMP, WebP e AVIF |
+| Mapa e leitor | Preferências do mapa e do leitor, ícones e cores de pastas, contagem de aberturas, biblioteca de repositórios, tokens cadastrados, progresso, capítulos favoritos e repositórios recentes |
 | Chaves e clientes | Client ID e segredo do Google Drive, Client ID do Spotify e chaves cadastradas do Giphy e Unsplash |
-| Spotify e VPN | Preferências do player e do fundo de álbum, conexão automática da VPN, Secure Core, notificações, localização recente, reconexão e regras de túnel dividido |
+| Spotify e VPN | Preferências do player e do fundo de álbum, conexão automática da VPN, Secure Core, notificações, última localização, servidores recentes, reconexão e regras de túnel dividido |
+| Abas e perfis | Em perfis de abas, fixação, aba ativa, cor e recolhimento de grupos. Nos perfis de sincronização, destino, nome, agendamento, opções e credenciais de acesso ao Git |
 
-As sessões do Drive, Spotify e VPN, as credenciais usadas para acessar o próprio destino Git, as chaves locais de criptografia e o interruptor do módulo **Sincronização** pertencem a cada instalação. Um dispositivo só recebe mudanças enquanto seu módulo de sincronização está ativo. Confirmar alterações de limpeza ou VPN permite que o perfil aplique essas preferências neste navegador. Mudanças de módulos podem recarregar a extensão.
+As sessões do Drive, Spotify e VPN, as senhas dos arquivos sincronizados, as chaves de criptografia do dispositivo e o interruptor do módulo **Sincronização** pertencem a cada instalação. O widget Links mantém os endereços que carregam credenciais no navegador de origem e sincroniza os outros endereços. Confirmar alterações de limpeza ou VPN permite que o perfil aplique essas preferências neste navegador. Mudanças de módulos podem recarregar a extensão.
 
 Os tokens recebidos pela biblioteca do GitHub são protegidos pela chave própria de cada navegador. Remover um cadastro sincronizado também remove seu token nos dispositivos que recebem a exclusão. As cópias locais de recuperação protegem as chaves transferidas com criptografia no dispositivo. O histórico do Git pode conservar versões anteriores do arquivo remoto.
 
 ## Perfis separados
 
 A opção **Novo perfil → Configurações da extensão** cria um documento JSON independente. Se já usa esse tipo de perfil e decidir migrar para o arquivo de favoritos, sincronize primeiro as preferências desejadas e pause os agendamentos do perfil anterior. O arquivo existente permanece disponível no destino.
+
+Os perfis com o mesmo destino e a mesma origem de dados recebem as opções automaticamente. Perfis novos chegam em **Sincronização → Backup → Perfis recebidos**. Importe o perfil para conferir a pasta, informar a senha e entrar no serviço conforme necessário. O agendamento começa quando você o habilita no novo dispositivo.
 
 A gravação automática das opções do perfil ocorre no navegador. O envio segue as opções de sincronização por alteração, inicialização e intervalo. Mudanças próximas são agrupadas por cerca de 2,5 segundos. Perfis manuais podem ser executados pelo próprio cartão. A opção de apenas notificar verifica as diferenças sem aplicá-las nas verificações automáticas.
 

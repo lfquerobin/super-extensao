@@ -1,5 +1,7 @@
 // Compact bilingual catalog for the profile screens and pending-change alerts.
 const messages = {
+  ReceivedProfiles:["Perfis recebidos","Received profiles"],
+  ReceivedProfilesHelp:["Importe um perfil para configurar a pasta, a senha de sincronização e o login deste navegador.","Import a profile to set up the folder, sync password, and sign-in for this browser."],
   SettingsAutomatic:["A sincronização inclui as configurações e as chaves cadastradas em uma seção criptografada. Use a mesma senha nos seus dispositivos.","Sync includes settings and saved keys in an encrypted section. Use the same password on your devices."],
   IncludeSettingsKey:["Senha das configurações","Settings password"],
   IncludeSettingsReuse:["Este perfil usa a senha de criptografia do arquivo também para as configurações.","This profile uses the file encryption password for settings too."],

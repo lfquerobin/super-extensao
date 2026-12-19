@@ -59,10 +59,10 @@ test("dashboard, map, Spotify, reader and progress travel between installations 
   assert.deepEqual(await read(b,["reader","reading"]),{reader:{},reading:{}});
   assert.deepEqual(await read(b,["map"]),{map:values.map});
 });
-test("unknown keys, invalid reader settings and active content fail before writes",async ()=>{
+test("unknown keys, invalid reader settings and executable links fail before writes",async ()=>{
   for (const data of [
     {newtab:{"data/unused":{}}},
-    {newtab:{"widget/x":{key:"widget/css",id:"x",display:{position:"middleLeft"},order:1}}},
+    {newtab:{"widget/x":{key:"widget/css",id:"x",display:{position:"middleLeft"},order:1},"data/x":{input:3}}},
     {newtab:{"widget/x":{key:"widget/links",id:"x",display:{position:"middleLeft"},order:1},
       "data/x":{links:[{url:"javascript:alert(0)"}]}}},
     {map:{pointerSpeed:201}}, {reader:{spacing:"1.5"}}, {reading:{"a/b:token":"private"}},
@@ -73,7 +73,7 @@ test("unknown keys, invalid reader settings and active content fail before write
   assert.equal(matches({"superBookmarkMap/private/1":{}},"local"),false);
   assert.equal(matches({[cfg+"focus"]:{}},"sync"),true);
 });
-test("new-tab bridge migrates legacy progress and style and reflects remote restores, excluding recent repositories", async ()=>{
+test("new-tab bridge migrates legacy progress, style and recent repositories and reflects remote changes", async ()=>{
   const dom = new JSDOM('<button id="super-settings"></button><div id="root"></div>',{url:"https://test.invalid",runScripts:"outside-only"});
   const w = dom.window, listeners = [],local = area();
   try {
@@ -84,11 +84,29 @@ test("new-tab bridge migrates legacy progress and style and reflects remote rest
     w.localStorage.setItem("bm.github.recent",'["a/b"]');
     w.eval(fs.readFileSync(require.resolve("../newtab/loader.js"),"utf8"));
     await new Promise(resolve=>setImmediate(resolve));
-    assert.deepEqual(local.values,{"bm.github.style":{size:22},"bm.github.a/b:last":"intro.md"});
+    assert.deepEqual(local.values,{"bm.github.style":{size:22},"bm.github.a/b:last":"intro.md","bm.github.recent":["a/b"]});
     for (const fn of listeners) fn({"bm.github.style":{newValue:{size:24}},"bm.github.a/b:last":{}},"local");
     assert.equal(w.localStorage.getItem("bm.github.style"),'{"size":24}');
     assert.equal(w.localStorage.getItem("bm.github.a/b:last"),null);
   } finally { w.close(); }
+});
+
+test("Links keeps addresses with local credentials and transfers the other links and custom CSS",async ()=>{
+  const key = cfg+"data/a", css = cfg+"data/css";
+  const privateLink = {url:"https://private.example/?token=local"};
+  const savedLink = {url:"https://old.example/"};
+  const widget = {id:"a",key:"widget/links",order:1,display:{position:"middleLeft"}};
+  const style = {id:"css",key:"widget/css",order:2,display:{position:"topLeft"}};
+  const source = {storage:{local:area(),sync:area({[cfg+"widget/a"]:widget,[cfg+"widget/css"]:style,
+    [key]:{links:[privateLink,savedLink]},[css]:{input:"body { color: blue; }"}})}};
+  const snapshot = await read(source,["newtab"]);
+  assert.deepEqual(snapshot.newtab["data/a"].links,[savedLink]);
+  assert.doesNotMatch(JSON.stringify(snapshot),/token=local/);
+  snapshot.newtab["data/a"].links = [{url:"https://new.example/"}];
+  await apply(source,snapshot);
+  assert.deepEqual(source.storage.sync.values[key].links,[privateLink,{url:"https://new.example/"}]);
+  assert.equal(source.storage.sync.values[css].input,"body { color: blue; }");
+  assert.deepEqual(await read(source,["newtab"]),snapshot);
 });
 
 test("saved library entries synchronize while credentials stay bound to their device", async()=>{

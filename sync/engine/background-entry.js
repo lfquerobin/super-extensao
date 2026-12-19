@@ -10,6 +10,8 @@ import { isSupportedProvider } from "../providers.cjs";
 import { authorizeDrive, isDriveAuthError } from "./authorize.cjs";
 import { protectSettingsState } from "./settings-state.cjs";
 import { equal } from "./settings-merge.cjs";
+import { matches as bookmarkMetadataChanged } from "./map-settings.cjs";
+import { destination, existingPatch, list as listReceived, received } from "./settings-profiles.cjs";
 
 const {controller,accounts:Account,profiles}=service();
 const reconnecting = new Set();
@@ -185,14 +187,20 @@ async function options(account, signal) {
       });
   }
   async function acceptSettingsChange(before,target) {
-    if (profile.type!=="google-drive" || equal(before.credentials?.google,target.credentials?.google)) return;
-    const current = (await configuration()).oauthClients;
-    const portable = target.credentials?.google || {};
-    if (["googleClientId","googleClientSecret"].some(key=>(current[key] || "")!==(portable[key] || "")))
-      throw Object.assign(Error("SyncSettingsChanged"),{code:"SyncSettingsChanged"});
-    expected = await profileConfiguration(profile,current);
+    const googleChanged = profile.type === "google-drive" && !equal(before.credentials?.google,target.credentials?.google);
+    const profileChanged = !equal(before.credentials?.profiles,target.credentials?.profiles);
+    if (!googleChanged && !profileChanged) return;
+    const current = googleChanged ? (await configuration()).oauthClients : oauth;
+    if (googleChanged) {
+      const portable = target.credentials?.google || {};
+      if (["googleClientId","googleClientSecret"].some(key=>(current[key] || "")!==(portable[key] || "")))
+        throw Object.assign(Error("SyncSettingsChanged"),{code:"SyncSettingsChanged"});
+    }
+    const incoming = profileChanged && target.credentials?.profiles?.[destination(profile)];
+    const accepted = incoming && !profile.receivedPending ? {...profile,...existingPatch(profile,incoming)} : profile;
+    expected = await profileConfiguration(accepted,current);
     await validate();
-    updatedScope = await fingerprint(profileScope(profile,current));
+    updatedScope = await fingerprint(profileScope(accepted,current));
   }
   return {
     validate, acceptSettingsChange, updatedScope:()=>updatedScope, api:chrome,
@@ -402,6 +410,15 @@ controller.settingsHistory = async id => {
   const history = profile.localRoot === "settings" ? state : state?.embedded;
   return state?.scope === scope ? (history?.backups || []).map(({id,at})=>({id,at})).reverse() : [];
 };
+controller.receivedProfiles = async () => {
+  if (!(await unlocked())) throw Error("SyncProfilesLocked");
+  return listReceived(chrome);
+};
+controller.addReceivedProfile = async key => {
+  if (!(await unlocked())) throw Error("SyncProfilesLocked");
+  const draft = await received(chrome,key);
+  return profiles.createReceived(draft,key);
+};
 controller.restoreSettings = async (id,entryId) => {
   await controller.assertOwnSyncIdle(id);
   const account = await Account.get(id);
@@ -514,12 +531,17 @@ const initialization = recoverPending().catch(() =>
 );
 controller.start(initialization);
 function settingsChanged(changes,area) {
-  if (!["sync","local"].includes(area) || !require("./settings.cjs").matches(changes,area)) return;
+  if (!["sync","local"].includes(area)) return;
+  const preferencesChanged = require("./settings.cjs").matches(changes,area);
+  const bookmarksChanged = area === "local" && bookmarkMetadataChanged(changes);
+  if (!preferencesChanged && !bookmarksChanged) return;
   initialization.then(async () => {
     if (!(await unlocked())) return;
     for (const account of await Account.getAllAccounts()) {
       const data = account.getData();
-      if ((data.localRoot === "settings" || data.includeSettings) && data.enabled && isSupportedProvider(data.type))
+      const syncPreferences = preferencesChanged && (data.localRoot === "settings" || data.includeSettings);
+      const syncBookmarks = bookmarksChanged && data.localRoot && !["settings","tabs"].includes(data.localRoot);
+      if ((syncPreferences || syncBookmarks) && data.enabled && isSupportedProvider(data.type))
         controller.scheduleSyncOrCheck(account);
     }
   }).catch(()=>Logger.log("Super Sync: settings scheduling failed"));

@@ -1,6 +1,7 @@
 const { fromBrowserTree, fail } = require("./tree.cjs");
 const { copy, same, index, ROOT } = require("./model.cjs");
 const mapSettings = require("./map-settings.cjs");
+const {mapFields,pick} = require("./node-metadata.cjs");
 async function read(bookmarks, root, settingsStorage) {
   let data;
   try {
@@ -29,7 +30,35 @@ function parent(tree, id) {
 }
 function sameSettings(node, settings) {
   return node?.kind === settings.kind &&
-    node.openPrivately === settings.openPrivately && node.orderMode === settings.orderMode;
+    mapFields.every(key=>node[key] === settings[key]);
+}
+
+function withoutSelection(tree) {
+  const result = copy(tree);
+  function visit(node) {
+    delete node.tabActive;
+    delete node.groupColor;
+    delete node.groupCollapsed;
+    for (const child of node.children || []) visit(child);
+  }
+  visit(result);
+  return result;
+}
+
+function nativeResult(before, after, op) {
+  const expected = find(before,op.id), actual = find(after,op.id);
+  if (!expected || !actual || actual[op.key] !== op.value) return false;
+  const snapshot = copy(before);
+  const item = find(snapshot,op.id);
+  if (op.key === "tabPinned") {
+    const owner = parent(snapshot,op.id), result = parent(after,op.id);
+    if (result?.id !== owner?.id) return false;
+    owner.children.splice(owner.children.findIndex(child=>child.id===op.id),1);
+    owner.children.splice(result.children.findIndex(child=>child.id===op.id),0,item);
+  }
+  if (op.value === undefined) delete item[op.key];
+  else item[op.key] = op.value;
+  return same(withoutSelection(snapshot),withoutSelection(after));
 }
 function simulate(before, op, createdId) {
   const tree = copy(before);
@@ -44,10 +73,8 @@ function simulate(before, op, createdId) {
     find(tree, op.parentId).children.splice(op.index, 0, item);
   } else if (op.type === "settings") {
     const node = find(tree, op.id);
-    delete node.openPrivately;
-    delete node.orderMode;
-    if (op.openPrivately) node.openPrivately = true;
-    if (op.orderMode) node.orderMode = op.orderMode;
+    for (const key of mapFields) delete node[key];
+    Object.assign(node,pick(op,mapFields));
   } else if (op.type === "update") Object.assign(find(tree, op.id), op.details);
   else if (op.type === "move") {
     const old = parent(tree, op.id),
@@ -66,7 +93,7 @@ function simulate(before, op, createdId) {
   }
   return tree;
 }
-function nextOperation(journal, current, settingsStorage) {
+function nextOperation(journal, current, settingsStorage, nativeMetadata, syncPins = true) {
   const target = index(journal.target),
     inverse = Object.fromEntries(
       Object.entries(journal.mapping).map(([local, remote]) => [remote, local])
@@ -80,6 +107,18 @@ function nextOperation(journal, current, settingsStorage) {
     for (const child of node.children || []) visit(child, node);
   }
   visit(current);
+  const adjust = (key, when=()=>true) => {
+    if (!nativeMetadata || (key === "tabPinned" && !syncPins)) return;
+    for (const [id,item] of Object.entries(target.nodes)) {
+      const node = byId.get(String(inverse[id]));
+      if (node && node[key] !== item[key] && when(item,node))
+        return {type:"nativeSettings",id:node.id,key,value:item[key]};
+    }
+  };
+  // Unpin before moving a tab into a group. Pin new tabs only after their
+  // destination group or window has been resolved.
+  const unpin = adjust("tabPinned",(wanted,actual)=>actual.tabPinned && !wanted.tabPinned);
+  if (unpin) return unpin;
   const queue = (folder) => {
     for (const item of folder.children || []) {
       const localId = inverse[item.id],
@@ -134,6 +173,8 @@ function nextOperation(journal, current, settingsStorage) {
   }
   const removal = extras(current);
   if (removal) return removal;
+  const pin = adjust("tabPinned");
+  if (pin) return pin;
   for (const [folder, ids] of Object.entries(target.order)) {
     const actual = byId.get(String(inverse[folder]));
     if (current.id === "0" && folder === ROOT) continue;
@@ -157,10 +198,11 @@ function nextOperation(journal, current, settingsStorage) {
       if (!sameSettings(node, desired))
         return {
           type: "settings", id: localId, kind: desired.kind,
-          openPrivately: desired.openPrivately, orderMode: desired.orderMode,
+          ...pick(desired,mapFields),
         };
     }
   }
+  return adjust("tabActive",wanted=>wanted.tabActive === true) || adjust("groupColor") || adjust("groupCollapsed");
 }
 async function apply({
   bookmarks,
@@ -173,6 +215,8 @@ async function apply({
   const check = () => {
     if (signal?.aborted) fail("SyncCancelled");
   };
+  const nativeMetadata = Boolean(bookmarks.writeMetadata);
+  const equivalent = nativeMetadata ? (a,b)=>same(withoutSelection(a),withoutSelection(b)) : same;
   bookmarks.beginPlan?.(journal,save);
   let attempted=false;
   while (true) {
@@ -180,6 +224,12 @@ async function apply({
     const current = await read(bookmarks, journal.root, settingsStorage);
     if (journal.pending) {
       const op = journal.pending;
+      if (op.type === "nativeSettings" && nativeResult(journal.expectedLocal,current,op)) {
+        journal.expectedLocal = current;
+        journal.pending = null;
+        await save(journal);
+        continue;
+      }
       if (op.type === "settings") {
         const node = find(current, op.id);
         if (sameSettings(node, op)) {
@@ -211,9 +261,9 @@ async function apply({
         if (candidates.length === 1) op.result = candidates[0].id;
         else if (candidates.length > 1) fail("SyncRecoveryConflict");
       }
-      if (op.type !== "settings" && (op.type !== "create" || op.result)) {
+      if (!["settings","nativeSettings"].includes(op.type) && (op.type !== "create" || op.result)) {
         const after = simulate(journal.expectedLocal, op, op.result);
-        if (same(current, after)) {
+        if (equivalent(current, after)) {
           if (op.type === "create")
             journal.mapping[String(op.result)] = op.canonical;
           if (op.type === "remove") delete journal.mapping[op.id];
@@ -223,13 +273,14 @@ async function apply({
           continue;
         }
       }
-      if (!same(current, journal.expectedLocal)) fail("SyncRecoveryConflict");
+      if (!equivalent(current,journal.expectedLocal)) fail("SyncRecoveryConflict");
       if (attempted) fail("SyncLocalWriteFailed");
       // The API call never committed; retry the already-persisted operation.
     } else {
-      if (!same(current, journal.expectedLocal)) fail("SyncLocalTreeChanged");
+      if (!equivalent(current,journal.expectedLocal)) fail("SyncLocalTreeChanged");
+      if (nativeMetadata) journal.expectedLocal=current;
       attempted=false;
-      const op = nextOperation(journal, current, settingsStorage);
+      const op = nextOperation(journal,current,settingsStorage,nativeMetadata,bookmarks.syncPins);
       if (!op) return journal.mapping;
       journal.pending = op;
       await save(journal);
@@ -242,7 +293,7 @@ async function apply({
     if (journal.pending.type !== "settings") {
       const fresh = await read(bookmarks, journal.root, settingsStorage);
       check();
-      if (!same(fresh, journal.expectedLocal)) {
+      if (!equivalent(fresh,journal.expectedLocal)) {
         journal.pending = null;
         await save(journal);
         fail("SyncRecoveryConflict");
@@ -270,6 +321,8 @@ async function apply({
           journal.pending = null;
           await save(journal);
         });
+      } else if (op.type === "nativeSettings") {
+        await bookmarks.writeMetadata(op);
       } else if (op.type === "create") {
         const created = await bookmarks.create({
           parentId: op.parentId,

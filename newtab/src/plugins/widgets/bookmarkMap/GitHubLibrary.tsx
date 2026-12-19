@@ -93,8 +93,7 @@ function useLibraryStorage() {
       while (pending.current.size) {
         const [key, value] = pending.current.entries().next().value!;
         localStorage.setItem(prefix + key, value);
-        // The service worker cannot access DOM storage. Never mirror history or tokens.
-        if (key !== "recent") await browser.storage.local.set({ [prefix + key]: JSON.parse(value) });
+        await browser.storage.local.set({ [prefix + key]: JSON.parse(value) });
         if (pending.current.get(key) === value) pending.current.delete(key);
       }
       if (quiet) { setStatus(last => last === "failed" ? "" : last); return; }
@@ -121,6 +120,17 @@ export default function GitHubLibrary({ active, children }: {
   const [open, setOpen] = useState(false);
   const modal = useRef<HTMLDialogElement & { showModal(): void; close(): void }>(null);
   const [recent, setRecent] = useState(() => read<string[]>("recent", []));
+  useEffect(() => {
+    const key = prefix + "recent";
+    const update = (changes: Record<string, {newValue?: unknown}>, area: string) => {
+      if (area === "local" && key in changes) {
+        const value = changes[key].newValue;
+        setRecent(Array.isArray(value) ? value.filter(item => typeof item === "string") : []);
+      }
+    };
+    browser.storage.onChanged.addListener(update);
+    return () => browser.storage.onChanged.removeListener(update);
+  }, []);
   const [request, connect] = useState<Connection>();
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState<Problem>();

@@ -1,13 +1,12 @@
 "use strict";
 
-// The dashboard stores one key per widget. Never export the entire storage
-// area, inactive plugin data, executable styles, credentials or image caches.
+// Project the dashboard's known settings without exporting the entire storage area.
 const config = "tabliss/config/";
 const mapPrefix = "superBookmarkMap/";
 const spotifyKey = "bookmarkMap:spotify";
 const github = "bm.github.";
 const styleKey = github + "style";
-const progress = /^[\w-]+\/[\w.-]+:(?:repository|stars|last|position:[^\0]{1,4096})$/;
+const progress = /^(?:recent|[\w-]+\/[\w.-]+:(?:repository|stars|last|position:[^\0]{1,4096}))$/;
 const fail = () => { throw Object.assign(new Error("SyncInvalidFile"), { code: "SyncInvalidFile" }); };
 const object = value => !!value && typeof value === "object" && !Array.isArray(value);
 const bool = value => typeof value === "boolean";
@@ -40,6 +39,8 @@ const readerRules = {
 };
 function validEntry(key,value) {
   if (!progress.test(key)) return false;
+  if (key === "recent") return Array.isArray(value) && value.length <= 8 &&
+    value.every(repo => typeof repo === "string" && /^[\w-]+\/[\w.-]+$/.test(repo));
   if (key.endsWith(":repository") && !key.includes(":position:")) {
     return /^[a-z0-9_-]+\/[a-z0-9_.-]+:repository$/.test(key) && !/\/\.+:repository$/.test(key) &&
       fields(value,{name:v=>str(v) && v.length>0 && v.length<=100,favorite:bool,restricted:bool},["name","favorite","restricted"]);
@@ -58,6 +59,7 @@ const link = v => {
       && !url.username && !url.password && ![...url.searchParams.keys()].some(k => /token|password|api[_-]?key|secret|signature/i.test(k));
   } catch { return false; }
 };
+const linkEntry = v => fields(v,{url:link,icon:str,name:str},["url"]);
 const dataRules = {
   "background/colour":{ colour:str },
   "background/gradient":{ type:one("linear-gradient","radial-gradient"),from:str,to:str,angle:num },
@@ -65,10 +67,11 @@ const dataRules = {
   "background/unsplash":{ by:str, timeout:num, paused:bool, featured:bool, topics:str, collections:str, search:str },
   "background/image":{},
   "widget/bookmark-map":{},
+  "widget/css":{input:v => typeof v === "string" && v.length <= 1024 * 1024},
   "widget/github":{ username:str, showSummary:bool },
   "widget/greeting":{ name:str },
   "widget/ipInfo":{ refreshInterval:num,displayCity:bool,displayCountry:bool },
-  "widget/links":{ links:array(v => fields(v,{ url:link,icon:str,name:str },["url"])),
+  "widget/links":{ links:array(linkEntry),
     columns:int(100),visible:bool, linkOpenStyle:bool },
   "widget/literature-clock":{ showBookAndAuthor:bool, centerText:bool },
   "widget/message":{ messages:array(str) },
@@ -142,6 +145,7 @@ function portable(source) {
       const kind = plugin(data,key.slice(5));
       if (!Object.hasOwn(dataRules,kind) || !object(value)) continue;
       const filtered = project(value,dataRules[kind]);
+      if (kind === "widget/links" && Array.isArray(filtered.links)) filtered.links = filtered.links.filter(linkEntry);
       if (Object.keys(filtered).length) result[key] = filtered;
     } else if ((key.startsWith("widget/") || key === "background") && value) {
       if (!Object.hasOwn(dataRules,value.key)) continue;
@@ -175,7 +179,10 @@ async function read(api,categories) {
   if (categories.includes("map")) out.map = extract(values,mapPrefix,k => Object.hasOwn(mapRules,k));
   if (categories.includes("spotify")) out.spotify = project(values[spotifyKey] ?? {},spotifyRules);
   if (categories.includes("reader")) out.reader = project(values[styleKey] ?? {},readerRules);
-  if (categories.includes("reading")) out.reading = extract(values,github,k => progress.test(k));
+  if (categories.includes("reading")) {
+    out.reading = extract(values,github,k => progress.test(k));
+    if (out.reading.recent && !validEntry("recent",out.reading.recent)) delete out.reading.recent;
+  }
   validate(out);
   return out;
 }
@@ -204,7 +211,17 @@ async function apply(api,data,{staging=false}={}) {
   const {local,sync} = api.storage;
   if (data.newtab) {
     const current = await sync.get(null);
-    const before = portable(current), next = data.newtab;
+    const before = portable(current), next = {...data.newtab};
+    for (const [key,value] of Object.entries(current)) {
+      const id = key.startsWith(config+"data/") && key.slice((config+"data/").length);
+      if (!id || current[config+"widget/"+id]?.key !== "widget/links" || !Array.isArray(value?.links) ||
+          value.links.every(linkEntry)) continue;
+      // Replace the portable links in their existing slots, keeping URLs with local credentials here.
+      const incoming = [...(next["data/"+id]?.links || [])];
+      const links = value.links.flatMap(item => linkEntry(item) ? incoming.splice(0,1) : [item]);
+      next["data/"+id] = {...next["data/"+id],links:[...links,...incoming]};
+      before["data/"+id] = value;
+    }
     if (!data.images && before.background?.key === "background/image" && next.background?.key === "background/image"
         && before.background.id !== next.background.id)
       await require("./settings-images.cjs").copyGallery(api,before.background,next.background);

@@ -446,6 +446,7 @@ async function synchronizeCore({
     mapping: journal.mapping,
     highestId: journal.highestId,
   });
+  bookmarks.normalizeVerified?.(verified.local,journal.target);
   if (changes(verified.local, journal.target).total)
     fail("SyncLocalTreeChanged");
   // Bookmarks are verified. A concurrent settings edit must be replanned

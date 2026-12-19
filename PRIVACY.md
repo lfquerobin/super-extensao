@@ -34,7 +34,7 @@ Cada serviço recebe as requisições do recurso correspondente e pode ver o end
 
 A [sincronização de configurações](https://github.com/lfquerobin/super-extensao/blob/main/docs/sync-settings.md) usa uma seção criptografada com senha. Confira a proteção do restante do arquivo de favoritos ou abas separadamente. Use um destino privado e limite as permissões de acesso.
 
-O documento criptografado inclui as preferências portáveis, fotos do fundo ativo, progresso de leitura e cadastros de repositórios. Também inclui os tokens cadastrados na biblioteca, o Client ID e o segredo do Google Drive, o Client ID do Spotify e as chaves dos provedores de imagens. As sessões de login e as chaves que protegem os cofres permanecem no dispositivo. As fotos podem conter metadados originais.
+O documento criptografado inclui as preferências portáveis, as galerias de fotos, o progresso de leitura, os recentes da VPN e do leitor e os cadastros de perfis e repositórios. Também inclui os tokens cadastrados na biblioteca, as credenciais de acesso a destinos Git, o Client ID e o segredo do Google Drive, o Client ID do Spotify e as chaves dos provedores de imagens. Cada dispositivo mantém suas próprias sessões de login e chaves de cofre. As fotos podem conter metadados originais.
 
 Desmarcar uma categoria preserva o conteúdo que já foi enviado. Cópias antigas podem persistir no histórico do Git, em backups ou no serviço remoto. Para remover essas cópias, revise o destino e seu histórico separadamente.
 

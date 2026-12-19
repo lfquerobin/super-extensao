@@ -184,4 +184,4 @@ async function readFile(input) {
   };
 }
 
-module.exports = { serialize, readFile, importBatch, prepareImport };
+module.exports = { serialize, readFile, importBatch, prepareImport, project };

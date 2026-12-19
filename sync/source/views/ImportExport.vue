@@ -8,6 +8,17 @@
     </div>
   </UiHeading>
   <UiNotice class="sync-notice">{{ t("UiBackupPrivacy") }}</UiNotice>
+  <SyncCard v-if="received.length || receivedError">
+    <SyncCardBody class="ui-stack">
+      <UiTitle as="h3">{{ t("ReceivedProfiles") }}</UiTitle>
+      <UiNote>{{ t("ReceivedProfilesHelp") }}</UiNote>
+      <UiAsyncState v-if="receivedError" kind="error" :text="t('BackupFailed')" />
+      <UiActions v-for="profile in received" :key="profile.key">
+        <span>{{ profile.label }} · {{ getProviderName(profile.type) }}</span>
+        <SyncButton :disabled="receivedBusy" @click="addReceived(profile.key)">{{t('LabelImport')}}</SyncButton>
+      </UiActions>
+    </SyncCardBody>
+  </SyncCard>
   <SyncCard>
     <SyncCardBody class="ui-stack">
       <UiTitle as="h3">{{ t("LabelExport") }}</UiTitle>
@@ -91,6 +102,7 @@
 <script>
 import { folderTitle } from "../folders";
 import { readFile } from "../backups.cjs";
+import { send } from "../bridge.js";
 
 export default {
   name: "ImportExport",
@@ -108,7 +120,16 @@ export default {
       retry: null,
       created: [],
       total: 0,
+      received: [],
+      receivedBusy: false,
+      receivedError: false,
     };
+  },
+  async mounted() {
+    try {
+      const result = await send("receivedProfiles");
+      if (Array.isArray(result)) this.received = result;
+    } catch { this.receivedError = true; }
   },
   computed: {
     busy() {
@@ -134,6 +155,16 @@ export default {
     },
   },
   methods: {
+    async addReceived(key) {
+      this.receivedBusy = true;
+      this.receivedError = false;
+      try {
+        const id = await send("addReceivedProfile",key);
+        await this.$store.dispatch("LOAD_ACCOUNTS");
+        await this.$router.push({name:"ACCOUNT_OPTIONS",params:{accountId:id}});
+      } catch { this.receivedError = true; }
+      finally { this.receivedBusy = false; }
+    },
     getProviderName(type) {
       if (type === "google-drive") return this.t("LabelAdaptergoogledrive");
       if (type === "git") return this.t("LabelAdaptergit");

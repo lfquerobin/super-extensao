@@ -298,7 +298,7 @@
   });
   // Register wake-up listeners synchronously. Engines attach only after the
   // preference read, but the first bookmark/alarm event must not be lost.
-  for (const name of ['tabs.onUpdated','tabs.onRemoved','tabs.onMoved','tabs.onDetached',
+  for (const name of ['tabs.onUpdated','tabs.onActivated','tabs.onRemoved','tabs.onMoved','tabs.onDetached',
     'tabGroups.onCreated','tabGroups.onMoved','tabGroups.onRemoved','tabGroups.onUpdated',
     'bookmarks.onChanged','bookmarks.onMoved','bookmarks.onRemoved','bookmarks.onCreated',
     'alarms.onAlarm','runtime.onStartup','notifications.onClicked']) {

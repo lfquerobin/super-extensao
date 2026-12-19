@@ -313,7 +313,7 @@ test("all categories in one encrypted profile transfer layout, gallery, reader a
   assert.equal(b.local["bm.github.style"].step,"paragraph");
   assert.equal(b.local[position].anchor,12);
   assert.equal(b.sync["tabliss/config/data/clock"].showSeconds,true);
-  assert.deepEqual(await images.read(b.api,categories),{images:{gallery:[png]}});
+  assert.deepEqual(await images.read(b.api,categories),{images:{gallery:[png],stored:{}}});
   b.local[stars].push("two.md");
   a.local[stars].push("three.md");
   b.local[position].block = 2;

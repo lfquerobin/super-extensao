@@ -3,6 +3,7 @@ const assert=require("node:assert/strict");
 const {createTabResource}=require("../sync/engine/tabs.cjs");
 const {synchronize}=require("../sync/engine/runner.cjs");
 const {parseXbel,serializeXbel}=require("../sync/engine/tree.cjs");
+const {parse,append}=require("../sync/engine/map-settings.cjs");
 const spare="chrome-extension://local/spare-tab.html?window=8";
 const tab=(id,url,extra={})=>({id,url,title:url,windowId:8,index:id,groupId:-1,...extra});
 const group={windowId:8,id:7,title:"Research"};
@@ -33,7 +34,11 @@ function fixture(initial=[tab(1,"https://pinned.test/",{pinned:true}),tab(2,spar
         const t=tab(++next,url,{windowId});
         insert(t,index);writes.push(["create",url]);return t;
       },
-      update:async(id,changes)=>{writes.push(["update",id,changes.url]);Object.assign(await api.tabs.get(id),changes);},
+      update:async(id,changes)=>{
+        const item=await api.tabs.get(id);
+        if (changes.active) for (const t of list) if (t.windowId===item.windowId) t.active=t===item;
+        writes.push(["update",id,changes.url]);Object.assign(item,changes);
+      },
       group:async({tabIds,groupId,createProperties})=>{
         if (groupId===undefined) {groupId=++next;groups.push({id:groupId,...createProperties});}
         for (const id of tabIds) (await api.tabs.get(id)).groupId=groupId;
@@ -57,7 +62,7 @@ function fixture(initial=[tab(1,"https://pinned.test/",{pinned:true}),tab(2,spar
     }});
   }
   return {api,profile,writes,list,run,get state(){return state;},get uploads(){return uploads;},
-    edit(fn){const tree=parseXbel(file.content);fn(tree);file.content=serializeXbel(tree,99);}};
+    edit(fn){const tree=parse(file.content,parseXbel);fn(tree);file.content=append(serializeXbel(tree,99),tree);}};
 }
 
 test("pinned entries retain their previous URL and the spare tab is excluded even when pinned tabs sync",async()=>{
@@ -116,4 +121,35 @@ test("restored tab and window IDs do not trigger upload or deletion",async()=>{
  assert.equal(f.uploads,1);
  assert.equal(f.state.tree.children.length,2);
  assert.equal(f.state.tree.children[0].children.length,3);
+});
+
+test("pinned and active tabs and group appearance survive a remote edit",async()=>{
+  const f=fixture([tab(1,"https://first.test/",{active:true}),tab(2,"https://second.test/",{groupId:7})]);
+  f.profile.ignorePinnedTabs=false;
+  await f.run();
+  f.edit(tree=>{
+    const [first,group]=tree.children[0].children;
+    first.tabPinned=true;
+    delete first.tabActive;
+    group.groupColor="purple";
+    group.children[0].tabActive=true;
+  });
+  await f.run();
+  assert.equal(f.list[0].pinned,true);
+  assert.equal(f.list[0].active,false);
+  assert.equal(f.list[1].active,true);
+  assert.equal((await f.api.tabGroups.get(7)).color,"purple");
+  f.edit(tree=>{
+    const [first,group]=tree.children[0].children;
+    first.tabActive=true;
+    delete group.children[0].tabActive;
+    group.groupCollapsed=true;
+  });
+  await f.run();
+  assert.equal((await f.api.tabGroups.get(7)).collapsed,true);
+  assert.equal(f.list[0].active,true);
+  const writes=f.writes.length;
+  await f.run();
+  assert.equal(f.writes.length,writes);
+  assert.equal(f.uploads,1);
 });

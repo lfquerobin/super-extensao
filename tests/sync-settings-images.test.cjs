@@ -7,7 +7,7 @@ const load = require("./helpers/load-ts.cjs");
 const {indexedDBPort} = load(require.resolve("../newtab/engine/browser-storage.ts"), {structuredClone});
 const backgroundKey = "tabliss/config/background";
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aV8AAAAASUVORK5CYII=";
-const data = {images:{gallery:[png]}};
+const data = {images:{gallery:[png],stored:{}}};
 const background = id => ({id,key:"background/image"});
 
 async function device(id) {
@@ -37,7 +37,7 @@ test("Two IndexedDB devices round-trip only uploaded images, including deletion"
   assert.equal(entries.has("localA"), false);
   await images.apply(b.api, {images:{}});
   await images.apply(a.api, await images.read(b.api, ["images"]));
-  assert.deepEqual(await images.read(a.api, ["images"]), {images:{}});
+  assert.deepEqual(await images.read(a.api, ["images"]), {images:{stored:{}}});
   a.port.close();
   reopened.close();
 });
@@ -49,9 +49,9 @@ test("Disabled profile skips IndexedDB, layout changes preserve local photos", a
   await images.apply(api, data);
   await images.copyGallery(api, config[backgroundKey], background("after"));
   config[backgroundKey] = background("after");
-  assert.deepEqual(await images.read(api, ["images"]), data);
+  assert.deepEqual(await images.read(api, ["images"]), {images:{...data.images,stored:{before:[png]}}});
   config[backgroundKey] = {id:"remote", key:"background/unsplash"};
-  assert.deepEqual(await images.read(api, ["images"]), {images:{}});
+  assert.deepEqual(await images.read(api, ["images"]), {images:{stored:{before:[png],after:[png]}}});
   await assert.rejects(images.apply(api, data), /SyncInvalidImages/);
   assert(images.matches({"superNewtab:galleryRevision":{}}, "local"));
   assert(!images.matches({"superNewtab:imageProviders":{}}, "local"));
@@ -67,13 +67,27 @@ test("Malformed, disguised and oversized images abort without partial writes", a
     await assert.rejects(images.apply(api, {images:invalid}), /SyncInvalidImages/);
     assert.deepEqual(await images.read(api, ["images"]), data);
   }
-  const large = new Blob([new Uint8Array(3 * 1024 * 1024 + 1)], {type:"image/png"});
+  const large = new Blob([new Uint8Array(6 * 1024 * 1024 + 1)], {type:"image/png"});
   await port.write([["gallery", [large]]]);
   await assert.rejects(images.read(api, ["images"]), /SyncInvalidImages/);
   await port.write([["gallery", {provider:"weather"}]]);
   await assert.rejects(images.apply(api, data), /SyncInvalidImages/);
   await assert.rejects(images.read(api, ["images"]), /SyncInvalidImages/);
   port.close();
+});
+
+test("inactive galleries transfer by their gallery ID without touching provider cache entries",async()=>{
+  const source = await device("active"), receiver = await device("active");
+  await images.apply(source.api,{images:{gallery:[png],stored:{inactive:[png]}}});
+  await receiver.port.write([["feed",{privateCache:true}]]);
+  const snapshot = await images.read(source.api,["images"]);
+  await images.apply(receiver.api,snapshot);
+  assert.deepEqual(await images.read(receiver.api,["images"]),snapshot);
+  assert.deepEqual(new Map(await receiver.port.read()).get("feed"),{privateCache:true});
+  receiver.config[backgroundKey] = background("inactive");
+  assert.deepEqual((await images.read(receiver.api,["images"])).images.gallery,[png]);
+  source.port.close();
+  receiver.port.close();
 });
 
 test("Encrypted profile installs layout before photos and restores a previous gallery", async () => {
@@ -114,7 +128,7 @@ test("Encrypted profile installs layout before photos and restores a previous ga
   await images.apply(b.api, {images:{}});
   await b.sync();
   await a.sync();
-  assert.deepEqual(await images.read(a.api, ["images"]), {images:{}});
+  assert.deepEqual(await images.read(a.api, ["images"]), {images:{stored:{}}});
   await a.restore((await a.storage.load()).backups.at(-1).id);
   assert.deepEqual(await images.read(a.api, ["images"]), data);
   a.port.close();
@@ -140,7 +154,7 @@ test("New tab wakes the worker after a durable upload or deletion, never with im
   await session.flush();
   DB.put(db, "active", []);
   await session.flush();
-  assert.deepEqual(notices.map(event => event.snapshot), [data, {images:{}}]);
+  assert.deepEqual(notices.map(event => event.snapshot), [data, {images:{stored:{}}}]);
   const key = "superNewtab:galleryRevision";
   for (const {revision} of notices) {
     assert.deepEqual(Object.keys(revision), [key]);

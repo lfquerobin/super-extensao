@@ -66,7 +66,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
         controller.scheduleSyncOrCheck(account);
     }
   }
-  const allowed=new Set(["reconnectDrive","syncAccount","checkAccount","getUnlocked","scheduleSync","cancelSync","scheduleAll","unlock","resetOwnSync","assertOwnSyncIdle","settingsHistory","restoreSettings"]);
+  const allowed=new Set(["reconnectDrive","syncAccount","checkAccount","getUnlocked","scheduleSync","cancelSync","scheduleAll","unlock","resetOwnSync","assertOwnSyncIdle","settingsHistory","restoreSettings","receivedProfiles","addReceivedProfile"]);
   const controller={
     enabled:true,
     stopTimers() {for (const timer of timers.values()) clearTimeout(timer);timers.clear();},
@@ -116,7 +116,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
     async clearPendingNotification(id) {await api.notifications?.clear("super-sync-pending-"+id).catch(()=>{});},
     _isRequest(msg) {
       return msg?.channel==="super-sync" && Array.isArray(msg.params) && allowed.has(msg.type) &&
-        (["getUnlocked","scheduleAll"].includes(msg.type)?msg.params.length===0:typeof msg.params[0]==="string");
+        (["getUnlocked","scheduleAll","receivedProfiles"].includes(msg.type)?msg.params.length===0:typeof msg.params[0]==="string");
     },
     start(initialization) {
       ready=initialization;
@@ -131,7 +131,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
       else api.runtime.onMessage.addListener(receive);
       for (const event of ["onChanged","onCreated","onRemoved","onMoved"])
         listen("bookmarks."+event,async(id,details)=>{await ready;await controller.onchange(id,details);});
-      for (const event of ["tabs.onUpdated","tabs.onRemoved","tabs.onMoved","tabs.onDetached","tabGroups.onCreated","tabGroups.onMoved","tabGroups.onRemoved","tabGroups.onUpdated"])
+      for (const event of ["tabs.onUpdated","tabs.onActivated","tabs.onRemoved","tabs.onMoved","tabs.onDetached","tabGroups.onCreated","tabGroups.onMoved","tabGroups.onRemoved","tabGroups.onUpdated"])
         listen(event,()=>trigger(data=>data.localRoot==="tabs" && data.enabled));
       listen("runtime.onStartup",()=>trigger(data=>data.syncOnStartupEnabled));
       listen("alarms.onAlarm",alarm=>alarm.name==="super-sync:checkSync"?runDue():undefined);

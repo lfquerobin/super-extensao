@@ -1,5 +1,6 @@
 const {deviceVault} = require("../../credential-vault.cjs");
 const {equal} = require("./settings-merge.cjs");
+const profiles = require("./settings-profiles.cjs");
 
 const google = "superSync:oauthClients";
 const spotify = "bookmarkMap:spotify";
@@ -25,11 +26,12 @@ function check(condition) {
 function validate(data) {
   if (!Object.hasOwn(data,"credentials")) return;
   const {credentials} = data;
-  check(fields(credentials, key => ["google","spotify","images","repositories"].includes(key), () => true));
+  check(fields(credentials, key => ["google","spotify","images","repositories","profiles"].includes(key), () => true));
   if (Object.hasOwn(credentials,"google")) check(fields(credentials.google, key => googleFields.includes(key), text));
   if (Object.hasOwn(credentials,"spotify")) check(typeof credentials.spotify === "string" && clientId(credentials.spotify));
   if (Object.hasOwn(credentials,"images")) check(fields(credentials.images, key => providerNames.includes(key), text));
   if (Object.hasOwn(credentials,"repositories")) check(fields(credentials.repositories, repoId, value => text(value) && value.length > 0));
+  if (Object.hasOwn(credentials,"profiles")) profiles.verifyCatalog(credentials.profiles);
 }
 function populated(data, names) {
   return Object.fromEntries(names.filter(key => data?.[key]).map(key => [key,data[key]]));
@@ -41,13 +43,15 @@ async function read(api, categories) {
   const area = api.storage.local;
   const keys = area.getKeys ? await area.getKeys() : null;
   const repoKeys = keys?.filter(key=>key.startsWith(vaultPrefix) || (key.startsWith(repoPrefix) && key.endsWith(":repository")));
-  const values = await area.get(repoKeys ? [google,spotify,providers,...repoKeys] : null);
+  const values = await area.get(repoKeys ? [google,spotify,providers,profiles.accountsKey,profiles.cacheKey,profiles.lockedKey,...repoKeys] : null);
   const credentials = {};
   const client = populated(values[google],googleFields);
   const images = populated(values[providers],providerNames);
   if (Object.keys(client).length) credentials.google = client;
   if (values[spotify]?.clientId) credentials.spotify = values[spotify].clientId;
   if (Object.keys(images).length) credentials.images = images;
+  const catalog = await profiles.collect(api,values);
+  if (Object.keys(catalog).length) credentials.profiles = catalog;
   for (const [key,value] of Object.entries(values)) {
     if (!key.startsWith(vaultPrefix) || !value) continue;
     const repo = key.slice(vaultPrefix.length);
@@ -67,14 +71,15 @@ async function apply(api, data, before) {
   const nextRepos = credentials.repositories || {}, previousRepos = before.repositories || {};
   const repos = [...new Set([...Object.keys(nextRepos), ...Object.keys(previousRepos)])]
     .filter(repo => nextRepos[repo] !== previousRepos[repo]).sort();
-  const locks = [google,spotify,providers,...repos.map(repoKey)];
+  const locks = [google,spotify,providers,profiles.accountsKey,...repos.map(repoKey)];
   const withLocks = (task,index=0) => index===locks.length ? task() : locked(locks[index],()=>withLocks(task,index+1));
   return withLocks(async () => {
     if (!equal((await read(api,["credentials"])).credentials,before))
       throw Object.assign(Error("SyncSettingsChanged"),{code:"SyncSettingsChanged"});
     const grant = spotify + "Grant";
-    const original = await area.get([google,spotify,grant,providers,...repos.flatMap(repo=>[repoKey(repo),vaultPrefix+repo])]);
-    const patch = {};
+    const original = await area.get([google,spotify,grant,providers,profiles.accountsKey,profiles.cacheKey,profiles.lockedKey,
+      ...repos.flatMap(repo=>[repoKey(repo),vaultPrefix+repo])]);
+    const patch = await profiles.changes(api,original,before.profiles,credentials.profiles);
     if (!equal(credentials.google,before.google))
       patch[google] = {...original[google],...Object.fromEntries(googleFields.map(key=>[key,credentials.google?.[key] || ""]))};
     if (credentials.spotify !== before.spotify) {
@@ -108,6 +113,7 @@ async function apply(api, data, before) {
 
 function matches(changes, area) {
   return area === "local" && (Object.hasOwn(changes,google) || Object.hasOwn(changes,providers) ||
+    profiles.edited(changes[profiles.accountsKey]) ||
     changes[spotify]?.newValue?.clientId !== changes[spotify]?.oldValue?.clientId ||
     Object.keys(changes).some(key => key.startsWith(vaultPrefix)));
 }

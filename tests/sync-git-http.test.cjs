@@ -96,7 +96,8 @@ function worker(url,initial,override={}) {
   vm.runInContext(fs.readFileSync(require.resolve("../sync/js/background-script.js"),"utf8"),context);
   async function send(type,...args) {
     const result=await new Promise(resolve=> {
-      assert.equal(receive({channel:"super-sync",type,params:["device",...args]}, {}, resolve),true);
+      const params = ["receivedProfiles","addReceivedProfile"].includes(type) ? args : ["device",...args];
+      assert.equal(receive({channel:"super-sync",type,params}, {}, resolve),true);
     });
     assert.equal(result.error,undefined);
     return result.params[0];
@@ -243,6 +244,12 @@ test("default sync transfers modules and saved keys between workers without tran
     const {deviceVault}=require("../credential-vault.cjs");
     const tokenKey="githubVault:owner/repo";
     sender.local[tokenKey]=await deviceVault("super-github-vault",sender.indexedDB).seal("owner/repo","fixture-repository-token");
+    const accounts=JSON.parse(sender.local["superSync:accounts"]);
+    accounts.extra={type:"git",url,branch:"main",localRoot:"tabs",bookmark_file:"tabs.xbel",
+      label:"Shared tabs",syncInterval:43,username:"portable-user",password:"fixture-profile-token"};
+    accounts.drive={type:"google-drive",localRoot:"settings",bookmark_file:"preferences.json",
+      label:"Drive settings",refreshToken:"fixture-drive-session"};
+    sender.local["superSync:accounts"]=JSON.stringify(accounts);
     await sender.sync();
     await receiver.sync();
     assert.equal(receiver.local["superModules:vpn"],false);
@@ -252,9 +259,21 @@ test("default sync transfers modules and saved keys between workers without tran
     assert.equal(receiver.local["bookmarkMap:spotify"].session,"receiver-login");
     assert.equal(receiver.local["bookmarkMap:spotifyGrant"].access,"receiver-access");
     assert.equal(await deviceVault("super-github-vault",receiver.indexedDB).open("owner/repo",receiver.local[tokenKey]),"fixture-repository-token");
+    const catalog=await receiver.send("receivedProfiles");
+    assert.deepEqual(Array.from(catalog,item=>item.label).sort(),["Drive settings","Shared tabs"]);
+    assert.doesNotMatch(JSON.stringify(catalog),/fixture-profile-token|fixture-drive-session/);
+    for (const item of catalog) {
+      const id=await receiver.send("addReceivedProfile",item.key);
+      const imported=JSON.parse(receiver.local["superSync:accounts"])[id];
+      if (item.type==="git") {
+        assert.equal(imported.syncInterval,43);
+        assert.equal(imported.password,"fixture-profile-token");
+      } else assert.equal(imported.refreshToken,undefined);
+      assert.equal(imported.enabled,false);
+    }
     const file=git("-C",dir,"show","main:favorites.xbel");
-    for (const content of [file,JSON.stringify(sender.local["superSync:engine[device]"]),JSON.stringify(receiver.local["superSync:engine[device]"])])
-      assert.doesNotMatch(content,/fixture-google-secret|fixture-repository-token|fixture-giphy-key|(?:sender|receiver)-(?:login|access)/);
+    for (const content of [file,JSON.stringify(sender.local["superSync:engine[device]"]),JSON.stringify(receiver.local["superSync:engine[device]"]),JSON.stringify(receiver.local["superSync:receivedProfiles"])])
+      assert.doesNotMatch(content,/fixture-google-secret|fixture-repository-token|fixture-giphy-key|fixture-profile-token|fixture-drive-session|(?:sender|receiver)-(?:login|access)/);
   });
 
 test("compiled Git worker distinguishes denied credentials, permissions and temporary failures",async t=>{

@@ -113,3 +113,15 @@ test("only portable changes can schedule settings synchronization", () => {
   assert.equal(registry.matches({[locale]:{}},"sync"),true);
   assert.equal(registry.matches({[locale]:{}},"local"),false);
 });
+
+test("VPN choices travel without changing whether the receiving browser is connected",async()=>{
+  const selected="superVpn:last-choice", history="superVpn:last-choices";
+  const a=device({[selected]:{time:42,value:{connected:true,exitCountry:"CH"}},
+    [history]:{time:42,value:[{time:42,value:{connected:true,exitCountry:"CH"}}]}});
+  const b=device({[selected]:{time:12,value:{connected:false,exitCountry:"US"}}});
+  const snapshot=await registry.read(a,["vpn"]);
+  assert.deepEqual(snapshot,{vpn:{"last-choice":{exitCountry:"CH"},"last-choices":[{exitCountry:"CH"}]}});
+  await registry.apply(b,snapshot);
+  assert.deepEqual(b.local[selected].value,{connected:false,exitCountry:"CH"});
+  assert.deepEqual(await registry.read(b,["vpn"]),snapshot);
+});
