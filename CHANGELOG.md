@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.23
+
+- A sincronização bidirecional de favoritos e abas via Git retoma automaticamente quando outro dispositivo atualiza o arquivo durante a confirmação de um envio já aceito.
+
 ## 2.1.22
 
 - A tela de edição dos perfis de sincronização tem títulos alinhados, espaço entre as abas e instruções junto ao campo de senha.

@@ -412,18 +412,21 @@ async function synchronizeCore({
     journal.gitCommit = file.revision;
     await save(journal);
   }
-  const confirmedRemote = await client.read(
-    profile.bookmark_file,
-    journal.phase === "uploaded"
-      ? { id: journal.fileId, content: journal.payload }
-      : undefined
-  );
-  if (
-    !confirmedRemote.exists ||
-    confirmedRemote.id !== journal.fileId ||
-    confirmedRemote.content !== journal.payload
-  )
+  async function confirmRemote(expected) {
+    const remote = await client.read(profile.bookmark_file, expected);
+    if (remote.exists && remote.id === journal.fileId) {
+      if (remote.content === journal.payload) return remote;
+      // A later push can replace the payload after our commit was accepted.
+      // Keep the checkpoint so the next Git attempt rebases from verified local progress.
+      if (git && journal.strategy === "default" && !journal.pending &&
+          journal.gitCommit && await client.contains(journal.gitCommit))
+        fail("SyncGitRevisionChanged");
+    }
     fail("SyncRecoveryConflict");
+  }
+  const confirmedRemote = await confirmRemote(journal.phase === "uploaded"
+    ? { id: journal.fileId, content: journal.payload }
+    : undefined);
   if (!dryRun && client.acquireLease && !client.lease)
     await client.acquireLease(confirmedRemote, owner);
   check();
@@ -432,13 +435,7 @@ async function synchronizeCore({
   await progress(0.6);
   await local.apply({ bookmarks, settingsStorage: journalSettings, journal, save, signal, validate });
   check();
-  const latestRemote = await client.read(profile.bookmark_file);
-  if (
-    !latestRemote.exists ||
-    latestRemote.id !== journal.fileId ||
-    latestRemote.content !== journal.payload
-  )
-    fail("SyncRecoveryConflict");
+  await confirmRemote();
   const finalLocal = await local.read(bookmarks, journal.root, journalSettings);
   if (!same(finalLocal, journal.expectedLocal)) fail("SyncLocalTreeChanged");
   const verified = identify(finalLocal, journal.target, {

@@ -288,6 +288,41 @@ test('Git recognizes a recorded push after the response is lost and another writ
   assert.deepEqual(content(f.d.tree), content(parseXbel(f.remote.file.content)));
 });
 
+for (const stage of ['after upload', 'after local apply']) {
+  test(`encrypted Git sync retries when another device advances the file ${stage}`, async () => {
+    const f = setup(root([bookmark('a', 'seed')]), root([bookmark('1', 'remote-seed')]));
+    const password = 'test Git encryption password';
+    const profile = { ...f.args.profile, type: 'git', url: 'https://git.test/repo.git', branch: 'main', filePassphrase: password };
+    let advanced = false;
+    const client = {
+      ...f.remote,
+      async read() {
+        const phase = f.data.profile?.journal?.phase;
+        if (!advanced && phase === (stage === 'after upload' ? 'uploaded' : 'applying')) {
+          advanced = true;
+          assert.equal(f.d.calls.length, stage === 'after upload' ? 0 : 1);
+          const previous = await f.remote.read();
+          const tree = parseXbel(await decode(previous.content, password, profile.bookmark_file));
+          tree.children.push(bookmark('30', 'other-device'));
+          f.remote.file.content = await encode(serializeXbel(tree, 30), password);
+          f.remote.file.revision = '3';
+        }
+        return f.remote.read();
+      },
+      async write(before, payload, name, id, record) {
+        await record('accepted');
+        return f.remote.write(before, payload, name, id);
+      },
+      async contains(oid) { return advanced && oid === 'accepted'; },
+    };
+    await f.run({ profile, client });
+    assert.ok(advanced);
+    assert.equal(f.remote.calls.length, 1);
+    assert.equal(f.data.profile.journal, null);
+    assert.deepEqual(f.d.tree.children.map(item => item.title).sort(), ['other-device', 'remote-seed', 'seed']);
+  });
+}
+
 test('Drive treats the Edge rewrite of a Chromium bookmark as the same address', async () => {
   const f = setup(root([bookmark('a', 'Settings', 'edge://settings/privacy')]),
     root([bookmark('1', 'Settings', 'chrome://settings/privacy')]));
