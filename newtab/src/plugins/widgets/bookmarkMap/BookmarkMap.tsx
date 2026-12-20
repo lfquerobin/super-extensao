@@ -86,7 +86,7 @@ function SaveStatus<T>({ slot }: { slot: { state: AutoSaveState<T>; writer: Auto
       <UiButton className="ui-button-secondary ui-button-compact" onClick={() => void writer.retry()}>{t("Try again")}</UiButton>
     </span>
   );
-  return <span role="status">{state.saving ? t("Saving bookmark…") : ""}</span>;
+  return null;
 }
 
 function useFolderStyles(data: BookmarkSnapshot) {
@@ -287,7 +287,6 @@ function AddBookmarkItem({ target, inFlight, onClose, onCreated }: {
       {attempted && !validUrl && <span role="alert">{t("Enter a valid address.")}</span>}
     </>}
     {failed && <span role="alert">{folder ? t("Could not add this folder.") : t("Could not add this bookmark.")}</span>}
-    {saving && <span role="status">{folder ? t("Saving folder…") : t("Saving bookmark…")}</span>}
     <UiButton type="submit" className="ui-button-primary" disabled={saving}>{label}</UiButton>
   </UiForm>;
 }
@@ -418,7 +417,7 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
       {graph.canRemove(node) && <button type="button" className="bm-remove-action" onClick={() => graph.requestRemoval(node)}>
         <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
       </button>}
-      {draft && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
+      {!!draft?.state.error && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
   );
 }
@@ -523,7 +522,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   const styleNode = styleId ? data.nodes.get(styleId) : undefined;
   const { styleDrafts, appearance, changeStyle } = useFolderStyles(data);
   const pendingStyle = Object.keys(styleDrafts).find(id => data.nodes.has(id) &&
-    (styleDrafts[id].state.error || styleDrafts[id].state.saving));
+    styleDrafts[id].state.error);
   const [folderMenuId, setFolderMenuId] = useState<string>();
   const [closedLinkMenuId, setClosedLinkMenuId] = useState<string>();
   const [focusTitle, setFocusTitle] = useState<{ text: string; above: boolean }>();
@@ -1693,17 +1692,15 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       {draggedId && <UiNotice as="div" className="bm-notice bm-drop-hint" role="status">
         {dropHint(data, dropTarget)}
       </UiNotice>}
-      {organizing && <UiAsyncState className="bm-notice" kind="loading" text={t("Saving bookmark order…")} />}
       {organizeFailure && <UiAsyncState className="bm-notice" kind="error"
         text={t("Could not save the bookmark order.")} retry={t("Try again")} onRetry={organizeFailure} />}
       {!organizing && !organizeFailure && notice === "refresh" && !loadFailed && !isCurrent(data)
         && <UiAsyncState className="bm-notice" kind="loading" text={t("Loading bookmarks…")} />}
-      {!organizing && !organizeFailure && notice && notice !== "refresh" && <UiNotice as="div" className="bm-notice" role={notice === "saving" ? "status" : "alert"}>
+      {!organizing && !organizeFailure && notice && notice !== "refresh" && notice !== "saving" && <UiNotice as="div" className="bm-notice" role="alert">
         {notice === "private" && t("Allow the extension in private mode to open this bookmark.")}
         {notice === "open" && t("Could not open this bookmark.")}
         {notice === "openFolder" && t("Could not open all bookmarks in this folder.")}
         {notice === "emptyFolder" && t("No links to open in this folder.")}
-        {notice === "saving" && t("Saving bookmark…")}
         {notice === "saveError" && t("Bookmark change could not be saved.")}
         {notice === "private" && <UiButton className="ui-button-secondary ui-button-compact" onClick={() => void openPrivateSettings().catch(() => setNotice("open"))}>{t("Extension settings")}</UiButton>}
       </UiNotice>}
@@ -1906,8 +1903,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
         <UiAsyncState kind="error" text={t("Could not load the bookmark map setting.")} retry={t("Try again")}
           onRetry={() => { setLoadError(false); setLoadAttempt(attempt => attempt + 1); }} />
       ) : (
-        <UiAsyncState kind={saveState.error ? "error" : saveState.saving || autoOpen === undefined ? "loading" : ""}
-          text={t(saveState.error ? "The bookmark map setting could not be saved." : saveState.saving ? "Saving settings…" : "Loading...")}
+        <UiAsyncState kind={saveState.error ? "error" : autoOpen === undefined ? "loading" : ""}
+          text={t(saveState.error ? "The bookmark map setting could not be saved." : "Loading...")}
           retry={saveState.error ? t("Try again") : undefined} onRetry={() => void writer.retry()} />
       )}
     </div>

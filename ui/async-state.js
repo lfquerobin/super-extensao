@@ -6,11 +6,10 @@
   }
   function progressValue(value) {return typeof value === "number" && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : undefined;}
   // Validation errors need a changed value. Only a failed write can be retried.
-  function savePresentation({saving, error, invalid, saved, dirty}, labels) {
+  function savePresentation({saving, error, invalid}) {
     if (invalid) return {text: invalid, role: "alert", retry: false};
-    if (saving) return {text: labels.saving, role: "status", retry: false};
-    if (error) return {text: error, role: "alert", retry: true};
-    return {text: saved && !dirty ? labels.saved : labels.idle, role: "status", retry: false};
+    if (!saving && error) return {text: error, role: "alert", retry: true};
+    return {text: "", role: "status", retry: false};
   }
   function applyStatePresentation(host, kind = "") {
     const state = statePresentation(kind);

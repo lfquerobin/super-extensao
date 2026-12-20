@@ -18,14 +18,14 @@ export function installUi(app) {
   });
   const AsyncState = app.component("UiAsyncState");
   app.component("UiSaveState", {
-    props: { saving: Boolean, saved: Boolean, dirty: Boolean, error: String, invalid: String, labels: Object },
+    props: { saving: Boolean, error: String, invalid: String, labels: Object },
     emits: ["retry"],
     setup(props, { emit }) {
       return () => {
-        const { text, role, retry } = savePresentation(props, props.labels);
+        const { text, retry } = savePresentation(props);
         if (!text) return null;
         return h(AsyncState, {
-          text, kind: role === "alert" ? "error" : props.saving ? "loading" : "success",
+          text, kind: "error",
           retry: retry ? props.labels.retry : "", onRetry: () => emit("retry"),
         });
       };

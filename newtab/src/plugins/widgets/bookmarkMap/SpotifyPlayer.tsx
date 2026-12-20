@@ -127,7 +127,7 @@ export function SpotifyMapSettings({ settings, failed, retry }: ReturnType<typeo
     </UiButton>
     {message && <p role="alert">{t(message)}</p>}
     {saveFailed && <UiAsyncState kind="error" text={t("Could not save the Spotify setting.")} retry={t("Try again")} onRetry={() => void save({})} />}
-    {(busy || saving) && <p role="status">{t("Working…")}</p>}
+    {busy && <p role="status">{t("Working…")}</p>}
   </section>;
 }
 

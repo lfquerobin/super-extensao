@@ -105,14 +105,14 @@ test('switch semantics match for static markup, dynamic DOM and the popup runtim
   } finally {dom.window.close();}
 });
 
-test('saving, validation and persistence failures have distinct accessible feedback', () => {
+test('only validation and persistence errors display save feedback', () => {
   const {savePresentation} = require('../ui/async-state.js');
-  const view = state => savePresentation(state, {saving:'Writing', saved:'Done', idle:''});
+  const view = savePresentation;
   assert.deepEqual(view({invalid:'Missing',error:'Oops'}), {text:'Missing',role:'alert',retry:false});
   assert.deepEqual(view({error:'Oops'}), {text:'Oops',role:'alert',retry:true});
-  assert.deepEqual(view({saving:true,error:'Oops',saved:true}), {text:'Writing',role:'status',retry:false});
+  assert.deepEqual(view({saving:true,error:'Oops',saved:true}), {text:'',role:'status',retry:false});
   assert.equal(view({saved:true,dirty:true}).text, '');
-  assert.equal(view({saved:true}).text, 'Done');
+  assert.equal(view({saved:true}).text, '');
 });
 
 test('component check flags copied primitives while allowing specialized native controls and variants', () => {

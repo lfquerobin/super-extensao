@@ -66,8 +66,8 @@
       </SyncCardBody>
     </SyncCard>
   </SyncForm>
-  <UiSaveState v-if="supported && !loading" :saving="saving" :dirty="!saved" :saved="saved"
-    :invalid="invalid" :error="saveError" :labels="{ saving: t('UiWorking'), retry: t('UiRetry') }"
+  <UiSaveState v-if="supported && !loading" :saving="saving"
+    :invalid="invalid" :error="saveError" :labels="{ retry: t('UiRetry') }"
     @retry="autoSave.retry()" />
 </section>
 </template>

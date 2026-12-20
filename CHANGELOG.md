@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.28
+
+- O salvamento acontece em silêncio. A interface só mostra avisos de gravação quando há um erro ou um campo inválido.
+
 ## 2.1.27
 
 - A extensão deixa de exibir avisos de sucesso. Erros continuam visíveis, com nova tentativa quando disponível. As notificações de limpeza automática e desconexão da VPN passam a avisar apenas em caso de erro.

@@ -5,9 +5,7 @@ import {bookmarkImporterMarkup} from "../../../ui/bookmark-importer.js";
 import {asyncStateMarkup, savePresentation} from "../../../ui/async-state.js";
 export function createFeaturesView({model, t, invalidSplit}) {
   function feedback(state, action, feature = "") {
-    const {text, role, retry} = savePresentation(state, {
-      saving: t("saving"), saved: "", idle: "",
-    });
+    const {text, role, retry} = savePresentation(state);
     if (!text) return "";
     const attributes = feature ? `data-retry-feature="${feature}" aria-label="${e(t("retry") + " · " + t(feature))}"` : "";
     return `<ui-actions class="vpn-save-row">

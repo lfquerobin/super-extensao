@@ -194,7 +194,7 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
           if (repo) open(repo,token.current!.value.trim(),undefined,true);
           else fail(t("Enter owner/repository or a GitHub URL."));
         }}>{t("Open once")}</UiButton>}
-        <UiButton type="submit" disabled={locked} className="ui-button-primary">{pending ? t("Saving…") : t("Save")}</UiButton>
+        <UiButton type="submit" disabled={locked} className="ui-button-primary">{t("Save")}</UiButton>
       </div>
     </form> : <>
       <div className="gh-tools">

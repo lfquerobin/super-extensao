@@ -33,8 +33,7 @@
   const queue = SuperAutoSave.createAutoSave({
     write: value => chrome.storage.local.set({popupHeight:value}),
     onState({saving, error}) {
-      if (saving) show({kind:"loading", key:"uiPopupSaving"});
-      else if (error) show({kind:"error", key:"uiPopupSaveFailed", retry:queue.retry});
+      if (!saving && error) show({kind:"error", key:"uiPopupSaveFailed", retry:queue.retry});
       else show(null);
     }
   });

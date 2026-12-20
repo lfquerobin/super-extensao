@@ -54,7 +54,7 @@ O catálogo tem 19 tipos. Os adaptadores de HTML, DOM, Vue e React usam a mesma 
 
 O popup usa `SuperUi.create` para criar controles de listas e confirmações. A função `openModal` coordena o foco, Escape e a restauração do disparador. O botão inicial de uma confirmação continua sendo Cancelar. A Nova guia também usa o adaptador React com referências a elementos nativos no mapa e no Spotify. A movimentação do mapa e a edição em linha continuam específicas dos widgets.
 
-Em Vue, `UiControl` aceita `v-model` e `UiNotice` traduz `kind` para a variante correspondente. A apresentação de gravações da Sincronização e VPN usa `savePresentation` em `ui/async-state.js`. Um valor inválido pede correção no campo. Só uma falha de persistência oferece nova tentativa. O texto de sucesso depende da conclusão da gravação e da ausência de alterações pendentes. A fila e a aplicação dos valores continuam sob responsabilidade dos fluxos de cada módulo.
+Em Vue, `UiControl` aceita `v-model` e `UiNotice` traduz `kind` para a variante correspondente. A apresentação de gravações da Sincronização e VPN usa `savePresentation` em `ui/async-state.js`. Um valor inválido pede correção no campo. Só uma falha de persistência oferece nova tentativa. Gravações em andamento e concluídas ficam silenciosas. A fila e a aplicação dos valores continuam sob responsabilidade dos fluxos de cada módulo.
 
 ### Verificações de regressão
 

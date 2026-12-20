@@ -28,17 +28,18 @@
     pending = {id, value};
     saving = true;
     controls().forEach(item => {item.disabled = true;});
-    notice('uiModulesChanging','loading');
+    currentNotice = undefined;
+    status.textContent = "";
+    status.dataset.kind = "pending";
+    SuperAsyncState.applyStatePresentation(status);
+    document.getElementById("modulesRetry").hidden = true;
     try {
       const response = await chrome.runtime.sendMessage({action:'modules:set', id, value});
       if (!response?.ok) throw Error(response?.error);
       pending = undefined;
       values = response.modules;
       render();
-      currentNotice = undefined;
-      status.textContent = "";
       status.dataset.kind = "idle";
-      SuperAsyncState.applyStatePresentation(status);
       if (response.reloading === false) location.reload();
     } catch (error) {
       saving = false;

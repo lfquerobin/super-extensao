@@ -1309,7 +1309,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     pendingPrivacyWrite = new Promise(resolve => { finishPrivacyWrite = resolve; });
     await act(async () => query('[data-tools-for="3"] input').click());
     await act(async () => query('[data-bookmark-id="3"]').click());
-    assert.match(query(".bm-notice").textContent, /Saving bookmark/);
+    assert.equal(query(".bm-notice"), null);
     assert.equal(values["superBookmarkMap/private/3"], undefined);
     await act(async () => { finishPrivacyWrite(); await settle(); });
     pendingPrivacyWrite = undefined;
@@ -1443,7 +1443,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await pick("book-open");
     await pick("Pink");
     await pick("Blue");
-    assert.match(styleDialog().textContent, /Saving bookmark/);
+    assert.doesNotMatch(styleDialog().textContent, /Saving bookmark/);
     assert.equal(values[stylesKey], undefined);
     await act(async () => { releaseStyle(); await settle(); });
     assert.equal(values[stylesKey]["4"].color, "Blue");

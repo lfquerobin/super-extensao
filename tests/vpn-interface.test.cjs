@@ -1463,7 +1463,7 @@ test("all editable VPN switches retain focus and a failed draft until their own 
       await tick();
       assert.equal(toggle().checked, true);
       assert.equal(document.activeElement, toggle());
-      assert.match(document.body.textContent, /Salvando/);
+      assert.doesNotMatch(document.body.textContent, /Salvando/);
       reject(Error("internal details"));
       await tick();
       assert.equal(toggle().checked, true);
@@ -1551,7 +1551,7 @@ test('fastest recovery preference serializes edits, retains failure and retries 
   };
   const change=value=>{const input=ui.w.document.querySelector('[data-feature="reconnectFastest"]');input.checked=value;input.dispatchEvent(new ui.w.Event('change',{bubbles:true}));};
   change(true);await tick();change(false);change(true);await tick();
-  assert.deepEqual(writes,[true]);assert.match(ui.w.document.body.textContent,/Salvando/);
+  assert.deepEqual(writes,[true]);assert.doesNotMatch(ui.w.document.body.textContent, /Salvando/);
   release();await tick();await tick();assert.deepEqual(writes,[true,true]);
   assert.equal(ui.w.document.querySelector('[data-feature="reconnectFastest"]').checked,true);
   assert.ok(ui.w.document.querySelector('[data-action="retry-reconnect"]'));

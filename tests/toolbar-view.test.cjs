@@ -61,7 +61,7 @@ test('view selection stays editable on failure and confirms only after applicati
   select.value = 'sidepanel';
   select.dispatchEvent(new f.w.Event('change'));
   await tick();
-  assert.ok(feedback.querySelector('[aria-busy=true]'));
+  assert.equal(feedback.textContent, '');
   respond({ok:false});
   await tick();
   assert.equal(select.value,'sidepanel');

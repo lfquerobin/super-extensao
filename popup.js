@@ -79,12 +79,11 @@ function draftSaver(section, write, label) {
   function render() {
     if (!state) return;
     const {saving, error} = state;
-    if (!saving && !error) return $(section + "Save").replaceChildren();
-    const kind = saving ? "loading" : "error";
-    const key = saving ? "uiPopupSaving" : "uiPopupSaveFailed";
-    const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t(key);
-    SuperAsyncState.renderAsyncState($(section + "Save"), {
-      kind, text, retry: kind === "error" ? SuperI18n.t("uiModulesRetry") : ""
+    const host = $(section + "Save");
+    if (saving || !error) return host.replaceChildren();
+    const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t("uiPopupSaveFailed");
+    SuperAsyncState.renderAsyncState(host, {
+      kind: "error", text, retry: SuperI18n.t("uiModulesRetry")
     }, queue.retry);
   }
   const queue = SuperAutoSave.createAutoSave({
@@ -449,7 +448,7 @@ async function changeListMode(type, mode, tab) {
   const previous = currentModes[type];
   currentModes[type] = mode;
   pendingModes.add(type);
-  modeNotices.set(type, {kind:"loading", key:"uiPopupSaving"});
+  modeNotices.delete(type);
   renderNotice();
   listRevisions[type] = (listRevisions[type] || 0) + 1;
   listElement(type,'filterEditor').disabled = true;
@@ -457,7 +456,6 @@ async function changeListMode(type, mode, tab) {
   bookmarkImporter?.render();
   try {
     await serializeMutation(() => chrome.storage.local.set({[ClearRules.SITE_FILTERS[type].modeKey]:mode}));
-    modeNotices.delete(type);
   } catch {
     currentModes[type] = previous;
     modeNotices.set(type, {
@@ -543,7 +541,7 @@ async function init() {
   function renderNotification(state = notificationState) {
     notificationState = state;
     if (!state) return $("notificationStatus").replaceChildren();
-    const key = {loading:"uiCleanupNotificationsSaving", error:"uiCleanupNotificationsFailed"}[state];
+    const key = "uiCleanupNotificationsFailed";
     SuperAsyncState.renderAsyncState($("notificationStatus"), {kind:state, text:SuperI18n.t(key)});
   }
   SuperI18n.watch(() => renderNotification());
@@ -552,7 +550,7 @@ async function init() {
     const value = cleanupNotifications.checked;
     notificationPending = true;
     notificationRetry.hidden = true;
-    renderNotification("loading");
+    renderNotification(null);
     return serializeMutation(() => message({action:"setCleanupNotifications", value})).then(() => {
       if (revision !== notificationRevision) return;
       notificationPending = false;

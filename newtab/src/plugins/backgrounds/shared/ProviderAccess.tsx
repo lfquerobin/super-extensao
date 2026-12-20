@@ -16,11 +16,11 @@ export function useProviderRevision(): number {
 }
 export function ProviderAccess({ provider }: { provider: Provider }) {
   const [failed, setFailed] = React.useState(false), [loadFailed, setLoadFailed] = React.useState(false), [reload, setReload] = React.useState(0);
-  const [key, setKey] = React.useState(""), [status, setStatus] = React.useState(""), [loading, setLoading] = React.useState(true), [saving, setSaving] = React.useState(false);
+  const [key, setKey] = React.useState(""), [status, setStatus] = React.useState(""), [loading, setLoading] = React.useState(true);
   const generation = React.useRef(0), revision = React.useRef(0);
   React.useEffect(() => {
     const current = ++generation.current;
-    setLoading(true); setLoadFailed(false); setSaving(false); setFailed(false); setStatus("");
+    setLoading(true); setLoadFailed(false); setFailed(false); setStatus("");
     storedKey(provider).then(value => {
       if (generation.current === current) {setKey(value); setLoading(false);}
     }).catch(error => {
@@ -30,12 +30,11 @@ export function ProviderAccess({ provider }: { provider: Provider }) {
   }, [provider, reload]);
   const save = async (value: string) => {
     const current = generation.current, change = ++revision.current;
-    setSaving(true); setFailed(false); setStatus(t("Saving…"));
+    setFailed(false); setStatus("");
     try {
       await saveProviderKey(provider, value);
-      if (generation.current === current && revision.current === change) {setSaving(false); setStatus("");}
     } catch (error) {
-      if (generation.current === current && revision.current === change) {setSaving(false); setFailed(true); setStatus(errorMessage(error));}
+      if (generation.current === current && revision.current === change) {setFailed(true); setStatus(errorMessage(error));}
     }
   };
   return <UiStack className="provider-access">
@@ -48,7 +47,7 @@ export function ProviderAccess({ provider }: { provider: Provider }) {
     <UiActions>
       <a href={provider === "unsplash" ? "https://unsplash.com/documentation" : "https://developers.giphy.com/docs/api/"} target="_blank" rel="noopener noreferrer">{t("How to get an API key")}</a>
     </UiActions>
-    <UiAsyncState kind={saving ? "loading" : failed ? "error" : ""} text={status}
+    <UiAsyncState kind={failed ? "error" : ""} text={status}
       retry={failed ? t("Try again") : undefined} onRetry={() => loadFailed ? setReload(value => value + 1) : void save(key)} />
   </UiStack>;
 }

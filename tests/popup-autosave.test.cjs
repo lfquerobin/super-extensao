@@ -45,7 +45,7 @@ test('ao editar idioma e tema em paralelo, o sucesso permanece silencioso', asyn
   await settle();
   change(f, 'language', 'en');
   await settle();
-  assert.ok(host.querySelector('#themeSave [aria-busy=true]'));
+  assert.equal(host.querySelector('#themeSave').textContent, '');
   assert.equal(host.querySelector('#languageSave [data-state=success]'), null);
   gate.release();
   await settle();
@@ -193,7 +193,7 @@ test('Autoplay valida domínios e combina edições com uma alteração externa 
   change(f,'language','en');
   await settle();
   assert.equal(f.d.querySelector('#autoplayDefault').value,'allow');
-  assert.equal(f.d.querySelector('#autoplaySave [data-state]').dataset.state,'loading');
+  assert.equal(f.d.querySelector('#autoplaySave').textContent,'');
   assert.equal(f.d.querySelector('#panel-autoplay').hidden,true);
   assert.equal(f.d.querySelector('#popupStatus').textContent,'');
   gate.release();
