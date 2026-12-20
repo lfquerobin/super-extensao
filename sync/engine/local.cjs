@@ -338,6 +338,19 @@ async function apply({
         await bookmarks.move(op.id, { parentId: op.parentId, index: op.index });
       else await bookmarks.remove(op.id);
     } catch (error) {
+      const pending = journal.pending;
+      const url = pending?.type === "create" ? pending.item.url :
+        pending?.type === "update" ? pending.details.url : undefined;
+      // A definitive URL rejection is not a transient browser failure.
+      // Keep the checkpoint until the remote document has been corrected.
+      if (url && (error.code === "SyncInvalidUrl" || /^Invalid URL\.?$/i.test(error.message)) &&
+          equivalent(await read(bookmarks, journal.root, settingsStorage),journal.expectedLocal)) {
+        journal.pending = null;
+        journal.paused = true;
+        journal.rejectedUrl = true;
+        await save(journal);
+        fail("SyncInvalidUrl");
+      }
       if (typeof error.code === "string" && error.code.startsWith("Sync"))
         throw error;
       fail("SyncLocalWriteFailed");

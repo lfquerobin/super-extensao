@@ -45,10 +45,24 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
     })().catch((error) => { rendered.delete(mode); throw error; }));
     return rendered.get(mode);
   }
-  function refresh() {
-    const ticket = ++revision;
-    queue = queue.catch(() => {}).then(() => update(ticket));
+  const dirty = new Set();
+  let scheduled = false, full = false;
+  function schedule() {
+    if (scheduled) return queue;
+    scheduled = true;
+    queue = queue.catch(() => {}).then(() => {
+      scheduled = false;
+      const ids = full || !chrome.tabs.get ? null : [...dirty];
+      dirty.clear();
+      full = false;
+      return update(revision, ids);
+    });
     return queue;
+  }
+  function refresh() {
+    revision++;
+    full = true;
+    return schedule();
   }
   function controlsProxy(incognito) {
     return new Promise((resolve) => {
@@ -86,11 +100,13 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
       });
     });
   }
-  async function update(ticket) {
+  async function update(ticket, ids) {
     if (ticket !== revision) return;
     try {
       const snapshot = reader() || {};
-      const [tabs, locale] = await Promise.all([chrome.tabs.query({}), SuperPreferences.locale.get()]);
+      const affected = ids === null ? chrome.tabs.query({}) :
+        Promise.all(ids.map(id => chrome.tabs.get(id).catch(() => null))).then(list => list.filter(Boolean));
+      const [tabs, locale] = await Promise.all([affected, SuperPreferences.locale.get()]);
       if (ticket !== revision) return;
       const regularProxy = snapshot.connected && await controlsProxy(false);
       const privateProxy = snapshot.connected && tabs.some((tab) => tab.incognito) && await controlsProxy(true);
@@ -109,7 +125,7 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
         try {
           await setTabAction("setIcon", { tabId: tab.id, ...payload });
           await setTabAction("setTitle", { tabId: tab.id, title });
-          if (ticket === revision) applied.set(tab.id, key);
+          if (ticket === revision && !dirty.has(tab.id)) applied.set(tab.id, key);
         } catch { /* The tab may have closed while its icon was being prepared. */ }
       }
     } catch (error) { console.warn("VPN indicator:", error); }
@@ -124,7 +140,9 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
     // Chromium clears tab-specific action values on a committed navigation.
     // A same-color destination/reload must not reuse our previous "applied" cache.
     applied.delete(id);
-    void refresh();
+    if (!Number.isInteger(id)) return refresh();
+    dirty.add(id);
+    return schedule();
   }
   chrome.tabs?.onActivated?.addListener(({ tabId }) => { refreshTab(tabId); });
   chrome.tabs?.onUpdated?.addListener((id, change) => {
@@ -132,7 +150,7 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
   });
   chrome.tabs?.onCreated?.addListener((tab) => { refreshTab(tab.id); });
   chrome.tabs?.onReplaced?.addListener((added, removed) => { applied.delete(removed); refreshTab(added); });
-  chrome.tabs?.onRemoved?.addListener((id) => { applied.delete(id); });
+  chrome.tabs?.onRemoved?.addListener((id) => { applied.delete(id); dirty.delete(id); });
   chrome.windows?.onFocusChanged?.addListener(() => { void refresh(); });
   chrome.proxy?.settings?.onChange?.addListener(() => {
     // Proxy changes may invalidate browser action values even when routing keeps

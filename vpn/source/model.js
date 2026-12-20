@@ -76,14 +76,16 @@ export function filterServers(servers, query = "", filter = "available", locale 
   const { entries, results } = prepareCatalog(servers, locale, filter === "free");
   const previous = results.get(filter);
   if (previous?.search === search) return previous.servers;
-  const matches = entries.filter(({ server, search: text }) => {
+  // A longer prefix can only remove matches from the last result.
+  const candidates = previous && search.startsWith(previous.search) ? previous.entries : entries;
+  const filtered = candidates.filter(({ server, search: text }) => {
       if (filter === "free" && !isFree(server)) return false;
       if (filter === "available" && !server.allowed) return false;
       if (filter === "secureCore" && !server.secureCore) return false;
       return !search || text.includes(search);
-    })
-    .map(({ server }) => server);
-  results.set(filter, { search, servers: matches });
+    });
+  const matches = filtered.map(({ server }) => server);
+  results.set(filter, { search, servers: matches, entries: filtered });
   return matches;
 }
 export function normalizeDomain(value) {

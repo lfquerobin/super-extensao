@@ -25,7 +25,7 @@ test('own routing preserves effective exclusion/include lists, service exception
   });
   const include = fixed({ mode: 'include', filteredDomains: ['only.test', '.only.test'] });
   assert.deepEqual(include.rules.bypassList, ['account.proton.me', ...locals]);
-  assert.deepEqual(include.rules.includeOnly, ['only.test', '.only.test', '.protonvpn.net', '.protonvpn.com', 'protonvpn.com']);
+  assert.deepEqual(include.rules.includeOnly, ['only.test', '.only.test', '.protonvpn.net', 'api.protonvpn.ch']);
   assert.equal(fixed().rules.includeOnly, undefined);
   assert.equal(routing.createFixedConfig('', 0, {}, options).rules.singleProxy.host, '');
 });
@@ -58,6 +58,21 @@ test('empty include mode retains only required service routing and exclusion alw
   assert.equal(route('https://node.protonvpn.net'), 'HTTPS node.protonvpn.net:4443');
   config.rules.includeOnly.push('account.proton.me');
   assert.equal(pac(config)('https://account.proton.me'), 'DIRECT');
+});
+test('the public website follows selection independently of the exact health endpoint', () => {
+  for (const selected of [false, true]) {
+    const domains = Array.from({length:500}, (_,i) => 'host'+i+'.test');
+    if (selected) domains.push('protonvpn.com', '.protonvpn.com');
+    domains.push('host0.test', '203.0.113.0/24');
+    const config = fixed({mode:'include', filteredDomains:domains}), route = pac(config);
+    for (const [host, expected] of [['protonvpn.com',selected], ['www.protonvpn.com.',selected],
+      ['api.protonvpn.ch',true], ['other.api.protonvpn.ch',false], ['host499.test',true],
+      ['host500.test',false], ['203.0.113.3',true], ['constructor.test',false]]) {
+      const url = 'https://'+host+'/';
+      assert.equal(route(url)!=='DIRECT',expected,host);
+      assert.equal(routing.usesVpn(url,config.rules),expected,host);
+    }
+  }
 });
 test('port-aware rules, CIDR boundaries and internal pages cannot give a false protected indication', () => {
   const policy = { bypassList: ['port.test:8443', '203.0.113.0/24'] };

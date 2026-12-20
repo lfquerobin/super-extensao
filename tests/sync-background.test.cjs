@@ -187,6 +187,14 @@ test('locking profiles during execution prevents later status writes from restor
   assert.equal(f.store['superSync:accountsLocked'], null);
 });
 
+test('unexpected OAuth error fields never enter the status or logs',async()=>{
+  const f=boot({execute:async()=>{throw Object.assign(Error('private'),{
+    code:'oauth?token=private',requestStage:'constructor',reason:'private',
+  });}});
+  await f.controller.syncAccount('a');
+  assert.equal(f.accounts.a.data.errorCode,'SyncGoogleRequestFailed');
+  assert.doesNotMatch(JSON.stringify([f.accounts.a.data.error,f.calls.filter(([kind])=>kind==='log')]),/private|constructor/);
+});
 test('network failures show a localized request stage and sanitized diagnostic categories', async () => {
   const f = boot({ execute: async () => { throw Object.assign(new TypeError('private url/token'), { code: 'SyncGoogleNetworkFailed', requestStage: 'oauth', reason: 'TypeError' }); } });
   await f.controller.syncAccount('a');

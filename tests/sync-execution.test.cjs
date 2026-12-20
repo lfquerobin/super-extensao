@@ -49,6 +49,55 @@ function setup(localTree, remoteTree, extra = {}) {
   return { d, remote, data, writes, args, run: overrides => synchronize({ ...args, ...overrides }) };
 }
 function content(tree) { return tree.children.map(node => ({ kind: node.kind, title: node.title, ...(node.kind === 'bookmark' ? { url: node.url } : { children: content(node) }) })); }
+for (const type of ['git','google-drive']) {
+  test(type+' refuses plaintext replacement after an encrypted sync, even if the password was removed',async()=>{
+    const f=setup(folder('1','Local',[bookmark('2','one')]),root([]));
+    const profile={...f.args.profile,type,...(type==='git'
+      ? {url:'https://git.test/repo.git',branch:'main',filePassphrase:'file password'}
+      : {password:'file password'})};
+    await f.run({profile});
+    const previous=clone(f.data.profile);
+    f.remote.file.content=serializeXbel(root([bookmark('5','foreign')]),5);
+    for (const dryRun of [true,false]) for (const retain of [true,false]) {
+      const changed=retain?profile:{...profile,password:'',filePassphrase:''};
+      await assert.rejects(f.run({profile:changed,dryRun}),/SyncEncryptionRequired/);
+      assert.deepEqual(f.data.profile,previous);
+      assert.equal(f.remote.calls.length,1);
+      assert.equal(f.d.calls.length,0);
+    }
+  });
+}
+test('a rejected URL is not retried until corrected and an earlier download is retained',async()=>{
+  const f=setup(folder('1','Local'),root([bookmark('2','one'),bookmark('3','two')]));
+  const create=f.d.api.create;
+  let attempts=0;
+  f.d.api.create=async data=>{
+    if(data.url==='https://two.test/') {attempts++;throw Error('Invalid URL.');}
+    return create(data);
+  };
+  await assert.rejects(f.run(),/SyncInvalidUrl/);
+  assert.equal(f.data.profile.journal.paused,true);
+  await assert.rejects(f.run(),/SyncInvalidUrl/);
+  assert.equal(attempts,1);
+  f.remote.edit(tree=>tree.children[1].url='https://fixed.test/');
+  await f.run();
+  assert.deepEqual(f.d.tree.children.map(x=>x.url),['https://one.test/','https://fixed.test/']);
+  assert.equal(f.d.calls.length,2);
+});
+test('wrong password cannot discard a checkpoint when local edits require a rebase',async()=>{
+  let interrupted=false;
+  const f=setup(folder('1','Local',[bookmark('2','one')]),root([]),{afterWrite(){
+    if (!interrupted) {interrupted=true;throw Error('lost confirmation');}
+  }});
+  const profile={...f.args.profile,password:'original'};
+  await assert.rejects(f.run({profile}),/lost confirmation/);
+  const checkpoint=clone(f.data.profile);
+  f.d.edit(tree=>tree.children.push(bookmark('3','two')));
+  await assert.rejects(f.run({profile:{...profile,password:'wrong'}}),/SyncDecryptionFailed/);
+  assert.deepEqual(f.data.profile,checkpoint);
+  await f.run({profile});
+  assert.equal(f.data.profile.journal,null);
+});
 function mapStorage(values = {}) {
   return {
     values,

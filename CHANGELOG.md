@@ -2,6 +2,13 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.31
+
+- No modo de inclusão, o site `protonvpn.com` segue a lista de sites escolhidos. A VPN usa um endereço técnico para verificar a conexão.
+- A VPN orienta como proceder quando o navegador indica problemas de DNS, certificado, rede, proxy ou autenticação. Uma recusa de acesso pode indicar um bloqueio da rede.
+- A tabela de carga dos servidores ocupa menos espaço. A pesquisa reaproveita os resultados durante a digitação e o indicador atualiza apenas as abas afetadas por uma navegação.
+- A sincronização pausa quando um arquivo confirmado como criptografado reaparece em texto claro no mesmo perfil. Ela também preserva o progresso ao encontrar um endereço recusado pelo navegador.
+
 ## 2.1.30
 
 - A escolha entre popup e painel lateral e as pastas acompanhadas pela limpeza passam a acompanhar o perfil de configurações criptografado.

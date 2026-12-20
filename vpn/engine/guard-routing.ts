@@ -10,7 +10,7 @@ export function directTrafficRules(
   const domains = config.value.filter(item => (item.mode || "exclude") === mode);
   if (mode === "include") domains.push(
     {domain: "protonvpn.net", withSubDomains: true},
-    {domain: "protonvpn.com", withSubDomains: true},
+    {domain: "api.protonvpn.ch", withSubDomains: false},
   );
   if (domains.length > 1000) throw new Error("VpnInvalidRoutingRules");
   let id = 881000;
@@ -22,7 +22,10 @@ export function directTrafficRules(
   for (const item of domains) {
     if (!/^[a-z0-9.\-\[\]:]+$/i.test(item.domain)) throw new Error("VpnInvalidRoutingRules");
     const host = item.domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const suffix = (item.withSubDomains ? "([a-z0-9-]+\\.)*" : "") + host + "(:[0-9]+)?(/|$)";
+    // A trailing DNS dot is normalized by PAC. Keep the allow-list for
+    // fixed-server bypasses conservative when the browser handles it.
+    const suffix = (item.withSubDomains ? "([a-z0-9_-]+\\.)*" : "") + host +
+      (mode === "include" ? "\\.?" : "") + "(:[0-9]+)?(/|$)";
     if (mode === "exclude") {
       rules.push({id: id++, priority: 10004, action: {type: "allow"},
         condition: {regexFilter: "^(https?|wss?)://" + suffix, resourceTypes}});

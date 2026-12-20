@@ -3,7 +3,9 @@
 (function () {
   "use strict";
   const localExclusions = ["localhost", "127.0.0.1", "127.0.0.0/8", "127.0.0.1:80", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "[::1]", "<local>"];
-  const serviceInclusions = [".protonvpn.net", ".protonvpn.com", "protonvpn.com"];
+  // Chromium strips paths from HTTPS PAC requests. Reserve only the health
+  // endpoint host alongside the service network, never the public website.
+  const serviceInclusions = [".protonvpn.net", "api.protonvpn.ch"];
 
   // Self-contained on purpose: the PAC and the icon execute this same function.
   // CIDR rules match IP literals only; never resolve protected hostnames outside the proxy.
@@ -35,12 +37,19 @@
         /^(0|10|127|192\.168|172\.1[6789]|172\.2\d|172\.3[01]|169\.254|192\.88\.99)\./.test(host) ||
         (ipv4(host) !== undefined && (ipv4(host) & 0xffffff00) === (0xc0000200 | 0)))) return false;
     if ((policy.bypassList || []).some(matches)) return false;
+    if (policy.index) {
+      const index = policy.index;
+      if (index["=" + host] || index["=" + host + ":" + port]) return true;
+      for (let dot = host.indexOf("."); dot >= 0; dot = host.indexOf(".", dot + 1)) {
+        if (index[host.slice(dot)]) return true;
+      }
+    }
     return policy.includeOnly === undefined || policy.includeOnly.some(matches);
   }
   function rulesList(value) {
     if (!Array.isArray(value) || value.some(rule => typeof rule !== "string"))
       throw new Error("VpnInvalidRoutingRules");
-    return [...value];
+    return [...new Set(value)];
   }
   function createFixedConfig(host, port, split = {}, options = {}) {
     const domains = rulesList(split.filteredDomains || []);
@@ -53,7 +62,7 @@
         ...rulesList(options.localExclusions || localExclusions),
       ],
     };
-    if (include) rules.includeOnly = [...domains, ...serviceInclusions];
+    if (include) rules.includeOnly = rulesList([...domains, ...serviceInclusions]);
     return { mode: "fixed_servers", rules };
   }
   function createPacScript(config, excludedLocal = localExclusions) {
@@ -63,14 +72,25 @@
         !Number.isInteger(proxy.port) || proxy.port < 1 || proxy.port > 65535)
       throw new Error("VpnInvalidProxyEndpoint");
     const policy = { bypassList: rulesList(config.rules.bypassList) };
-    if (config.rules.includeOnly !== undefined) policy.includeOnly = rulesList(config.rules.includeOnly);
+    if (config.rules.includeOnly !== undefined) {
+      // Compile the common host/suffix rules once per PAC, leaving CIDR
+      // and special patterns to the same matcher as the indicator.
+      policy.index = {};
+      policy.includeOnly = rulesList(config.rules.includeOnly).filter(raw => {
+        const rule = raw.toLowerCase();
+        if (rule.includes("/") || rule === "<local>") return true;
+        policy.index[rule.startsWith(".") ? rule : "=" + rule] = true;
+        return false;
+      });
+    }
     const result = (proxy.scheme === "http" ? "PROXY" : "HTTPS") + " " + proxy.host + ":" + proxy.port;
     return { mode: "pac_script", pacScript: { mandatory: true, data:
       "var superRoute = " + routeHost.toString() + ";\n" +
+      "var superPolicy = " + JSON.stringify(policy) + ";\n" +
       "function FindProxyForURL(url, host) {\n" +
       "var match = url.match(/^[a-z]+:\\/\\/[^/]*:(\\d+)(?:\\/|$)/i);\n" +
       "var port = match ? match[1] : (/^(https|wss):/i.test(url) ? '443' : '80');\n" +
-      "return superRoute(host, port, " + JSON.stringify(policy) + ") ? " + JSON.stringify(result) + " : 'DIRECT';\n}" } };
+      "return superRoute(host, port, superPolicy) ? " + JSON.stringify(result) + " : 'DIRECT';\n}" } };
   }
   function usesVpn(url, policy) {
     let target;

@@ -190,11 +190,14 @@ function stateFixture(options = {}) {
     '../engine/chromium-prediction':{chromiumPrediction:()=>({isProtected:async()=>options.privacy})},
     '../engine/chromium-privacy':{chromiumPrivacy:()=>({read:async()=>({value:'disable_non_proxied_udp',levelOfControl:options.rtcControl ?? 'controlled_by_this_extension'})})},
     './webrtc/state':{WebRTCState:{DISABLED:'disable_non_proxied_udp'}},
-    '../engine/tunnel-probe':{verifyTunnel:async()=>true},
-    '../engine/routing':{usesVpn:()=>true},
+    '../engine/tunnel-probe':{
+      ...require('./helpers/load-ts.cjs')('vpn/engine/tunnel-probe.ts'),
+      verifyTunnel:async(_fetch,_current,_timeout,target)=>{events.push(['probe',target]);return true;},
+    },
+    '../engine/routing':require('../vpn/engine/routing.js'),
     './notifications/privacyWarning':{emitPrivacyWarning:noop},
     './tools/failures':{handleError:e=>errors.push(e)},
-    './tools/proxy':{getFixedServerConfig:()=>({rules:{}}),invalidateProxyOperations:noop,
+    './tools/proxy':{getFixedServerConfig:require('../vpn/engine/routing.js').createFixedConfig,invalidateProxyOperations:noop,
       adoptProxy:async()=>{events.push(['adopt']); Object.assign(options, options.onAdopt); return options.match !== false;},
       setProxyToWaiterHost:async()=>{events.push(['waiter']);},
       hasProxy:async()=>events.some(([kind])=>kind==='apply'||kind==='adopt'),clearProxy:async()=>true,proxyToServer:async(server,split,guard)=>{if(guard())events.push(['apply',server.name]);return guard();}},
@@ -258,6 +261,21 @@ test('real state adapter applies only the latest server and connects silently', 
   assert.equal(f.state.isCurrentStateConnected(),true);
   assert.equal(f.events.some(([type])=>type==='notification'),false);
   assert.deepEqual(f.errors,[]);
+});
+test('runtime probes only a protected endpoint and fails closed when both are excluded',async()=>{
+  for (const [mode,filteredDomains,target] of [
+    ['include',[], 'https://api.protonvpn.ch/tests/ping'],
+    ['exclude',['protonvpn.com'], 'https://api.protonvpn.ch/tests/ping'],
+    ['exclude',['api.protonvpn.ch'], 'https://protonvpn.com/'],
+    ['exclude',['api.protonvpn.ch','protonvpn.com'], null],
+  ]) {
+    const f=stateFixture();
+    await f.state.connect({server:{...server('a'),splitTunneling:{mode,filteredDomains}}});
+    await tick();f.credentials.resolve(f.c);await tick();await tick();
+    assert.deepEqual(f.events.filter(([kind])=>kind==='probe'),target?[['probe',target]]:[]);
+    assert.equal(f.state.isCurrentStateConnected(),!!target);
+    f.state.disconnect();
+  }
 });
 test('real auth adapter never supplies VPN secrets to sites, previous hosts or wrong ports', async () => {
   const credentials=deferred();let state={name:'on',data:{server:{proxyHost:'a.test',proxyPort:443}}},calls=0;

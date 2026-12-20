@@ -1,12 +1,15 @@
 import { checkProxyConnection, privacyFault, getCurrentStateIfDefined } from "../state";
 import { WebRTCState } from "../webrtc/state";
 import { predictionIsProtected } from "../../engine/chromium-prediction";
+import { observeProbeError } from "../../engine/diagnostics";
 let initialized = false;
 export function initPrivacyWatchers(): void {
 	if (initialized) return;
 	initialized = true;
 	chrome.webRequest?.onErrorOccurred?.addListener(
 		(details) => {
+			if (details.method === "HEAD")
+				observeProbeError(details, "chrome-extension://" + chrome.runtime.id);
 			if (
 				/^net::ERR_(?:PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|NO_SUPPORTED_PROXIES|MANDATORY_PROXY_CONFIGURATION_FAILED|INTERNET_DISCONNECTED|NETWORK_CHANGED|NETWORK_IO_SUSPENDED)$/.test(
 					details.error,

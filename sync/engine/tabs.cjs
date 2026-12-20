@@ -222,7 +222,18 @@ function createTabResource(api,profile,state={},legacy={}) {
     await editable(id);
     await tabs.remove(tab.id);
   }
-  function validateTarget(tree) {
+  function validateTarget(tree,local) {
+    // Existing internal pages can stay open, but cannot be opened remotely.
+    // Reject incompatible destinations before uploading or creating windows.
+    const current = new Map();
+    function visit(node,remember) {
+      if (node.kind==="bookmark") {
+        if (remember) current.set(node.id,node.url);
+        else if (!normalUrl(node.url) && current.get(node.id)!==node.url) fail("SyncInvalidUrl");
+      } else for (const child of node.children) visit(child,remember);
+    }
+    if (local) visit(local,true);
+    visit(tree,false);
     for (const win of tree.children) {
       if (win.kind!=="folder" || !win.children.length || win.groupColor || win.groupCollapsed) fail("SyncInvalidFile");
       for (const entry of win.children) if (entry.kind==="folder" &&

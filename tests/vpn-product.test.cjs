@@ -27,6 +27,37 @@ test("legacy session entries remain readable, and per-key writes recover in orde
   assert.equal(await key.get(),undefined);
 });
 
+test("binary status cache shares downloads, accepts previous records and replaces corruption", async t => {
+  const data = new Uint8Array(4 + 6 * 10000);
+  data[0] = 1;
+  for (let offset = 4; offset < data.length; offset += 6)
+    data.set([7, 42, 0, 0, 0, 63], offset);
+  let saved, downloads = 0, writes = 0;
+  const {getLoads} = load("vpn/runtime/vpn/getLoads.ts", {atob, btoa}, {
+    "../tools/storage": {storage: {
+      getItem: async () => saved,
+      setItem: async (_, value) => { saved = value; writes++; },
+    }},
+    "../account/fetchWithUserInfo": {fetchWithUserInfo: async () => { downloads++; return data.buffer; }},
+    "./getLoadsMaxAge": {getLoadsMaxAge: async () => 300000},
+  });
+  const [first, second] = await Promise.all([getLoads("a"), getLoads("a")]);
+  assert.equal(first, second);
+  assert.equal(first.loads.length, 10000);
+  assert.equal(writes, 1);
+  const before = JSON.stringify({time:first.time, value:first.loads}).length;
+  const after = JSON.stringify(saved).length;
+  t.diagnostic(`10k status records: ${before} -> ${after} bytes`);
+  assert.ok(after < before / 10);
+  assert.deepEqual(await getLoads("a"), first);
+  saved = {time:first.time, value:first.loads};
+  assert.deepEqual(await getLoads("a"), first);
+  assert.equal(downloads, 1);
+  saved = {time:first.time, binary:"!"};
+  assert.equal((await getLoads("a")).loads.length, 10000);
+  assert.equal(downloads, 2);
+});
+
 test("malformed status tables cannot be applied as a partial update", () => {
   const {extractLoadsAndStatuses:decode} = load("vpn/runtime/vpn/extractLoadsAndStatuses.ts");
   const bytes = Uint8Array.from([1,0,0,0,7,42,0,0,0,63]);

@@ -408,6 +408,10 @@ export const uiMessages = {
       "O arquivo já foi criado por outra operação. Tente sincronizar novamente para verificar o resultado.",
     en: "The file was already created by another operation. Sync again to verify the result.",
   },
+  SyncEncryptionRequired: {
+    "pt-BR": "Este perfil já sincronizou um arquivo criptografado. Confira a senha e restaure a versão criptografada se o arquivo foi substituído.",
+    en: "This profile previously synced an encrypted file. Check the password and restore the encrypted version if the file was replaced.",
+  },
   SyncDecryptionFailed: {
     "pt-BR":
       "Não foi possível abrir o arquivo criptografado. Confira a senha do perfil.",

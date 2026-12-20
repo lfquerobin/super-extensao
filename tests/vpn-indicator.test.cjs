@@ -37,10 +37,31 @@ function boot() {
   const context = vm.createContext({ chrome, URL, console, OffscreenCanvas: Canvas, createImageBitmap: async () => ({ close() {} }), fetch: async () => ({ blob: async () => ({}) }), SuperPreferences: { locale: { get: async () => locale } } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../vpn/engine/routing.js"), "utf8"), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../vpn-indicator.js"), "utf8"), context);
+  const reads = [];
+  chrome.tabs.get = async id => {
+    reads.push(id);
+    return tabs.find(tab => tab.id === id);
+  };
   const api = context.SuperVpnIndicator;
+  api.reads = reads;
   api.attach(() => state);
   return { api, tabs, calls, listeners, actionState, resetAction(id) { actionState.delete(id); }, closeTab(id) { closedTab = id; }, get errorsRead() { return errorsRead; }, setState(value) { state = value; }, setLocale(value) { locale = value; }, loseProxy() { controlled = false; }, async latest() { await api.refresh(); return new Map(calls.filter(([kind]) => kind === "icon").map(([, value]) => [value.tabId, value])); } };
 }
+test("navigation batches only affected tabs and a global refresh supersedes pending reads", async () => {
+  const ui = boot();
+  await ui.latest();
+  ui.listeners.update(1, {status: "loading"});
+  ui.listeners.update(1, {status: "complete"});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(ui.api.reads, [1]);
+  ui.listeners.update(1, {status: "loading"});
+  ui.listeners.activate({tabId: 2});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(ui.api.reads, [1, 1, 2]);
+  ui.listeners.update(2, {status: "complete"});
+  await ui.latest();
+  assert.deepEqual(ui.api.reads, [1, 1, 2]);
+});
 test("tab status uses the confirmed route and reveals just a verdict to the extension UI", async () => {
   const ui=boot();
   ui.tabs[0].windowId=8;

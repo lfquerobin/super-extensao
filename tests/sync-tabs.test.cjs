@@ -79,6 +79,15 @@ test("pinned entries retain their previous URL and the spare tab is excluded eve
   assert.deepEqual((await tree()).map(t=>t.id),["1","3"]);
   assert.deepEqual(f.writes,[]);
 });
+test("existing internal pages stay open but remote navigation is rejected before writing",async()=>{
+  const f=fixture([tab(1,"chrome://settings/"),tab(2,"https://allowed.test/")]);
+  await f.run();
+  f.edit(tree=>tree.children[0].children[1].url="chrome://extensions/");
+  await assert.rejects(f.run(),/SyncInvalidUrl/);
+  assert.equal(f.uploads,1);
+  assert.equal(f.state.journal,null);
+  assert.deepEqual(f.writes,[]);
+});
 test("same URL never reloads a page, changed URL navigates once",async()=>{
   const f=fixture(),resource=createTabResource(f.api,f.profile);
   await resource.update("3",{url:"https://editable.test"});

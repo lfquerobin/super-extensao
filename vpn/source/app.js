@@ -332,7 +332,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
           if (stateRevision === revision && partial.state) {
             model.state = partial.state;
             model.connectionUncertain = uncertainError(partial.state.error);
-            model.networkBlocked = blockedError(partial.state.error);
+            model.networkBlocked = partial.state.state === "blocked" || blockedError(partial.state.error);
             model.error = partial.state.error
               ? presentError(partial.state.error)
               : "";
@@ -352,7 +352,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
           model.needsLogin = false;
           model.state = snapshot.state || { state: "disconnected" };
           model.connectionUncertain = uncertainError(snapshot.state?.error);
-          model.networkBlocked = blockedError(snapshot.state?.error);
+          model.networkBlocked = snapshot.state?.state === "blocked" || blockedError(snapshot.state?.error);
           model.error = snapshot.state?.error
             ? presentError(snapshot.state.error)
             : "";
@@ -600,7 +600,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       stateRevision++;
       model.state = { state: data.state, server: data.server };
       model.connectionUncertain = uncertainError(data.error);
-      model.networkBlocked = blockedError(data.error);
+      model.networkBlocked = data.state === "blocked" || blockedError(data.error);
       model.error = data.error ? presentError(data.error) : "";
       if (data.state === "connecting") startChecking();
       else stopChecking();
@@ -676,7 +676,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       model.snapshot = { ...model.snapshot, ...connection };
       model.state = connection.state;
       model.loading = false;
-      model.networkBlocked = blockedError(connection.state?.error);
+      model.networkBlocked = connection.state?.state === "blocked" || blockedError(connection.state?.error);
       model.connectionUncertain = uncertainError(connection.state?.error);
       if (connection.state?.error)
         model.error = presentError(connection.state.error);

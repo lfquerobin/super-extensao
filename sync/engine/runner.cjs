@@ -172,26 +172,46 @@ async function synchronizeCore({
   if (locked(file) && file.appProperties?.superSyncOwner !== owner)
     fail("SyncRemoteLocked");
   if (state.fileId && file.id !== state.fileId) fail("SyncRemoteReplaced");
+  // Allow a first import from a plain file, but never silently accept a
+  // replacement once this profile has confirmed an encrypted document.
+  const previousRemote = state.backups?.[0];
+  const encrypted = state.encrypted ?? (state.completedAt && previousRemote?.scope === scope &&
+    previousRemote.remote?.content && !isPlainBookmarkFile(previousRemote.remote.content));
+  if (encrypted && (!encryptionPassword || (file.exists && isPlainBookmarkFile(file.content)) ||
+      isPlainBookmarkFile(interrupted?.payload)))
+    fail("SyncEncryptionRequired");
+  // Authenticate the checkpoint before any rebase can discard it. A failed
+  // unlock must leave the original mapping and pending operations untouched.
+  if (interrupted && !dryRun) {
+    const text = await decodeBookmarks(interrupted.payload, encryptionPassword, profile.bookmark_file);
+    await embedded.verifyResume(interrupted, profile, text);
+  }
+  if (interrupted?.rejectedUrl && file.content === interrupted.payload)
+    fail("SyncInvalidUrl");
   // Rebase a stale checkpoint only when no browser API operation is in doubt.
   // The expected local checkpoint is the merge base: using the remote target
   // here would mistake remote items not yet downloaded for local deletions.
   if (!dryRun && interrupted && !interrupted.pending &&
       interrupted.scope === scope &&
       interrupted.root === String(profile.localRoot) &&
-      interrupted.strategy === "default" &&
-      (profile.strategy || "default") === "default") {
+      (interrupted.strategy === "default" || interrupted.rejectedUrl) &&
+      (profile.strategy || "default") === interrupted.strategy) {
     const current = await local.read(bookmarks, interrupted.root, interrupted.mapSettings ? settingsStorage : undefined);
     const exactPayload = file.exists && file.id === interrupted.fileId &&
       file.content === interrupted.payload;
     const advancedAfterCommit = git && file.exists && !exactPayload && interrupted.gitCommit &&
       await client.contains(interrupted.gitCommit);
     const noGitPushAttempted = git && interrupted.phase === "planned" && !interrupted.gitCommit;
-    if (advancedAfterCommit || noGitPushAttempted || !same(current, interrupted.expectedLocal)) {
-      const committed = exactPayload || advancedAfterCommit;
+    const corrected = interrupted.rejectedUrl && interrupted.phase === "applying" &&
+      file.exists && file.id === interrupted.fileId && !exactPayload;
+    if (corrected || advancedAfterCommit || noGitPushAttempted || !same(current, interrupted.expectedLocal)) {
+      const committed = exactPayload || advancedAfterCommit || corrected;
       const untouched = interrupted.phase === "planned" &&
         (interrupted.before.exists === false ? !file.exists :
           file.id === interrupted.before.id && file.content === interrupted.before.content);
       if (committed) {
+        if (!isPlainBookmarkFile(interrupted.payload) && isPlainBookmarkFile(file.content))
+          fail("SyncEncryptionRequired");
         function canonical(node) {
           const result = copy(node);
           if (node !== interrupted.expectedLocal) {
@@ -206,6 +226,7 @@ async function synchronizeCore({
         state.mapping = copy(interrupted.mapping);
         state.highestId = interrupted.highestId;
         state.fileId = interrupted.fileId;
+        state.encrypted = !isPlainBookmarkFile(interrupted.payload);
       }
       if (committed || untouched || noGitPushAttempted) {
         // Persist the rebase before planning, so another interruption is safe.
@@ -270,13 +291,13 @@ async function synchronizeCore({
       remoteChanges = changes(originalRemote, target);
     const preferences = await embedded.plan(api,profile,state,document.content,dryRun);
     const encryptExisting = Boolean(encryptionPassword && isPlainBookmarkFile(file.content));
+    bookmarks.validateTarget?.(target, identified.local);
     if (dryRun)
       return {
         local: localChanges.total + (preferences.stats?.local || 0),
         server: remoteChanges.total + (preferences.stats?.server || 0) || Number(encryptExisting),
         initial: !previous.tree,
       };
-    bookmarks.validateTarget?.(target);
     const rewriteTree = !file.exists || remoteChanges.total > 0 || remote.assignedIds;
     const serialized = embedded.append(rewriteTree
       ? mapSettings.append(serialize(target, identified.highestId), target)
@@ -339,10 +360,6 @@ async function synchronizeCore({
       initial: false,
     };
   check();
-  if (journal === interrupted) {
-    const text = await decodeBookmarks(journal.payload, encryptionPassword, profile.bookmark_file);
-    await embedded.verifyResume(journal, profile, text);
-  }
   // A write may have committed before the worker stopped. Identify it by the
   // exact persisted payload and file ID, not by a retry that could duplicate it.
   const alreadyWritten =
@@ -462,6 +479,7 @@ async function synchronizeCore({
   state.mapping = journal.mapping;
   state.highestId = journal.highestId;
   state.fileId = journal.fileId;
+  state.encrypted = !isPlainBookmarkFile(journal.payload);
   state.scope = updatedScope?.() || scope;
   state.completedAt = Date.now();
   state.journal = null;

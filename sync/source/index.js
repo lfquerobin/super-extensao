@@ -26,4 +26,4 @@ async function mountSync() {
   window.superSyncApp = app.mount(mount);
   window.superSyncUnmount = () => { app.unmount(); delete window.superSyncApp; };
 }
-mountSync().catch(error => console.error("Super Sync: initialization failed", error));
+mountSync().catch(() => console.error("Super Sync: initialization failed"));

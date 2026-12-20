@@ -73,6 +73,9 @@ function parseXbel(text) {
           node["#text"] ?? (node["#cdata"] ? textOf(node["#cdata"]) : "")
       )
       .join("");
+  const unsupported = node =>
+    (typeof node["#text"] === "string" && node["#text"].trim()) ||
+    Object.keys(node).some(key => !["title", "desc", "info", "#text", ":@"].includes(key));
   function children(nodes, depth) {
     if (depth > LIMITS.depth) fail("SyncTreeTooLarge");
     const result = [];
@@ -80,14 +83,7 @@ function parseXbel(text) {
       const kind =
         "folder" in node ? "folder" : "bookmark" in node ? "bookmark" : null;
       if (!kind) {
-        if (typeof node["#text"] === "string" && node["#text"].trim())
-          fail("SyncUnsupportedXml");
-        if (
-          Object.keys(node).some(
-            (key) => !["title", "desc", "info", "#text", ":@"].includes(key)
-          )
-        )
-          fail("SyncUnsupportedXml");
+        if (unsupported(node)) fail("SyncUnsupportedXml");
         continue;
       }
       if (++count > LIMITS.nodes) fail("SyncTreeTooLarge");
@@ -98,13 +94,11 @@ function parseXbel(text) {
         ids.add(String(id));
       }
       const content = node[kind];
-      if (
-        kind === "bookmark" &&
-        content.some((entry) => "bookmark" in entry || "folder" in entry)
-      )
-        fail("SyncInvalidFile");
+      if (kind === "bookmark" && content.some(unsupported)) fail("SyncUnsupportedXml");
       const titles = content.filter((item) => "title" in item);
       if (titles.length > 1) fail("SyncInvalidFile");
+      if (titles[0]?.title.some(entry => !("#text" in entry || "#cdata" in entry)))
+        fail("SyncUnsupportedXml");
       const item = {
         kind,
         title: titles.length ? textOf(titles[0].title) : "",

@@ -81,6 +81,14 @@ O worker retoma diários não cancelados após sua reinicialização. Cancelamen
 
 Mudar pasta, arquivo ou autorização altera o escopo e impede aplicar uma recuperação antiga ao perfil novo. Quando não há operação pendente, o novo escopo inicia com mesclagem conservadora. Bloquear os perfis interrompe novas mutações nos checkpoints.
 
+### Arquivos protegidos e endereços recusados
+
+Depois de confirmar uma sincronização criptografada de favoritos ou abas, o motor registra essa condição no estado local do perfil. Se o arquivo remoto reaparecer em texto claro ou a senha for removida, a sincronização para. Restaure a versão criptografada e confira a senha. Para perfis anteriores, o motor também consulta a cópia remota mais recente do mesmo escopo quando disponível. Um novo perfil sem histórico ainda permite converter o arquivo inicial em texto claro. Redefinir o estado local remove essa referência.
+
+Na retomada, o motor verifica a senha do documento pendente antes de substituir o plano. Se o navegador recusar explicitamente o endereço de um favorito e a árvore permanecer intacta, o motor pausa o diário e evita repetir a gravação enquanto o documento remoto for idêntico. Corrija o endereço na origem e execute a sincronização novamente. Para abas, o motor identifica antes do envio as páginas que não pode abrir. Uma página interna que já estava aberta pode continuar na mesma aba.
+
+O leitor XBEL recusa conteúdo desconhecido dentro de favoritos e marcação aninhada nos títulos para evitar perda silenciosa durante a gravação. Os diagnósticos da sincronização usam códigos de erro conhecidos e etapas cadastradas. A inicialização da interface não registra a exceção bruta.
+
 ## Código e compilação
 
 | Arquivo | Responsabilidade |

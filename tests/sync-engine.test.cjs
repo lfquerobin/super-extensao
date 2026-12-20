@@ -28,6 +28,8 @@ test('own XBEL reader preserves entities, nested folders, empty titles and strin
   assert.equal(parseXbel('<xbel><folder id="001"><title></title></folder></xbel>').children[0].title, '');
 });
 test('invalid, entity-expanding, ambiguous-ID and unsupported XBEL cannot become empty successful inventories', () => {
+  for (const child of ['<unsupported/>','<title><folder/></title>','unexpected text'])
+    assert.throws(()=>parseXbel('<xbel><bookmark href="https://example.test/">'+child+'</bookmark></xbel>'),/SyncUnsupportedXml/);
   for (const input of ['<xbel><folder></xbel>', '<html>login</html>', '<!DOCTYPE xbel [<!ENTITY x "secret">]><xbel/>', '<xbel><separator/></xbel>', '<xbel><bookmark href="https://a" id="1"/><folder id="1"/></xbel>']) assert.throws(() => parseXbel(input), /Sync/);
   const deep = '<xbel>' + '<folder>'.repeat(103) + '</folder>'.repeat(103) + '</xbel>';
   assert.throws(() => parseXbel(deep), /SyncTreeTooLarge/);

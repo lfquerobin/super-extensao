@@ -267,10 +267,11 @@ async function execute(id, strategy, abort, dryRun = false) {
     }
   } catch (error) {
     const code =
-      typeof error.code === "string" ? error.code :
+      typeof error.code === "string" && (Object.hasOwn(uiMessages,error.code) ||
+        ["SyncCancelled","SyncProfilesLocked"].includes(error.code)) ? error.code :
         provider === "git" ? "SyncGitRequestFailed" : "SyncGoogleRequestFailed";
     const locale = await globalThis.SuperPreferences.locale.get();
-    const stage = requestStageMessages[error.requestStage];
+    const stage = Object.hasOwn(requestStageMessages,error.requestStage) && requestStageMessages[error.requestStage];
     const stageLabel = stage?.[locale] || stage?.en;
     const text = (uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
       + (stageLabel ? ` (${stageLabel})` : "");

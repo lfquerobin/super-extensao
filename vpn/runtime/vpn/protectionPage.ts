@@ -5,20 +5,8 @@ import {
 	requestConnectionRecovery,
 } from "../state";
 import { networkGuard } from "./networkGuard";
+import { blockedReason } from "../../engine/diagnostics";
 
-/** Only a closed vocabulary crosses this boundary, never a service response or credential. */
-const reasons = new Set([
-	"VpnTrafficBlocked",
-	"VpnConnectionTimedOut",
-	"VpnTrafficGuardFailed",
-	"VpnTrafficGuardUnavailable",
-	"VpnTrafficGuardProbeBypassed",
-	"VpnNetworkPredictionFailed",
-	"VpnWebRTCSettingsFailed",
-	"VpnStorageReadTimedOut",
-	"VpnStorageWriteTimedOut",
-	"VpnStorageFailed",
-]);
 export async function getProtectionStatus() {
 	const generation = connectionLifecycle.capture();
 	const snapshot = await getConnectionSnapshot();
@@ -26,7 +14,6 @@ export async function getProtectionStatus() {
 	if (!connectionLifecycle.isCurrent(generation))
 		throw new Error("VpnOperationCancelled");
 	const current = getCurrentState();
-	const reason = (current.data?.error as { message?: string })?.message;
 	const active = current.name === "on";
 	const status = guard.blocked
 		? "blocked"
@@ -39,7 +26,7 @@ export async function getProtectionStatus() {
 		status,
 		retryAvailable: active && guard.blocked,
 		signedIn: snapshot.signedIn,
-		reason: reason && reasons.has(reason) ? reason : "VpnTrafficBlocked",
+		reason: blockedReason(current.data?.error),
 	};
 }
 export async function retryProtection(mode?: "fastest") {

@@ -1,7 +1,7 @@
 import { storage } from "./tools/storage";
 import { bestCandidate, filterByChoice } from "../engine/selection";
-import { verifyTunnel } from "../engine/tunnel-probe";
-import { createConnectionDiagnostics } from "../engine/diagnostics";
+import { alternateProbeUrl, probeUrl, verifyTunnel } from "../engine/tunnel-probe";
+import { blockedReason, checkTunnel, createConnectionDiagnostics } from "../engine/diagnostics";
 import { usesVpn } from "../engine/routing";
 import { bootstrapNetworkGuard, canKeepNetworkAllowance, networkGuard } from "./vpn/networkGuard";
 import { chromiumPrediction } from "../engine/chromium-prediction";
@@ -97,9 +97,8 @@ function present(
 	state: MachineState<ProxyServer>,
 ): void {
 	const error = (
-		state.data.blocked &&
-		!(state.data.error as Error)?.message?.match(/^Vpn(TrafficGuard|ConnectionTimedOut)/)
-			? new Error("VpnTrafficBlocked")
+		state.data.blocked
+			? new Error(blockedReason(state.data.error))
 			: state.data.error
 	) as ApiError | Error | ErrorDump | undefined;
 	const server = state.data.server;
@@ -172,8 +171,11 @@ async function verifyProxy(server: ProxyServer, current: () => boolean): Promise
 	if (!(await hasProxy())) throw new Error("VpnProxyNotApplied");
 	if (!current()) return;
 	const policy = getFixedServerConfig(server.proxyHost, server.proxyPort, server.splitTunneling).rules;
-	if (!usesVpn("https://protonvpn.com/", policy)) throw new Error("VpnTrafficGuardProbeBypassed");
-	if (!(await verifyTunnel(fetch, current)) && current()) throw new Error("VpnTunnelVerificationFailed");
+	// Only an explicit bypass in exclusion mode can select the alternate.
+	// A failed request never falls back to a different route.
+	const target = usesVpn(probeUrl, policy) ? probeUrl : alternateProbeUrl;
+	if (!usesVpn(target, policy)) throw new Error("VpnTrafficGuardProbeBypassed");
+	await checkTunnel(target, () => verifyTunnel(fetch, current, undefined, target), current);
 }
 
 const diagnostics = createConnectionDiagnostics(entry => console.warn("[Super VPN]", entry));
@@ -503,9 +505,8 @@ export async function getConnectionSnapshot() {
 	return connectionView(
 		current as unknown as Parameters<typeof connectionView>[0],
 		confirmed,
-		safety.blocked &&
-			!(current.data.error as Error)?.message?.match(/^Vpn(TrafficGuard|ConnectionTimedOut)/)
-			? "VpnTrafficBlocked"
+		safety.blocked || current.data.blocked
+			? blockedReason(current.data.error)
 			: current.data.error
 				? getErrorAsString(current.data.error)
 				: undefined,

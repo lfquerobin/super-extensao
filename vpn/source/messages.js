@@ -20,9 +20,53 @@ export const messages = {
   bookmarkInclude: {"pt-BR": "No modo de inclusão, somente os sites incluídos usarão a VPN quando o tunelamento dividido estiver ativo.", "en": "In inclusion mode, only included sites will use the VPN when split tunneling is enabled."},
 
   blocked: { "pt-BR": "Conexão não concluída", en: "Connection failed" },
+  VpnProbeForbidden: {
+    "pt-BR": "A verificação da VPN foi recusada. Um firewall ou uma política da rede pode restringir o acesso. Tente outro servidor ou consulte o administrador da rede.",
+    en: "The VPN check was denied. A firewall or network policy may restrict access. Try another server or contact your network administrator.",
+  },
+  VpnProbeCertificate: {
+    "pt-BR": "O navegador rejeitou o certificado durante a verificação da VPN. Um antivírus ou a rede pode estar inspecionando o tráfego HTTPS. Não ignore o alerta. Consulte o administrador ou o suporte.",
+    en: "The browser rejected a certificate during the VPN check. Security software or the network may be inspecting HTTPS traffic. Do not bypass this warning. Contact your administrator or support.",
+  },
+  VpnProbeAuthRequired: {
+    "pt-BR": "O proxy solicitou autenticação. Verifique se há outro proxy configurado e tente reconectar à VPN.",
+    en: "The proxy requested authentication. Check for another configured proxy and reconnect to the VPN.",
+  },
+  VpnProbeOffline: {
+    "pt-BR": "O navegador perdeu a conexão com a internet. Verifique a rede antes de reconectar à VPN.",
+    en: "The browser lost internet access. Check your network before reconnecting to the VPN.",
+  },
+  VpnProbeProxyFailed: {
+    "pt-BR": "A conexão com o proxy falhou. Tente outro servidor. Se o problema persistir, consulte o administrador sobre possíveis restrições de firewall.",
+    en: "The proxy connection failed. Try another server. If the problem persists, ask your administrator about possible firewall restrictions.",
+  },
+  VpnProbeDnsFailed: {
+    "pt-BR": "A consulta DNS falhou durante a verificação da VPN. Confira a conexão de rede e as configurações de DNS.",
+    en: "DNS lookup failed during the VPN check. Check your network connection and DNS settings.",
+  },
+  VpnTunnelVerificationFailed: {
+    "pt-BR": "Não foi possível verificar o túnel. Confira a conexão de rede e tente outro servidor.",
+    en: "Could not verify the tunnel. Check your network connection and try another server.",
+  },
+  VpnCredentialCancelled: {
+    "pt-BR": "A solicitação de credenciais foi cancelada. Tente reconectar.",
+    en: "The credential request was canceled. Try reconnecting.",
+  },
+  VpnCredentialRequestTimedOut: {
+    "pt-BR": "A Proton demorou para enviar as credenciais da VPN. Confira a conexão e tente novamente.",
+    en: "The VPN credential request timed out. Check your connection and try again.",
+  },
+  VpnInvalidCredentials: {
+    "pt-BR": "As credenciais da VPN são inválidas. Tente reconectar para obter novas credenciais.",
+    en: "The VPN credentials are invalid. Reconnect to obtain new credentials.",
+  },
+  VpnExpiredCredentials: {
+    "pt-BR": "As credenciais da VPN expiraram. Reconecte para renová-las.",
+    en: "The VPN credentials expired. Reconnect to renew them.",
+  },
   VpnConnectionTimedOut: {
-    "pt-BR": "A VPN não confirmou a conexão em 30 segundos. A navegação permanece bloqueada. Tente novamente ou escolha outro servidor.",
-    en: "The VPN did not confirm the connection within 30 seconds. Browsing remains blocked. Try again or choose another server.",
+    "pt-BR": "A VPN não confirmou a conexão em 30 segundos. Os sites que usam a VPN continuam bloqueados. Tente novamente ou escolha outro servidor.",
+    en: "The VPN did not confirm the connection within 30 seconds. Sites using the VPN remain blocked. Try again or choose another server.",
   },
   protectionDetails: {
     "pt-BR": "Ver proteção e recuperação",
@@ -71,8 +115,8 @@ export const messages = {
   },
   VpnTrafficGuardProbeBypassed: {
     "pt-BR":
-      "A verificação da VPN foi excluída do túnel. Remova protonvpn.com da lista de exclusões.",
-    en: "The VPN verification is excluded from the tunnel. Remove protonvpn.com from the exclusion list.",
+      "Os dois endereços de verificação estão fora do túnel. Ajuste as exclusões para que api.protonvpn.ch ou protonvpn.com use a VPN.",
+    en: "Both verification addresses bypass the tunnel. Adjust exclusions so that api.protonvpn.ch or protonvpn.com uses the VPN.",
   },
   VpnTrafficBlocked: {
     "pt-BR":
@@ -103,8 +147,8 @@ export const messages = {
     en: "Release networking without VPN? Websites may use your real IP.",
   },
   VpnProxyControlledElsewhere: {
-    "pt-BR": "Outra extensão ou uma política do navegador controla o proxy.",
-    en: "Another extension or a browser policy controls the proxy.",
+    "pt-BR": "Outra extensão ou uma política do navegador controla o proxy. Confira as extensões de VPN e proxy ou consulte o administrador.",
+    en: "Another extension or a browser policy controls the proxy. Check your VPN and proxy extensions or contact your administrator.",
   },
   VpnProxyNotApplied: {
     "pt-BR":

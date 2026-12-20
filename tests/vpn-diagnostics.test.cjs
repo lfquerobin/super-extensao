@@ -1,7 +1,38 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const load = require('./helpers/load-ts.cjs');
-const {createConnectionDiagnostics} = load('vpn/engine/diagnostics.ts');
+const {createConnectionDiagnostics, checkTunnel, observeProbeError, blockedReason} = load('vpn/engine/diagnostics.ts');
+
+test('only errors of a live extension probe can supply a network diagnosis', async () => {
+  const origin = 'chrome-extension://test', url = 'https://probe.test/';
+  const event = {method:'HEAD', initiator:origin, url, error:'net::ERR_PROXY_CERTIFICATE_INVALID'};
+  const fail = (overrides, current = () => true) => checkTunnel(url, async () => {
+    observeProbeError({...event, ...overrides}, origin);
+    return false;
+  }, current);
+  await assert.rejects(fail({}), /VpnProbeCertificate/);
+  await assert.rejects(fail({error:'net::ERR_NETWORK_ACCESS_DENIED'}), /VpnProbeForbidden/);
+  await assert.rejects(fail({error:'net::ERR_INTERNET_DISCONNECTED'}), /VpnProbeOffline/);
+  await assert.rejects(fail({error:'net::ERR_PROXY_CONNECTION_FAILED'}), /VpnProbeProxyFailed/);
+  await assert.rejects(fail({error:'net::ERR_NAME_NOT_RESOLVED'}), /VpnProbeDnsFailed/);
+  for (const unrelated of [{method:'GET'}, {initiator:'https://site.test'}, {url:url+'other'}, {error:'private-token'}])
+    await assert.rejects(fail(unrelated), /VpnTunnelVerificationFailed/);
+  await fail({}, () => false);
+  await checkTunnel(url, async () => true, () => true);
+  assert.equal(blockedReason(Error('VpnProbeAuthRequired')), 'VpnProbeAuthRequired');
+  assert.equal(blockedReason(Error('VpnProbeAuthRequired private-token')), 'VpnTrafficBlocked');
+});
+
+test('overlapping tunnel checks discard ambiguous network hints and release their observation state', async () => {
+  const origin = 'chrome-extension://test', url = 'https://probe.test/';
+  const verify = async () => {
+    observeProbeError({url, method:'HEAD', initiator:origin, error:'net::ERR_NETWORK_ACCESS_DENIED'}, origin);
+    return false;
+  };
+  const run = () => checkTunnel(url, verify, () => true);
+  await Promise.all([assert.rejects(run(), /VpnTunnelVerificationFailed/), assert.rejects(run(), /VpnTunnelVerificationFailed/)]);
+  await assert.rejects(run(), /VpnProbeForbidden/);
+});
 
 test('connection diagnostics retain only closed reasons and never record service errors or credentials', () => {
   const warnings = [], log = createConnectionDiagnostics(entry => warnings.push(entry), () => 123);

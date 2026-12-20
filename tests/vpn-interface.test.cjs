@@ -1142,6 +1142,10 @@ test("server ordering is reused across queries and rebuilt only for a new catalo
   assert.equal(filterServers(list, "", "all", "pt-BR"), ordered);
   assert.deepEqual(Array.from(ordered, server => server.name), ["BR#2", "JP#2", "JP#10"]);
   assert.deepEqual(Array.from(filterServers(list, "Japão", "all", "pt-BR"), server => server.name), ["JP#2", "JP#10"]);
+  assert.equal(filterServers(list, "JP#", "all", "pt-BR").length, 2);
+  assert.equal(filterServers(list, "JP#10", "all", "pt-BR").length, 1);
+  assert.equal(filterServers(list, "JP", "all", "pt-BR").length, 2);
+  assert.equal(filterServers(list, "", "all", "pt-BR").length, 3);
   filterServers(list, "Tokyo", "available", "pt-BR");
   assert.equal(comparators, 2);
   assert.equal(filterServers(list, "Japan", "all", "en").length, 2);
@@ -1262,6 +1266,23 @@ test('a failed connection shows the timeout, retries on request and never releas
   assert.equal(ui.w.document.querySelector('.vpn-status-card').dataset.status,'connected');
   assert.equal(ui.w.document.querySelector('[data-action="retry-connection"]'),null);
  } finally {await ui.close();}
+});
+
+test('specific VPN diagnoses keep the network release confirmation and clear on recovery', async () => {
+ const ui = await boot(snapshot());
+ try {
+  for (const [message, hint] of [['VpnProbeForbidden', /firewall/i], ['VpnProbeCertificate', /antivírus/i], ['VpnProxyControlledElsewhere', /outra extensão/i]]) {
+   ui.broadcast('changeState', {state:'blocked', error:{message}});
+   assert.match(ui.w.document.querySelector('.vpn-error').textContent, hint);
+   assert.ok(ui.w.document.querySelector('a[href="vpn-blocked.html"], [href="vpn-blocked.html"]'));
+   await ui.click('disconnect');
+   ui.w.document.querySelector('[data-confirm=cancel]').click();
+   await tick();
+  }
+  assert.ok(!ui.calls.some(call => call[0] === 'disconnect'));
+  ui.broadcast('changeState', {state:'connected'});
+  assert.equal(ui.w.document.querySelector('.vpn-error').textContent, '');
+ } finally { await ui.close(); }
 });
 
 test('opening a failed connection restores the blocked state and requires confirmation to release',async()=>{

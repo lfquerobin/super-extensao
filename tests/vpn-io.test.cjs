@@ -54,6 +54,18 @@ function adapter(chrome) {
  const loaded=load(path.join(root,'vpn/runtime/tools/nativeStorage.ts'),{chrome});
  loaded.storageTimeouts.read=5;loaded.storageTimeouts.write=5;loaded.storageTimeouts.managed=5;return loaded.nativeStorage;
 }
+test('a temporary local read failure recovers within the original deadline',async()=>{
+ let attempts=0;
+ const storage=adapter({runtime:{},storage:{local:{async get(){
+  if (++attempts===1) throw Error('temporary');
+  return {catalog:42};
+ }}}});
+ const errors=[];
+ storage.watchFailures(e=>errors.push(e));
+ assert.equal((await storage.get('local','catalog')).catalog,42);
+ assert.equal(attempts,2);
+ assert.deepEqual(errors,[]);
+});
 test('shared native adapter consumes callback errors, reports faults, and supports Promise-only APIs',async()=>{
  const chrome={runtime:{},storage:{local:{get(key,done){chrome.runtime.lastError={message:'private'};done({});delete chrome.runtime.lastError;}}}},storage=adapter(chrome),faults=[];storage.watchFailures(e=>faults.push(e.code));
  await assert.rejects(storage.get('local','secret'),code('VpnStorageFailed'));assert.deepEqual(faults,['VpnStorageFailed']);

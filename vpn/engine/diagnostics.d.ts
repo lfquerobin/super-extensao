@@ -1,5 +1,13 @@
 export type ConnectionStage = "proxy-read" | "network-block" | "credentials" | "credentials-validation" | "proxy-apply" | "tunnel-verification" | "connected";
 export type DiagnosticOutcome = "started" | "succeeded" | "failed";
+export declare function blockedReason(error: unknown): string;
+export declare function observeProbeError(event: {
+    method: string;
+    initiator?: string;
+    url: string;
+    error: string;
+}, extensionOrigin: string): void;
+export declare function checkTunnel(target: string, verify: () => Promise<boolean>, current: () => boolean): Promise<void>;
 interface Entry {
     time: number;
     stage: ConnectionStage;

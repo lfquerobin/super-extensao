@@ -82,14 +82,18 @@ export const nativeStorage = {
 	},
 	async get<T extends object>(area: Area, key: string): Promise<T> {
 		try {
-			return await lane(area).read(
-				() =>
-					invoke<T>(area, false, (done) =>
+			const read = () => invoke<T>(area, false, (done) =>
 						api(area).get<Record<string, unknown>>(
 							key,
 							done as (items: Record<string, unknown>) => void,
 						),
-					),
+					);
+			return await lane(area).read(
+				() => read().catch(error => {
+					// One retry within the original deadline. Never replay a mutation.
+					if (area !== "local" || !isVpnIOError(error) || error.code !== "VpnStorageFailed") throw error;
+					return read();
+				}),
 				area === "managed" ? storageTimeouts.managed : storageTimeouts.read,
 			);
 		} catch (error) {

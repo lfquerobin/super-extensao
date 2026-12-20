@@ -1,5 +1,15 @@
 # Motor da VPN
 
+## Verificação e desempenho na 2.1.31
+
+No modo de inclusão, o site público `protonvpn.com` e seus subdomínios seguem a seleção do usuário. O PAC mantém as exceções técnicas `api.protonvpn.ch` e `*.protonvpn.net`. A seleção do proxy em HTTPS ocorre por host e se aplica também a uma visita manual ao endereço técnico. As regras de inclusão exatas e por sufixo são indexadas ao criar o PAC. Os padrões especiais continuam no comparador geral.
+
+O worker confirma a rota e envia um HEAD sem credenciais, cache ou redirecionamento a `https://api.protonvpn.ch/tests/ping`. Se uma regra de exclusão já retirar esse endereço do túnel, pode usar `https://protonvpn.com/` quando protegido. Se ambos estiverem excluídos, interrompe a conexão. Uma falha da requisição nunca aciona a alternativa. O teste verifica a conectividade pela rota configurada e não mede o IP de saída.
+
+As orientações combinam o resultado HTTP com erros que o Chromium informa para o HEAD iniciado pela extensão. Verificações simultâneas não atribuem um erro de rede a uma tentativa específica. O diagnóstico não identifica qual produto ou administrador causou uma restrição. Os registros locais guardam apenas o estágio, o resultado, a hora e códigos conhecidos.
+
+O cache de carga V2 guarda a tabela binária validada em base64. Lê o formato anterior até a expiração e compartilha consultas simultâneas pelo identificador da tabela. Uma falha imediata de leitura local admite uma nova tentativa dentro do prazo original. Gravações não são repetidas por esse mecanismo. O indicador agrupa eventos por aba e mantém atualizações globais para mudanças de conexão, proxy e idioma.
+
 ## Atualização na 1.9.47
 
 O fluxo de login usa o relay de conta e o estado mantido pelo worker. A renovação preserva os metadados e descarta falhas de sessões substituídas. A fila de preferências em `runtime/tools/storage.ts` serializa acessos de escrita à mesma chave no mesmo contexto. O esquema de administração aceita a política anterior e a nova chave. A VPN usa o cliente HTTP de `engine/http.ts`, consulta as versões do catálogo em `runtime/vpn/requestCatalog.ts` e rejeita arquivos de status truncados. O histórico mantém os registros anteriores e aguarda a persistência. O pacote deixou de incluir Sentry e a telemetria. Consulte o [inventário de procedência](../vpn/MODIFICATIONS.md) e as [dependências](vpn-dependencias.md).

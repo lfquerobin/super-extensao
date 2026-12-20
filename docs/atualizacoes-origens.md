@@ -1,5 +1,11 @@
 # Extensões de origem e adaptações
 
+## Revisão de 20/12/2026 na 2.1.31
+
+- [Proton VPN 1.3.17](https://github.com/ProtonVPN/proton-vpn-browser-extension/blob/f0399240263d523b9829b153332a92422b6869c8/changelog.md). O [motor da VPN](vpn-engine.md) separa a verificação do site público no modo de inclusão, classifica falhas e reduz o trabalho no cache, na pesquisa, no PAC e no indicador.
+- [Floccus 5.15.0](https://github.com/floccusaddon/floccus/releases/tag/v5.15.0). O [motor de sincronização](sync-engine.md) reforça a retomada, a proteção de arquivos criptografados, a validação XBEL e o tratamento de URLs recusadas. A aplicação remota antes da local e a recuperação de commits Git já estavam presentes. A criação de abas já especificava a janela de destino.
+- Kuuloa, Tabliss, AutoplayStopper MV3 e Don't Close Window With Last Tab mantiveram os históricos da revisão de 10/12.
+
 ## Revisão de procedência da 1.9.49
 
 A revisão amplia a comparação anterior com a análise de funções, trechos curtos, textos e recursos visuais. Os três relatórios separam o que foi examinado, as referências disponíveis e as limitações de cada comparação.
