@@ -136,7 +136,6 @@ export function BookmarkMove({ data, item, cancel, moved }: {
         readOnly={saving} aria-invalid={invalid} />
     </UiField>}
     {selected && !manual && <small>{t("Alphabetical order applies here.")}</small>}
-    {saving && <UiAsyncState kind="loading" text={t("Moving…")} />}
     {failed && <UiAsyncState kind="error" text={t("Could not move this item. Check the destination and try again.")} />}
     <UiActions className="ui-actions-end">
       <UiButton className="ui-button-secondary" disabled={saving} onClick={dismiss}>{t("Cancel")}</UiButton>

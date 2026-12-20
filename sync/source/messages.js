@@ -307,21 +307,9 @@ export const uiMessages = {
     "pt-BR": "Falha ao exportar. Confira os perfis e os limites e tente novamente.",
     en: "Export failed. Check the profiles and limits and try again.",
   },
-  BackupPlain: {
-    "pt-BR": "Download iniciado sem senhas ou usuários de acesso.",
-    en: "Download started without login names or passwords.",
-  },
-  BackupEncrypted: {
-    "pt-BR": "Download criptografado iniciado com as credenciais disponíveis do Git e senhas de criptografia do Git e Drive.",
-    en: "Encrypted download started with available Git credentials and Git and Drive encryption passwords.",
-  },
   BackupPartial: {
     "pt-BR": "Importação interrompida. Tente novamente para concluir sem duplicar. Perfis criados em ordem",
     en: "Import interrupted. Try again to finish without duplicates. Profiles created in order",
-  },
-  BackupDone: {
-    "pt-BR": "Importação concluída. Abra os perfis abaixo para escolher as pastas locais, autorizar o Drive e preencher as credenciais Git ou senhas de criptografia ausentes antes de sincronizar.",
-    en: "Import complete. Open the profiles below to choose local folders, authorize Drive and enter missing Git credentials or encryption passwords before syncing.",
   },
   BackupOther: {
     "pt-BR": "Escolher outro arquivo",
@@ -348,10 +336,6 @@ export const uiMessages = {
   UiClose: {"pt-BR": "Fechar", en: "Close"},
   UiInvalidConfig: {"pt-BR": "Corrija o campo inválido para salvar automaticamente.", en: "Correct the invalid field to save automatically."},
   UiAutoSaveFailed: {"pt-BR": "Não foi possível concluir a gravação. Tente novamente.", en: "Could not finish saving. Try again."},
-  UiSaved: {
-    "pt-BR": "Alterações salvas.",
-    en: "Changes saved.",
-  },
   "UiServicenextcloud-bookmarks": {
     "pt-BR": "Seu servidor Nextcloud com o aplicativo Bookmarks.",
     en: "Your Nextcloud server with the Bookmarks app.",

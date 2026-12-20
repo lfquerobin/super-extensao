@@ -254,7 +254,9 @@ async function refreshReport() {
   const reports = (Array.isArray(data.cleanupReports) ? data.cleanupReports : [])
     .filter(report => report?.startedAt > Date.now() - 7 * 86400000 && Array.isArray(report.items));
   const latest = data.activeCleanupReport || reports.at(-1);
-  const older = data.activeCleanupReport ? reports : reports.slice(0, -1);
+  const completed = latest?.status === "completed";
+  const older = data.activeCleanupReport || completed ? reports : reports.slice(0, -1);
+  $("latestCleanup").hidden = completed;
   $("cleanupHistory").hidden = !older.length;
   if (!older.length) $("cleanupHistory").open = false;
   $("cleanupHistoryItems").replaceChildren(...older.reverse().map(report => {
@@ -267,9 +269,15 @@ async function refreshReport() {
     entry.append(title, list);
     return entry;
   }));
-  $("reportItems").hidden = !latest?.items.length;
+  $("reportItems").hidden = completed || !latest?.items.length;
+  if (completed) {
+    $("reportTitle").textContent = "";
+    $("reportDetail").textContent = "";
+    $("reportItems").replaceChildren();
+    return;
+  }
   if (latest) {
-    const presentation = {completed: "", partial: "warning", failed: "error", blocked: "error", unknown: "warning", running: "loading"};
+    const presentation = {partial: "warning", failed: "error", blocked: "error", unknown: "warning", running: "loading"};
     SuperAsyncState.applyStatePresentation($("reportState"), presentation[latest.status]);
     $("reportTitle").textContent = cleanupStatus(latest.status);
     $("reportDetail").textContent = `${cleanupTime(latest)} · ${cleanupTrigger(latest.trigger)}`;

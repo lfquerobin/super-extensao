@@ -202,17 +202,23 @@ test('sync progress uses actual milestones including zero and keeps retry scoped
   try {
     const card=ui.component("AccountCard"), doc=ui.w.document;
     assert.equal(card.status,"ready");
-    for(const [value,label] of [[0,"Comparando"],[0.6,"Aplicando"],[1,"Finalizando"]]) {
+    for(const value of [0,0.6,1]) {
       card.data.syncing=value;
       await tick();
       const progress=doc.querySelector(".sync-profile progress");
       assert.equal(progress.value,value*100);
-      assert.ok(progress.getAttribute("aria-label").includes(label));
+      assert.equal(progress.getAttribute("aria-label"),"Sincronizando");
+      assert.doesNotMatch(doc.querySelector(".sync-profile").textContent,/Aplicando|Finalizando/);
       assert.equal(card.available,false);
     }
     card.data.syncing=true;await tick();
     assert.equal(doc.querySelector(".sync-profile progress").hasAttribute("value"),false);
     card.data.syncing=false;
+    card.data.lastSync=Date.now();
+    await tick();
+    assert.equal(card.status,"ok");
+    assert.equal(doc.querySelector(".sync-profile .sync-status, .sync-profile .ui-async-state"), null);
+    assert.match(doc.querySelector(".sync-profile").textContent,/Última sincronização/);
     card.data.error="Failed to read file";await tick();
     const retry=doc.querySelector('.sync-profile [data-action="retry"]');
     assert.match(retry.textContent,/Tentar novamente/);

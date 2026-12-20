@@ -365,7 +365,7 @@ test('aviso de exclusões fica na aba de origem quando a gravação termina apó
   } finally { release(); f.close(); }
 });
 
-test('a aba Geral mostra a limpeza mais recente e recolhe os relatórios anteriores ao voltar', async () => {
+test('a aba Geral mantém limpezas concluídas apenas no histórico recolhido', async () => {
   const startedAt = Date.now() - 3000;
   const f = await fixture({cleanupReports: [
     {id: 'old', startedAt, status: 'completed', trigger: 'exit', items: [{type: 'cache', status: 'completed'}]},
@@ -373,7 +373,10 @@ test('a aba Geral mostra a limpeza mais recente e recolhe os relatórios anterio
   ]});
   try {
     const history = f.d.getElementById('cleanupHistory');
-    assert.match(f.d.getElementById('reportItems').textContent, /histórico/i);
+    assert.equal(f.d.getElementById('latestCleanup').hidden, true);
+    assert.equal(f.d.getElementById('reportTitle').textContent, '');
+    assert.equal(history.querySelectorAll('details').length, 2);
+    assert.match(history.querySelector('li').textContent, /histórico/i);
     assert.equal(history.hidden, false);
     assert.equal(history.open, false);
     assert.match(history.textContent, /cache/i);

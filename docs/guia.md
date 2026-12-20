@@ -156,7 +156,7 @@ O widget de IP consulta `ipwho.is` quando adicionado ao painel. O valor pode fic
 
 ### Limpeza, Autoplay e Abas
 
-Desde a **1.7.57**, a limpeza registra o resultado por tipo de dado e mantém até 20 relatórios locais por sete dias. Uma execução interrompida preserva os tipos confirmados e marca a chamada sem resposta como não confirmada. O comprovante da sessão automática é salvo junto do resultado e fica separado do histórico exibido. A aba **Geral** mostra a última limpeza por tipo de dado. Abra **Limpezas anteriores** para consultar os demais relatórios.
+Desde a **1.7.57**, a limpeza registra o resultado por tipo de dado e mantém até 20 relatórios locais por sete dias. Uma execução interrompida preserva os tipos confirmados e marca a chamada sem resposta como não confirmada. O comprovante da sessão automática é salvo junto do resultado e fica separado do histórico exibido. Em **Geral**, abra **Histórico de limpeza** para consultar os resultados por tipo de dado. Falhas recentes aparecem diretamente no painel.
 
 **Limpar agora** mostra o escopo antes da execução. Se o plano mudar, abra a prévia novamente.
 

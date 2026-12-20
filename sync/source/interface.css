@@ -159,8 +159,9 @@ body {
   font-size: var(--font-description);
   color: var(--muted);
 }
-[data-state="ok"] .sync-status {
-  color: var(--success);
+.sync-profile > progress {
+  width: 100%;
+  margin-bottom: var(--space-3);
 }
 [data-state="error"] .sync-status {
   color: var(--danger);

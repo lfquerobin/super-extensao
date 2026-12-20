@@ -17,55 +17,6 @@
   "localStorage": {
     "message": "Local storage"
   },
-  "desktopNotifTitle": {
-    "message": "Super Extensão · Cleanup complete"
-  },
-  "desktopNotifBody": {
-    "message": "Manual cleanup finished at $TIME$.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifExitTitle": {
-    "message": "Cleanup on exit"
-  },
-  "desktopNotifExitBody": {
-    "message": "Cleanup finished at $TIME$ after the last window closed.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifDeferredTitle": {
-    "message": "Last session’s cleanup"
-  },
-  "desktopNotifDeferredBody": {
-    "message": "Cleanup finished at $TIME$. This notice was delayed.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifRecoveryBody": {
-    "message": "Super Extensão finished the pending cleanup at $TIME$ when the browser opened.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifContext": {
-    "message": "Removed · $TYPES$",
-    "placeholders": {
-      "TYPES": {
-        "content": "$1"
-      }
-    }
-  },
   "desktopNotifSettings": {
     "message": "View settings"
   },
@@ -101,9 +52,6 @@
    },
    "uiBookmarks33b33": {
       "message": "Bookmarks"
-   },
-   "uiSavedautomatically299aa": {
-      "message": "Saved automatically"
    },
    "uiSafe39c09": {
       "message": "Safe"
@@ -429,12 +377,6 @@
    "uiStrongmodeclearsallselectable60bf4": {
       "message": "Strong mode clears all selectable data types, including cookies and local storage. Each data type’s exceptions will be respected. Apply?"
    },
-   "uiCleanupmodesaved0c164": {
-      "message": "Cleanup mode saved."
-   },
-   "uiDomainaddedtocookieexceptionsd13f7": {
-      "message": "Domain added to cookie exceptions."
-   },
    "uiThisdomainisalreadyin3da47": {
       "message": "This domain is already in the list."
    },
@@ -453,9 +395,6 @@
    "uiCleanupdidnotrun507eb": {
       "message": "Cleanup did not run."
    },
-   "uiCleanupcompleted6d5be": {
-      "message": "Cleanup completed."
-   },
    "uiControldisabled76ef0": {
       "message": "Control disabled."
    },
@@ -471,15 +410,6 @@
    "uiOpenanHTTPHTTPSwebsiteceed2": {
       "message": "Open an HTTP/HTTPS website to adjust its rule"
    },
-   "uiWebsiterulesavedb844f": {
-      "message": "Website rule saved."
-   },
-   "uiAutoplayrulesaved95537": {
-      "message": "Autoplay rule saved."
-   },
-   "uiAutoplayrulesexportedc02a3": {
-      "message": "Autoplay rules exported."
-   },
    "uiTherulesfilemustbe45d35": {
       "message": "The rules file must be 1 MB or smaller."
    },
@@ -488,9 +418,6 @@
    },
    "uiNovalidrulesfoundin56d52": {
       "message": "No valid rules found in the file."
-   },
-   "uiTabpreferencessavedaa126": {
-      "message": "Tab preferences saved."
    },
    "uiUnabletoloadthispanel13eb1": {
       "message": "Unable to load this panel. Close the popup and try again."
@@ -555,12 +482,6 @@
    "uiAlreadyListed": {
       "message": " (already listed)"
    },
-   "uiImportedOne": {
-      "message": "{count} domain imported into the selected list."
-   },
-   "uiImportedMany": {
-      "message": "{count} domains imported into the selected list."
-   },
    "uiPausedUntil": {
       "message": "Paused until {time}"
    },
@@ -575,9 +496,6 @@
    },
    "uiAutoplayMatched": {
       "message": "{action} autoplay · rule for {domain}."
-   },
-   "uiRulesImported": {
-      "message": "{count} rules imported. Existing rules were merged."
    },
    "uiKeepCacheBySite": {
       "message": "Cache by website"
@@ -600,9 +518,6 @@
    "uiCleanupImportTarget": {
       "message": "Destination list"
    },
-   "uiCleanupDomainAdded": {
-      "message": "Domain added to the list."
-   },
    "uiLocalStorageShort": {
       "message": "Local stor."
    },
@@ -613,7 +528,7 @@
     "message": "Enable only what you use. Disabled modules retain their data."
   },
   "uiModulesRestart": {
-    "message": "Changes save automatically and reload the extension. Reload open pages to update their integrations."
+    "message": "Changing a module reloads the extension. Reload open pages to update their integrations."
   },
   "uiModulesCleanup": {
     "message": "Cleanup"
@@ -654,15 +569,6 @@
   "uiModulesPackage": {
     "message": "Disabling does not remove bundled files or fixed permissions. The new-tab replacement remains, with its dashboard off."
   },
-  "uiModulesAutoSaved": {
-    "message": "Saved automatically"
-  },
-  "uiModulesChanging": {
-    "message": "Applying change…"
-  },
-  "uiModulesApplied": {
-    "message": "Saved. Reloading the extension…"
-  },
   "uiModulesReadFailed": {
     "message": "Could not read module settings. Try again."
   },
@@ -675,7 +581,6 @@
   "uiModulesSyncBusy": {
     "message": "Wait for synchronization to finish or cancel it before changing modules."
   },
-  "uiPopupSaving": {"message": "Saving…"},
   "uiPopupHeightReadFailed": {"message": "Could not load the popup height."},
   "uiPopupSaveFailed": {"message": "Could not save."},
   "uiModulesRetry": {
@@ -699,9 +604,6 @@
   "uiCleanupIncludeEmpty": {
     "message": "Empty inclusion list: no data of this type will be deleted. Add sites or import bookmarks."
   },
-  "uiCleanupModeSaved": {
-    "message": "List mode saved automatically."
-  },
   "uiCleanupNoTargets": {
     "message": "No sites to clear: inclusion lists for the selected data types are empty."
   },
@@ -710,8 +612,6 @@
   },
   "uiCleanupNotifications": {"message": "Notify me if automatic cleanup fails"},
   "uiCleanupAutoFailed": {"message": "Automatic cleanup could not finish. Check the cleanup report."},
-  "uiCleanupNotificationsSaving": {"message": "Saving notification preference…"},
-  "uiCleanupNotificationsSaved": {"message": "Notification preference saved."},
   "uiCleanupNotificationsFailed": {"message": "Could not save the notification preference."},
   "uiCleanupNotificationsRetry": {"message": "Retry saving"},
   "uiCleanupGlobalNotice": {
@@ -720,26 +620,17 @@
   "uiCleanupRetry": {
     "message": "Try again"
   },
-  "uiCleanupDomainRemoved": {
-    "message": "Domain removed from the list."
-  },
-  "uiCleanupListReady": {
-    "message": "List loaded."
-  },
   "uiCleanupClearList": {
     "message": "Clear exclusion list"
   },
   "uiCleanupClearListConfirm": {
     "message": "Clear the entire exclusion list for {type}? These sites will no longer be kept during future cleanups. This does not delete website data now."
   },
-  "uiCleanupListCleared": {
-    "message": "Exclusion list cleared."
-  },
   "uiCleanupListChanged": {
     "message": "The list or mode changed during confirmation. Review the list and try again."
   },
   "uiCleanupHistory": {
-    "message": "Previous cleanups"
+    "message": "Cleanup history"
   },
   "uiCleanupCompleted": {
     "message": "Completed"

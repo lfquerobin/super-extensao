@@ -17,55 +17,6 @@
   "localStorage": {
     "message": "Armazenamento local"
   },
-  "desktopNotifTitle": {
-    "message": "Super Extensão · Limpeza concluída"
-  },
-  "desktopNotifBody": {
-    "message": "A limpeza manual terminou em $TIME$.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifExitTitle": {
-    "message": "Limpeza ao fechar o navegador"
-  },
-  "desktopNotifExitBody": {
-    "message": "A última janela foi fechada e a limpeza terminou em $TIME$.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifDeferredTitle": {
-    "message": "Limpeza da sessão anterior"
-  },
-  "desktopNotifDeferredBody": {
-    "message": "A limpeza já tinha terminado em $TIME$. Este aviso ficou pendente.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifRecoveryBody": {
-    "message": "Ao abrir o navegador, a Super Extensão concluiu a limpeza pendente em $TIME$.",
-    "placeholders": {
-      "TIME": {
-        "content": "$1"
-      }
-    }
-  },
-  "desktopNotifContext": {
-    "message": "Dados removidos · $TYPES$",
-    "placeholders": {
-      "TYPES": {
-        "content": "$1"
-      }
-    }
-  },
   "desktopNotifSettings": {
     "message": "Ver configurações"
   },
@@ -101,9 +52,6 @@
    },
    "uiBookmarks33b33": {
       "message": "Favoritos"
-   },
-   "uiSavedautomatically299aa": {
-      "message": "Salvo automaticamente"
    },
    "uiSafe39c09": {
       "message": "Seguro"
@@ -429,12 +377,6 @@
    "uiStrongmodeclearsallselectable60bf4": {
       "message": "O modo Forte apaga todos os tipos selecionáveis, inclusive cookies e armazenamento local. As exceções de cada tipo serão respeitadas. Aplicar?"
    },
-   "uiCleanupmodesaved0c164": {
-      "message": "Modo de limpeza salvo."
-   },
-   "uiDomainaddedtocookieexceptionsd13f7": {
-      "message": "Domínio adicionado às exceções de cookies."
-   },
    "uiThisdomainisalreadyin3da47": {
       "message": "Esse domínio já está na lista."
    },
@@ -453,9 +395,6 @@
    "uiCleanupdidnotrun507eb": {
       "message": "A limpeza não foi executada."
    },
-   "uiCleanupcompleted6d5be": {
-      "message": "Limpeza concluída."
-   },
    "uiControldisabled76ef0": {
       "message": "Controle desativado."
    },
@@ -471,15 +410,6 @@
    "uiOpenanHTTPHTTPSwebsiteceed2": {
       "message": "Abra um site HTTP/HTTPS para ajustar sua regra"
    },
-   "uiWebsiterulesavedb844f": {
-      "message": "Regra do site salva."
-   },
-   "uiAutoplayrulesaved95537": {
-      "message": "Regra de autoplay salva."
-   },
-   "uiAutoplayrulesexportedc02a3": {
-      "message": "Regras de autoplay exportadas."
-   },
    "uiTherulesfilemustbe45d35": {
       "message": "O arquivo de regras deve ter até 1 MB."
    },
@@ -488,9 +418,6 @@
    },
    "uiNovalidrulesfoundin56d52": {
       "message": "Nenhuma regra válida encontrada no arquivo."
-   },
-   "uiTabpreferencessavedaa126": {
-      "message": "Preferências de abas salvas."
    },
    "uiUnabletoloadthispanel13eb1": {
       "message": "Não foi possível carregar este painel. Feche o popup e tente novamente."
@@ -555,12 +482,6 @@
    "uiAlreadyListed": {
       "message": " (já na lista)"
    },
-   "uiImportedOne": {
-      "message": "{count} domínio importado para a lista selecionada."
-   },
-   "uiImportedMany": {
-      "message": "{count} domínios importados para a lista selecionada."
-   },
    "uiPausedUntil": {
       "message": "Pausada até {time}"
    },
@@ -575,9 +496,6 @@
    },
    "uiAutoplayMatched": {
       "message": "{action} autoplay · regra de {domain}."
-   },
-   "uiRulesImported": {
-      "message": "{count} regras importadas. Regras existentes foram mescladas."
    },
    "uiKeepCacheBySite": {
       "message": "Cache por site"
@@ -600,9 +518,6 @@
    "uiCleanupImportTarget": {
       "message": "Lista de destino"
    },
-   "uiCleanupDomainAdded": {
-      "message": "Domínio adicionado à lista."
-   },
    "uiLocalStorageShort": {
       "message": "Arm. Local"
    },
@@ -613,7 +528,7 @@
     "message": "Ative somente o que você usa. Os dados dos módulos desligados são preservados."
   },
   "uiModulesRestart": {
-    "message": "A alteração é salva automaticamente e recarrega a extensão. Recarregue as páginas abertas para atualizar suas integrações."
+    "message": "Alterar um módulo recarrega a extensão. Recarregue as páginas abertas para atualizar suas integrações."
   },
   "uiModulesCleanup": {
     "message": "Limpeza"
@@ -654,15 +569,6 @@
   "uiModulesPackage": {
     "message": "Desativar não remove os arquivos nem as permissões fixas do pacote. A substituição da Nova guia permanece, com o painel desligado."
   },
-  "uiModulesAutoSaved": {
-    "message": "Salvo automaticamente"
-  },
-  "uiModulesChanging": {
-    "message": "Aplicando alteração…"
-  },
-  "uiModulesApplied": {
-    "message": "Salvo. Recarregando a extensão…"
-  },
   "uiModulesReadFailed": {
     "message": "Não foi possível ler os módulos. Tente novamente."
   },
@@ -675,7 +581,6 @@
   "uiModulesSyncBusy": {
     "message": "Aguarde a sincronização terminar ou cancele-a antes de alterar os módulos."
   },
-  "uiPopupSaving": {"message": "Salvando…"},
   "uiPopupHeightReadFailed": {"message": "Não foi possível ler a altura do popup."},
   "uiPopupSaveFailed": {"message": "Não foi possível salvar."},
   "uiModulesRetry": {
@@ -699,9 +604,6 @@
   "uiCleanupIncludeEmpty": {
     "message": "Lista de inclusão vazia: nenhum dado deste tipo será apagado. Adicione sites ou importe dos favoritos."
   },
-  "uiCleanupModeSaved": {
-    "message": "Modo da lista salvo automaticamente."
-  },
   "uiCleanupNoTargets": {
     "message": "Nenhum site para limpar: as listas de inclusão dos tipos selecionados estão vazias."
   },
@@ -710,8 +612,6 @@
   },
   "uiCleanupNotifications": {"message": "Avisar se a limpeza automática falhar"},
   "uiCleanupAutoFailed": {"message": "A limpeza automática não foi concluída. Confira o relatório de limpeza."},
-  "uiCleanupNotificationsSaving": {"message": "Salvando preferência de notificações…"},
-  "uiCleanupNotificationsSaved": {"message": "Preferência de notificações salva."},
   "uiCleanupNotificationsFailed": {"message": "Não foi possível salvar a preferência de notificações."},
   "uiCleanupNotificationsRetry": {"message": "Tentar salvar novamente"},
   "uiCleanupGlobalNotice": {
@@ -720,26 +620,17 @@
   "uiCleanupRetry": {
     "message": "Tentar novamente"
   },
-  "uiCleanupDomainRemoved": {
-    "message": "Domínio removido da lista."
-  },
-  "uiCleanupListReady": {
-    "message": "Lista carregada."
-  },
   "uiCleanupClearList": {
     "message": "Limpar lista de exclusão"
   },
   "uiCleanupClearListConfirm": {
     "message": "Limpar toda a lista de exclusão de {type}? Esses sites deixarão de ser preservados nas próximas limpezas. Isso não apaga os dados dos sites agora."
   },
-  "uiCleanupListCleared": {
-    "message": "Lista de exclusão limpa."
-  },
   "uiCleanupListChanged": {
     "message": "A lista ou o modo mudou durante a confirmação. Revise a lista e tente novamente."
   },
   "uiCleanupHistory": {
-    "message": "Limpezas anteriores"
+    "message": "Histórico de limpeza"
   },
   "uiCleanupCompleted": {
     "message": "Concluída"

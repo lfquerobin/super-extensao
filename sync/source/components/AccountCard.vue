@@ -2,7 +2,7 @@
   <UiCard class="sync-profile" as="article" :data-state="status" :aria-busy="status==='syncing' || busy">
     <header class="sync-profile-top">
       <span class="sync-provider">{{ provider }}</span>
-      <span class="sync-status" role="status">
+      <span v-if="status!=='ok'" class="sync-status" role="status">
         <SyncIcon aria-hidden="true" :class="{spinning:status==='syncing'}">{{indicator[0]}}</SyncIcon>
         {{t(indicator[1])}}
       </span>
@@ -13,7 +13,10 @@
       {{folder}}
     </p>
     <p class="sync-destination">{{destination}}</p>
-    <UiAsyncState :kind="level" :text="summary" :progress="progress"
+    <p v-if="status==='ok'" class="sync-destination">{{lastSync}}</p>
+    <progress v-else-if="status==='syncing'" class="ui-progress" max="100" :value="progress"
+      :aria-label="t('StatusSyncing')"></progress>
+    <UiAsyncState v-else :kind="level" :text="summary"
       :detail="status==='error' ? lastSync : ''"
       :retry="inlineAction" :disabled="busy" @retry="recover" />
     <UiNotice v-if="supported && data.localRoot!=='settings' && data.failsafe===false" kind="warning">{{t('StatusFailsafeoff')}}</UiNotice>
@@ -74,7 +77,6 @@ const indicators={
   authorize:["mdi-account-key","StatusAuthorizationneeded"],
   error:["mdi-alert-circle-outline","StatusError"],
   pending:["mdi-cloud-sync-outline","StatusNeedssync"],
-  ok:["mdi-check-circle-outline","StatusAllgood"],
   ready:["mdi-cloud-sync-outline","StatusReady"],
 };
 export default {
@@ -148,17 +150,11 @@ export default {
         largest:1,round:true,language:i18n.getLocale()==="pt-BR"?"pt":"en",
       })]):this.t("StatusNeversynced");
     },
-    level(){return ({error:"error",syncing:"loading",pending:"warning",authorize:"warning"})[this.status] || "info";},
+    level(){return ({error:"error",pending:"warning",authorize:"warning"})[this.status] || "info";},
     summary(){
       if(!this.supported) return this.t("SyncProviderDisabled");
       const p=this.data,changes=p.pendingChanges;
       switch(this.status) {
-        case "syncing":{
-          if(this.progress === null) return this.t("DescriptionSyncinprogress");
-          // The engine publishes milestones, not an estimated time remaining.
-          const stage = this.progress===100 ? "SyncFinishing" : this.progress>=60 ? "SyncApplying" : "SyncComparing";
-          return this.t(stage) + " · " + this.progress + "%";
-        }
         case "error":
           if(!this.needsLogin) return p.error;
           return this.t("UiGoogleReconnectHelp") + (String(p.error).match(/ \(HTTP \d{3}\)$/)?.[0] || "");

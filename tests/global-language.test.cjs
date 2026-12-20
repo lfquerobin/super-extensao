@@ -275,17 +275,17 @@ test("global header locale updates all local tabs, dynamic messages and both emb
     ui.close();
   }
 });
-test("shared catalogs preserve notification placeholders, and the spare tab follows the chosen language", async () => {
+test("cleanup error notifications and the spare tab follow the chosen language", async () => {
   const ui = setup(fs.readFileSync(path.join(root, "spare-tab.html"), "utf8"));
   try {
     scripts(ui.w, ["preferences.js", "spare-tab.js", "i18n.js"]);
     await tick();
     assert.match(ui.w.document.body.textContent, /Your window stays open/);
-    const message = ui.w.SuperI18n.t("desktopNotifContext", ["history, cache"]);
-    assert.equal(message, "Removed · history, cache");
+    assert.match(ui.w.SuperI18n.t("uiCleanupAutoFailed"), /Automatic cleanup could not finish/);
     await ui.w.SuperPreferences.locale.set("pt-BR");
     await tick();
     assert.match(ui.w.document.body.textContent, /Sua janela continua aberta/);
+    assert.match(ui.w.SuperI18n.t("uiCleanupAutoFailed"), /limpeza automática não foi concluída/);
     assert.deepEqual(ui.errors, []);
   } finally {
     ui.close();

@@ -358,7 +358,6 @@ function RemoveBookmark({ node, onCancel, onRemoved }: {
         {folder ? t("The folder and all its contents will be removed.") : t("This bookmark will be removed.")}
       </p>
       {failed && <span role="alert">{folder ? t("Could not remove this folder.") : t("Could not remove this bookmark.")}</span>}
-      {saving && <span role="status">{t("Removing…")}</span>}
       <UiActions className="bm-remove-actions ui-actions-end">
         <UiButton ref={cancelButton} className="ui-button-secondary" disabled={saving} onClick={cancel}>{t("Cancel")}</UiButton>
         <UiButton className="ui-button-danger" disabled={saving} onClick={() => void confirm()}>

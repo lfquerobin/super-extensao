@@ -215,7 +215,7 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
         <div><button className="gh-open" disabled={locked} title={item.repo} onClick={()=>enter(item)}>
           <Cover repo={item.repo}/><span><b>{item.name}</b><small>{item.repo}</small>
             <small className="gh-access"><Icon name={item.credential?"lock":item.restricted?"key":"globe"} size={11}/>
-              {item.credential?t("Credential saved"):item.restricted?t("Token required"):t("No token")}</small></span>
+              {item.credential?t("With credential"):item.restricted?t("Token required"):t("No token")}</small></span>
         </button>
         <UiButton disabled={locked} className="gh-star" aria-label={t("Favorites")+" · "+item.name} aria-pressed={item.favorite}
           onClick={()=>action(item,"star")}><Icon name="star" size={15}/></UiButton>

@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.29
+
+- A sincronização mantém a barra de progresso e a data da última execução sem avisos de sucesso. Os resultados da limpeza ficam no histórico. Mover e remover favoritos também acontece em silêncio.
+
 ## 2.1.28
 
 - O salvamento acontece em silêncio. A interface só mostra avisos de gravação quando há um erro ou um campo inválido.

@@ -9,7 +9,7 @@ export const messages = {
   reconnectFastest: {"pt-BR": "Reconectar ao mais rápido quando cair", en: "Reconnect to fastest after a drop"},
   reconnectFastestHelp: {"pt-BR": "Após uma queda, reconecta automaticamente ao servidor disponível mais bem classificado para seu plano. O país pode mudar. Mantém o Secure Core e as regras de sites. Com a opção desligada, tenta o servidor atual.", en: "After a drop, automatically reconnects to the best-ranked available server for your plan. The country may change. Preserves Secure Core and website rules. When off, retries the current server."},
   blockDirectOnFailure: {"pt-BR": "Bloquear também sites que não usam VPN quando ela cair", en: "Also block sites that bypass the VPN when it drops"},
-  blockDirectOnFailureHelp: {"pt-BR": "Desligado: sites fora da VPN continuam pela conexão normal durante uma falha. No modo de exclusão, são os sites da lista; no modo de inclusão, são os sites fora dela. Sites que usam VPN continuam bloqueados até a conexão ser confirmada. As alterações são salvas automaticamente.", en: "When off, sites that bypass the VPN keep using your regular connection during a failure: listed sites in exclusion mode, unlisted sites in inclusion mode. VPN sites stay blocked until the connection is verified. Changes are saved automatically."},
+  blockDirectOnFailureHelp: {"pt-BR": "Desligado: sites fora da VPN continuam pela conexão normal durante uma falha. No modo de exclusão, são os sites da lista; no modo de inclusão, são os sites fora dela. Sites que usam VPN continuam bloqueados até a conexão ser confirmada.", en: "When off, sites that bypass the VPN keep using your regular connection during a failure: listed sites in exclusion mode, unlisted sites in inclusion mode. VPN sites stay blocked until the connection is verified."},
   VpnNoRecoveryServer: {"pt-BR": "Nenhum outro servidor compatível está disponível agora. Tente reconectar ou escolha um servidor.", en: "No other compatible server is available right now. Try reconnecting or choose a server."},
   connectFastest: {"pt-BR": "Conectar ao mais rápido", en: "Connect to fastest"},
   domainsLabel: {"pt-BR": "domínios", en: "domains"},
@@ -405,18 +405,11 @@ export const messages = {
     "pt-BR": "Nenhum domínio neste modo.",
     en: "No domains in this mode.",
   },
-  autoSaved: {"pt-BR": "Salvo automaticamente", en: "Saved automatically"},
-  saving: {"pt-BR": "Salvando…", en: "Saving…"},
-  preferenceSaved: {"pt-BR": "Preferência salva.", en: "Preference saved."},
   preferenceFailed: {"pt-BR": "Não foi possível aplicar esta preferência.", en: "Could not apply this preference."},
   saveFailed: {"pt-BR": "Não foi possível aplicar as regras. Tente novamente.", en: "Could not apply the rules. Try again."},
   save: {
     "pt-BR": "Salvar regras",
     en: "Save rules",
-  },
-  saved: {
-    "pt-BR": "Regras salvas.",
-    en: "Rules saved.",
   },
   unsaved: {
     "pt-BR": "Alterações ainda não salvas.",
