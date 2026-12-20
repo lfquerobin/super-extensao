@@ -126,7 +126,8 @@ export default function GitHubLibrary({ active, children }: {
     browser.storage.onChanged.addListener(update);
     return () => browser.storage.onChanged.removeListener(update);
   }, []);
-  const [request, connect] = useState<Connection>();
+  const [request, connect] = useState<Connection & { refresh?: boolean }>();
+  const [updated, setUpdated] = useState(false);
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState<Problem>();
   const [recovery, recover] = useState<Target>();
@@ -149,6 +150,7 @@ export default function GitHubLibrary({ active, children }: {
     setError(undefined);
   }
   function close() {
+    setUpdated(false);
     recover(undefined);
     setOpen(false);
     select("");
@@ -195,8 +197,11 @@ export default function GitHubLibrary({ active, children }: {
       recover(undefined);
     }, () => revision);
     setError(undefined);
-    search("");
-    toggle(false);
+    setUpdated(false);
+    if (!request.refresh) {
+      search("");
+      toggle(false);
+    }
     github(repo, token, "", signal).then(async ({ response, offline }) => {
       const data = await response.json();
       if (!validTree(data)) throw Error("Invalid GitHub tree");
@@ -204,6 +209,10 @@ export default function GitHubLibrary({ active, children }: {
       if (signal.aborted) return;
       if (!tree.some((item: Entry) => item.type === "blob" && markdown.test(item.path))) {
         setError({message:t("No matching Markdown files.")});
+        return;
+      }
+      if (request.refresh && offline) {
+        setError({message:t("Offline. Could not refresh the repository.")});
         return;
       }
       if (recovery && !request.temporary) {
@@ -216,6 +225,11 @@ export default function GitHubLibrary({ active, children }: {
         if (signal.aborted) return;
       }
       setBook({ ...request, revision, entries: tree, offline, truncated });
+      if (request.refresh) {
+        setUpdated(true);
+        connect(undefined);
+        return;
+      }
       star(read(repo + ":stars", []));
       if (!token && request.temporary) {
         const updated = [repo, ...recent.filter(item => item !== repo)].slice(0, 8);
@@ -275,8 +289,15 @@ export default function GitHubLibrary({ active, children }: {
       {error && request ? recovery ? <p role="alert">{error.message}</p>
         : <AccessError error={error} update={() => editCredential(request)} retry={() => connect({...request})} />
         : request && <p role="status">{t("Loading…")}</p>}
-      {book && !request && !recovery && <>
-        <strong>{book.repo} · {list.length} Markdown {book.offline && " · Offline"}</strong>
+      {book && (!request || request.refresh) && !recovery && <>
+        <div className="gh-repo-summary">
+          <strong>{book.repo} · {list.length} Markdown{book.offline && " · Offline"}</strong>
+          <UiButton disabled={!!request && !error} aria-label={t("Refresh repository")}
+            onClick={() => connect({repo:book.repo, token:book.token, temporary:book.temporary, revision:book.revision, refresh:true})}>
+            {t("Refresh")}
+          </UiButton>
+        </div>
+        {updated && !book.truncated && <small role="status">{t("Repository up to date.")}</small>}
         {book.truncated && <p role="alert">{t("GitHub returned a partial file list.")}</p>}
         {last && list.some(item => item.path === last) &&
           <UiButton onClick={() => { close(); select(last); }}>{t("Resume reading")} · {last}</UiButton>}

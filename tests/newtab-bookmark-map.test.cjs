@@ -207,6 +207,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   const cached = new Map();
   let offline = false;
   let pendingTree, githubFailure;
+  const repoFiles = ["10.md", "2.md", "a.txt"];
   function load(name) {
     const file = path.join(source, name);
     if (modules.has(file)) return modules.get(file);
@@ -226,7 +227,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
         if (offline) throw Error("offline");
         if (githubFailure) return new Response("sensitive response", githubFailure);
         if (pendingTree && url.includes("/trees/")) await pendingTree;
-        return url.includes("/trees/") ? Response.json({ tree: ["10.md", "2.md", "a.txt"].map((path, i) =>
+        return url.includes("/trees/") ? Response.json({ tree: repoFiles.map((path, i) =>
           ({ path: "Arc/" + path, type: "blob", sha: String(i).repeat(40) })) }) :
           new Response("# Chapter\n\nHello[^1]\n\n[^1]: Note\n\n<script>alert(1)</script>");
       },
@@ -360,6 +361,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(doc.querySelectorAll(".bm-search [role=option]").length, 1);
     await act(async () => key("Escape"));
     await openLibrary();
+    const refreshRepo = () => query('.gh-repo-summary button[aria-label="Refresh repository"]');
+    const chapterSearch = () => query('[aria-label="Search chapters"]');
+    await act(async () => {
+      chapterSearch().value = "11.md";
+      Simulate.change(chapterSearch());
+    });
+    repoFiles.push("11.md");
+    await act(async () => refreshRepo().click());
+    assert.match(requests.at(-1).url, /trees\/HEAD/);
+    assert.equal(requests.at(-1).options.headers.Authorization,"Bearer test-secret");
+    assert.equal(chapterSearch().value,"11.md");
+    assert.equal(query(".gh-shelf nav").textContent.includes("11.md"),true);
+    assert.match(query(".gh-repo-summary").textContent,/3 Markdown/);
+    assert.match(query(".gh-shelf [role=status]").textContent,/up to date/);
+    repoFiles.pop();
     await act(async () => query(".gh-shelf > button").click());
     assert.equal(query(".gh-reader strong").lastChild.textContent, "10.md");
     await backToMap();
@@ -370,6 +386,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     offline = true;
     await openRepo("user/public", "");
     assert.match(query(".gh-reader footer").textContent, /Offline/);
+    await backToMap();
+    await openLibrary();
+    await act(async () => refreshRepo().click());
+    assert.match(query(".gh-error").textContent,/Offline/);
+    assert.match(query(".gh-repo-summary").textContent,/2 Markdown/);
     await backToMap();
     await act(async () => query(".bm-library-trigger button").click());
     assert.ok(query('.bm-library-trigger [data-icon="github"]'));

@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.34
+
+- Na biblioteca do GitHub, use Atualizar ao lado da contagem de arquivos Markdown para consultar o repositório aberto sem perder a busca ou o filtro de favoritos.
+
 ## 2.1.33
 
 - Ajustamos o painel lateral, as opções e os avisos de proteção para telas estreitas.

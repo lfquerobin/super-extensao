@@ -636,6 +636,8 @@ template {
   backdrop-filter: blur(26px); box-shadow: -12px 0 52px #0002;
 }
 .gh-shelf > header:first-child { font-size: 18px; letter-spacing: -.4px; margin-bottom: 5px; }
+.gh-repo-summary { display: flex; align-items: center; gap: var(--space-2); }
+.gh-repo-summary strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .gh-picker { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
 .gh-tools, .gh-tools > div, .gh-row > div, .gh-open, .gh-buttons, .gh-picker .gh-notice, .gh-access {
   display: flex; gap: 8px; align-items: center; min-width: 0;
