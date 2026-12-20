@@ -83,10 +83,8 @@ function read<T>(key: string, fallback: T): T {
 function useLibraryStorage() {
   const pending = useRef(new Map<string, string>());
   const [status, setStatus] = useState("");
-  const timer = useRef<number>();
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   const writing = useRef(false);
-  async function flush(quiet = false) {
+  async function flush() {
     if (writing.current) return;
     writing.current = true;
     try {
@@ -96,20 +94,17 @@ function useLibraryStorage() {
         await browser.storage.local.set({ [prefix + key]: JSON.parse(value) });
         if (pending.current.get(key) === value) pending.current.delete(key);
       }
-      if (quiet) { setStatus(last => last === "failed" ? "" : last); return; }
-      window.clearTimeout(timer.current);
-      setStatus("ok");
-      timer.current = window.setTimeout(() => setStatus(""), 1400);
-    } catch { window.clearTimeout(timer.current); setStatus("failed"); }
+      setStatus("");
+    } catch { setStatus("failed"); }
     finally { writing.current = false; }
   }
-  function save(key: string, value: unknown, quiet = false) {
+  function save(key: string, value: unknown) {
     pending.current.set(key, JSON.stringify(value));
-    flush(quiet);
+    flush();
   }
   return { save, notice: status === "failed" ?
     <UiButton role="alert" onClick={() => flush()}>{t("Save failed. Retry")}</UiButton> :
-    <small role="status">{status && t("Saved locally")}</small> };
+    null };
 }
 
 type RepositoryView = { libraryButton: React.ReactNode; tree: ReturnType<typeof repositoryTree>; select(path: string): void; exit(): void };
@@ -272,7 +267,7 @@ export default function GitHubLibrary({ active, children }: {
           if (book?.repo === repo) { setBook(undefined); star([]); }
           if (recent.includes(repo)) {
             const next = recent.filter(item => item !== repo);
-            setRecent(next); save("recent",next,true);
+            setRecent(next); save("recent",next);
           }
           connect(undefined); setError(undefined);
         }}/>}
@@ -496,7 +491,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
         else void loadImage(img);
       });
       position.current = read<ReadingPosition | undefined>(key, undefined);
-      save(repo + ":last", path, true);
+      save(repo + ":last", path);
       change(offline || book.offline ? "offline" : "ready");
     }).catch(reason => { if (!signal.aborted) { change("failed"); fail(problem(reason)); } });
     return () => { controller.abort(); observer?.disconnect(); urls.forEach(url => URL.revokeObjectURL(url)); };
@@ -553,7 +548,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
       window.clearTimeout(pending);
       pending = undefined;
       capture();
-      if (position.current) save(key, position.current, true);
+      if (position.current) save(key, position.current);
     }
     function schedule() {
       // Chromium can scroll a focused reader before ResizeObserver runs.
@@ -614,7 +609,7 @@ function Reader({ book, list, index, select, close, favorite, onStar, storage, u
         <article style={{ fontSize: settings.size, lineHeight: settings.spacing,
           maxWidth: settings.proportional ? "60ch" : settings.width }} />
       </div>
-      <div className="gh-notice">{notice}</div>
+      {notice && <div className="gh-notice">{notice}</div>}
     </div>
     <footer>
       {ready && <ReadingInfo repo={repo} path={path} area={area} compact={settings.compact}

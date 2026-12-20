@@ -33,7 +33,7 @@ export function ProviderAccess({ provider }: { provider: Provider }) {
     setSaving(true); setFailed(false); setStatus(t("Saving…"));
     try {
       await saveProviderKey(provider, value);
-      if (generation.current === current && revision.current === change) {setSaving(false); setStatus(t("Saved. The background will retry automatically."));}
+      if (generation.current === current && revision.current === change) {setSaving(false); setStatus("");}
     } catch (error) {
       if (generation.current === current && revision.current === change) {setSaving(false); setFailed(true); setStatus(errorMessage(error));}
     }
@@ -48,7 +48,7 @@ export function ProviderAccess({ provider }: { provider: Provider }) {
     <UiActions>
       <a href={provider === "unsplash" ? "https://unsplash.com/documentation" : "https://developers.giphy.com/docs/api/"} target="_blank" rel="noopener noreferrer">{t("How to get an API key")}</a>
     </UiActions>
-    <UiAsyncState kind={saving ? "loading" : status ? failed ? "error" : "success" : ""} text={status}
+    <UiAsyncState kind={saving ? "loading" : failed ? "error" : ""} text={status}
       retry={failed ? t("Try again") : undefined} onRetry={() => loadFailed ? setReload(value => value + 1) : void save(key)} />
   </UiStack>;
 }

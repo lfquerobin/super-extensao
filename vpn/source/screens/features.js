@@ -4,9 +4,9 @@ import {domainEditorMarkup} from "../../../ui/domain-editor.js";
 import {bookmarkImporterMarkup} from "../../../ui/bookmark-importer.js";
 import {asyncStateMarkup, savePresentation} from "../../../ui/async-state.js";
 export function createFeaturesView({model, t, invalidSplit}) {
-  function feedback(state, action, idle = "", feature = "") {
+  function feedback(state, action, feature = "") {
     const {text, role, retry} = savePresentation(state, {
-      saving: t("saving"), saved: t(feature ? "preferenceSaved" : "saved"), idle,
+      saving: t("saving"), saved: "", idle: "",
     });
     if (!text) return "";
     const attributes = feature ? `data-retry-feature="${feature}" aria-label="${e(t("retry") + " · " + t(feature))}"` : "";
@@ -45,7 +45,7 @@ export function createFeaturesView({model, t, invalidSplit}) {
         const status = !pending && state ? feedback({
           saving: state.saving, dirty, saved: state.value === config.enabled,
           error: state.error ? t("preferenceFailed") : "",
-        }, key === "reconnectFastest" ? "retry-reconnect" : "retry-feature", "", key) : "";
+        }, key === "reconnectFastest" ? "retry-reconnect" : "retry-feature", key) : "";
         const help = pending ? t("featuresLoading") : mandatory || config.controllable ? t(key + "Help")
           : key === "secureCore" && model.snapshot.account?.tier === 0 ? t("paid") : t("managed");
         return `<ui-toggle class="vpn-toggle">
@@ -58,7 +58,7 @@ export function createFeaturesView({model, t, invalidSplit}) {
       saving: model.splitSaving, saved: model.saved, dirty: model.dirty,
       invalid: invalidSplit() ? t("includeEmpty") : "",
       error: model.splitError ? t("saveFailed") : "",
-    }, "retry-rules", t("autoSaved"));
+    }, "retry-rules");
     const config = model.draft;
     const rules = domainRules(config, config.mode);
     const disabled = pending || model.busy || !model.snapshot.splitControllable;

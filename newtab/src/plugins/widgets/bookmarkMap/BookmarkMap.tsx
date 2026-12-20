@@ -1693,9 +1693,6 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       {draggedId && <UiNotice as="div" className="bm-notice bm-drop-hint" role="status">
         {dropHint(data, dropTarget)}
       </UiNotice>}
-      {moved && !moved.locate && !notice && !organizing && !organizeFailure && !loadFailed && !pendingStyle
-        && data.nodes.has(moved.parentId) && <UiAsyncState className="bm-notice bm-move-confirmed" kind="success"
-          text={t("Moved to {folder}.").replace("{folder}", () => moved.parentId === top ? originLabel : bookmarkTitle(data.nodes.get(moved.parentId)!))} />}
       {organizing && <UiAsyncState className="bm-notice" kind="loading" text={t("Saving bookmark order…")} />}
       {organizeFailure && <UiAsyncState className="bm-notice" kind="error"
         text={t("Could not save the bookmark order.")} retry={t("Try again")} onRetry={organizeFailure} />}

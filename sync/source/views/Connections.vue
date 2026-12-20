@@ -35,7 +35,7 @@
     <UiAsyncState v-if="loadError || loading" :kind="loadError ? 'error' : 'loading'" :text="error || t('UiWorking')"
       :retry="loadError ? t('UiRetry') : ''" @retry="load" />
     <UiSaveState v-else :saving="saving" :saved="saved" :error="error"
-      :labels="{ saving: t('UiWorking'), saved: t('UiSaved'), retry: t('UiRetry') }" @retry="retry" />
+      :labels="{ saving: t('UiWorking'), retry: t('UiRetry') }" @retry="retry" />
   </UiForm>
 </section>
 </template>

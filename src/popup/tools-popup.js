@@ -194,7 +194,7 @@
       const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));
       const a=document.createElement("a");a.href=url;a.download="super-extensao-autoplay.json";a.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
-      notify(SuperI18n.text("Regras de autoplay exportadas."), "success", "autoplay");
+      clearNotice("autoplay");
     });
     $("chooseAutoplayImport").addEventListener("click",() => $("autoplayImportFile").click());
     $("autoplayImportFile").addEventListener("change",handle(async () => {

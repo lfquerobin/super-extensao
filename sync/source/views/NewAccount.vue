@@ -54,7 +54,7 @@
         <OptionSyncOnStartup :value="syncOnStartupEnabled" @input="syncOnStartupEnabled=$event"/>
         <OptionSyncIntervalEnabled :value="syncIntervalEnabled" @input="syncIntervalEnabled=$event"/>
         <OptionSyncInterval v-if="syncIntervalEnabled" :value="syncInterval" @input="syncInterval=$event"/>
-        <OptionNotifyOnly v-model:notify-only="notifyOnly" v-model:notifications-enabled="notificationsEnabled"/>
+        <OptionNotifyOnly v-model:notify-only="notifyOnly"/>
         <OptionSyncStrategy :value="strategy" @input="strategy=$event"/>
         <OptionNestedSync v-if="!settings" :value="nestedSync" @input="nestedSync=$event"/>
       </section>

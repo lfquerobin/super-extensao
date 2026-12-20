@@ -52,8 +52,12 @@ function renderNotice() {
     kind: notice.kind, text: message, ...(notice.kind === "loading" ? {progress:null} : {})
   } : {});
 }
-function notify(message, kind = "success", tab) { lastNotice = {literal:message, kind, tab}; renderNotice(); }
-function notifyMessage(key, values, kind = "success", tab) { lastNotice = {key, values, kind, tab}; renderNotice(); }
+function clearNotice(tab) {
+  if (!tab || lastNotice?.tab === tab) lastNotice = undefined;
+  renderNotice();
+}
+function notify(message, kind, tab) { lastNotice = {literal:message, kind, tab}; renderNotice(); }
+function notifyMessage(key, values, kind, tab) { lastNotice = {key, values, kind, tab}; renderNotice(); }
 function handle(action, tab) {
   return async (...args) => {
     try { return await action(...args); }
@@ -69,32 +73,19 @@ function serializeMutation(action) {
 }
 // Coalesce by field (or domain), never by replacing a whole settings object.
 // A successful batch acknowledges only the exact entries it captured.
-let latestPreference, dismissPreferenceSuccess;
 function draftSaver(section, write, label) {
   const draft = new Map();
-  const preference = section === "theme" || section === "language";
-  let revision = 0, state, dismiss;
-  function clearSuccess() {
-    if (!state || state.saving || state.error) return;
-    clearTimeout(dismiss);
-    state = undefined;
-    $(section + "Save").replaceChildren();
-    if (dismissPreferenceSuccess === clearSuccess) dismissPreferenceSuccess = undefined;
-  }
-  function beginEdit() {
-    if (!preference) return;
-    dismissPreferenceSuccess?.();
-    latestPreference = section;
-  }
+  let revision = 0, state;
   function render() {
     if (!state) return;
     const {saving, error} = state;
-    const kind = saving ? "loading" : error ? "error" : "success";
-    const key = saving ? "uiPopupSaving" : error ? "uiPopupSaveFailed" : "uiSavedautomatically299aa";
+    if (!saving && !error) return $(section + "Save").replaceChildren();
+    const kind = saving ? "loading" : "error";
+    const key = saving ? "uiPopupSaving" : "uiPopupSaveFailed";
     const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t(key);
     SuperAsyncState.renderAsyncState($(section + "Save"), {
       kind, text, retry: kind === "error" ? SuperI18n.t("uiModulesRetry") : ""
-    }, () => { beginEdit(); queue.retry(); });
+    }, queue.retry);
   }
   const queue = SuperAutoSave.createAutoSave({
     async write() {
@@ -105,19 +96,12 @@ function draftSaver(section, write, label) {
     },
     onState(next) {
       state = next;
-      clearTimeout(dismiss);
-      if (!state.saving && !state.error) {
-        if (preference && section !== latestPreference) return clearSuccess();
-        if (preference) dismissPreferenceSuccess = clearSuccess;
-        dismiss = setTimeout(clearSuccess, 3000);
-      }
       render();
     }
   });
   SuperI18n.watch(render);
   return {
     set(patch) {
-      beginEdit();
       for (const [key, value] of Object.entries(patch)) draft.set(key, {value});
       return queue.set(++revision);
     },
@@ -229,7 +213,6 @@ function activateTab(tab, persist = true) {
   }
   renderNotice();
   if (changed) {
-    dismissPreferenceSuccess?.();
     document.querySelector("body > main").scrollTop = 0;
   }
   if (persist) void saveView.set({tab, lastCleanupTab});
@@ -287,7 +270,7 @@ async function refreshReport() {
   }));
   $("reportItems").hidden = !latest?.items.length;
   if (latest) {
-    const presentation = {completed: "success", partial: "warning", failed: "error", blocked: "error", unknown: "warning", running: "loading"};
+    const presentation = {completed: "", partial: "warning", failed: "error", blocked: "error", unknown: "warning", running: "loading"};
     SuperAsyncState.applyStatePresentation($("reportState"), presentation[latest.status]);
     $("reportTitle").textContent = cleanupStatus(latest.status);
     $("reportDetail").textContent = `${cleanupTime(latest)} · ${cleanupTrigger(latest.trigger)}`;
@@ -299,7 +282,7 @@ async function refreshReport() {
     $("reportTitle").textContent = SuperI18n.text("A última tentativa não foi concluída");
     $("reportDetail").textContent = SuperI18n.text("Confira as configurações. Uma limpeza automática pendente será tentada na próxima abertura.");
   } else if (data.lastClearTime) {
-    SuperAsyncState.applyStatePresentation($("reportState"), "success");
+    SuperAsyncState.applyStatePresentation($("reportState"), "");
     const reason = {manual:SuperI18n.text("Manual"), exit:SuperI18n.text("Ao fechar"), startup:SuperI18n.text("Recuperação na abertura")}[data.lastClearReason] || SuperI18n.text("Automática");
     $("reportTitle").textContent = new Date(data.lastClearTime).toLocaleString(SuperI18n.locale);
     const labels = data.lastClearTypeKeys?.map(key => SuperI18n.text(LABELS[key])).filter(Boolean) || data.lastClearTypes?.map(value=>SuperI18n.text(value)) || [];
@@ -371,7 +354,7 @@ function renderSites(type) {
         });
         await refreshList(type); await refreshPreview();
       } finally { remove.removeAttribute("aria-disabled"); }
-      notifyMessage("uiCleanupDomainRemoved", undefined, "success", EXCEPTION_LISTS[type].tab);
+      clearNotice(EXCEPTION_LISTS[type].tab);
     }, EXCEPTION_LISTS[type].tab),
   });
   listElement(type, "listCount").textContent = SuperI18n.t(filter ? "uiDomainResults" :
@@ -452,7 +435,8 @@ async function clearExclusions(type) {
       await chrome.storage.local.set({[filter.excludeKey]:[]});
       return true;
     });
-    notifyMessage(cleared ? 'uiCleanupListCleared' : 'uiCleanupListChanged',undefined,cleared ? 'success' : 'warning', EXCEPTION_LISTS[type].tab);
+    if (cleared) clearNotice(EXCEPTION_LISTS[type].tab);
+    else notifyMessage("uiCleanupListChanged",undefined,"warning",EXCEPTION_LISTS[type].tab);
   } finally {
     clearingLists.delete(type);
     await refreshList(type);
@@ -487,7 +471,7 @@ async function changeListMode(type, mode, tab) {
     await refreshPreview();
   }
   if (!modeNotices.has(type) && (tab !== "bookmarks" || importType() === type)) {
-    notifyMessage("uiCleanupModeSaved", undefined, "success", tab);
+    clearNotice(tab);
   }
 }
 async function refreshPreview() {
@@ -557,9 +541,9 @@ async function init() {
   let notificationRevision = 0, notificationPending = false;
   let notificationState;
   function renderNotification(state = notificationState) {
-    if (!state) return;
     notificationState = state;
-    const key = {loading:"uiCleanupNotificationsSaving", success:"uiCleanupNotificationsSaved", error:"uiCleanupNotificationsFailed"}[state];
+    if (!state) return $("notificationStatus").replaceChildren();
+    const key = {loading:"uiCleanupNotificationsSaving", error:"uiCleanupNotificationsFailed"}[state];
     SuperAsyncState.renderAsyncState($("notificationStatus"), {kind:state, text:SuperI18n.t(key)});
   }
   SuperI18n.watch(() => renderNotification());
@@ -572,7 +556,7 @@ async function init() {
     return serializeMutation(() => message({action:"setCleanupNotifications", value})).then(() => {
       if (revision !== notificationRevision) return;
       notificationPending = false;
-      renderNotification("success");
+      renderNotification(null);
     }, () => {
       if (revision !== notificationRevision) return;
       notificationRetry.hidden = false;
@@ -629,7 +613,7 @@ async function init() {
     listElement(type,'clearExclusions').addEventListener('click',handle(() => clearExclusions(type), tab));
     listElement(type,'filterRetry').addEventListener('click',handle(async () => {
       await refreshList(type); await refreshPreview();
-      notifyMessage('uiCleanupListReady', undefined, 'success', tab);
+      clearNotice(tab);
     }, tab));
     listElement(type,'listMode').addEventListener('change',handle(event => changeListMode(type, event.target.value, tab), tab));
     const input = listElement(type, "domainInput");
@@ -646,7 +630,8 @@ async function init() {
         const count = await addDomains([domain], type);
         if (previousKey === filterTarget(type).key && !domain.includes(search.value.trim().toLowerCase())) search.value = "";
         await refreshList(type); await refreshPreview();
-        notifyMessage(count ? "uiCleanupDomainAdded" : "uiThisdomainisalreadyin3da47", undefined, "success", tab);
+        if (count) clearNotice(tab);
+        else notifyMessage("uiThisdomainisalreadyin3da47", undefined, "warning", tab);
       },
     }));
     listElement(type,"goImport").addEventListener("click", handle(async () => {
@@ -704,9 +689,9 @@ async function init() {
     },
     async import(domains, scope) {
       const {type,mode} = scopeTarget(scope);
-      const count = await addDomains(domains, type,mode);
+      await addDomains(domains, type,mode);
       await refreshList();
-      notifyMessage(count === 1 ? "uiImportedOne" : "uiImportedMany", {count}, "success", "bookmarks");
+      clearNotice("bookmarks");
     },
   });
   bookmarkImporter.attach(document.querySelector("#panel-bookmarks [data-bookmark-importer]"));
@@ -728,7 +713,7 @@ async function init() {
     }
     const snapshot = await chrome.storage.local.get(DEFAULTS);
     if (!Object.keys(LABELS).some(type => snapshot[{history:"clearHistory", cache:"clearCache", cookies:"clearCookies", downloads:"clearDownloads", formData:"clearFormData", localStorage:"clearLocalStorage"}[type]])) {
-      notify(SuperI18n.text("Escolha pelo menos um tipo de dado na aba Limpeza.")); return;
+      notify(SuperI18n.text("Escolha pelo menos um tipo de dado na aba Limpeza."), "error"); return;
     }
     const steps = ClearRules.cleanupSteps(snapshot);
     if (!steps.length) {notifyMessage("uiCleanupNoTargets", undefined, "warning"); return;}
@@ -754,7 +739,7 @@ async function init() {
     try {
       const response = await message({action:"clearNow", settings:snapshot, expectedPlan:ClearRules.cleanupPlanToken(steps)});
       if (!response.cleared) throw new Error(SuperI18n.text("A limpeza não foi executada."));
-      notify(SuperI18n.text("Limpeza concluída."));
+      clearNotice();
     } finally { $("clearNow").disabled = false; await refreshReport(); }
   }));
   chrome.storage.onChanged.addListener((changes, area) => {

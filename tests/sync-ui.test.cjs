@@ -793,7 +793,7 @@ test("protected backup uses shared password controls and retries a failed unlock
   }
   const password = "synthetic backup pass";
   await submit(out, password);
-  assert.equal(backup.message, "BackupEncrypted");
+  assert.equal(backup.message, "");
   const text = await new Promise((resolve, reject) => {
     const reader = new w.FileReader();
     reader.onload = () => resolve(reader.result);
@@ -810,7 +810,7 @@ test("protected backup uses shared password controls and retries a failed unlock
   assert.equal(into.querySelector("input[type=password]").value, "");
   assert.deepEqual(Object.keys(JSON.parse(ui.local["superSync:accounts"])), ["saved"]);
   await submit(into, password);
-  assert.equal(backup.message, "BackupDone");
+  assert.equal(backup.message, "");
   assert.equal(backup.created.length, 1);
   assert.equal(into.querySelector("[type=password]"), null);
   assert.deepEqual(ui.warnings, []);
@@ -938,7 +938,7 @@ test("legacy file retries a failed second write without duplicating Git or resto
     assert.equal(drive.refreshToken,null);
     assert.equal(drive.password,"drive-secret");
     assert.equal(drive.enabled,false);
-    assert.match(body(),/Importação concluída/);
+    assert.doesNotMatch(body(),/Importação concluída/);
     assert.deepEqual(ui.warnings,[]);
   } finally { ui.close(); }
 });
@@ -1061,7 +1061,8 @@ test("settings history restores only a confirmed entry and sends its ID",async t
   }
   assert.equal(requests[1].type,"restoreSettings");
   assert.deepEqual(Array.from(requests[1].params),["saved","snapshot"]);
-  assert.equal(history.restored,true);
+  assert.equal(history.error,"");
+  assert.equal(history.busy,false);
   assert.deepEqual(ui.warnings,[]);
 });
 

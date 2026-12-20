@@ -60,9 +60,10 @@ async function main(){
     assert.equal(await control.isChecked(),!value);
     await control.setChecked(value);
     // Verify the write acknowledgement, then close the popup like a toolbar popup.
-    await page.locator('#modulesStatus[data-kind="success"], #modulesStatus[data-kind="error"]').waitFor({state:'attached',timeout:8000});
+    await page.locator('#modulesStatus[data-kind="idle"], #modulesStatus[data-kind="error"]').waitFor({state:'attached',timeout:8000});
     const status=await page.locator('#modulesStatus').evaluate(el=>({kind:el.dataset.kind,text:el.textContent}));
-    assert.equal(status.kind,'success',status.text);
+    assert.equal(status.kind,'idle',status.text);
+    assert.equal(status.text,'');
     console.log('Module write acknowledged',id,value);
     await bounded(page.close(),5000,'closing popup for '+id);
     const deadline=Date.now()+20000;

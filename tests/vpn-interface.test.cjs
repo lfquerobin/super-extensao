@@ -468,7 +468,7 @@ test('VPN autosave keeps a failed edit visible and retries applying it', async (
     assert.equal(ui.w.document.querySelector('[data-field="block-direct-on-failure"]').checked, false);
     await ui.app.navigate('connection');assert.ok(ui.w.document.querySelector('[data-split]'));
     fail = false;await ui.click('retry-rules');
-    assert.match(ui.w.document.body.textContent, /Regras salvas/);
+    assert.doesNotMatch(ui.w.document.body.textContent, /Regras salvas|Salvo automaticamente/);
     await ui.app.navigate('connection');assert.equal(ui.w.document.querySelector('[data-split]'), null);
   } finally {await ui.close();}
 });
@@ -488,7 +488,7 @@ test('VPN refuses an empty active inclusion list without claiming it was saved',
     const input = ui.w.document.querySelector('[data-field="split-enabled"]');
     input.checked = false;input.dispatchEvent(new ui.w.Event('change', {bubbles: true}));await tick();
     assert.equal(ui.calls.filter(call => call[0] === 'split').length, 1);
-    assert.match(ui.w.document.body.textContent, /Regras salvas/);
+    assert.doesNotMatch(ui.w.document.body.textContent, /Regras salvas|Salvo automaticamente/);
   } finally {await ui.close();}
 });
 
@@ -516,7 +516,7 @@ test("split tunneling autosaves each domain change and preserves both modes", as
     assert.equal(config.value[0].mode, "include");
     assert.equal(config.value[1].domain, "example.com");
     assert.equal(config.value[1].withSubDomains, true);
-    assert.match(ui.w.document.body.textContent, /Regras salvas/);
+    assert.doesNotMatch(ui.w.document.body.textContent, /Regras salvas|Salvo automaticamente/);
     const toggle = ui.w.document.querySelector(
       '[data-feature="preventWebrtcLeak"]',
     );
@@ -1482,7 +1482,7 @@ test("all editable VPN switches retain focus and a failed draft until their own 
       assert.equal(retry(), null);
       assert.equal(document.activeElement, toggle());
       assert.equal(toggle().checked, true);
-      assert.match(document.body.textContent, /Preferência salva/);
+      assert.doesNotMatch(document.body.textContent, /Preferência salva/);
     }
     assert.equal(document.querySelector('[data-feature="preventWebrtcLeak"]').disabled, true);
   } finally { await ui.close(); }

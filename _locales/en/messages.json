@@ -708,7 +708,8 @@
   "uiCleanupConfirm": {
     "message": "Clear the selected data now, respecting each type’s list and mode? Deleting cookies may sign accounts out."
   },
-  "uiCleanupNotifications": {"message": "Completion notifications"},
+  "uiCleanupNotifications": {"message": "Notify me if automatic cleanup fails"},
+  "uiCleanupAutoFailed": {"message": "Automatic cleanup could not finish. Check the cleanup report."},
   "uiCleanupNotificationsSaving": {"message": "Saving notification preference…"},
   "uiCleanupNotificationsSaved": {"message": "Notification preference saved."},
   "uiCleanupNotificationsFailed": {"message": "Could not save the notification preference."},

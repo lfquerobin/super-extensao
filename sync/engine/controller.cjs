@@ -1,7 +1,6 @@
 const {profileStore,normalize}=require("./profiles.cjs");
 const {dueAction}=require("./schedule.cjs");
 const {isSupportedProvider}=require("../providers.cjs");
-const {i18n}=require("../source/catalog.cjs");
 const {logger}=require("./logger.cjs");
 
 function accountRepository(profiles) {
@@ -106,13 +105,6 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
       }
       await trigger(data=>data.enabled && ancestors.has(data.localRoot));
     },
-    async showPendingNotification(account,pending) {
-      if (!account.getData().notificationsEnabled || !api.notifications) return;
-      const message=pending.initial?i18n.getMessage("DescriptionPendingInitialSync"):
-        i18n.getMessage("DescriptionPendingChanges",[pending.local,pending.server]);
-      await api.notifications.create("super-sync-pending-"+account.id,{type:"basic",iconUrl:api.runtime.getURL("icons/icon128.png"),
-        title:i18n.getMessage("SuperSyncTitle"),message}).catch(()=>{});
-    },
     async clearPendingNotification(id) {await api.notifications?.clear("super-sync-pending-"+id).catch(()=>{});},
     _isRequest(msg) {
       return msg?.channel==="super-sync" && Array.isArray(msg.params) && allowed.has(msg.type) &&
@@ -135,9 +127,6 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
         listen(event,()=>trigger(data=>data.localRoot==="tabs" && data.enabled));
       listen("runtime.onStartup",()=>trigger(data=>data.syncOnStartupEnabled));
       listen("alarms.onAlarm",alarm=>alarm.name==="super-sync:checkSync"?runDue():undefined);
-      listen("notifications.onClicked",id=>{
-        if (id.startsWith("super-sync-pending-")) return api.tabs.create({url:api.runtime.getURL("sync/html/options.html#/")});
-      });
       globalThis.addEventListener?.("online",()=>later("online",()=>runDue(true)));
       const name="super-sync:checkSync";
       api.alarms.get(name).then(alarm=>{if (!alarm && controller.enabled) return api.alarms.create(name,{periodInMinutes:1});}).catch(()=>{});

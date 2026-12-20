@@ -9,7 +9,7 @@
     document.getElementById('section-cleanup').hidden = !isEnabled('cleanup');
   }
   let currentNotice;
-  function notice(key, kind = 'success') {
+  function notice(key, kind) {
     currentNotice = [key, kind];
     status.textContent = SuperI18n.t(key);
     document.getElementById('modulesRetry').hidden = !failed && (!pending || saving);
@@ -33,7 +33,12 @@
       const response = await chrome.runtime.sendMessage({action:'modules:set', id, value});
       if (!response?.ok) throw Error(response?.error);
       pending = undefined;
-      values = response.modules;render();notice('uiModulesApplied');
+      values = response.modules;
+      render();
+      currentNotice = undefined;
+      status.textContent = "";
+      status.dataset.kind = "idle";
+      SuperAsyncState.applyStatePresentation(status);
       if (response.reloading === false) location.reload();
     } catch (error) {
       saving = false;

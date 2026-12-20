@@ -61,14 +61,13 @@ test('ao reativar a limpeza, restaura a pausa ainda válida e descarta a vencida
     assert.deepEqual(alarms,active?[when]:[]);
   }
 });
-test('notificações de conclusão são opcionais e dispensáveis, inclusive após reiniciar', async () => {
-  const receipt = {id:'one', trigger:'exit', finishedAt:Date.now(), typeKeys:['history']};
+test('a limpeza automática só notifica falhas e respeita a preferência', async () => {
   for (const cleanupNotifications of [true, false]) {
-    const w = worker({cleanupNotifications, pendingClearNotification:receipt});
-    assert.equal(await vm.runInContext('SuperCleanup.deliverPendingClearNotification({id:"one", trigger:"exit"}, {deferred:true})', w.context), true);
-    assert.equal(w.state.pendingClearNotification, null);
-    assert.equal(w.notifications.length, Number(cleanupNotifications));
-    if (cleanupNotifications) assert.notEqual(w.notifications[0].options.requireInteraction, true);
+    const w = worker({cleanupNotifications, fail:true, pendingClear:true});
+    await assert.rejects(vm.runInContext('SuperCleanup.handleStartup()',w.context));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(w.notifications.length,Number(cleanupNotifications));
+    if (cleanupNotifications) assert.match(w.notifications[0].options.message,/não foi concluída/);
   }
 });
 test('o worker serializa a preferência de notificações de janelas diferentes', async () => {
@@ -427,18 +426,13 @@ test('sem a API de cookies não inicia nem a etapa global do plano', async () =>
   assert.equal(w.state.cleanupReports.at(-1).status, 'blocked');
 });
 
-test('falha de notificação conserva recibo, e a retomada usa o idioma atual', async () => {
-  const w = worker({pendingClear:true,lastExitTime:123});
-  w.context.chrome.notifications.create = async () => {throw Error('missing permission');};
+test('a limpeza concluída não notifica e descarta recibos de versões anteriores', async () => {
+  const w = worker({pendingClear:true,lastExitTime:123,pendingClearNotification:{id:'old'}});
   await vm.runInContext('SuperCleanup.handleStartup()', w.context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(w.state.successfulClearCount, 1);
-  assert.ok(w.state.pendingClearNotification.id);
-  const again = worker({...plain(w.state),pendingSession:null});
-  await vm.runInContext('SuperCleanup.handleStartup()', again.context);
-  assert.equal(again.notifications.length, 1);
-  assert.equal(again.state.pendingClearNotification, null);
-  assert.equal(again.calls.length, 0);
+  assert.equal(w.state.pendingClearNotification,null);
+  assert.equal(w.notifications.length,0);
 });
 
 test('mudança do filtro automático durante a preparação bloqueia a remoção', async () => {
@@ -474,19 +468,13 @@ test('atualização preserva os dados da sessão anterior e preferências válid
   assert.equal(w.calls.length,0);
 });
 
-test('aviso pendente não atrasa a limpeza nem confirma o recibo seguinte', async () => {
-  const w=worker();
-  let unblock, started;
-  const ready=new Promise(resolve=>{started=resolve});
-  const waiting=new Promise(resolve=>{unblock=resolve});
-  w.context.chrome.notifications.create = async () => {started();await waiting};
-  const result=vm.runInContext('SuperCleanup.requestClear("manual")', w.context);
-  await ready;
-  assert.equal((await result).cleared,true);
-  w.state.pendingClearNotification={id:'next'};
-  unblock();
+test('a limpeza manual não duplica avisos do popup no sistema', async () => {
+  const w = worker();
+  await vm.runInContext('SuperCleanup.requestClear("manual")',w.context);
+  w.state.fail = true;
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("manual")',w.context));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(w.state.pendingClearNotification.id,'next');
+  assert.equal(w.notifications.length,0);
 });
 
 test('somente o popup ou a página de opções desta extensão pode solicitar limpeza ou alterar a automação', async () => {

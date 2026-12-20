@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.27
+
+- A extensão deixa de exibir avisos de sucesso. Erros continuam visíveis, com nova tentativa quando disponível. As notificações de limpeza automática e desconexão da VPN passam a avisar apenas em caso de erro.
+
 ## 2.1.26
 
 - O botão “Limpar agora” saiu do cabeçalho e continua disponível em Limpeza → Geral.

@@ -97,6 +97,8 @@ const SuperCleanup = (() => {
   async function finishCleanupReport(report, reports, update = {}) {
     const history = pruneCleanupReports([...reports, report]);
     await local.set({ cleanupReports: history, activeCleanupReport: null, ...update });
+    if (report.trigger !== "manual" && ["partial", "failed", "blocked"].includes(report.status))
+      void notifyCleanupError(report.id);
     await scheduleCleanupRetention(history);
   }
 
@@ -288,13 +290,6 @@ const SuperCleanup = (() => {
     const labels = getTypeLabels();
     const clearedTypeKeys = completed.map(item => item.type);
 
-    const notificationReceipt = {
-      id: makeUniqueId("receipt"),
-      trigger,
-      time: now,
-      clearedTypeKeys,
-    };
-
     const { firstSuccessfulClearAt, successfulClearCount } = settings;
     const success = {
       firstSuccessfulClearAt: firstSuccessfulClearAt || now,
@@ -310,60 +305,25 @@ const SuperCleanup = (() => {
       lastClearReason: trigger,
       lastClearErrorAt: null,
       notifDismissed: null,
-      pendingClearNotification: notificationReceipt,
+      pendingClearNotification: null,
     });
-
-    // A confirmação de gravação do relatório precede a entrega da notificação.
-    // O sistema pode demorar a criar o aviso. A limpeza já foi confirmada.
-    void deliverPendingClearNotification(notificationReceipt);
-    return { cleared: true, startedAt, notificationReceipt };
+    return { cleared: true, startedAt };
   }
 
   const noticePrefix = "clear-done-";
-  async function deliverPendingClearNotification(receipt, { deferred = false } = {}) {
-    if (typeof receipt?.id !== "string") return false;
+  async function notifyCleanupError(id) {
     try {
       await notificationPreferenceQueue;
-      const preferences = await local.get({ cleanupNotifications: true });
-      if (preferences.cleanupNotifications !== false && SuperModuleHost.isEnabled("cleanup")) {
-        await SuperI18n.ready;
-        const t = SuperI18n.t;
-        const date = new Date(receipt.time ?? receipt.finishedAt ?? Date.now());
-        const time = date.toLocaleString(SuperI18n.locale, { dateStyle: "short", timeStyle: "short" });
-        const labels = getTypeLabels();
-        const keys = receipt.clearedTypeKeys ?? receipt.typeKeys;
-        const names = Array.isArray(keys)
-          ? keys.map((key) => labels[key]).filter(Boolean)
-          : receipt.clearedTypes;
-        const exit = receipt.trigger === "exit";
-        const template = exit
-          ? deferred
-            ? "Deferred"
-            : "Exit"
-          : receipt.trigger === "startup"
-          ? "Recovery"
-          : "";
-        const options = {
-          type: "basic",
-          iconUrl: "icons/icon128.png",
-          priority: exit ? 2 : 1,
-          title: t(exit ? "desktopNotif" + template + "Title" : "desktopNotifTitle"),
-          message: t("desktopNotif" + template + "Body", [time]),
-          buttons: [{ title: t("desktopNotifSettings") }],
-        };
-        if (Array.isArray(names) && names.length)
-          options.contextMessage = t("desktopNotifContext", [names.join(", ")]);
-        await chrome.notifications.create(noticePrefix + receipt.id, options);
-      }
-      await queueCleanup(async () => {
-        const { pendingClearNotification } = await local.get({ pendingClearNotification: null });
-        if (pendingClearNotification?.id === receipt.id)
-          await local.set({ pendingClearNotification: null, lastNotificationErrorAt: null });
+      const preferences = await local.get({cleanupNotifications: true});
+      if (preferences.cleanupNotifications === false || !SuperModuleHost.isEnabled("cleanup")) return;
+      await SuperI18n.ready;
+      await chrome.notifications.create(noticePrefix + id, {
+        type: "basic", iconUrl: "icons/icon128.png",
+        title: "Super Extensão", message: SuperI18n.t("uiCleanupAutoFailed"),
+        buttons: [{title: SuperI18n.t("desktopNotifSettings")}],
       });
-      return true;
     } catch {
-      await local.set({ lastNotificationErrorAt: new Date().toISOString() }).catch(() => {});
-      return false;
+      await local.set({lastNotificationErrorAt: new Date().toISOString()}).catch(() => {});
     }
   }
 
@@ -448,7 +408,7 @@ const SuperCleanup = (() => {
     const state = await local.get({ ...sessionFields, pendingClearNotification: null });
     const id = pendingId(state);
     if (state.pendingClearNotification)
-      await deliverPendingClearNotification(state.pendingClearNotification, { deferred: true });
+      await local.set({pendingClearNotification: null});
     try {
       if (id) await clearPendingSession("startup", { id });
     } finally {
@@ -626,7 +586,6 @@ const SuperCleanup = (() => {
     handleStartup,
     handleWindowCreated,
     handleWindowRemoved,
-    deliverPendingClearNotification,
     queueCleanup,
     reconcileCleanupReports,
     get clearQueue() {

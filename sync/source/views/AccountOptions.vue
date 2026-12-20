@@ -48,7 +48,7 @@
           <template v-for="[field,component] in schedule" :key="field">
             <component v-if="(!settings || field!=='nestedSync') && (field!=='syncInterval' || data.syncIntervalEnabled)" :is="component" :value="data[field]" @input="data[field]=$event" />
           </template>
-          <OptionNotifyOnly v-model:notify-only="data.notifyOnly" v-model:notifications-enabled="data.notificationsEnabled" />
+          <OptionNotifyOnly v-model:notify-only="data.notifyOnly" />
         </template>
         <template v-if="section.id==='danger'">
           <OptionFailsafe v-if="!settings" :value="data.failsafe" @input="data.failsafe=$event" />
@@ -67,7 +67,7 @@
     </SyncCard>
   </SyncForm>
   <UiSaveState v-if="supported && !loading" :saving="saving" :dirty="!saved" :saved="saved"
-    :invalid="invalid" :error="saveError" :labels="{ saving: t('UiWorking'), saved: t('UiSaved'), retry: t('UiRetry') }"
+    :invalid="invalid" :error="saveError" :labels="{ saving: t('UiWorking'), retry: t('UiRetry') }"
     @retry="autoSave.retry()" />
 </section>
 </template>

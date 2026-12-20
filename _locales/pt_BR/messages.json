@@ -708,7 +708,8 @@
   "uiCleanupConfirm": {
     "message": "Limpar os dados selecionados agora, respeitando o modo e a lista de cada tipo? Apagar cookies pode desconectar contas."
   },
-  "uiCleanupNotifications": {"message": "Notificações de conclusão"},
+  "uiCleanupNotifications": {"message": "Avisar se a limpeza automática falhar"},
+  "uiCleanupAutoFailed": {"message": "A limpeza automática não foi concluída. Confira o relatório de limpeza."},
   "uiCleanupNotificationsSaving": {"message": "Salvando preferência de notificações…"},
   "uiCleanupNotificationsSaved": {"message": "Preferência de notificações salva."},
   "uiCleanupNotificationsFailed": {"message": "Não foi possível salvar a preferência de notificações."},

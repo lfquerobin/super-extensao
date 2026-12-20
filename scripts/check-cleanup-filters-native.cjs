@@ -87,7 +87,7 @@ async function main(){
     assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get({successfulClearCount:0})).successfulClearCount),before);
     await page.locator('dialog [data-confirm="accept"]').click();
     await waitForBrowser(page, async count=>
-      document.getElementById('popupStatus').textContent.includes('Limpeza concluída') &&
+      !document.getElementById('popupStatus').textContent &&
       (await chrome.storage.local.get('successfulClearCount')).successfulClearCount===count+1, before);
     const receipt = await worker.evaluate(()=>chrome.storage.local.get(['activeCleanupReport','cleanupReports']));
     assert.equal(receipt.activeCleanupReport,null); assert.equal(receipt.cleanupReports.at(-1).status,'completed');

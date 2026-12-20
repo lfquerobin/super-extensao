@@ -11,7 +11,7 @@
   let height = DEFAULT;
   let drag = null;
   let changed = false;
-  let notice, dismiss;
+  let notice;
   function render() {
     if (!notice) return;
     const {kind, key, retry} = notice;
@@ -25,24 +25,17 @@
     });
   }
   function show(next) {
-    clearTimeout(dismiss);
     notice = next;
     if (!notice) return feedback.replaceChildren();
     render();
-    if (notice.kind === "success") dismiss = setTimeout(() => show(null), 3000);
   }
   SuperI18n.watch(render);
-  function dismissSuccess() {
-    if (notice?.kind === "success") show(null);
-  }
-  document.addEventListener("super-extension:panel-selected", dismissSuccess);
-  document.addEventListener("change", dismissSuccess);
   const queue = SuperAutoSave.createAutoSave({
     write: value => chrome.storage.local.set({popupHeight:value}),
     onState({saving, error}) {
       if (saving) show({kind:"loading", key:"uiPopupSaving"});
       else if (error) show({kind:"error", key:"uiPopupSaveFailed", retry:queue.retry});
-      else show({kind:"success", key:"uiSavedautomatically299aa"});
+      else show(null);
     }
   });
   function apply(value) {

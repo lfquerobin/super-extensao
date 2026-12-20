@@ -303,23 +303,9 @@ const machine = new ConnectionMachine<ProxyServer, Credentials>({
 		}) as ConnectionState;
 	},
 	present,
-	connected(server, notify) {
-		if (notify) {
-			const name = server.name,
-				city = server.exitCity;
-			emitNotification(
-				"connected-server",
-				city
-					? vpnText("connected", name + " (" + city + ")")
-					: vpnText("connected", name),
-			);
-		}
-	},
+	connected() {},
 	disconnected(error) {
-		emitNotification(
-			"connected-server",
-			error ? getErrorAsString(error) : vpnText("disconnected"),
-		);
+		if (error) emitNotification("connected-server", getErrorAsString(error));
 	},
 	failed: (error) => handleError(error),
 });
@@ -362,7 +348,6 @@ export function logOut(deleteSession: boolean) {
 		}),
 	);
 
-	emitNotification("logged-out", vpnText("signedOut"));
 }
 
 export function disconnect(

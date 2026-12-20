@@ -251,12 +251,12 @@ test('real state adapter cannot reconnect when credentials complete after discon
   assert.equal(f.state.isCurrentStateConnected(),false);assert.ok(!f.events.some(([type])=>type==='apply'));
   assert.deepEqual(f.errors,[]);
 });
-test('real state adapter applies only the latest server and confirms before connected notification', async () => {
+test('real state adapter applies only the latest server and connects silently', async () => {
   const f=stateFixture();await f.state.connect({server:server('a')});await tick();
   await f.state.connect({server:server('b')});await tick();f.credentials.resolve(f.c);await tick();await tick();
   assert.deepEqual(f.events.filter(([type])=>type==='apply'),[['apply','b']]);
   assert.equal(f.state.isCurrentStateConnected(),true);
-  assert.ok(f.events.findIndex(([type])=>type==='apply') < f.events.findIndex(([type,text])=>type==='notification'&&text.startsWith('Connected')));
+  assert.equal(f.events.some(([type])=>type==='notification'),false);
   assert.deepEqual(f.errors,[]);
 });
 test('real auth adapter never supplies VPN secrets to sites, previous hosts or wrong ports', async () => {

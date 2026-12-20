@@ -186,7 +186,7 @@ export default {
         await this.$store.dispatch("EXPORT_ACCOUNTS", {
           ids: this.ids, password: this.protect ? this.exportPassword : null,
         });
-        this.status("export", "success", this.protect ? "BackupEncrypted" : "BackupPlain");
+        this.operation = this.kind = this.message = "";
         this.protect = false;
       } catch {
         this.status("export", "error", "BackupFailed");
@@ -233,7 +233,7 @@ export default {
         this.total = result.total;
         this.retry = result.retry;
         if (this.retry) this.status("import", "error", "BackupPartial");
-        else this.status("import", "success", "BackupDone");
+        else this.operation = this.kind = this.message = "";
       } catch (error) {
         this.status("import", "error", this.unlock ? "BackupLocked" :
           error.message === "SyncProviderDisabled" ? "BackupDisabled" : "BackupInvalid");

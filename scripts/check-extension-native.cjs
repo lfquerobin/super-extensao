@@ -49,12 +49,7 @@ async function checkReaderPreferences(page) {
   assert.deepEqual(await saved(), {step:"paragraph",theme:"sepia",size:21,spacing:1.8,width:700,...modes});
   await page.keyboard.press("Escape");
   await panel.waitFor({state:"hidden"});
-  const notice = paper.locator(".gh-notice");
-  await notice.locator('[role="status"]:not(:empty)').waitFor();
-  const message = await notice.boundingBox();
-  assert.ok(message.y + message.height <= before.y + before.height, "Save notice stays above chapter navigation");
-  await notice.locator('[role="status"]:empty').waitFor({state:"attached"});
-  assert.equal(await notice.evaluate(el => el.offsetHeight), 0, "No empty bar over the reader footer");
+  assert.equal(await paper.locator(".gh-notice").count(), 0);
   assert.ok(await toggle.evaluate(el => el === document.activeElement));
   await toggle.click();
   for (const [width,height] of [[1280,720],[390,640],[320,360]]) {

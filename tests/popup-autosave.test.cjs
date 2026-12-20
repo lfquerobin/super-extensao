@@ -36,7 +36,7 @@ function holdFirst(key) {
     }
   };
 }
-test('ao editar idioma e tema em paralelo, somente o sucesso mais recente permanece', async t => {
+test('ao editar idioma e tema em paralelo, o sucesso permanece silencioso', async t => {
   const gate = holdFirst('theme');
   const f = await fixture({}, gate);
   t.after(f.close);
@@ -46,15 +46,15 @@ test('ao editar idioma e tema em paralelo, somente o sucesso mais recente perman
   change(f, 'language', 'en');
   await settle();
   assert.ok(host.querySelector('#themeSave [aria-busy=true]'));
-  assert.ok(host.querySelector('#languageSave [data-state=success]'));
+  assert.equal(host.querySelector('#languageSave [data-state=success]'), null);
   gate.release();
   await settle();
-  assert.equal(host.querySelectorAll('[data-state=success]').length, 1);
+  assert.equal(host.querySelectorAll('[data-state=success]').length, 0);
   assert.equal(host.querySelector('#themeSave').textContent, '');
   change(f, 'theme', 'dark');
   await settle();
   assert.equal(host.querySelector('#languageSave').textContent, '');
-  assert.ok(host.querySelector('#themeSave [data-state=success]'));
+  assert.equal(host.querySelector('#themeSave [data-state=success]'), null);
 });
 
 test('a troca de idioma mantém a falha de tema traduzida até repetir a gravação', async t => {
@@ -73,7 +73,7 @@ test('a troca de idioma mantém a falha de tema traduzida até repetir a gravaç
   f.d.querySelector('#themeSave button').click();
   await settle();
   assert.equal(f.local.theme, 'light');
-  assert.ok(f.d.querySelector('#themeSave [data-state=success]'));
+  assert.equal(f.d.querySelector('#themeSave [data-state=success]'), null);
   assert.equal(f.d.getElementById('languageSave').textContent, '');
 });
 for (const [id,key,steps,field] of [
@@ -117,7 +117,7 @@ test('cache falha sem sucesso estático, traduz e repete sem limpar',async t=>{
   await settle();
   assert.equal(f.local.clearCache,true);
   assert.equal(panel.querySelector('[role=alert]'),null);
-  assert.match(panel.textContent,/Saved automatically/);
+  assert.equal(panel.querySelector('#cleanupSave').textContent,'');
   assert.deepEqual(f.requests,[]);
 });
 
@@ -203,7 +203,7 @@ test('Autoplay valida domínios e combina edições com uma alteração externa 
   assert.equal(input.value,'draft.example');
   assert.equal(f.d.querySelector('#error').hidden,true);
   assert.equal(f.d.querySelector('#tabsSave').textContent,'');
-  assert.match(f.d.querySelector('#autoplaySave').textContent,/Saved automatically/);
+  assert.equal(f.d.querySelector('#autoplaySave').textContent,'');
 });
 
 test('falha antiga não apaga o último valor e a falha atual permite repetir no tema Sistema', async t => {
@@ -246,7 +246,7 @@ test('Abas conserva campos independentes após falha antiga e aceita alteraçõe
   gate.release();
   await settle();
   assert.deepEqual(f.local.tabGuard,{enabled:true,scope:'every',singleNewTab:true,newTabLast:true});
-  assert.equal(f.d.querySelector('#tabsSave [data-state]').dataset.state,'success');
+  assert.equal(f.d.querySelector('#tabsSave [data-state]'),null);
   await f.w.chrome.storage.local.set({tabGuard:{scope:'last'}});
   await settle();
   assert.equal(f.d.querySelector('#tabGuardScope').value,'last');
@@ -301,7 +301,7 @@ test('Autoplay refaz a leitura se uma regra chega antes da mutação e preserva 
   f.d.querySelector('#autoplaySave button').click();
   await settle();
   assert.deepEqual(f.local.autoplay,{enabled:true,globalBehavior:'allow',siteSettings:{'external.example':'allow'}});
-  assert.equal(f.d.querySelector('#autoplaySave [data-state]').dataset.state,'success');
+  assert.equal(f.d.querySelector('#autoplaySave [data-state]'),null);
 });
 
 test('uma nova edição de cache limpa o erro e não aciona a limpeza',async t=>{
@@ -315,7 +315,7 @@ test('uma nova edição de cache limpa o erro e não aciona a limpeza',async t=>
   assert.ok(f.d.querySelector('#cleanupSave button'));
   cache.click();
   await settle();
-  assert.equal(f.d.querySelector('#cleanupSave [data-state]').dataset.state,'success');
+  assert.equal(f.d.querySelector('#cleanupSave [data-state]'),null);
   assert.equal(f.d.querySelector('#cleanupSave button'),null);
   assert.equal(f.local.clearCache,false);
   assert.deepEqual(f.requests,[]);

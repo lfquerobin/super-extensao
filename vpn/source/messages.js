@@ -338,12 +338,12 @@ export const messages = {
     en: "Required while VPN is active. Prevents non-proxied WebRTC UDP.",
   },
   notification: {
-    "pt-BR": "Notificações de conexão",
-    en: "Connection notifications",
+    "pt-BR": "Erros de conexão",
+    en: "Connection errors",
   },
   notificationHelp: {
-    "pt-BR": "Receber avisos sobre o estado da VPN.",
-    en: "Receive updates about the VPN connection.",
+    "pt-BR": "Receber avisos se a VPN desconectar por erro.",
+    en: "Get notified if a VPN error disconnects you.",
   },
   recents: {
     "pt-BR": "Guardar conexões recentes",

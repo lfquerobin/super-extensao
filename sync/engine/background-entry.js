@@ -246,14 +246,12 @@ async function execute(id, strategy, abort, dryRun = false) {
     if (result.reload) requestReload();
     await input.validate();
     if (dryRun) {
-      const profilePending=account.getData().pendingChanges;
       const pending = result.local || result.server ? result : null;
       await account.setData({
         pendingChanges: pending,
         lastCheck: Date.now(),
         checkScheduled: false,
       });
-      if (pending && JSON.stringify(profilePending)!==JSON.stringify(pending)) await controller.showPendingNotification(account, pending);
     } else {
       await account.setData({
         lastSync: Date.now(),

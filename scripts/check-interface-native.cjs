@@ -111,7 +111,8 @@ async function main() {
     await secret.waitFor();
     await page.keyboard.type('unique-file-password');
     await page.keyboard.press('Enter');
-    await backup.getByText(/Import complete|Importação concluída/).waitFor({timeout:5000});
+    await secret.waitFor({state:"detached",timeout:5000});
+    assert.equal(await backup.getByText(/Import complete|Importação concluída/).count(), 0);
     assert.equal(await backup.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   }
   assert.equal(dialogs.length,0);

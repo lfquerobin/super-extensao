@@ -69,7 +69,7 @@ test('view selection stays editable on failure and confirms only after applicati
   await tick();
   respond({ok:true});
   await tick();
-  assert.ok(feedback.querySelector('[data-state=success]'));
+  assert.equal(feedback.querySelector('[data-state=success]'), null);
   await f.w.chrome.storage.local.set({toolbarView:'popup'});
   assert.equal(select.value,'popup');
   assert.deepEqual(f.errors,[]);

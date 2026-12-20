@@ -388,7 +388,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     query(".gh-shelf input[type=password]").value = "dummy-test-only";
     await act(async () => {Simulate.submit(query(".gh-shelf form")); await settle();});
-    assert.equal(query(".gh-notice")?.textContent,"Repository and credential saved");
+    assert.equal(query(".gh-notice"),null);
     assert.equal(values["bm.github.user/saved:repository"].name,"saved");
     assert.equal(values["githubVault:user/saved"].iv.length,12);
     assert.ok(!JSON.stringify(values).includes("dummy-test-only"));
@@ -1850,7 +1850,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(movePanel(), null);
     assert.equal(findBookmark("500").parentId, empty.id);
     assert.equal(doc.activeElement, node("500"));
-    assert.match(query(".bm-move-confirmed").textContent, /Arquivo vazio/);
+    assert.equal(query(".bm-move-confirmed"), null);
     await act(async () => key("m"));
     await filterDestinations(folder.title);
     const position = movePanel().querySelector('input[type=number]');

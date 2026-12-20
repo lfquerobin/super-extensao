@@ -372,7 +372,7 @@ test('provider access settings save through the local key store and trigger a ne
     assert.equal(f.storage['superNewtab:imageProviders'].unsplash, 'local-access');
     await act(async () => {await new Promise(resolve => setTimeout(resolve, 350));});
     assert.equal(revision, 1);
-    assert.match(ui.d.window.document.body.textContent, /retry automatically/);
+    assert.doesNotMatch(ui.d.window.document.body.textContent, /retry automatically/);
   } finally { await ui.close(); }
   assert.equal(f.listeners.size, 0);
 });

@@ -85,7 +85,6 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
   const [menu,more] = useState("");
   const [confirm,ask] = useState("");
   const [error,fail] = useState("");
-  const [notice,notify] = useState("");
   const [pending,wait] = useState(false);
   const alive = useRef(true);
   const revision = useRef(0);
@@ -109,18 +108,13 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
     void update();
     return () => { alive.current = false; browser.storage.onChanged.removeListener(listener); };
   }, []);
-  useEffect(() => {
-    if (!notice) return;
-    const id = window.setTimeout(() => notify(""), 3000);
-    return () => window.clearTimeout(id);
-  }, [notice]);
   function start(item?: Item) {
     edit(item?.repo || ""); setName(item?.name || ""); setAddress(item?.repo || "");
-    fail(""); notify(""); more(""); ask("");
+    fail(""); more(""); ask("");
   }
   async function perform(task: () => Promise<void>, message: string) {
     if (locked) return;
-    wait(true); fail(""); notify("");
+    wait(true); fail("");
     try { await task(); }
     catch { fail(message); }
     finally { wait(false); }
@@ -143,7 +137,6 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
         if (value) forget(repo);
         await refresh();
         edit(undefined); search(""); pin(false);
-        notify(value ? t("Repository and credential saved") : t("Repository saved"));
       };
       if (locks) await locks.request(key(repo), write);
       else await write();
@@ -175,8 +168,6 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
           forget(repo);
         }
         await refresh(); more(""); ask("");
-        notify(kind === "remove" ? t("Repository removed") : kind === "forget" ? t("Credential removed") :
-          item.favorite ? t("Removed from favorites") : t("Added to favorites"));
       };
       if (locks) await locks.request(key(repo),write);
       else await write();
@@ -244,6 +235,5 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
         {history.map(repo=><button key={repo} onClick={()=>open(repo,"",undefined,true)}>{repo}</button>)}</details>}
     </>}
     {error && <p role="alert">{error}</p>}
-    {notice && <div role="status" className="gh-notice"><Icon name="check-circle" size={17}/>{notice}</div>}
   </div>;
 }

@@ -97,7 +97,7 @@ test('as gravações de altura são serializadas e o último tamanho prevalece a
   await settle();
   assert.deepEqual(f.saved, [480,520]);
   assert.equal(f.grip.ownerDocument.activeElement, f.grip);
-  assert.ok(f.feedback.querySelector('[data-state=success]'));
+  assert.equal(f.feedback.querySelector('[data-state=success]'), null);
   doc.dispatchEvent(new doc.defaultView.Event('super-extension:panel-selected'));
   assert.equal(f.feedback.textContent, '');
 });

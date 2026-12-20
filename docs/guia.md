@@ -61,7 +61,7 @@ A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar
 
 #### Biblioteca do GitHub
 
-No canto inferior direito do mapa, abra **GitHub → Adicionar**. Cole a URL ou digite `usuário/repositório`. O nome de exibição é opcional. Para um repositório privado, use um token de leitura do GitHub restrito ao repositório desejado e a **Contents**. Clique em **Salvar** para incluir o repositório na biblioteca. A notificação confirma a gravação local. A extensão verifica o acesso ao abrir o projeto. **Abrir uma vez** permite consultar o conteúdo sem guardar o token.
+No canto inferior direito do mapa, abra **GitHub → Adicionar**. Cole a URL ou digite `usuário/repositório`. O nome de exibição é opcional. Para um repositório privado, use um token de leitura do GitHub restrito ao repositório desejado e a **Contents**. Clique em **Salvar** para incluir o repositório na biblioteca. A extensão verifica o acesso ao abrir o projeto. **Abrir uma vez** permite consultar o conteúdo sem guardar o token.
 
 Use a estrela para fixar um projeto no topo ou filtre por **Favoritos**. O menu de três pontos permite editar o nome, substituir ou esquecer a credencial e remover o cadastro da biblioteca. Remover um cadastro mantém os arquivos no GitHub. **Retomar leitura** usa o último capítulo registrado.
 

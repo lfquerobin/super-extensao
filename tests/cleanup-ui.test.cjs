@@ -135,7 +135,7 @@ test('importação de favoritos pré-seleciona o destino da aba e calcula duplic
     f.d.getElementById('loadFolders').click();await tick();assert.match(f.d.getElementById('previewCount').textContent,/2/);
     f.d.getElementById('importBookmarks').click();await tick();
     assert.deepEqual(f.local.excludedCacheSites,['cookie.example','new.example']);assert.deepEqual(f.local.excludedSites,['cookie.example']);
-    assert.match(f.d.getElementById('popupStatus').textContent,/importados/i);
+    assert.equal(f.d.getElementById('popupStatus').textContent, '');
     f.d.getElementById('tab-cache').click();
     assert.equal(f.d.getElementById('popupStatus').textContent,'');
     f.d.getElementById('tab-bookmarks').click();
@@ -359,7 +359,7 @@ test('aviso de exclusões fica na aba de origem quando a gravação termina apó
     assert.deepEqual(f.local.excludedCacheSites, ['keep.example']);
     assert.equal(f.d.getElementById('popupStatus').textContent, '');
     f.d.getElementById('tab-cache').click();
-    assert.match(f.d.getElementById('popupStatus').textContent, /Domínio adicionado à lista/);
+    assert.equal(f.d.getElementById('popupStatus').textContent, '');
     f.d.getElementById('tab-exceptions').click();
     assert.equal(f.d.getElementById('popupStatus').textContent, '');
   } finally { release(); f.close(); }
