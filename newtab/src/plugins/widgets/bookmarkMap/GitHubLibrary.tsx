@@ -262,6 +262,7 @@ export default function GitHubLibrary({ active, children }: {
       {recovery ? <CredentialForm target={recovery} busy={!!request && !error}
         submit={token => connect({...recovery,token})} cancel={() => editCredential()} />
         : <RepositoryShelf recent={recent} busy={!!request && !error} active={book?.repo}
+        credential={(repo,revision) => editCredential({repo,revision})}
         open={(repo,token,resume,temporary,revision) => connect({repo,token,resume,temporary,revision})}
         forget={repo => {
           if (book?.repo === repo) { setBook(undefined); star([]); }

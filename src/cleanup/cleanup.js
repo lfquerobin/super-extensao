@@ -417,11 +417,10 @@ const SuperCleanup = (() => {
   }
   // One local folder per destination. Keep the previous domain set so a manual
   // removal from the list is not undone by an unrelated bookmark event.
-  const watchKeys = Object.values(ClearRules.SITE_FILTERS)
-    .flatMap(({includeKey, excludeKey}) => [includeKey, excludeKey]);
+  const watchKeys = ClearRules.watchKeys.map(name => name.slice("cleanupWatch:".length));
   async function updateBookmarkLists() {
     if (!SuperModuleHost.isEnabled("cleanup")) return;
-    const names = watchKeys.map(key => "cleanupWatch:" + key);
+    const names = ClearRules.watchKeys;
     const watches = await local.get(names);
     if (!names.some(name => watches[name])) return;
     const folders = new Map(ClearRules.bookmarkFolders(await chrome.bookmarks.getTree(), true)
@@ -432,6 +431,12 @@ const SuperCleanup = (() => {
       const name = "cleanupWatch:" + key;
       const watch = watches[name];
       if (!watch || !Array.isArray(watch.seen)) continue;
+      if (watch.id === null && Array.isArray(watch.route)) {
+        // A synced folder can arrive later. Existing links become the baseline.
+        const resolved = ClearRules.resolveWatch([...folders.values()],watch);
+        if (!resolved.missing) patch[name] = resolved;
+        continue;
+      }
       const folder = folders.get(watch.id);
       if (!folder) {
         if (!watch.missing) patch[name] = {...watch, missing: true};
@@ -445,8 +450,9 @@ const SuperCleanup = (() => {
         const after = ClearRules.normalizeList([...before, ...fresh]);
         if (after.length !== before.length) patch[key] = after;
       }
-      if (watch.missing || watch.label !== folder.label || fresh.length || seen.size !== domains.length)
-        patch[name] = {...watch, label: folder.label, missing: false, seen: domains};
+      if (watch.missing || watch.label !== folder.label || fresh.length || seen.size !== domains.length ||
+          JSON.stringify(watch.route) !== JSON.stringify(folder.route))
+        patch[name] = {...watch, label: folder.label, route:folder.route, missing: false, seen: domains};
     }
     if (Object.keys(patch).length && SuperModuleHost.isEnabled("cleanup")) await local.set(patch);
   }

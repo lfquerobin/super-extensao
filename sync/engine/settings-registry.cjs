@@ -5,7 +5,7 @@
 const rules = require("../../rules.js");
 const modules = require("../../modules.js");
 const localeKey = "tabliss/config/locale";
-const appearance = {theme: "dark", popupHeight: 580, locale: "pt-BR"};
+const appearance = {theme: "dark", popupHeight: 580, toolbarView: "popup", locale: "pt-BR"};
 const cleanup = {
   ...rules.filterDefaults(), enabled: true, clearHistory: true, clearCache: false,
   clearCookies: false, clearDownloads: false, clearFormData: false,
@@ -22,8 +22,8 @@ const runtimeChanged = (before,after) => [...vpnToggles,split].some(key=>
   JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]));
 const choiceFields = ["logicalId","pick","tier","city","exitCountry","entryCountry","excludedFeatures","requiredFeatures","filter"];
 const localKeys = {
-  appearance: ["theme", "popupHeight"],
-  cleanup: Object.keys(cleanup),
+  appearance: ["theme", "popupHeight", "toolbarView"],
+  cleanup: [...Object.keys(cleanup), ...rules.watchKeys],
   modules: moduleIds.map(modules.key),
   autoplay: ["autoplay"],
   tabs: ["tabGuard"],
@@ -81,6 +81,7 @@ function validate(data) {
     fields(value, Object.keys(appearance));
     if ("theme" in value) check(["dark","light","system"].includes(value.theme));
     if ("locale" in value) check(["pt-BR","en"].includes(value.locale));
+    if ("toolbarView" in value) check(["popup","sidepanel"].includes(value.toolbarView));
     if ("popupHeight" in value) check(Number.isInteger(value.popupHeight) && value.popupHeight >= 360 && value.popupHeight <= 600);
   }
   if (Object.hasOwn(data, "modules")) {
@@ -90,7 +91,13 @@ function validate(data) {
   if (Object.hasOwn(data, "cleanup")) {
     fields(data.cleanup, localKeys.cleanup);
     for (const [key, value] of Object.entries(data.cleanup)) {
-      if (Array.isArray(cleanup[key])) {
+      if (rules.watchKeys.includes(key)) {
+        fields(value,["route","recursive"]);
+        bool(value.recursive);
+        check(Array.isArray(value.route) && value.route.length > 0 && value.route.length <= 256 &&
+          value.route.every((step,i) => typeof step === "string" && step.length <= 8192 &&
+            (step.startsWith("title:") || (i === 0 && /^type:[a-z-]+$/.test(step)))));
+      } else if (Array.isArray(cleanup[key])) {
         check(Array.isArray(value) && value.length === new Set(value).size);
         for (const item of value) domain(item, true);
       } else if (typeof cleanup[key] === "string") mode(value);
@@ -149,11 +156,25 @@ async function read(api, categories) {
   if (categories.includes("appearance")) {
     const sync = await api.storage.sync.get([localeKey]);
     const values = {theme: local.theme ?? "dark", popupHeight: local.popupHeight ?? 580,
+      toolbarView: local.toolbarView ?? "popup",
       locale: /^en(?:[-_]|$)/i.test(sync[localeKey]) ? "en" : "pt-BR"};
     if (values.theme === "auto") values.theme = "system";
     data.appearance = overrides(values, appearance);
   }
-  if (categories.includes("cleanup")) data.cleanup = overrides(local, cleanup);
+  if (categories.includes("cleanup")) {
+    data.cleanup = overrides(local, cleanup);
+    let folders;
+    for (const key of rules.watchKeys) {
+      const watch = local[key];
+      if (!watch) continue;
+      let route = watch.route;
+      if (!route && api.bookmarks?.getTree) {
+        folders ??= rules.bookmarkFolders(await api.bookmarks.getTree(),true);
+        route = folders.find(folder => folder.id === watch.id)?.route;
+      }
+      if (route) data.cleanup[key] = {route,recursive:watch.recursive};
+    }
+  }
   if (categories.includes("modules")) {
     data.modules = {};
     for (const id of moduleIds) {
@@ -184,11 +205,34 @@ async function apply(api, data) {
   const patch = {}, remove = [];
   const local = api.storage.local;
   if (data.appearance) {
-    const {theme, popupHeight, locale} = {...appearance, ...data.appearance};
+    const {theme, popupHeight, toolbarView, locale} = {...appearance, ...data.appearance};
     await api.storage.sync.set({[localeKey]: locale});
     Object.assign(patch, {theme, popupHeight});
+    const current = await local.get(["toolbarView"]);
+    if ((current.toolbarView ?? "popup") !== toolbarView) {
+      if (api === globalThis.chrome && globalThis.SuperToolbarView)
+        await globalThis.SuperToolbarView.setView(toolbarView);
+      else patch.toolbarView = toolbarView;
+    }
   }
-  if (data.cleanup) Object.assign(patch, cleanup, data.cleanup);
+  if (data.cleanup) {
+    Object.assign(patch, cleanup, data.cleanup);
+    const current = await local.get(rules.watchKeys);
+    let folders;
+    for (const key of rules.watchKeys) {
+      const watch = data.cleanup[key], previous = current[key];
+      if (!watch) {
+        if (previous) patch[key] = null;
+        continue;
+      }
+      if (previous?.recursive === watch.recursive && JSON.stringify(previous.route) === JSON.stringify(watch.route)) {
+        delete patch[key]; // Keep local IDs and the last scan when only the lists changed.
+        continue;
+      }
+      folders ??= rules.bookmarkFolders(await api.bookmarks.getTree(), true);
+      patch[key] = rules.resolveWatch(folders,watch);
+    }
+  }
   if (data.modules) {
     const current = await local.get(localKeys.modules);
     for (const id of moduleIds) {
@@ -229,6 +273,11 @@ function matches(changes, area) {
   return area === "sync" ? Object.hasOwn(changes, localeKey) :
     area === "local" && Object.values(localKeys).some(keys => keys.some(key => {
       if (!Object.hasOwn(changes,key)) return false;
+      if (rules.watchKeys.includes(key)) {
+        const {oldValue, newValue} = changes[key];
+        return oldValue?.recursive !== newValue?.recursive ||
+          JSON.stringify(oldValue?.route) !== JSON.stringify(newValue?.route);
+      }
       // Changing the live connection alone is local state.
       return key !== vpnKey(choice) || JSON.stringify(portableChoice(changes[key].oldValue?.value)) !==
         JSON.stringify(portableChoice(changes[key].newValue?.value));

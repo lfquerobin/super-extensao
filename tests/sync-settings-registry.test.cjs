@@ -90,6 +90,7 @@ test("validation rejects malformed fields, untrusted hosts, unauthorized keys be
   for (const invalid of [
     {cleanup:{paused:true}}, {cleanup:{cookieCleanupMode:"any"}}, {cleanup:{enabled:"true"}},
     {cleanup:{excludedSites:["https://user:pass@example.org"]}}, {cleanup:{excludedSites:["example.org/?token"]}},
+    {appearance:{toolbarView:"tab"}}, {cleanup:{"cleanupWatch:excludedSites":{route:[],recursive:true}}},
     {appearance:{popupHeight:601}}, {appearance:{theme:"pink"}}, {appearance:{locale:"other"}},
     {autoplay:{siteSettings:{"a.example:80":"allow"}}}, {autoplay:{siteSettings:{"a.example":"play"}}},
     {autoplay:{siteSettings:JSON.parse('{"__proto__":"allow"}')}}, {tabs:{scope:"all"}},
@@ -106,7 +107,7 @@ test("validation rejects malformed fields, untrusted hosts, unauthorized keys be
 
 test("only portable changes can schedule settings synchronization", () => {
   for (const key of Object.keys(secrets)) assert.equal(registry.matches({[key]:{}},"local"),false);
-  for (const key of ["theme","tabGuard","cleanupNotifications","superModules:tabs","superModules:vpn",vpnSplit]) {
+  for (const key of ["theme","toolbarView","tabGuard","cleanupNotifications","superModules:tabs","superModules:vpn",vpnSplit]) {
     assert.equal(registry.matches({[key]:{}},"local"),true);
     assert.equal(registry.matches({[key]:{}},"session"),false);
   }
@@ -124,4 +125,18 @@ test("VPN choices travel without changing whether the receiving browser is conne
   await registry.apply(b,snapshot);
   assert.deepEqual(b.local[selected].value,{connected:false,exitCountry:"CH"});
   assert.deepEqual(await registry.read(b,["vpn"]),snapshot);
+});
+
+test("watch names are disambiguated and new scans don't schedule another sync",async()=>{
+  const key="cleanupWatch:includedCacheSites", api=device();
+  const selection = {route:["title:A / B"],recursive:false};
+  api.bookmarks={getTree:async()=>[{id:"0",children:[{id:"1",title:"A / B"},{id:"2",title:"A / B"}]}]};
+  await registry.apply(api,{cleanup:{[key]:selection}});
+  assert.equal(api.local[key].id,null);
+  assert.equal(api.local[key].missing,true);
+  assert.deepEqual((await registry.read(api,["cleanup"])).cleanup[key],selection);
+  const changed = (oldValue,newValue) => registry.matches({[key]:{oldValue,newValue}},"local");
+  assert.ok(changed(null,selection));
+  assert.ok(changed(selection,null));
+  assert.ok(!changed(selection,{...selection,seen:["domain.test"]}));
 });

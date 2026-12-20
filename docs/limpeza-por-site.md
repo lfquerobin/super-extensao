@@ -19,7 +19,9 @@ Em Cookies, Cache e Arm. Local, **Modo da lista** oferece:
 
 Cada tipo tem duas listas independentes. Trocar o modo não move, copia nem apaga entradas; a escolha é salva automaticamente, sem botão Salvar e sem ativar o tipo em Geral. As listas antigas permanecem como exclusões, com o mesmo comportamento de preservação da versão anterior. Em Favoritos, o seletor de modo reflete a configuração do tipo escolhido; importações e duplicados são calculados apenas para essa lista. A cópia não altera os favoritos.
 
-“Adicionar novos domínios automaticamente” acompanha uma pasta por tipo e modo neste navegador, com a escolha de subpastas feita ao ativar. A extensão verifica mudanças nos favoritos, inclusive as recebidas pela sincronização, e confere a pasta ao iniciar. Para incluir os domínios já presentes, use “Importar domínios”. Remover favoritos ou desativar o acompanhamento preserva a lista. Para mudar a pasta ou a inclusão de subpastas, desmarque a opção, ajuste a seleção e marque novamente.
+“Adicionar novos domínios automaticamente” acompanha uma pasta por tipo e modo neste navegador, com a escolha de subpastas feita ao ativar. O perfil criptografado sincroniza o caminho da pasta e a opção de subpastas após a autorização de limpeza no destino. Os IDs e o histórico de domínios observados ficam em cada navegador. Se o caminho não existir ou for ambíguo no destino, a extensão aguarda uma correspondência única. Ao vincular a pasta, os domínios presentes servem de referência para detectar novas adições.
+
+A extensão verifica mudanças nos favoritos, inclusive as recebidas pela sincronização, e confere a pasta ao iniciar. Para incluir os domínios já presentes, use “Importar domínios”. Remover favoritos ou desativar o acompanhamento preserva a lista. Para mudar a pasta ou a inclusão de subpastas, desmarque a opção, ajuste a seleção e marque novamente.
 
 ## Limpar a lista de exclusão — 1.7.42
 

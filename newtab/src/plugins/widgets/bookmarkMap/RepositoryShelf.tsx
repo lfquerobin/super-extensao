@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createAutoSave } from "../../../../../ui/autosave";
 import browser from "webextension-polyfill";
 import { UiButton, UiInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
@@ -12,6 +13,7 @@ type Props = {
   recent: string[]; busy: boolean; active?: string;
   open(repo: string, token: string, resume?: string, temporary?: boolean, revision?: string): void;
   forget(repo: string): void;
+  credential(repo: string, revision?: string): void;
 };
 const key = (repo: string) => "bm.github." + repo + ":repository";
 const vault = (repo: string) => "githubVault:" + repo;
@@ -74,7 +76,46 @@ function lastRead(repo: string): {path: string; percent?: number; at: number} | 
     return info?.path === path ? { path, at: info.at, percent: info.percent } : { path, at: 0 };
   } catch { return; }
 }
-export default function RepositoryShelf({recent,busy,active,open,forget}: Props) {
+function RepositoryEditor({repo, initial, close, credential}: {
+  repo: string; initial: string; close(): void; credential: Props["credential"];
+}) {
+  const [name, setName] = useState(initial);
+  const [failed, setFailed] = useState(false);
+  const [writer] = useState(() => createAutoSave<string>({
+    async write(value) {
+      const update = async () => {
+        const record = (await area.get([key(repo)]))[key(repo)];
+        if (!isRecord(record)) throw Error();
+        await area.set({[key(repo)]: {...record, name:value.trim() || repo.split("/")[1]}});
+      };
+      if (locks) await locks.request(key(repo),update);
+      else await update();
+    },
+    onState: state => setFailed(!!state.error && !state.saving),
+  }));
+  const [readError, setReadError] = useState(false);
+  async function leave(changeToken = false) {
+    await writer.flush();
+    if (writer.error) return;
+    if (!changeToken) return close();
+    try {
+      const entry = (await area.get([vault(repo)]))[vault(repo)];
+      credential(repo,tokenRevision(entry));
+    } catch { setReadError(true); }
+  }
+  return <form onSubmit={event => {event.preventDefault(); void leave();}}>
+    <header><strong>{t("Edit repository")}</strong>
+      <UiButton onClick={() => void leave()}>{t("Close")}</UiButton></header>
+    <label>{t("Repository")}<UiInput readOnly value={repo} /></label>
+    <label>{t("Display name")}<UiInput autoFocus value={name} maxLength={80} placeholder={t("Optional")}
+      onChange={event => {const value = event.currentTarget.value; setName(value); void writer.set(value);}} /></label>
+    {failed && <UiButton role="alert" onClick={() => void writer.retry()}>{t("Save failed. Retry")}</UiButton>}
+    <UiButton onClick={() => void leave(true)}>{t("Update credential")}</UiButton>
+    {readError && <p role="alert">{t("Could not unlock this credential. Edit the token to replace it.")}</p>}
+  </form>;
+}
+
+export default function RepositoryShelf({recent,busy,active,open,forget,credential}: Props) {
   const [items,setItems] = useState<Item[]>([]);
   const [editing,edit] = useState<string>();
   const [address,setAddress] = useState("");
@@ -90,7 +131,6 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
   const revision = useRef(0);
   const unlocking = useRef<string>();
   const locked = busy || pending;
-  const current = items.find(i => i.repo === editing);
   async function refresh() {
     const version = ++revision.current;
     const next = await records();
@@ -127,10 +167,9 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
       const write = async () => {
         const data = await area.get([key(repo),vault(repo)]);
         const old = data[key(repo)];
-        if (!editing && old) { fail(t("Already saved. Edit the existing repository.")); return; }
-        if (editing && (!old || editing !== repo)) throw Error();
-        const metadata: Metadata = {name:name.trim() || repo.split("/")[1],favorite:old?.favorite || false,
-          restricted:!!value || !!old?.restricted || !!data[vault(repo)]};
+        if (old) { fail(t("Already saved. Edit the existing repository.")); return; }
+        const metadata: Metadata = {name:name.trim() || repo.split("/")[1],favorite:false,
+          restricted:!!value || !!data[vault(repo)]};
         const patch: Record<string,unknown> = {[key(repo)]:metadata};
         if (value) patch[vault(repo)] = await sealToken(repo,value);
         await area.set(patch);
@@ -143,7 +182,7 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
     },t("Could not save. Check the fields and try again."));
   }
   function enter(item: Item, resume?: string) {
-    if (item.restricted && !item.credential) { start(item); fail(t("Enter a token on this device.")); return; }
+    if (item.restricted && !item.credential) { credential(item.repo); return; }
     void perform(async () => {
       unlocking.current = item.repo;
       try {
@@ -179,22 +218,22 @@ export default function RepositoryShelf({recent,busy,active,open,forget}: Props)
   const resume = items.map(item => ({item,last:lastRead(item.repo)})).filter(r => r.last)
     .sort((a,b) => b.last!.at-a.last!.at)[0];
   return <div className="gh-picker">
-    {editing !== undefined ? <form onSubmit={e => { e.preventDefault(); save(); }}>
-      <header><strong>{editing ? t("Edit repository") : t("Add repository")}</strong>
+    {editing ? <RepositoryEditor key={editing} repo={editing} initial={name} close={() => edit(undefined)} credential={credential} /> : editing === "" ? <form onSubmit={e => { e.preventDefault(); save(); }}>
+      <header><strong>{t("Add repository")}</strong>
         <UiButton disabled={pending} onClick={() => {edit(undefined);fail("");}}>{t("Cancel")}</UiButton></header>
-      <label>{t("Repository")}<UiInput autoFocus required readOnly={!!editing} value={address} placeholder="owner/repository"
+      <label>{t("Repository")}<UiInput autoFocus required value={address} placeholder="owner/repository"
         onChange={e=>setAddress(e.target.value)} /></label>
       <label>{t("Display name")}<UiInput value={name} maxLength={80} placeholder={t("Optional")} onChange={e=>setName(e.target.value)} /></label>
       <label>{t("Read-only token for private repositories")}<UiInput ref={token} type="password" autoComplete="off" maxLength={4096}
-        placeholder={current?.credential ? t("Leave blank to keep the token") : t("Optional")} /></label>
-      <small><Icon name="lock" size={13}/> {t("Use Contents: read-only. Saved tokens are encrypted only on this device. Reading sync may include repository names.")}</small>
+        placeholder={t("Optional")} /></label>
+      <small><Icon name="lock" size={13}/> {t("Use Contents: read-only. Encrypted sync can include repository names and credentials.")}</small>
       <div className="gh-buttons">
-        {!editing && <UiButton disabled={locked} className="ui-button-secondary" onClick={()=>{
+        <UiButton disabled={locked} className="ui-button-secondary" onClick={()=>{
           const repo=repository(address);
           if (repo) open(repo,token.current!.value.trim(),undefined,true);
           else fail(t("Enter owner/repository or a GitHub URL."));
-        }}>{t("Open once")}</UiButton>}
-        <UiButton type="submit" disabled={locked} className="ui-button-primary">{t("Save")}</UiButton>
+        }}>{t("Open once")}</UiButton>
+        <UiButton type="submit" disabled={locked} className="ui-button-primary">{t("Add")}</UiButton>
       </div>
     </form> : <>
       <div className="gh-tools">

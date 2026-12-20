@@ -98,16 +98,27 @@
   }
   function bookmarkFolders(tree, includeNodes = false) {
     const folders = [];
-    function visit(node, path) {
+    function visit(node, path, route) {
       if (node.url) return;
       const next = node.title ? [...path, node.title] : path;
-      if (node.id !== "0") folders.push({id: node.id, label: next.join(" / ") || "Favoritos", ...(includeNodes ? {node} : {})});
-      for (const child of node.children || []) visit(child, next);
+      const steps = node.id === "0" ? route : [...route, !route.length && node.folderType
+        ? "type:" + node.folderType : "title:" + (node.title || "")];
+      if (node.id !== "0") folders.push({id: node.id, label: next.join(" / ") || "Favoritos", ...(includeNodes ? {node, route:steps} : {})});
+      for (const child of node.children || []) visit(child, next, steps);
     }
-    tree.forEach(node => visit(node, []));
+    tree.forEach(node => visit(node, [], []));
     return folders;
   }
-  const rules = {SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
+  const watchKeys = Object.values(SITE_FILTERS).flatMap(({includeKey,excludeKey}) =>
+    [includeKey,excludeKey].map(key => "cleanupWatch:" + key));
+  function resolveWatch(folders, {route, recursive}) {
+    const matches = folders.filter(folder => JSON.stringify(folder.route) === JSON.stringify(route));
+    if (matches.length !== 1) return {route,recursive,id:null,missing:true,seen:[],
+      label:route.map(step => step.slice(step.indexOf(":")+1)).join(" / ")};
+    const {id,label,node} = matches[0];
+    return {id,label,route,recursive,seen:bookmarkDomains(node,recursive).domains};
+  }
+  const rules = {watchKeys, resolveWatch, SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
   if (typeof module !== "undefined" && module.exports) module.exports = rules;
   else root.ClearRules = rules;
 })(globalThis);

@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.30
+
+- A escolha entre popup e painel lateral e as pastas acompanhadas pela limpeza passam a acompanhar o perfil de configurações criptografado.
+- O nome de exibição de um repositório já cadastrado no mapa é salvo automaticamente. A troca de credencial continua exigindo verificação.
+
 ## 2.1.29
 
 - A sincronização mantém a barra de progresso e a data da última execução sem avisos de sucesso. Os resultados da limpeza ficam no histórico. Mover e remover favoritos também acontece em silêncio.

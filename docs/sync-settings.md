@@ -1,4 +1,4 @@
-# Configurações entre dispositivos · 2.1.21
+# Configurações entre dispositivos · 2.1.30
 
 ## Usar o arquivo que já existe
 
@@ -13,7 +13,7 @@ O destino e os agendamentos são preservados. As configurações circulam em uma
 
 | Dados | Conteúdo |
 | --- | --- |
-| Aparência, módulos e controles | Tema, idioma, popup, estado de limpeza, autoplay, abas, Nova guia e VPN, regras por site e preferências de limpeza e abas |
+| Aparência, módulos e controles | Tema, idioma, altura do popup, escolha entre popup e painel lateral, pastas acompanhadas pela limpeza e inclusão de subpastas, estado de limpeza, autoplay, abas, Nova guia e VPN, regras por site e preferências de limpeza e abas |
 | Nova guia e imagens | Fundo, layout, widgets, CSS personalizado, notas, tarefas, links e localização do clima. As galerias ativas e inativas aceitam até 256 fotos por galeria e aproximadamente 6 MiB somados. Formatos PNG, JPEG, GIF, BMP, WebP e AVIF |
 | Mapa e leitor | Preferências do mapa e do leitor, ícones e cores de pastas, contagem de aberturas, biblioteca de repositórios, tokens cadastrados, progresso, capítulos favoritos e repositórios recentes |
 | Chaves e clientes | Client ID e segredo do Google Drive, Client ID do Spotify e chaves cadastradas do Giphy e Unsplash |

@@ -530,3 +530,21 @@ test('acompanha novos domínios em segundo plano por pasta, subpastas e destino'
   assert.equal(w.state[direct].missing,true);
   assert.deepEqual(plain(w.state.excludedSites),['another.test','manual.test']);
 });
+
+test('uma pasta recebida depois da configuração acompanha somente novos domínios',async()=>{
+  const key='cleanupWatch:excludedSites';
+  const folder={id:'77',title:'Pasta',children:[{url:'https://before.test'}]};
+  let created,scan;
+  const w=worker({[key]:{id:null,route:['title:Pasta'],seen:[],missing:true,recursive:true}},undefined,{
+    getTree:async()=>[{id:'0',children:[folder]}],onCreated:{addListener(fn){created=fn;}}
+  });
+  await w.context.SuperModuleHost.ready;
+  await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  assert.equal(w.state[key].id,'77');
+  assert.deepEqual(plain(w.state.excludedSites),[]);
+  w.context.setTimeout=fn=>{scan=fn;return 1};
+  folder.children.push({url:'https://after.test'});
+  created();await new Promise(resolve=>setImmediate(resolve));
+  scan();await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  assert.deepEqual(plain(w.state.excludedSites),['after.test']);
+});

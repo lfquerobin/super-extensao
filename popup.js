@@ -647,8 +647,7 @@ async function init() {
     }, "bookmarks"));
   }
   const watchKey = () => "cleanupWatch:" + scopeTarget(importScope()).key;
-  const watchNames = Object.values(ClearRules.SITE_FILTERS)
-    .flatMap(({includeKey,excludeKey}) => [includeKey,excludeKey].map(key => "cleanupWatch:" + key));
+  const watchNames = ClearRules.watchKeys;
   const watches = await chrome.storage.local.get(watchNames);
   const watchSave = draftSaver("bookmarkWatch", patch => serializeMutation(async () => {
     const saved = {};
@@ -658,7 +657,7 @@ async function init() {
       if (!choice) { saved[name] = null; continue; }
       const folder = folders.find(item => item.id === choice.id);
       if (!folder) throw Error("Folder unavailable");
-      saved[name] = {...choice, label: folder.label,
+      saved[name] = {...choice, label: folder.label, route: folder.route,
         seen: ClearRules.bookmarkDomains(folder.node, choice.recursive).domains};
     }
     await chrome.storage.local.set(saved);

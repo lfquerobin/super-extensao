@@ -326,3 +326,40 @@ test("all categories in one encrypted profile transfer layout, gallery, reader a
   assert.equal(b.local["bm.github.style"].size,24);
   assert.deepEqual(await read(a.api,categories),await read(b.api,categories));
 });
+
+for (const type of ["git","google-drive"]) {
+  test(type + ": toolbar and cleanup watches follow local folder identities and reset",async()=>{
+    const client = remote(type), key = "cleanupWatch:excludedSites";
+    const selected = ["appearance","cleanup"];
+    const a = device(client,{toolbarView:"sidepanel",[key]:{id:"local-a",label:"Barra / Sites",
+      recursive:true,seen:["private.test"]}},selected);
+    const b = device(client,{},selected);
+    const tree = (id,title) => [{id:"0",children:[{id:"1",title,folderType:"bookmarks-bar",children:[
+      {id,title:"Sites",children:[{url:"https://existing.test"}]}
+    ]}]}];
+    a.api.bookmarks = {getTree:async()=>tree("local-a","Barra")};
+    b.api.bookmarks = {getTree:async()=>tree("local-b","Bookmarks bar")};
+    await a.run();
+    const doc = await client.document();
+    assert.deepEqual(doc.data.cleanup[key],{route:["type:bookmarks-bar","title:Sites"],recursive:true});
+    assert.doesNotMatch(JSON.stringify(doc),/private.test|local-a/);
+    await assert.rejects(b.run(),{code:"SyncSettingsConsent"});
+    b.profile.settingsConsent=true;
+    await b.run();
+    assert.equal(b.local.toolbarView,"sidepanel");
+    assert.equal(b.local[key].id,"local-b");
+    assert.equal(b.local[key].label,"Bookmarks bar / Sites");
+    assert.deepEqual(b.local[key].seen,["existing.test"]);
+    assert.deepEqual(b.local.excludedSites,[]);
+    b.local[key].seen.push("next.test");
+    a.local.excludedSites=["keep.test"];
+    await a.run(); await b.run();
+    assert.deepEqual(b.local[key].seen,["existing.test","next.test"]);
+    a.local.toolbarView="popup";
+    a.local[key]=null;
+    await a.run(); await b.run();
+    assert.equal(b.local.toolbarView,"popup");
+    assert.equal(b.local[key],null);
+    assert.deepEqual(b.local.excludedSites,["keep.test"]);
+  });
+}

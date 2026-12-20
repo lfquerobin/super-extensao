@@ -395,6 +395,30 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.ok(!JSON.stringify(w.localStorage).includes("dummy-test-only"));
     await act(async () => query(".gh-star").click());
     assert.equal(values["bm.github.user/saved:repository"].favorite,true);
+    await act(async () => query(".gh-row button[aria-expanded]").click());
+    await act(async () => query(".gh-menu button").click());
+    assert.equal(query(".gh-shelf form [type=submit]"), null);
+    await act(async () => {
+      const field = query(".gh-shelf form input:not([readonly])");
+      for (const value of ["Book","My book"]) {field.value=value; Simulate.change(field);}
+      await settle();
+    });
+    assert.equal(values["bm.github.user/saved:repository"].name,"My book");
+    assert.equal(values["bm.github.user/saved:repository"].favorite,true);
+    const persist = storage.local.set;
+    storage.local.set = async patch => {
+      if ("bm.github.user/saved:repository" in patch) throw Error("Write failed");
+      return persist(patch);
+    };
+    const displayName = query(".gh-shelf form input:not([readonly])");
+    await act(async () => {displayName.value="Retry title"; Simulate.change(displayName); await settle();});
+    assert.equal(displayName.value,"Retry title");
+    assert.equal(values["bm.github.user/saved:repository"].name,"My book");
+    storage.local.set = persist;
+    await act(async () => {query(".gh-shelf form [role=alert]").click(); await settle();});
+    assert.equal(values["bm.github.user/saved:repository"].name,"Retry title");
+    assert.equal(query(".gh-shelf form [role=alert]"),null);
+    await act(async () => {query(".gh-shelf form header button").click(); await settle();});
     const savedKey = "githubVault:user/saved";
     const expired = values[savedKey];
     const submitToken = async value => {

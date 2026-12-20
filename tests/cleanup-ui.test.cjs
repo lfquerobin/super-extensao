@@ -554,7 +554,7 @@ test('acompanhar favoritos grava a pasta e o modo, permite repetir falhas e pres
   fail = false;
   get('bookmarkWatchSave').querySelector('button').click();
   await tick();
-  assert.deepEqual(f.local[name], {id:'1',label:'Sites',recursive:false,seen:['cookie.example','new.example']});
+  assert.deepEqual(f.local[name], {id:'1',label:'Sites',recursive:false,route:['title:Sites'],seen:['cookie.example','new.example']});
   assert.deepEqual(f.local.excludedSites,['cookie.example']);
   for (const mode of ['include','exclude']) {
     get('importMode').value = mode;

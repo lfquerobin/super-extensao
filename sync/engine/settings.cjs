@@ -42,8 +42,12 @@ function backup(state, data) {
 }
 async function apply(api, before, target, check, acceptSettingsChange) {
   const write = () => applySettings(api,before,target,check,acceptSettingsChange);
-  return Object.hasOwn(target,"images") && globalThis.navigator?.locks
-    ? navigator.locks.request("superNewtab:gallery",write) : write();
+  const locks = globalThis.navigator?.locks;
+  const withGallery = () => Object.hasOwn(target,"images") && locks
+    ? locks.request("superNewtab:gallery",write) : write();
+  // Use the same queue as list edits and scans, including the final snapshot check.
+  return locks && !equal(before.cleanup,target.cleanup)
+    ? locks.request("super-extension:popup-settings",withGallery) : withGallery();
 }
 
 async function applySettings(api, before, target, check, acceptSettingsChange) {

@@ -43,7 +43,7 @@ export function ProviderAccess({ provider }: { provider: Provider }) {
         const value = event.target.value; setKey(value); void save(value);
       }} />
     </UiField>
-    <UiNote className="info">{t("Saved only on this device; not included in exported settings.")}</UiNote>
+    <UiNote className="info">{t("Encrypted sync can include this key. Manual exports omit it.")}</UiNote>
     <UiActions>
       <a href={provider === "unsplash" ? "https://unsplash.com/documentation" : "https://developers.giphy.com/docs/api/"} target="_blank" rel="noopener noreferrer">{t("How to get an API key")}</a>
     </UiActions>

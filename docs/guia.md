@@ -10,7 +10,7 @@
 | Para fazer isso | Onde encontrar |
 | --- | --- |
 | Escolher tema e idioma | Cabeçalho do popup ou das configurações |
-| Escolher o que abre ao clicar no ícone | **Módulos → Visualização → Popup** (padrão) ou **Painel lateral** nos navegadores compatíveis. A escolha é salva neste navegador e vale a partir do próximo clique. |
+| Escolher o que abre ao clicar no ícone | **Módulos → Visualização → Popup** (padrão) ou **Painel lateral** nos navegadores compatíveis. A escolha é salva automaticamente, acompanha o perfil de configurações criptografado e vale a partir do próximo clique. |
 | Abrir a seção atual em uma página completa | **Abrir em uma guia** no popup |
 | Buscar uma configuração | **Ctrl + K** na página de opções, depois **↑**, **↓** e **Enter** |
 | Ativar ou desativar recursos | **Módulos** |
@@ -61,7 +61,7 @@ A engrenagem do mapa permite ajustar o desfoque e a opacidade do fundo e ocultar
 
 #### Biblioteca do GitHub
 
-No canto inferior direito do mapa, abra **GitHub → Adicionar**. Cole a URL ou digite `usuário/repositório`. O nome de exibição é opcional. Para um repositório privado, use um token de leitura do GitHub restrito ao repositório desejado e a **Contents**. Clique em **Salvar** para incluir o repositório na biblioteca. A extensão verifica o acesso ao abrir o projeto. **Abrir uma vez** permite consultar o conteúdo sem guardar o token.
+No canto inferior direito do mapa, abra **GitHub → Adicionar**. Cole a URL ou digite `usuário/repositório`. O nome de exibição é opcional. Para um repositório privado, use um token de leitura do GitHub restrito ao repositório desejado e a **Contents**. Clique em **Adicionar** para incluir o repositório na biblioteca. As edições posteriores do nome são salvas automaticamente. A troca do token exige verificação. A extensão verifica o acesso ao abrir o projeto. **Abrir uma vez** permite consultar o conteúdo sem guardar o token.
 
 Use a estrela para fixar um projeto no topo ou filtre por **Favoritos**. O menu de três pontos permite editar o nome, substituir ou esquecer a credencial e remover o cadastro da biblioteca. Remover um cadastro mantém os arquivos no GitHub. **Retomar leitura** usa o último capítulo registrado.
 
@@ -85,7 +85,7 @@ O dispositivo guarda as preferências, os caminhos dos favoritos e a posição d
 
 O mini-player fica no canto superior esquerdo da raiz do Mapa de favoritos. Mostra capa, faixa, artista e progresso e permite pausar, retomar e mudar de faixa no dispositivo Spotify ativo.
 
-Na engrenagem do mapa, marque **Mostrar mini-player do Spotify na raiz**. Crie ou abra um app no [Spotify Dashboard](https://developer.spotify.com/dashboard), cadastre a **URI de redirecionamento** exibida no mapa, informe o **Client ID** e clique em **Conectar Spotify**. Os controles exigem Spotify Premium e uma conta autorizada no app. O login usa PKCE. O Client ID e a sessão ficam neste navegador. O perfil de configurações pode levar as opções visuais do Spotify. **Desconectar Spotify** remove a autorização local.
+Na engrenagem do mapa, marque **Mostrar mini-player do Spotify na raiz**. Crie ou abra um app no [Spotify Dashboard](https://developer.spotify.com/dashboard), cadastre a **URI de redirecionamento** exibida no mapa, informe o **Client ID** e clique em **Conectar Spotify**. Os controles exigem Spotify Premium e uma conta autorizada no app. O login usa PKCE. A sessão fica neste navegador. O perfil criptografado pode levar o Client ID e as opções visuais do Spotify. **Desconectar Spotify** remove a autorização local.
 
 Clique na capa para abri-la no centro com a maior resolução fornecida pelo Spotify. Nas configurações do mapa, **Usar a capa do álbum como fundo do mapa** faz a arte ocupar a tela com o mesmo zoom e movimento do fundo normal, que volta suavemente ao pausar. A capa também aparece e some suavemente ao abrir ou fechar o mapa e ao ligar ou desligar a opção. Nas trocas de álbum, a nova capa entra sobre a anterior após carregar.
 

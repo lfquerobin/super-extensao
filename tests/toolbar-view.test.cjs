@@ -16,19 +16,36 @@ function host(initial) {
     runtime:{id:'test', getManifest:()=>manifest, getURL:url, onMessage:{addListener(fn){listener = fn;}}},
     storage:{local:{
       async get() {return state;},
-      async set({toolbarView}) {
+      async set(values) {
         if (state.fail) throw Error('storage unavailable');
-        state.toolbarView = toolbarView;
+        if ('toolbarView' in values) state.toolbarView = values.toolbarView;
       }
     }}
   };
-  vm.runInNewContext(source('toolbar-view.js'), {chrome,console});
+  const context = {chrome,console};
+  vm.runInNewContext(source('toolbar-view.js'), context);
   const change = (view, path = manifest.side_panel.default_path) => new Promise(resolve => {
     const result = listener({action:'toolbar:setView',view}, {id:'test',url:url(path)}, response=>resolve(response.ok));
     if (!result) resolve('ignored');
   });
-  return {state,change};
+  return {state,change,context};
 }
+
+test('synced toolbar choices apply immediately and roll back on storage failure', async () => {
+  const {state,context} = host('popup');
+  await tick();
+  context.chrome.storage.sync = {async set() {}};
+  const file = 'sync/engine/settings-registry.cjs';
+  context.module = {exports:{}};
+  context.require = require('node:module').createRequire(require.resolve('../' + file));
+  vm.runInNewContext(source(file), context);
+  const apply = toolbarView => context.module.exports.apply(context.chrome, {appearance:{toolbarView}});
+  await apply('sidepanel');
+  assert.deepEqual(state,{toolbarView:'sidepanel',popup:'',panel:true});
+  state.fail = true;
+  await assert.rejects(apply('popup'), /storage unavailable/);
+  assert.deepEqual(state,{toolbarView:'sidepanel',popup:'',panel:true,fail:true});
+});
 
 test('toolbar restores the saved view, rolls back on failure and serializes window requests', async () => {
   const {state,change} = host('sidepanel');
