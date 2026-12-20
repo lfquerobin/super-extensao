@@ -192,8 +192,20 @@
    "uiImportdomainsdd303": {
       "message": "Import domains"
    },
+   "uiWatchDomains": {
+      "message": "Automatically add new domains"
+   },
+   "uiWatchRecursive": {
+      "message": "Includes subfolders"
+   },
+   "uiWatchDirect": {
+      "message": "This folder only"
+   },
+   "uiWatchMissing": {
+      "message": "Folder not found. Uncheck and choose another folder."
+   },
    "uiBookmarkaccessalsoallowsfoldere6e7f": {
-      "message": "Bookmark access also allows folder synchronization in the Sync panel. Import creates a copy: future folder changes do not update the exceptions. HTTP/HTTPS links are accepted and duplicates are ignored."
+      "message": "Automatic import tracks one folder per list. To change folders, uncheck the option and select another folder. Use “Import domains” for existing bookmarks. Only HTTP and HTTPS links are accepted. No domains are removed."
    },
    "uiAutoplaycontrol8eebb": {
       "message": "Autoplay control"

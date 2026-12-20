@@ -531,3 +531,36 @@ test("domínio inválido fica junto ao campo até a edição, sem alterar as tr�
     assert.equal(input.hasAttribute("aria-describedby"),false);
   }
 });
+
+test('acompanhar favoritos grava a pasta e o modo, permite repetir falhas e preserva a lista', async t => {
+  const name = 'cleanupWatch:excludedSites';
+  let fail = true;
+  const f = await fixture({}, {set(values) {
+    if (values[name] && fail) throw Error('storage failed');
+  }});
+  t.after(f.close);
+  const get = id => f.d.getElementById(id);
+  get('loadFolders').click();
+  await tick();
+  get('includeSubfolders').click();
+  await tick();
+  get('bookmarkWatch').click();
+  await tick();
+  assert.equal(f.local[name], undefined);
+  assert.ok(get('bookmarkWatch').checked);
+  fail = false;
+  get('bookmarkWatchSave').querySelector('button').click();
+  await tick();
+  assert.deepEqual(f.local[name], {id:'1',label:'Sites',recursive:false,seen:['cookie.example','new.example']});
+  assert.deepEqual(f.local.excludedSites,['cookie.example']);
+  for (const mode of ['include','exclude']) {
+    get('importMode').value = mode;
+    get('importMode').dispatchEvent(new f.w.Event('change',{bubbles:true}));
+    await tick();
+    assert.equal(get('bookmarkWatch').checked,mode === 'exclude');
+  }
+  get('bookmarkWatch').click();
+  await tick();
+  assert.equal(f.local[name],null);
+  assert.deepEqual(f.local.excludedSites,['cookie.example']);
+});

@@ -192,8 +192,20 @@
    "uiImportdomainsdd303": {
       "message": "Importar domínios"
    },
+   "uiWatchDomains": {
+      "message": "Adicionar novos domínios automaticamente"
+   },
+   "uiWatchRecursive": {
+      "message": "Inclui subpastas"
+   },
+   "uiWatchDirect": {
+      "message": "Só esta pasta"
+   },
+   "uiWatchMissing": {
+      "message": "Pasta não encontrada. Desmarque e escolha outra pasta."
+   },
    "uiBookmarkaccessalsoallowsfoldere6e7f": {
-      "message": "O acesso aos favoritos também permite sincronizar pastas no painel de sincronização. A importação é uma cópia: mudanças futuras na pasta não atualizam as exceções. Links HTTP/HTTPS são aceitos e duplicados são ignorados."
+      "message": "A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido."
    },
    "uiAutoplaycontrol8eebb": {
       "message": "Controle da reprodução automática"

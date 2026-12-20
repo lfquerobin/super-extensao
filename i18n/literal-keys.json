@@ -40,7 +40,7 @@
   "Pasta": "uiFolderea675",
   "Incluir subpastas": "uiIncludesubfolders6a3bc",
   "Importar domínios": "uiImportdomainsdd303",
-  "O acesso aos favoritos também permite sincronizar pastas no painel de sincronização. A importação é uma cópia: mudanças futuras na pasta não atualizam as exceções. Links HTTP/HTTPS são aceitos e duplicados são ignorados.": "uiBookmarkaccessalsoallowsfoldere6e7f",
+  "A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido.": "uiBookmarkaccessalsoallowsfoldere6e7f",
   "Controle da reprodução automática": "uiAutoplaycontrol8eebb",
   "Controlar reprodução automática": "uiControlautoplay93d4a",
   "Vídeos e áudios em páginas HTTP/HTTPS": "uiVideoandaudioonHTTP7b60f",

@@ -202,7 +202,12 @@
       <label class="ui-field field" for="importMode"><span data-i18n="uiCleanupListMode">Modo da lista</span><select id="importMode" aria-describedby="importModeHelp" class="ui-control"><option value="exclude" data-i18n="uiCleanupExclude">Excluir da limpeza — preservar a lista</option><option value="include" data-i18n="uiCleanupInclude">Incluir na limpeza — limpar somente a lista</option></select></label>
       <p id="importModeHelp" class="ui-note note" role="status"></p>
       <div class="ui-bookmark-importer" data-bookmark-importer><button type="button" class="ui-button ui-button-secondary" data-bookmark-load data-action="load-bookmarks" id="loadFolders">Escolher pasta de favoritos</button><div data-bookmark-status></div><div data-bookmark-controls id="bookmarkControls" hidden><label class="ui-field"><span data-bookmark-folder-label>Pasta</span><select class="ui-control" data-bookmark-folder data-field="bookmark-folder" id="bookmarkFolder"></select></label><label class="ui-check"><input type="checkbox" data-bookmark-recursive data-field="bookmark-recursive" id="includeSubfolders" checked><span data-bookmark-recursive-label>Incluir subpastas</span></label><div class="ui-card import-preview" data-bookmark-preview><strong id="previewCount"></strong><p id="previewDetail"></p><ul id="previewDomains"></ul></div><button type="button" class="ui-button" data-bookmark-apply data-action="import-bookmarks" id="importBookmarks" disabled>Importar domínios</button></div></div>
-      <p class="ui-note note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">O acesso aos favoritos também permite sincronizar pastas no painel de sincronização. A importação é uma cópia: mudanças futuras na pasta não atualizam as exceções. Links HTTP/HTTPS são aceitos e duplicados são ignorados.</p>
+      <div id="bookmarkWatchGroup" hidden class="ui-card">
+        <label class="ui-check"><input type="checkbox" id="bookmarkWatch" aria-describedby="bookmarkWatchFolder"><span data-i18n="uiWatchDomains">Adicionar novos domínios automaticamente</span></label>
+        <p id="bookmarkWatchFolder" class="ui-note"></p>
+      </div>
+      <div id="bookmarkWatchSave"></div>
+      <p class="ui-note note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido.</p>
     </section>
 
     <section id="panel-autoplay" aria-labelledby="tab-autoplay" hidden="">

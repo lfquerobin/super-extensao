@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.25
+
+- Em Importar dos favoritos, escolha uma pasta para adicionar automaticamente novos domínios à lista de limpeza selecionada.
+
 ## 2.1.24
 
 - No modo padrão do Google Drive, a sincronização tenta novamente até duas vezes se os favoritos locais mudarem durante o processo.

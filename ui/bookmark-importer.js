@@ -19,6 +19,7 @@
     const disabled = () => Boolean(options.disabled?.());
     function render() {
       if (!host?.isConnected || disposed) return;
+      options.onRender?.(state);
       const t = words(locale());
       const load = host.querySelector("[data-bookmark-load]");
       load.textContent = state.folders ? t.refresh : t.choose;

@@ -19,6 +19,8 @@ Em Cookies, Cache e Arm. Local, **Modo da lista** oferece:
 
 Cada tipo tem duas listas independentes. Trocar o modo não move, copia nem apaga entradas; a escolha é salva automaticamente, sem botão Salvar e sem ativar o tipo em Geral. As listas antigas permanecem como exclusões, com o mesmo comportamento de preservação da versão anterior. Em Favoritos, o seletor de modo reflete a configuração do tipo escolhido; importações e duplicados são calculados apenas para essa lista. A cópia não altera os favoritos.
 
+“Adicionar novos domínios automaticamente” acompanha uma pasta por tipo e modo neste navegador, com a escolha de subpastas feita ao ativar. A extensão verifica mudanças nos favoritos, inclusive as recebidas pela sincronização, e confere a pasta ao iniciar. Para incluir os domínios já presentes, use “Importar domínios”. Remover favoritos ou desativar o acompanhamento preserva a lista. Para mudar a pasta ou a inclusão de subpastas, desmarque a opção, ajuste a seleção e marque novamente.
+
 ## Limpar a lista de exclusão — 1.7.42
 
 No modo **Excluir da limpeza**, o botão **Limpar lista de exclusão** remove todas as entradas apenas do tipo escolhido. Ele fica desabilitado quando a lista está vazia e não aparece na inclusão. A confirmação avisa que os sites deixarão de ser preservados nas próximas limpezas; o botão não executa limpeza de cookies, cache ou localStorage naquele momento. A alteração é gravada automaticamente e não afeta os modos, as listas de inclusão ou os outros tipos.

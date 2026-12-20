@@ -5,5 +5,10 @@
       <ui-field class="field" for="importMode"><span data-i18n="uiCleanupListMode">Modo da lista</span><ui-control id="importMode" as="select" aria-describedby="importModeHelp"><option value="exclude" data-i18n="uiCleanupExclude">Excluir da limpeza — preservar a lista</option><option value="include" data-i18n="uiCleanupInclude">Incluir na limpeza — limpar somente a lista</option></ui-control></ui-field>
       <ui-note id="importModeHelp" class="note" role="status"></ui-note>
       <!-- bookmark-importer -->
-      <ui-note class="note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">O acesso aos favoritos também permite sincronizar pastas no painel de sincronização. A importação é uma cópia: mudanças futuras na pasta não atualizam as exceções. Links HTTP/HTTPS são aceitos e duplicados são ignorados.</ui-note>
+      <ui-card id="bookmarkWatchGroup" hidden>
+        <ui-check><input type="checkbox" id="bookmarkWatch" aria-describedby="bookmarkWatchFolder"><span data-i18n="uiWatchDomains">Adicionar novos domínios automaticamente</span></ui-check>
+        <ui-note id="bookmarkWatchFolder"></ui-note>
+      </ui-card>
+      <div id="bookmarkWatchSave"></div>
+      <ui-note class="note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido.</ui-note>
     </section>

@@ -416,6 +416,11 @@ const SuperCleanup = (() => {
     return pendingSession;
   }
   async function clearPendingSession(trigger, session) {
+    if (scanTimer !== undefined) {
+      clearTimeout(scanTimer);
+      scanTimer = undefined;
+      await queueCleanup(scanBookmarks);
+    }
     const result = await requestClear(trigger, { sessionId: session.id });
     // An intentionally skipped exit must not turn into a deferred deletion
     // when a timed pause expires. Actual failures remain eligible for retry.
@@ -450,6 +455,61 @@ const SuperCleanup = (() => {
       await startSession();
     }
   }
+  // One local folder per destination. Keep the previous domain set so a manual
+  // removal from the list is not undone by an unrelated bookmark event.
+  const watchKeys = Object.values(ClearRules.SITE_FILTERS)
+    .flatMap(({includeKey, excludeKey}) => [includeKey, excludeKey]);
+  async function updateBookmarkLists() {
+    if (!SuperModuleHost.isEnabled("cleanup")) return;
+    const names = watchKeys.map(key => "cleanupWatch:" + key);
+    const watches = await local.get(names);
+    if (!names.some(name => watches[name])) return;
+    const folders = new Map(ClearRules.bookmarkFolders(await chrome.bookmarks.getTree(), true)
+      .map(folder => [folder.id, folder]));
+    const lists = await local.get(watchKeys);
+    const patch = {};
+    for (const key of watchKeys) {
+      const name = "cleanupWatch:" + key;
+      const watch = watches[name];
+      if (!watch || !Array.isArray(watch.seen)) continue;
+      const folder = folders.get(watch.id);
+      if (!folder) {
+        if (!watch.missing) patch[name] = {...watch, missing: true};
+        continue;
+      }
+      const {domains} = ClearRules.bookmarkDomains(folder.node, watch.recursive);
+      const seen = new Set(watch.seen);
+      const fresh = domains.filter(domain => !seen.has(domain));
+      if (fresh.length) {
+        const before = ClearRules.normalizeList(lists[key] === undefined ? [] : lists[key]);
+        const after = ClearRules.normalizeList([...before, ...fresh]);
+        if (after.length !== before.length) patch[key] = after;
+      }
+      if (watch.missing || watch.label !== folder.label || fresh.length || seen.size !== domains.length)
+        patch[name] = {...watch, label: folder.label, missing: false, seen: domains};
+    }
+    if (Object.keys(patch).length && SuperModuleHost.isEnabled("cleanup")) await local.set(patch);
+  }
+  function scanBookmarks() {
+    return globalThis.navigator?.locks?.request
+      ? navigator.locks.request("super-extension:popup-settings", updateBookmarkLists)
+      : updateBookmarkLists();
+  }
+  let scanTimer;
+  function scheduleScan() {
+    if (scanTimer !== undefined) clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => {
+      scanTimer = undefined;
+      void queueCleanup(scanBookmarks).catch(() => console.warn("Bookmark import failed"));
+    }, 400);
+  }
+  for (const event of ["onCreated", "onChanged", "onMoved", "onRemoved", "onImportEnded"]) {
+    if (chrome.bookmarks?.getTree && chrome.bookmarks[event]) SuperModuleHost.listen("cleanup", chrome.bookmarks[event], scheduleScan);
+  }
+  if (chrome.bookmarks?.getTree) void SuperModuleHost.ready.then(() => {
+    if (SuperModuleHost.isEnabled("cleanup")) return queueCleanup(scanBookmarks);
+  }).catch(() => console.warn("Bookmark import unavailable"));
+
   listen(chrome.windows.onCreated, handleWindowCreated);
   listen(chrome.windows.onRemoved, handleWindowRemoved);
   // Chromium sends one startup per browser process. A second delivery must
@@ -555,6 +615,8 @@ const SuperCleanup = (() => {
     }
   });
   SuperModuleHost.onStop("cleanup", async () => {
+    if (scanTimer !== undefined) clearTimeout(scanTimer);
+    scanTimer = undefined;
     await events;
     await Promise.all([clearQueue, notificationPreferenceQueue]);
   });

@@ -10,7 +10,7 @@ const R = rulesContext.ClearRules;
 const plain = value => JSON.parse(JSON.stringify(value));
 const defaults = {enabled:true, clearHistory:true, clearCache:false, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false, excludedSites:[]};
 const popupSender = {id:'test', url:'chrome-extension://test/popup.html'};
-function worker(initial = {}, beforeWrite) {
+function worker(initial = {}, beforeWrite, bookmarks) {
   const state = {...defaults, ...initial};
   const calls = [];
   const notifications = [];
@@ -22,6 +22,7 @@ function worker(initial = {}, beforeWrite) {
   }};
   const event = name => ({addListener(fn) { listeners[name] = fn; }});
   const chrome = {
+    bookmarks,
     storage: {local: {
       async get(keys) {
         if (keys === null) return {...state};
@@ -508,4 +509,36 @@ test('somente o popup ou a página de opções desta extensão pode solicitar li
     {action:'setCleanupNotifications', value:true}, {id:'test',url:'chrome-extension://test/options.html?section=cleanup#/'}, resolve));
   assert.equal(options.ok, true);
   assert.equal(w.state.cleanupNotifications, true);
+});
+
+test('acompanha novos domínios em segundo plano por pasta, subpastas e destino', async () => {
+  const direct = 'cleanupWatch:excludedSites', recursive = 'cleanupWatch:includedCacheSites';
+  const folder = {id:'1',title:'Sites',children:[{url:'https://old.test'}]};
+  const tree = [{id:'0',children:[folder]}];
+  const watch = {id:'1',label:'Sites',seen:['old.test'],recursive:false};
+  let changed, scan;
+  const w = worker({[direct]:watch,[recursive]:{...watch,recursive:true},excludedSites:['manual.test']},
+    undefined,{getTree:async()=>tree,onCreated:{addListener(fn){changed=fn;}}});
+  await w.context.SuperModuleHost.ready;
+  await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  w.context.setTimeout = fn => {scan=fn;return 1;};
+  async function update() {
+    changed();
+    await new Promise(resolve=>setImmediate(resolve));
+    scan();
+    await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  }
+  folder.children.push({url:'https://new.test/a'},{url:'https://new.test/b'},{url:'file:///local'},
+    {id:'2',title:'Sub',children:[{url:'https://nested.test'}]});
+  await update();
+  assert.deepEqual(plain(w.state.excludedSites),['manual.test','new.test']);
+  assert.deepEqual(plain(w.state.includedCacheSites),['nested.test','new.test']);
+  w.state.excludedSites = ['manual.test'];
+  folder.children.push({url:'https://another.test'});
+  await update();
+  assert.deepEqual(plain(w.state.excludedSites),['another.test','manual.test']);
+  tree[0].children = [];
+  await update();
+  assert.equal(w.state[direct].missing,true);
+  assert.deepEqual(plain(w.state.excludedSites),['another.test','manual.test']);
 });

@@ -655,7 +655,46 @@ async function init() {
       await refreshPreview();
     }, "bookmarks"));
   }
+  const watchKey = () => "cleanupWatch:" + scopeTarget(importScope()).key;
+  const watchNames = Object.values(ClearRules.SITE_FILTERS)
+    .flatMap(({includeKey,excludeKey}) => [includeKey,excludeKey].map(key => "cleanupWatch:" + key));
+  const watches = await chrome.storage.local.get(watchNames);
+  const watchSave = draftSaver("bookmarkWatch", patch => serializeMutation(async () => {
+    const saved = {};
+    const folders = Object.values(patch).some(Boolean)
+      ? ClearRules.bookmarkFolders(await chrome.bookmarks.getTree(), true) : [];
+    for (const [name, choice] of Object.entries(patch)) {
+      if (!choice) { saved[name] = null; continue; }
+      const folder = folders.find(item => item.id === choice.id);
+      if (!folder) throw Error("Folder unavailable");
+      saved[name] = {...choice, label: folder.label,
+        seen: ClearRules.bookmarkDomains(folder.node, choice.recursive).domains};
+    }
+    await chrome.storage.local.set(saved);
+    Object.assign(watches, saved);
+  }));
+  function renderWatch(state) {
+    const key = watchKey();
+    const watch = watchSave.has(key) ? watchSave.values()[key] : watches[key];
+    const input = $("bookmarkWatch");
+    $("bookmarkWatchGroup").hidden = !watch && !state.folder;
+    input.checked = Boolean(watch);
+    input.disabled = pendingModes.has(importType()) || unavailableFilters.has(importType()) ||
+      (!watch && (state.busy || Boolean(state.error) || !state.folder));
+    $("bookmarkWatchFolder").textContent = watch ? [
+      watch.label, SuperI18n.t(watch.recursive ? "uiWatchRecursive" : "uiWatchDirect"),
+      watch.missing ? SuperI18n.t("uiWatchMissing") : ""
+    ].filter(Boolean).join(" · ") : "";
+  }
+  $("bookmarkWatch").addEventListener("change", event => {
+    const {folders,folder,recursive} = bookmarkImporter.state;
+    const selected = folders?.find(item => item.id === folder);
+    const choice = event.target.checked && selected ? {id:folder, label:selected.label, recursive} : null;
+    void watchSave.set({[watchKey()]:choice}).then(() => bookmarkImporter.render());
+    renderWatch(bookmarkImporter.state);
+  });
   bookmarkImporter = SuperBookmarkImporter.createBookmarkImporter({
+    onRender: renderWatch,
     browser: chrome, locale: () => SuperI18n.locale, normalize: ClearRules.normalizeDomain,
     scope: importScope,
     disabled: () => pendingModes.has(importType()) || unavailableFilters.has(importType()),
@@ -720,6 +759,10 @@ async function init() {
   }));
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    for (const name of watchNames) if (changes[name]) {
+      watches[name] = changes[name].newValue;
+      if (name === watchKey()) renderWatch(bookmarkImporter.state);
+    }
     for (const key of TOGGLES) if (changes[key] && !cleanupSave.has(key)) {
       $(key).checked = changes[key].newValue ?? DEFAULTS[key];
     }
@@ -733,7 +776,7 @@ async function init() {
     if (changes.lastClearTime || changes.lastClearErrorAt || changes.activeCleanupReport || changes.cleanupReports) refreshReport().catch(showError);
     if (changes.paused || changes.pauseUntil) refreshPause().catch(showError);
   });
-  await refreshReport(); await refreshPause(); await refreshList();
+  await refreshReport(); await refreshPause(); await refreshList(); bookmarkImporter.render();
 }
 init().then(() => {
   const quick = $("quickClear");
