@@ -534,37 +534,37 @@
     "message": "Limpeza"
   },
   "uiModulesCleanupHelp": {
-    "message": "Desligado: não executa limpeza automática ou manual."
+    "message": "Ao desativar, você suspende a limpeza automática e manual."
   },
   "uiModulesAutoplay": {
     "message": "Autoplay"
   },
   "uiModulesAutoplayHelp": {
-    "message": "Desligado: não altera a reprodução de mídia nos sites."
+    "message": "Ao desativar, você deixa a reprodução de mídia a cargo dos sites e do navegador."
   },
   "uiModulesTabs": {
     "message": "Abas"
   },
   "uiModulesTabsHelp": {
-    "message": "Desligado: não cria abas de reserva nem organiza novas guias."
+    "message": "Ao desativar, você interrompe a criação de abas de reserva e a organização de novas guias."
   },
   "uiModulesSync": {
     "message": "Sincronização"
   },
   "uiModulesSyncHelp": {
-    "message": "Desligado: interrompe o motor, os agendamentos e as conexões com Google Drive/Git."
+    "message": "Ao desativar, você interrompe a sincronização, os agendamentos e as conexões com o Google Drive e o Git."
   },
   "uiModulesVpn": {
     "message": "VPN"
   },
   "uiModulesVpnHelp": {
-    "message": "Desligado: desconecta, libera o proxy e remove a proteção de tráfego da VPN."
+    "message": "Ao desativar, você desconecta a VPN, libera o proxy e encerra a proteção do tráfego."
   },
   "uiModulesNewtab": {
     "message": "Nova guia"
   },
   "uiModulesNewtabHelp": {
-    "message": "Desligado: abre uma guia simples, sem widgets, imagens ou conexões externas."
+    "message": "Ao desativar, você passa a abrir uma guia simples, sem widgets, imagens ou conexões externas."
   },
   "uiModulesPackage": {
     "message": "Desativar não remove os arquivos nem as permissões fixas do pacote. A substituição da Nova guia permanece, com o painel desligado."

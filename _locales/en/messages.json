@@ -534,37 +534,37 @@
     "message": "Cleanup"
   },
   "uiModulesCleanupHelp": {
-    "message": "Off: no automatic or manual cleanup."
+    "message": "Turning this off disables automatic and manual cleanup."
   },
   "uiModulesAutoplay": {
     "message": "Autoplay"
   },
   "uiModulesAutoplayHelp": {
-    "message": "Off: leaves website media playback unchanged."
+    "message": "Turning this off lets websites and the browser control media playback."
   },
   "uiModulesTabs": {
     "message": "Tabs"
   },
   "uiModulesTabsHelp": {
-    "message": "Off: no spare tabs or new-tab organization."
+    "message": "Turning this off stops the extension from creating spare tabs and organizing new tabs."
   },
   "uiModulesSync": {
     "message": "Sync"
   },
   "uiModulesSyncHelp": {
-    "message": "Off: no engine, scheduling or Google Drive/Git connections."
+    "message": "Turning this off stops syncing, scheduled tasks and connections to Google Drive and Git."
   },
   "uiModulesVpn": {
     "message": "VPN"
   },
   "uiModulesVpnHelp": {
-    "message": "Off: disconnects, releases the proxy and removes VPN traffic protection."
+    "message": "Turning this off disconnects the VPN, releases the proxy and ends VPN traffic protection."
   },
   "uiModulesNewtab": {
     "message": "New tab"
   },
   "uiModulesNewtabHelp": {
-    "message": "Off: opens a simple tab without widgets, images or external connections."
+    "message": "Turning this off opens a simple new tab without widgets, images or external connections."
   },
   "uiModulesPackage": {
     "message": "Disabling does not remove bundled files or fixed permissions. The new-tab replacement remains, with its dashboard off."

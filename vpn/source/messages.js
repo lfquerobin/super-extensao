@@ -113,6 +113,14 @@ export const messages = {
       "Não foi possível desativar a previsão de rede/DNS do navegador. A navegação foi pausada.",
     en: "Could not disable speculative browser networking/DNS. Browsing has been paused.",
   },
+  VpnRoutingCapacity: {
+    "pt-BR": "A lista ultrapassa o limite de regras de proteção do navegador. Reduza a lista ou ative o bloqueio de todos os sites em caso de queda da VPN.",
+    en: "The list exceeds the browser’s protection rule limit. Shorten the list or enable blocking all sites when the VPN drops.",
+  },
+  VpnInvalidRoutingRules: {
+    "pt-BR": "Há um domínio inválido nas regras da VPN. Revise a lista de sites.",
+    en: "The VPN rules contain an invalid domain. Review the site list.",
+  },
   VpnTrafficGuardProbeBypassed: {
     "pt-BR":
       "Os dois endereços de verificação estão fora do túnel. Ajuste as exclusões para que api.protonvpn.ch ou protonvpn.com use a VPN.",

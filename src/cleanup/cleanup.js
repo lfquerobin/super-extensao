@@ -164,11 +164,14 @@ const SuperCleanup = (() => {
         return queueCleanup(async () => {
           await reconcileCleanupReports();
           const { paused, pauseUntil } = await local.get({ paused: false, pauseUntil: null });
-          if (!paused || !SuperModuleHost.isEnabled("cleanup")) return;
-          if (pauseUntil && Date.parse(pauseUntil) <= Date.now()) return handleResume();
-          if (Number.isFinite(Date.parse(pauseUntil)) && !(await chrome.alarms.get?.("pause-resume")))
-            await chrome.alarms.create("pause-resume", { when: Date.parse(pauseUntil) });
-          await showPauseBadge(true);
+          if (!SuperModuleHost.isEnabled("cleanup")) return;
+          if (paused && pauseUntil && Date.parse(pauseUntil) <= Date.now()) return handleResume({paused, pauseUntil});
+          // The worker may have stopped between the alarm and the storage write.
+          const alarm = await chrome.alarms.get?.("pause-resume");
+          const when = paused ? Date.parse(pauseUntil) : NaN;
+          if (Number.isFinite(when) ? alarm?.scheduledTime !== when : alarm)
+            await scheduleResume(when);
+          if (paused) await showPauseBadge(true);
         });
     })
     .catch((error) => console.warn("Cleanup reports unavailable", error));
@@ -187,7 +190,7 @@ const SuperCleanup = (() => {
       if (settings.enabled !== true) return { ...skip, suppressed: true };
       if (settings.paused) {
         if (!(Date.parse(settings.pauseUntil) <= startedAt)) return { ...skip, suppressed: true };
-        await handleResume();
+        await handleResume(settings);
       }
       if (trigger === "exit" && (await chrome.windows.getAll()).length) return skip;
     }
@@ -530,7 +533,7 @@ const SuperCleanup = (() => {
       return true;
     }
     if (msg.action === "pause" || msg.action === "resume") {
-      const operation = msg.action === "resume" ? handleResume : () => handlePause(msg.duration);
+      const operation = msg.action === "resume" ? () => handleResume() : () => handlePause(msg.duration);
       queueCleanup(operation).then(
         () => sendResponse({ ok: true }),
         reason => sendResponse({ ok: false, error: String(reason) })
@@ -559,24 +562,42 @@ const SuperCleanup = (() => {
     return { ok: true, cleared };
   }
 
-  async function setPause(minutes) {
+  async function scheduleResume(when) {
+    if (!Number.isFinite(when)) return chrome.alarms.clear("pause-resume");
+    // A fired one-shot alarm must retry if resuming fails, without a tight loop.
+    await chrome.alarms.create("pause-resume", { when: when > Date.now() ? when : Date.now() + 60000 });
+  }
+
+  async function setPause(minutes, previous) {
     const paused = minutes !== null;
     if (paused && (!Number.isFinite(minutes) || minutes < 0)) throw Error("InvalidPause");
     const until = minutes > 0 ? new Date(Date.now() + minutes * 60000).toISOString() : null;
-    if (until) await chrome.alarms.create("pause-resume", { when: Date.parse(until) });
-    else await chrome.alarms.clear("pause-resume");
-    await local.set({ paused, pauseUntil: until });
+    previous ??= await local.get({ paused: false, pauseUntil: null });
+    try {
+      await scheduleResume(Date.parse(until));
+      await local.set({ paused, pauseUntil: until });
+    } catch (error) {
+      // Still on the cleanup queue: repair before a later edit can replace the alarm.
+      await scheduleResume(previous.paused ? Date.parse(previous.pauseUntil) : NaN);
+      throw error;
+    }
     await showPauseBadge(paused);
   }
-  const handleResume = () => setPause(null);
+  const handleResume = previous => setPause(null, previous);
   const handlePause = (minutes) => setPause(minutes ?? 0);
 
   SuperModuleHost.listen("cleanup", chrome.alarms.onAlarm, async (alarm) => {
     if (alarm.name === CLEANUP_REPORT_ALARM) await queueCleanup(reconcileCleanupReports);
     if (alarm.name === "pause-resume") {
       await queueCleanup(async () => {
-        const { paused, pauseUntil } = await local.get({ paused: false, pauseUntil: null });
-        if (paused && pauseUntil && Date.parse(pauseUntil) <= Date.now()) await handleResume();
+        const saved = await local.get({ paused: false, pauseUntil: null }).catch(async error => {
+          await scheduleResume(Date.now() + 60000);
+          throw error;
+        });
+        if (!saved.paused || !saved.pauseUntil) return;
+        const when = Date.parse(saved.pauseUntil);
+        if (when <= Date.now()) await handleResume(saved);
+        else if (Number.isFinite(when)) await scheduleResume(when);
       });
     }
   });

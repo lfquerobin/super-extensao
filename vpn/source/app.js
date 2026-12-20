@@ -1,4 +1,5 @@
 import {requiresSignIn} from "../engine/presentation";
+import {validateGuard} from "../engine/guard-plan.cjs";
 import {asyncStateMarkup} from "../../ui/async-state.js";
 import {createAutoSave} from "../../ui/autosave.js";
 import {normalizeBookmarkDomain} from "./bookmarks";
@@ -160,7 +161,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       model.splitSaving = state.saving;
       if (state.value) model.snapshot.split = clone(state.value);
       model.dirty = JSON.stringify(model.draft) !== JSON.stringify(model.snapshot.split);
-      model.splitError = Boolean(state.error);
+      model.splitError = state.error && (["VpnRoutingCapacity", "VpnInvalidRoutingRules"].includes(state.error.message)
+        ? state.error.message : "saveFailed");
       model.saved = !state.saving && !state.error && !model.dirty;
       render();
     },
@@ -182,8 +184,17 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     disabled: () => disposed || model.busy || !model.snapshot.signedIn || !model.snapshot.splitControllable || model.snapshot.featuresReady === false,
     normalize: normalizeBookmarkDomain,
     existing: mode => domainRules(model.draft, mode).map(rule => rule.domain),
-    import(domains, mode) {
-      model.draft.value.push(...domains.map(domain => ({domain, withSubDomains: model.subdomains, mode})));
+    async import(domains, mode) {
+      const draft = model.draft;
+      const before = JSON.stringify(draft);
+      const value = draft.value.concat(domains.map(domain => ({domain, withSubDomains: model.subdomains, mode})));
+      try {
+        await validateGuard({...draft, value}, browser?.declarativeNetRequest);
+      } catch (error) {
+        throw Error(t(["VpnRoutingCapacity", "VpnInvalidRoutingRules"].includes(error.message) ? error.message : "saveFailed"));
+      }
+      if (disposed || model.draft !== draft || before !== JSON.stringify(draft)) throw Error(t("saveFailed"));
+      model.draft.value = value;
       model.error = ""; return saveRules();
     },
   });

@@ -863,6 +863,14 @@ test("adapter retains Proton sign-in, tier checks, namespaced messages and activ
     ),
   );
   assert.equal(items.get("splitTunneling").value[0].domain, "example.com");
+  const previousPolicy=items.get("splitTunneling");
+  const previousApplications=calls.filter(call=>call[0]==="bypassList").length;
+  await assert.rejects(engine.saveSplit({
+    enabled:true, mode:"include", blockDirectOnFailure:false,
+    value:Array.from({length:500},(_,i)=>({domain:"long".repeat(10)+i+".test",mode:"include",withSubDomains:false})),
+  }),/VpnRoutingCapacity/);
+  assert.equal(items.get("splitTunneling"),previousPolicy);
+  assert.equal(calls.filter(call=>call[0]==="bypassList").length,previousApplications);
   emit({channel: "super-vpn", respondTo: "none", type: "changeState", data: {state: "blocked"}});
   const beforeBlockedSave = calls.filter(call => call[0] === "bypassList").length;
   await engine.saveSplit({enabled: true, mode: "exclude", blockDirectOnFailure: false, value: []});
@@ -1681,4 +1689,20 @@ test("a rejected VPN operation keeps sign-in available after cancellation withou
   assert.equal(doc.querySelector('[data-action="login"]').disabled,false);
   assert.equal(doc.querySelector('[data-action="fastest"]').disabled,true);
   assert.equal(attempts,1);
+});
+
+test("VPN rejects unsupported bookmark rules before mutating or persisting the list", async()=>{
+ const initial=snapshot();
+ initial.split.blockDirectOnFailure=false;
+ const ui=await boot(initial,{browser:{
+  permissions:{request:async()=>true},
+  bookmarks:{getTree:async()=>bookmarkTree},
+  declarativeNetRequest:{getDynamicRules:async()=>[],isRegexSupported:async()=>({isSupported:false})},
+ }});
+ try {
+  await ui.app.navigate("features");await ui.click("load-bookmarks");await ui.click("import-bookmarks");
+  assert.match(ui.w.document.querySelector('[data-bookmark-status] [role="alert"]').textContent,/limite de regras/);
+  assert.equal(ui.calls.filter(call=>call[0]==="split").length,0);
+  assert.match(ui.w.document.querySelector('[data-bookmark-preview]').textContent,/2 novos domínios/);
+ } finally {await ui.close();}
 });

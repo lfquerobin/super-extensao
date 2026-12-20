@@ -346,3 +346,21 @@ test('disabled popup tools skip active tab and feature reads, retry repeats the 
     assert.equal(input.checked,true);assert.equal(retry.hidden,true);
   } finally {dom.window.close();}
 });
+
+test('module descriptions explain the effect of switching off without claiming a current state', () => {
+  const pt = require('../_locales/pt_BR/messages.json');
+  const en = require('../_locales/en/messages.json');
+  for (const page of ['popup.html', 'options.html']) {
+    const dom = new JSDOM(fs.readFileSync(path.join(root, page), 'utf8'));
+    try {
+      for (const id of modules.ids) {
+        const control = dom.window.document.querySelector(`input[data-module="${id}"]`);
+        const help = control.closest('label').querySelector('small[data-i18n]');
+        const key = help.dataset.i18n;
+        assert.equal(help.textContent, pt[key].message);
+        assert.doesNotMatch(help.textContent, /^Desligado\s*:/i);
+        assert.doesNotMatch(en[key].message, /^Off\s*:/i);
+      }
+    } finally { dom.window.close(); }
+  }
+});

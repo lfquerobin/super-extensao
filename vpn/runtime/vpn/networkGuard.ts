@@ -173,7 +173,11 @@ const read = async () => {
 			api().getDynamicRules(),
 			api().getSessionRules(),
 		]);
-		const extras = dynamic.filter(item => directIds.includes(item.id));
+		const extras = dynamic.filter(item => directIds.includes(item.id)).map(item => {
+			if (item.condition.isUrlFilterCaseSensitive !== false) return item;
+			const {isUrlFilterCaseSensitive, ...rest} = item.condition;
+			return {...item, condition:rest};
+		});
 		const armed =
 			canonical(extras) === canonical(directRules) &&
 			dynamic.some((item) => same(item, blockId, 10000, "block")) &&

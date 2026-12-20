@@ -4,6 +4,7 @@
 // superVpn: prefix nor the set of keys saved by the cleanup worker is portable.
 const rules = require("../../rules.js");
 const modules = require("../../modules.js");
+const {planGuard,validateGuard} = require("../../vpn/engine/guard-plan.cjs");
 const localeKey = "tabliss/config/locale";
 const appearance = {theme: "dark", popupHeight: 580, toolbarView: "popup", locale: "pt-BR"};
 const cleanup = {
@@ -52,6 +53,7 @@ function validateSplit(config) {
   if ("enabled" in config) bool(config.enabled);
   if ("blockDirectOnFailure" in config) bool(config.blockDirectOnFailure);
   check(Array.isArray(config.value));
+  try { planGuard(config); } catch { check(false); }
   for (const site of config.value) {
     fields(site, ["domain","withSubDomains","mode"]);
     domain(site.domain);
@@ -202,6 +204,10 @@ async function read(api, categories) {
 
 async function apply(api, data) {
   validate(data);
+  if (data.vpn?.[split]) {
+    try { await validateGuard(data.vpn[split], api.declarativeNetRequest); }
+    catch { check(false); }
+  }
   const patch = {}, remove = [];
   const local = api.storage.local;
   if (data.appearance) {

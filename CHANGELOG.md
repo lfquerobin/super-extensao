@@ -2,6 +2,13 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.32
+
+- A VPN agrupa domínios nas regras de proteção do túnel dividido. Se o navegador não comportar a lista, a extensão avisa antes de substituir a configuração salva.
+- A primeira sincronização reconhece repositórios vazios em servidores Git antigos, incluindo o Git 2.39.5.
+- Se a gravação de uma pausa ou retomada falhar, a limpeza restaura o alarme da pausa anterior. Uma retomada automática que falhar será tentada novamente.
+- A seção Módulos explica o efeito de desativar cada recurso em português e inglês. O interruptor mostra o estado atual.
+
 ## 2.1.31
 
 - No modo de inclusão, o site `protonvpn.com` segue a lista de sites escolhidos. A VPN usa um endereço técnico para verificar a conexão.

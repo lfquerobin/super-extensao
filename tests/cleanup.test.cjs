@@ -61,6 +61,66 @@ test('ao reativar a limpeza, restaura a pausa ainda válida e descarta a vencida
     assert.deepEqual(alarms,active?[when]:[]);
   }
 });
+async function pauseFixture(when, beforeWrite, existing) {
+  const w = worker({paused:!!when, pauseUntil:when ? new Date(when).toISOString() : null}, beforeWrite);
+  const alarm = 'pause-resume';
+  w.when = existing;
+  Object.assign(w.context.chrome.alarms, {
+    async create(name, details) { if (name === alarm) w.when = details.when; },
+    async clear(name) { if (name === alarm) w.when = undefined; },
+    async get(name) { if (name === alarm && w.when) return {scheduledTime:w.when}; },
+  });
+  w.send = message => new Promise(resolve => w.listeners.message(message, popupSender, resolve));
+  await w.context.SuperModuleHost.ready;
+  await vm.runInContext('SuperCleanup.clearQueue', w.context);
+  return w;
+}
+test('falha ao retomar ou alterar uma pausa conserva o alarme da duração salva', async () => {
+  const when = Date.now() + 3600000;
+  const rejectPause = values => { if ('paused' in values) throw Error('disk'); };
+  const w = await pauseFixture(when, rejectPause, when + 60000);
+  assert.equal(w.when, when);
+  for (const message of [{action:'resume'}, {action:'pause',duration:5}, {action:'pause',duration:0}]) {
+    assert.equal((await w.send(message)).ok, false);
+    assert.equal(w.when, when);
+    assert.equal(w.state.paused, true);
+    assert.equal(Date.parse(w.state.pauseUntil), when);
+  }
+  const idle = await pauseFixture(null, rejectPause, when);
+  assert.equal(idle.when, undefined);
+  assert.equal((await idle.send({action:'pause', duration:5})).ok, false);
+  assert.equal(idle.when, undefined);
+});
+test('alarme consumido é reagendado se falhar a retomada automática', async () => {
+  let reject = true;
+  const w = await pauseFixture(Date.now()+600000, values => {
+    if (reject && values.paused === false) throw Error('disk');
+  });
+  w.state.pauseUntil = new Date(Date.now()-1000).toISOString();
+  const fire = async () => {
+    w.when = undefined;
+    w.listeners.alarm({name:'pause-resume'});
+    await new Promise(resolve => setImmediate(resolve));
+    await vm.runInContext('SuperCleanup.clearQueue', w.context);
+  };
+  await fire();
+  assert.equal(w.state.paused, true);
+  assert.ok(w.when > Date.now());
+  reject = false;
+  await fire();
+  assert.equal(w.state.paused, false);
+  assert.equal(w.when, undefined);
+});
+test('a recuperação do alarme não sobrescreve a próxima duração na fila', async () => {
+  const w = await pauseFixture(Date.now()+600000, values => {
+    if (values.paused === false) throw Error('disk');
+  });
+  const [failed, saved] = await Promise.all([w.send({action:'resume'}), w.send({action:'pause',duration:90})]);
+  assert.equal(failed.ok, false);
+  assert.equal(saved.ok, true);
+  assert.equal(w.when, Date.parse(w.state.pauseUntil));
+  assert.ok(w.when > Date.now()+3600000);
+});
 test('a limpeza automática só notifica falhas e respeita a preferência', async () => {
   for (const cleanupNotifications of [true, false]) {
     const w = worker({cleanupNotifications, fail:true, pendingClear:true});

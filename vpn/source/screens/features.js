@@ -55,7 +55,7 @@ export function createFeaturesView({model, t, invalidSplit}) {
     const rulesFeedback = feedback({
       saving: model.splitSaving, saved: model.saved, dirty: model.dirty,
       invalid: invalidSplit() ? t("includeEmpty") : "",
-      error: model.splitError ? t("saveFailed") : "",
+      error: model.splitError ? t(model.splitError) : "",
     }, "retry-rules");
     const config = model.draft;
     const rules = domainRules(config, config.mode);

@@ -4,6 +4,36 @@ const FS = require("@isomorphic-git/lightning-fs");
 const {fail, LIMITS, parseXbel, serializeXbel} = require("./tree.cjs");
 const {parseHtml, serializeHtml} = require("./html.cjs");
 
+// Older Git servers advertise an empty repository using only
+// the service header and two flush packets. isomorphic-git misidentifies it
+// as protocol v2 and sends ls-refs to a v1 server. Match the complete frame,
+// never a failed request, a truncated prefix or a generic empty response.
+const emptyAdvertisement = new TextEncoder().encode("001e# service=git-upload-pack\n00000000");
+class EmptyGitAdvertisement extends Error {}
+async function checkAdvertisement(body) {
+  const iterator=body[Symbol.asyncIterator]?.() || body[Symbol.iterator]();
+  const prefix=[];
+  let offset=0;
+  for (;;) {
+    const {done,value}=await iterator.next();
+    if (done) {
+      if (offset===emptyAdvertisement.length) throw new EmptyGitAdvertisement();
+      fail("SyncGitRequestFailed");
+    }
+    if (!value.length) continue;
+    prefix.push(value);
+    for (const byte of value) {
+      if (offset===emptyAdvertisement.length) fail("SyncGitRequestFailed");
+      if (byte!==emptyAdvertisement[offset++]) {
+        return (async function* replay(){
+          yield* prefix;
+          yield* iterator;
+        })();
+      }
+    }
+  }
+}
+
 // No checkout. Only tree objects along the bookmark path change, so ignored
 // files, executable bits, symlinks elsewhere and unrelated folders survive.
 function temporaryFs() {
@@ -35,6 +65,9 @@ function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
       // Some hosts signal an exhausted request quota with 403 instead of 429.
       if (response.statusCode===403 && (response.headers?.["retry-after"] || response.headers?.["x-ratelimit-remaining"]==="0"))
         fail("SyncGitRateLimited");
+      if (response.statusCode===200 && args.url.endsWith("/info/refs?service=git-upload-pack") &&
+          response.headers["content-type"]==="application/x-git-upload-pack-advertisement")
+        response.body=await checkAdvertisement(response.body);
       return response;
     }},
   };
@@ -66,7 +99,10 @@ function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
     }
   }
   async function read() {
-    const refs=await git.listServerRefs({...network,prefix:ref,protocolVersion:1});
+    const refs=await git.listServerRefs({...network,prefix:ref,protocolVersion:1}).catch(error=>{
+      if (error instanceof EmptyGitAdvertisement) return [];
+      throw error;
+    });
     const head=refs.find(row=>row.ref===ref)?.oid || null;
     if (head && revision!==head) {
       const result=await git.fetch({...repo,...network,ref,remoteRef:ref,singleBranch:true,depth:10,tags:false});

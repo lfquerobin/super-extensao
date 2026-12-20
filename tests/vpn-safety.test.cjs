@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
-function load(relative,mocks={},globals={}){const file=path.resolve(__dirname,'..',relative),exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,URL,Promise,Date,AbortController,Response,setTimeout,clearTimeout,...globals,require:id=>mocks[id]||load(path.relative(path.resolve(__dirname,'..'),path.resolve(path.dirname(file),id+'.ts')),mocks,globals)},{filename:file});return exports;}
+function load(relative,mocks={},globals={}){const file=path.resolve(__dirname,'..',relative),exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,URL,Promise,Date,AbortController,Response,setTimeout,clearTimeout,...globals,require:id=>mocks[id]||(id.endsWith('.cjs') ? require(path.resolve(path.dirname(file),id)) : undefined)||load(path.relative(path.resolve(__dirname,'..'),path.resolve(path.dirname(file),id+'.ts')),mocks,globals)},{filename:file});return exports;}
 const {NetworkGuard}=load('vpn/engine/network-guard.ts');const {verifyTunnel}=load('vpn/engine/tunnel-probe.ts');
 test('only current, same-endpoint probe denials generate a specific diagnostic',async()=>{
  for(const [status,reason] of [[403,/VpnProbeForbidden/],[451,/VpnProbeForbidden/],[407,/VpnProbeAuthRequired/]]) {
@@ -257,4 +257,68 @@ test('stored policy read errors keep the durable full blocker installed',async()
  assert.equal(requestAction(f,'https://any.test/'),'redirect');
  assert.equal(f.session().length,0);
  assert.equal((await f.guard.status()).blocked,true);
+});
+
+function listPolicy(size, mode='include', prefix='host') {
+ return {mode,enabled:true,blockDirectOnFailure:false,value:Array.from({length:size},(_,i)=>({
+  domain:prefix+i+'.example',mode,withSubDomains:i%2===1,
+ }))};
+}
+
+test('grouped exact and subtree protection fits DNR at 330, 331 and 500 domains',async()=>{
+ for(const size of [330,331,500]) for(const mode of ['include','exclude']) {
+  const f=nativeGuard(listPolicy(size,mode));
+  await f.guard.block();
+  const filters=f.dynamic().filter(r=>r.condition.regexFilter);
+  assert.ok(filters.length+1<=1000);
+  const selected=mode==='include'?'redirect':'allow';
+  const other=mode==='exclude'?'redirect':'allow';
+  for(const i of [0,1,size-1]){
+   const host='host'+i+'.example';
+   assert.equal(requestAction(f,'https://'+host+':8080/path?x=y'),selected);
+   assert.equal(requestAction(f,'https://sub.'+host+'/'),i%2?selected:other);
+   assert.equal(requestAction(f,'https://'+host+'.attacker.test/'),other);
+   assert.equal(requestAction(f,'https://not'+host+'/'),other);
+   assert.equal(requestAction(f,'wss://'+host+'/','websocket'),mode==='include'?'block':'allow');
+  }
+  const extra=filters.find(r=>r.id>=881000);
+  extra.condition.isUrlFilterCaseSensitive=false;
+  assert.equal((await f.guard.status()).armed,true);
+  extra.condition.isUrlFilterCaseSensitive=true;
+  assert.equal((await f.guard.status()).armed,false);
+ }
+});
+
+test('preflight accounts for existing filters, RE2 refusals and limits without writing',async()=>{
+ const {validateGuard,planGuard}=require('../vpn/engine/guard-plan.cjs');
+ const config=listPolicy(500);
+ const dnr={
+  MAX_NUMBER_OF_REGEX_RULES:planGuard(config).length+4,
+  getDynamicRules:async()=>[{id:880001,condition:{regexFilter:'existing'}}],
+  isRegexSupported:async({regex,requireCapturing})=>{
+   assert.equal(requireCapturing,regex.endsWith('.*'));
+   return {isSupported:true};
+  },
+ };
+ await validateGuard(config,dnr);
+ await assert.rejects(validateGuard(config,{...dnr,getDynamicRules:async()=>[{id:5,condition:{regexFilter:'external'}}]}),/VpnRoutingCapacity/);
+ await assert.rejects(validateGuard(config,{...dnr,isRegexSupported:async()=>({isSupported:false})}),/VpnRoutingCapacity/);
+ await assert.rejects(validateGuard(listPolicy(1001),dnr),/VpnRoutingCapacity/);
+ await assert.rejects(validateGuard(listPolicy(500,'include','a'.repeat(48)),dnr),/VpnRoutingCapacity/);
+ assert.throws(()=>planGuard(listPolicy(1,'exclude','bad|')),/VpnInvalidRoutingRules/);
+});
+
+test('oversized legacy lists and rejected grouped rules leave the full blocker installed',async()=>{
+ for(const size of [500,1001]){
+  const f=nativeGuard(listPolicy(size));
+  const write=f.api.updateDynamicRules;
+  f.api.updateDynamicRules=async change=>{
+   if(change.addRules.some(r=>r.id>=881000)) throw Error('quota');
+   return write(change);
+  };
+  await assert.rejects(f.guard.block(),/VpnTrafficGuardFailed/);
+  assert.equal((await f.guard.status()).blocked,true);
+  assert.equal(requestAction(f,'https://otherwise-direct.test/'),'redirect');
+  assert.equal(f.session().length,0);
+ }
 });

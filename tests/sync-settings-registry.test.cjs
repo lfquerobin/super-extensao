@@ -140,3 +140,16 @@ test("watch names are disambiguated and new scans don't schedule another sync",a
   assert.ok(changed(selection,null));
   assert.ok(!changed(selection,{...selection,seen:["domain.test"]}));
 });
+
+test("an imported VPN policy cannot exceed DNR capacity or modify any other settings on failure",async()=>{
+ const value=Array.from({length:500},(_,i)=>({domain:"x".repeat(40)+i+".test",mode:"include",withSubDomains:true}));
+ for (const sites of [value,value.slice(0,1)]) {
+  const api=device();
+  api.declarativeNetRequest={getDynamicRules:async()=>[],isRegexSupported:async()=>({isSupported:false})};
+  await assert.rejects(registry.apply(api,{appearance:{theme:"light"},vpn:{"split-tunneling":{
+   mode:"include",blockDirectOnFailure:false,value:sites,
+  }}}),{code:"SyncInvalidFile"});
+  assert.deepEqual(api.local,{});
+  assert.deepEqual(api.sync,{});
+ }
+});

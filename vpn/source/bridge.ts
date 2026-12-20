@@ -1,4 +1,5 @@
 import { VpnIOError } from "../engine/io";
+import { validateGuard } from "../engine/guard-plan.cjs";
 /* SPDX-License-Identifier: GPL-3.0-only */
 // Compatibility boundary with the existing Proton engine. No credentials are
 // exposed to the view; sign-in remains on the official Proton account page.
@@ -320,6 +321,7 @@ export function createEngine(initialConnection?: () => Promise<any>) {
       const item = features.splitTunneling;
       if (!item.feature.isAvailable() || !item.feature.isControllable())
         throw new Error("This option cannot be changed.");
+      await validateGuard(config, globalThis.chrome?.declarativeNetRequest);
       // Apply active connection rules before reporting the form as saved.
       await item.feature.getCacheItem().set(config);
       await request(

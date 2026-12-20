@@ -4,6 +4,34 @@ const {createGitClient}=require("../sync/engine/git.js");
 const {execFileSync,spawnSync}=require("node:child_process");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os"),http=require("node:http");
 const available=spawnSync("git",["--version"]).status===0;
+test("legacy empty Git advertisements require both flush packets and no ls-refs request",async t=>{
+  const git=require("node:module").createRequire(require.resolve("../sync/engine/git.js"))("isomorphic-git");
+  t.mock.method(git,"init",async()=>{});
+  t.mock.method(git,"addRemote",async()=>{});
+  const url="https://empty.test/mock.git";
+  const client=createGitClient({url},undefined,{permissions:{contains:async()=>true}},()=>({}));
+  const empty="001e# service=git-upload-pack\n00000000";
+  let data=empty,status=200;
+  const methods=[];
+  t.mock.method(global,"fetch",async(_,options)=>{
+    methods.push(options.method);
+    return new Response(new ReadableStream({start(controller){
+      for (const byte of Buffer.from(data)) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    }}),{status,headers:{"content-type":"application/x-git-upload-pack-advertisement"}});
+  });
+  for (const malformed of ["",empty.slice(0,-4),empty.slice(0,-1),empty+"garbage"]) {
+    data=malformed;
+    await assert.rejects(client.read(),/SyncGitRequestFailed/);
+  }
+  data=empty;
+  status=500;
+  await assert.rejects(client.read(),/SyncGitRequestFailed/);
+  status=200;
+  assert.deepEqual(await client.read(),{exists:false,revision:null});
+  assert.deepEqual(methods,Array(6).fill("GET"));
+  client.close();
+});
 test("Git smart HTTP preserves unrelated files and rejects stale writers after journaling",{skip:!available,timeout:120000},async t=>{
   const {url,git,dir}=await localRemote(t);
   const make=file=>createGitClient({url,bookmark_file:file},undefined,{permissions:{contains:async()=>true}});
