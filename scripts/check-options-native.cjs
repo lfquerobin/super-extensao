@@ -22,7 +22,8 @@ async function test() {
     });
     const popup = await context.newPage();
     await popup.goto(new URL("/popup.html",worker.url()).href);
-    await popup.locator("#quickClear").waitFor();
+    await popup.locator("#domainList li").first().waitFor({state:"attached"});
+    assert.equal(await popup.locator("#quickClear").count(), 0);
     await popup.click("#tab-exceptions");
     await popup.locator("#domainList li:nth-child(100)").waitFor({state:"attached"});
     const [settings] = await Promise.all([context.waitForEvent("page"),popup.click("#openOptions")]);
@@ -62,7 +63,8 @@ async function test() {
     await settings.click("#resume");
     await settings.locator("#pauseRow").waitFor({state:"hidden"});
     await popup.bringToFront();
-    await popup.click("#quickClear");
+    await popup.click("#tab-cleanup");
+    await popup.click("#clearNow");
     await popup.locator('[data-confirm="cancel"]').click();
     assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get("popupHeight")).popupHeight),400);
     await popup.click("#tab-sync");
@@ -93,7 +95,7 @@ async function test() {
     assert.equal(await wizard.locator(".sync-service").first().getAttribute("aria-pressed"),"true");
     console.log("PASS one-time profile draft transfer, masked password and reload");
     assert.deepEqual(errors,[]);
-    console.log("PASS settings handoff, 100 sites, sidebar, search, focus, persistence, pause and quick confirmation");
+    console.log("PASS settings handoff, 100 sites, sidebar, search, focus, persistence, pause and cleanup confirmation");
   } finally { await context.close(); }
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

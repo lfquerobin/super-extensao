@@ -778,14 +778,4 @@ async function init() {
   });
   await refreshReport(); await refreshPause(); await refreshList(); bookmarkImporter.render();
 }
-init().then(() => {
-  const quick = $("quickClear");
-  if (!quick || $("section-cleanup").hidden) return;
-  quick.hidden = false;
-  quick.addEventListener("click", () => {
-    if ($("clearNow").disabled) return;
-    if (document.body.dataset.activeTab !== "cleanup") activateTab("cleanup");
-    // Use the same validation, plan, confirmation and execution as the full form.
-    $("clearNow").click();
-  });
-}).catch(showError);
+init().catch(showError);

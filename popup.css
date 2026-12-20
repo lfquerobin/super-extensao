@@ -214,11 +214,6 @@ html:not(.settings-page) body > header { padding:12px 20px; gap:8px; }
 }
 #openOptions:hover { text-decoration:underline; text-underline-offset:3px; }
 #openOptions .ui-icon { width:14px; height:14px; }
-#quickClear { min-width:36px; min-height:36px; padding:8px; flex-shrink:0; }
-#quickClear svg { flex:none; }
-@media (max-width:559px) {
-  #quickClear span { display:none; }
-}
 @media (max-width:499px) {
   html:not(.settings-page) body > header {
     flex-direction:row; padding:8px 12px; align-items:center;

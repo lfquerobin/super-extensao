@@ -35,7 +35,7 @@ Em **Módulos**, mantenha ligados apenas os recursos que você usa. Os seis mód
 
 Desligar a VPN desconecta e libera proxy, WebRTC e bloqueios de tráfego controlados pela extensão. Sincronização desligada não inicia o motor nem os agendamentos. Uma sincronização em andamento precisa terminar ou ser cancelada antes de mudar módulos. A Nova guia desligada abre uma página simples, sem dashboard, widgets ou conexões externas. A substituição da guia pelo manifesto permanece. Arquivos e permissões fixas continuam no pacote. [Funcionamento e limites](modulos.md).
 
-O atalho de limpeza no popup abre a prévia das categorias e dos sites afetados. A limpeza só começa depois da confirmação. Use **Pausar** para suspender a limpeza automática.
+Em **Limpeza → Geral**, o botão **Limpar agora** abre a prévia das categorias e dos sites afetados. A limpeza só começa depois da confirmação. Use **Pausar** para suspender a limpeza automática.
 
 Na página de opções, a navegação fica na lateral quando houver espaço. A pesquisa aceita termos sem acentos, como `ultima aba`. Pressione **Esc** para voltar sem mudar de seção. A altura ajustável vale apenas para o popup.
 

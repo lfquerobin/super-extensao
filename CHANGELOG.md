@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.26
+
+- O botão “Limpar agora” saiu do cabeçalho e continua disponível em Limpeza → Geral.
+
 ## 2.1.25
 
 - Em Importar dos favoritos, escolha uma pasta para adicionar automaticamente novos domínios à lista de limpeza selecionada.

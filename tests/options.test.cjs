@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture, tick } = require('./popup-fixture.cjs');
 
-test('popup opens the selected subsection and quick cleanup still requires confirmation', async t => {
+test('popup opens the selected subsection and manual cleanup still requires confirmation', async t => {
   const f = await fixture({clearHistory:true});
   t.after(f.close);
   const byId = id => f.d.getElementById(id);
@@ -12,8 +12,11 @@ test('popup opens the selected subsection and quick cleanup still requires confi
   f.w.location.hash = '/connections';
   await tick();
   assert.equal(byId('openOptions').getAttribute('href'), 'options.html?section=sync#/connections');
-  assert.equal(byId('quickClear').hidden, false);
-  byId('quickClear').click();
+  assert.equal(byId('quickClear'), null);
+  assert.equal(f.d.querySelector('body > header [data-i18n="uiClearnow139b3"]'), null);
+  byId('section-cleanup').click();
+  byId('tab-cleanup').click();
+  byId('clearNow').click();
   await tick();
   assert.equal(f.d.body.dataset.activeTab,'cleanup');
   assert.ok(f.d.querySelector('[data-confirm="cancel"]'));
