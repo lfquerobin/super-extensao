@@ -1,3 +1,4 @@
+import { UiSurfaceButton } from "../../../ui";
 import React, { useState } from "react";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
@@ -17,9 +18,9 @@ export default function Links({ data }: Props) {
   }, Array.from("123456789"));
   if (!visible && !expanded)
     return (
-      <button className="LinksToggle" title={t("Expand shortcuts")} onClick={() => expand(true)}>
+      <UiSurfaceButton className="LinksToggle" title={t("Expand shortcuts")} onClick={() => expand(true)}>
         <Icon name="link-2" />
-      </button>
+      </UiSurfaceButton>
     );
   const count = Number.isSafeInteger(columns) && columns > 0 ? Math.min(columns, links.length || 1) : 1;
   return (

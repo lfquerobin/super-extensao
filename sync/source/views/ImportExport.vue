@@ -1,21 +1,16 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
 <SyncContainer class="sync-backup">
-  <UiHeading class="sync-section-title">
-    <div>
-      <h2>{{ t("UiBackup") }}</h2>
-      <p>{{ t("UiBackupHelp") }}</p>
-    </div>
-  </UiHeading>
+  <SyncHeading :title="t('UiBackup')" :description="t('UiBackupHelp')" />
   <UiNotice class="sync-notice">{{ t("UiBackupPrivacy") }}</UiNotice>
   <SyncCard v-if="received.length || receivedError">
     <SyncCardBody class="ui-stack">
       <UiTitle as="h3">{{ t("ReceivedProfiles") }}</UiTitle>
       <UiNote>{{ t("ReceivedProfilesHelp") }}</UiNote>
       <UiAsyncState v-if="receivedError" kind="error" :text="t('BackupFailed')" />
-      <UiActions v-for="profile in received" :key="profile.key">
+      <UiActions class="sync-received ui-actions-between" v-for="profile in received" :key="profile.key">
         <span>{{ profile.label }} · {{ getProviderName(profile.type) }}</span>
-        <SyncButton :disabled="receivedBusy" @click="addReceived(profile.key)">{{t('LabelImport')}}</SyncButton>
+        <SyncButton :aria-label="t('LabelImport')+' '+profile.label" :disabled="receivedBusy" @click="addReceived(profile.key)">{{t('LabelImport')}}</SyncButton>
       </UiActions>
     </SyncCardBody>
   </SyncCard>
@@ -25,7 +20,7 @@
       <UiNote>{{ t("BackupExport") }}</UiNote>
       <div v-if="Object.keys(accounts).length" class="sync-backup-profiles">
         <UiCheck v-for="(account, id) in accounts" :key="id" class="sync-backup-profile">
-          <input :disabled="busy" v-model="selected[id]" type="checkbox" class="ui-checkbox" />
+          <UiCheckbox :disabled="busy" v-model="selected[id]" />
           <span>
             <span class="sync-backup-folder">
               <SyncIcon aria-hidden="true">
@@ -38,7 +33,7 @@
         </UiCheck>
       </div>
       <UiCheck>
-        <input v-model="protect" type="checkbox" class="ui-checkbox" :disabled="busy"
+        <UiCheckbox v-model="protect" :disabled="busy"
           @change="exportPassword = ''" />
         {{ t("BackupProtect") }}
       </UiCheck>
@@ -50,7 +45,7 @@
       <div v-if="operation === 'export'" ref="exportStatus" tabindex="-1">
         <UiAsyncState :kind="kind" :text="t(message)" />
       </div>
-      <SyncCardActions>
+      <UiActions>
         <SyncButton
           :disabled="!canExport"
           @click="onTriggerExport"
@@ -58,7 +53,7 @@
           <SyncIcon aria-hidden="true">mdi-export</SyncIcon>
           {{ t("LabelExport") }}
         </SyncButton>
-      </SyncCardActions>
+      </UiActions>
     </SyncCardBody>
   </SyncCard>
   <SyncCard>
@@ -80,14 +75,14 @@
         <UiControl ref="filePassword" v-model="importPassword" type="password"
           autocomplete="off" maxlength="256" :disabled="busy" @keydown.enter.prevent="runImport()" />
       </UiField>
-      <SyncCardActions>
+      <UiActions>
         <SyncButton v-if="unlock || retry" :disabled="busy || (unlock && !importPassword)"
           @click="runImport()">{{ t(retry || kind === 'error' ? "UiRetry" : "LabelImport") }}</SyncButton>
         <SyncButton v-if="!retry" :disabled="busy" @click="onTriggerFilePicker">
           <SyncIcon aria-hidden="true">mdi-import</SyncIcon>
           {{ t(unlock ? "BackupOther" : operation === "import" && kind === "error" ? "UiRetry" : "LabelImport") }}
         </SyncButton>
-      </SyncCardActions>
+      </UiActions>
       <template v-if="!retry && !busy">
         <SyncButton v-for="(id, index) in created" :key="id"
           @click="$router.push({ name: 'ACCOUNT_OPTIONS', params: { accountId: id } })">

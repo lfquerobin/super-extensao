@@ -197,6 +197,30 @@ const profile = {
   syncInterval: 15,
   nestedSync: true,
 };
+test("shared sync headings, password controls and accessible descriptions work across views", async () => {
+  const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:{...profile,branch:"main",syncIntervalEnabled:true}})}});
+  try {
+    const doc=ui.w.document;
+    const article=doc.querySelector(".sync-profile");
+    assert.equal(doc.getElementById(article.getAttribute("aria-labelledby")).textContent,profile.label);
+    for (const path of ["/","/connections","/importexport","/options/saved"]) {
+      await ui.route(path);
+      assert.ok(doc.querySelector(".sync-section-title h2.ui-title")?.textContent.trim(),path);
+    }
+    const field=doc.querySelector("[data-git-secret]");
+    const toggle=field.parentElement.querySelector("button.ui-button-icon");
+    const label=toggle.getAttribute("aria-label");
+    toggle.click();await tick();
+    assert.equal(field.type,"text");
+    assert.notEqual(toggle.getAttribute("aria-label"),label);
+    toggle.click();await tick();
+    assert.equal(field.type,"password");
+    const auto=ui.component("OptionAutoSync").$el.querySelector("input");
+    assert.ok(doc.getElementById(auto.getAttribute("aria-describedby"))?.textContent.trim());
+    assert.equal(doc.querySelector("input.ui-range").getAttribute("aria-valuetext"),"15 min");
+    assert.deepEqual(ui.warnings,[]);
+  } finally { ui.close(); }
+});
 test('sync progress uses actual milestones including zero and keeps retry scoped to one profile', async () => {
   const ui=await boot({local:{"superSync:accounts":JSON.stringify({saved:profile})}});
   try {

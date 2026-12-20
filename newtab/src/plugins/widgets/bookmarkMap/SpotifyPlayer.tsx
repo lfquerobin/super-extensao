@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../../locales/ui";
-import { UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, UiInput } from "../../../ui";
+import { UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, UiInput, UiSurfaceButton } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
   connectSpotify, disconnectSpotify, readSpotifySettings, saveSpotifySetting, SpotifyCommand,
@@ -502,8 +502,8 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
         expired={settings.requiresLogin || error === "auth"} openSettings={openSettings} /> : <>
         {track ? <>
           <div className="bm-spotify-track">
-            {openArtwork ? <button type="button" className="bm-spotify-cover" onClick={openArtwork}
-              aria-label={t("View album artwork")} title={t("View album artwork")}>{cover}</button>
+            {openArtwork ? <UiSurfaceButton className="bm-spotify-cover" onClick={openArtwork}
+              aria-label={t("View album artwork")} title={t("View album artwork")}>{cover}</UiSurfaceButton>
               : <span className="bm-spotify-cover">{cover}</span>}
             <span className="bm-spotify-info">
               <a href={track.url} target="_blank" rel="noopener noreferrer" title={track.title}>{track.title}</a>

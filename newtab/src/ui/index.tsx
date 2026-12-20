@@ -6,7 +6,7 @@ import {openModal} from "../../../ui/modal";
 // React adapter for the same catalog used by the popup, Vue and native VPN.
 type Kind = keyof typeof catalog;
 type Spec = { tag: string; class: string; attrs?: Record<string, string>; tags?: string[] };
-function component<P extends React.HTMLAttributes<HTMLElement>, Element extends HTMLElement = HTMLElement>(kind: Kind, defaultTag?: string) {
+function component<P extends React.HTMLAttributes<HTMLElement>, Element extends HTMLElement = HTMLElement>(kind: Kind, defaultTag?: string, variant?: string) {
   const spec: Spec = catalog[kind];
   const Component = React.forwardRef<Element, P & { as?: string }>((attributes, ref) => {
     const { as, className, children, ...props } = attributes;
@@ -17,13 +17,17 @@ function component<P extends React.HTMLAttributes<HTMLElement>, Element extends 
     const inputType = (props as React.InputHTMLAttributes<HTMLInputElement>).type;
     const controlClass = kind === "control" && tag === "input" && ["checkbox", "radio", "range", "color", "file"].includes(inputType || "")
       ? "ui-" + inputType : spec.class;
-    return React.createElement(tag, { ...defaults, ...props, ref, className: [controlClass, className].filter(Boolean).join(" ") }, children);
+    return React.createElement(tag, { ...defaults, ...props, ref, className: [variant || controlClass, className].filter(Boolean).join(" ") }, children);
   });
   Component.displayName = "Ui" + kind[0].toUpperCase() + kind.slice(1);
   return Component;
 }
 
 export const UiButton = component<React.ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>("button");
+// Interactive surfaces (map nodes, artwork, editable task text) need native
+// semantics and forwarded refs without the fixed dimensions of form controls.
+export const UiSurfaceButton = component<React.ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>("button", "button", "ui-surface-button");
+export const UiInlineInput = component<React.InputHTMLAttributes<HTMLInputElement>, HTMLInputElement>("control", "input", "ui-inline-input");
 export const UiCard = component<React.FieldsetHTMLAttributes<HTMLFieldSetElement>>("card");
 export const UiField = component<React.LabelHTMLAttributes<HTMLLabelElement>>("field");
 export const UiCheck = component<React.LabelHTMLAttributes<HTMLLabelElement>>("check");

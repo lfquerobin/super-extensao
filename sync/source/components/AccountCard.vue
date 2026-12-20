@@ -1,5 +1,5 @@
 <template>
-  <UiCard class="sync-profile" as="article" :data-state="status" :aria-busy="status==='syncing' || busy">
+  <UiCard class="sync-profile" as="article" :aria-labelledby="'sync-profile-'+account.id" :data-state="status" :aria-busy="status==='syncing' || busy">
     <header class="sync-profile-top">
       <span class="sync-provider">{{ provider }}</span>
       <span v-if="status!=='ok'" class="sync-status" role="status">
@@ -7,13 +7,13 @@
         {{t(indicator[1])}}
       </span>
     </header>
-    <h3>{{data.label || folder || account.label}}</h3>
+    <UiTitle as="h3" :id="'sync-profile-'+account.id">{{data.label || folder || account.label}}</UiTitle>
     <p class="sync-folder">
       <SyncIcon aria-hidden="true">{{data.localRoot==='settings'?'mdi-cog-outline':data.localRoot==='tabs'?'mdi-tab':'mdi-folder-outline'}}</SyncIcon>
       {{folder}}
     </p>
-    <p class="sync-destination">{{destination}}</p>
-    <p v-if="status==='ok'" class="sync-destination">{{lastSync}}</p>
+    <UiNote class="sync-destination">{{destination}}</UiNote>
+    <UiNote v-if="status==='ok'" class="sync-destination">{{lastSync}}</UiNote>
     <progress v-else-if="status==='syncing'" class="ui-progress" max="100" :value="progress"
       :aria-label="t('StatusSyncing')"></progress>
     <UiAsyncState v-else :kind="level" :text="summary"

@@ -1,7 +1,7 @@
 import browser from "webextension-polyfill";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { UiButton, UiInput, UiSelect, UiSwitch, UiToggle } from "../../../ui";
+import { UiButton, UiField, UiForm, UiInput, UiSelect, UiSurfaceButton, UiSwitch, UiToggle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { chapters, Entry, github, GitHubError, markdown, relative, repositoryTree, validTree } from "./githubRepository";
@@ -42,22 +42,22 @@ function CredentialForm({target, busy, submit, cancel}: {
   target: Target; busy: boolean; submit(token: string): void; cancel(): void;
 }) {
   const field = useRef<HTMLInputElement>(null);
-  return <form className="gh-credential" onSubmit={event => {
+  return <UiForm className="gh-credential" onSubmit={event => {
     event.preventDefault();
     const token = field.current!.value.trim();
     if (token && !busy) submit(token);
   }}>
     <strong>{target.repo}</strong>
-    <label>{t("Read-only token for private repositories")}
+    <UiField>{t("Read-only token for private repositories")}
       <UiInput ref={field} type="password" required pattern=".*\S.*" autoFocus autoComplete="off" maxLength={4096} disabled={busy} />
-    </label>
+    </UiField>
     <small>{target.temporary ? t("This token is only used for this session.")
       : t("The saved token will only change after GitHub confirms access.")}</small>
     <div className="gh-buttons">
       <UiButton onClick={cancel}>{t("Cancel")}</UiButton>
       <UiButton type="submit" className="ui-button-primary" disabled={busy}>{t("Verify and continue")}</UiButton>
     </div>
-  </form>;
+  </UiForm>;
 }
 
 type Book = Connection & { entries: Entry[]; offline: boolean; truncated: boolean };
@@ -288,7 +288,7 @@ export default function GitHubLibrary({ active, children }: {
           const folder = item.path.slice(0, item.path.lastIndexOf("/") + 1);
           return <React.Fragment key={item.path}>
             {folder && folder !== visible[i-1]?.path.slice(0, visible[i-1].path.lastIndexOf("/") + 1) && <h4>{folder}</h4>}
-            <button onClick={() => { close(); select(item.path); }}>{favorites.includes(item.path) && "★ "}{item.path.slice(folder.length)}</button>
+            <UiSurfaceButton onClick={() => { close(); select(item.path); }}>{favorites.includes(item.path) && "★ "}{item.path.slice(folder.length)}</UiSurfaceButton>
           </React.Fragment>;
         })}</nav>
       </>}
@@ -348,14 +348,14 @@ function ReaderPreferences({ settings, onChange }: {
       </div>
       <UiButton className="gh-options-close" aria-label={t("Close")} onClick={dismiss}><Icon name="x" size={16} /></UiButton>
       <div className="gh-selects">
-        <label>{t("Mouse wheel")}
+        <UiField>{t("Mouse wheel")}
           <UiSelect aria-label={t("Mouse wheel")} value={settings.step}
             onChange={e => onChange({ ...settings, step: e.target.value as Step })}>
             <option value="line">{t("Line")}</option>
             <option value="paragraph">{t("Paragraph")}</option>
           </UiSelect>
-        </label>
-        <label>{t("Theme")}
+        </UiField>
+        <UiField>{t("Theme")}
           <UiSelect aria-label={t("Theme")} value={settings.theme}
             onChange={e => onChange({ ...settings, theme: e.target.value })}>
             <option value="map">{t("Map appearance")}</option>
@@ -363,7 +363,7 @@ function ReaderPreferences({ settings, onChange }: {
             <option value="light">{t("Light theme")}</option>
             <option value="sepia">{t("Sepia")}</option>
           </UiSelect>
-        </label>
+        </UiField>
       </div>
       <div className="gh-options-heading"><Icon name="type" size={16} />{t("Typography")}</div>
       {([["size", t("Font size"), 14, 36, 1], ["spacing", t("Line spacing"), 1.2, 2.4, .1],
@@ -371,12 +371,12 @@ function ReaderPreferences({ settings, onChange }: {
         if (field === "width" && settings.proportional) return null;
         const value = settings[field];
         const display = field === "spacing" ? value.toFixed(1) : value + " px";
-        return <label className="gh-adjust" key={field}>
+        return <UiField className="gh-adjust" key={field}>
           {label}<span aria-hidden="true">{display}</span>
           <UiInput type="range" {...{ min, max, step, value }} aria-label={label} aria-valuetext={display}
             style={{ "--fill": (value - min) / (max - min) * 100 + "%" } as React.CSSProperties}
             onChange={e => onChange({ ...settings, [field]: Number(e.target.value) })} />
-        </label>;
+        </UiField>;
       })}
       <UiToggle>
         <span>{t("Proportional width")}<small>{t("Adjust to font size")} · 60 ch</small></span>

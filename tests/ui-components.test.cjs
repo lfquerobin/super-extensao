@@ -129,7 +129,7 @@ test('o foco se distingue do preenchimento de ações primárias e switches liga
   }
   assert.equal(value('.ui-button-primary', 'background'), 'var(--accent)');
   assert.equal(value('.ui-button-primary:focus-visible', 'outline-color'), 'var(--bg)');
-  assert.equal(value('.ui-switch:focus-visible', 'outline-offset'), 'var(--focus-width)');
+  assert.equal(value(':is(.ui-switch, .ui-checkbox, .ui-radio, .ui-check input):focus-visible', 'outline-offset'), 'var(--focus-width)');
   assert.equal(value('.ui-switch::before', 'background'), 'var(--bg)');
   assert.equal(value('.ui-switch::before', 'left'), '3px');
   assert.equal(value('.ui-switch::before', 'transform'), 'translateX(0)');

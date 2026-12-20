@@ -102,9 +102,9 @@ export function mountProtection(
   root.innerHTML = renderUi(`
     <img class="brand-mark" src="icons/super-icon.svg" width="32" height="40" alt="">
     <p class="brand" id="brand"></p><h1 id="title"></h1>
-    <p id="help"></p><p id="reason" class="muted"></p>
-    <p id="notice" role="status"></p><p id="error" class="error" role="alert"></p>
-    <p id="destination" class="muted" hidden></p>
+    <p id="help"></p><ui-notice id="reason" class="ui-notice-warning" hidden></ui-notice>
+    <p id="notice" role="status"></p><ui-notice id="error" class="ui-notice-error" role="alert" hidden></ui-notice>
+    <ui-note id="destination" class="muted" hidden></ui-note>
     <ui-actions>
       <ui-button class="ui-button-primary" id="return" hidden></ui-button>
       <ui-button class="ui-button-primary" id="connectFastest" hidden></ui-button>
@@ -112,7 +112,7 @@ export function mountProtection(
       <ui-button id="refresh"></ui-button>
       <ui-button as="a" id="open" target="_blank" rel="noopener"></ui-button>
     </ui-actions>
-    <ui-actions><ui-button class="ui-button-danger" id="release"></ui-button></ui-actions>
+    <ui-actions id="releaseActions"><ui-button class="ui-button-danger" id="release"></ui-button></ui-actions>
     <p class="muted" id="note"></p>`);
   find("open").href = chrome.runtime.getURL("popup.html") + "#vpn";
   function setText(id, text) {
@@ -140,6 +140,8 @@ export function mountProtection(
     const reason =
       snapshot?.status === "blocked" ? messages[snapshot.reason] : undefined;
     setText("reason", reason ? reason[locale] || reason.en : "");
+    find("reason").hidden = !reason;
+    find("error").hidden = !error;
     setText("notice", notice
       ? t(notice)
       : status === "blocked"
@@ -160,6 +162,7 @@ export function mountProtection(
       : "");
     find("refresh").disabled = busy || checking;
     find("release").hidden = status === "connected" || status === "released";
+    find("releaseActions").hidden = find("release").hidden;
     find("release").disabled = busy || checking;
 
     root.setAttribute("aria-busy", String(busy || checking));

@@ -118,6 +118,7 @@ test('only validation and persistence errors display save feedback', () => {
 test('component check flags copied primitives while allowing specialized native controls and variants', () => {
   const {inspect} = require('../scripts/check-ui-components.cjs');
   for (const [file, tag] of [['view.tsx','<button onClick={() => go()} className="ui-button" />'],
+    ['view.vue','<input type="file">'], ['view.tsx','<button />'], ['view.js','<fieldset disabled>'],
     ['popup.html','<input type="checkbox" role="switch">'], ['view.vue','<UiCard class="extra ui-card">'],
     ['view.js','<ui-control class="ui-control" />']]) {
     assert.equal(inspect(file, tag).length, 1, file);

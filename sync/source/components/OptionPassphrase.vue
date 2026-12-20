@@ -1,21 +1,14 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
-  <SyncTextField :rules="rules" :value="draft ?? value" :label="t(label)" :hint="t(hint)"
-    :type="showPassphrase ? 'text' : 'password'" autocomplete="new-password" @input="edit" @blur="commit">
-    <template #append>
-      <UiButton :aria-label="showPassphrase ? t('LabelHidepassword') : t('LabelShowpassword')"
-        @click="showPassphrase = !showPassphrase">
-        <SyncIcon aria-hidden="true">{{ showPassphrase ? 'mdi-eye' : 'mdi-eye-off' }}</SyncIcon>
-      </UiButton>
-    </template>
-  </SyncTextField>
+  <SyncSecret :rules="rules" :value="draft ?? value" :label="t(label)" :hint="t(hint)"
+    @input="edit" @blur="commit" />
 </template>
 <script>
 import {validPassphrase,validOptionalPassphrase} from "../../settings-profile.cjs";
 export default {
   name: 'OptionPassphrase', emits: ['input'],
   props: {required:Boolean,filePassword:Boolean,settingsPassword:Boolean,commitOnBlur:Boolean,value: {type: String, required: true}},
-  data: () => ({showPassphrase: false,draft:null}),
+  data: () => ({draft:null}),
   computed: {
     label() { return this.filePassword ? 'LabelFilePassphrase' : this.settingsPassword ? 'IncludeSettingsKey' : 'LabelPassphrase'; },
     hint() {

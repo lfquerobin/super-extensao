@@ -377,6 +377,8 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   --bm-menu-brightness: 1.3;
 }
 .bm-node-tools label, .bm-node-tools > button {
+  font: inherit;
+  color: inherit;
   display: grid;
   grid-template-columns: 17px minmax(0, auto);
   align-items: center;
@@ -639,7 +641,7 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 }
 .bm-spotify-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .bm-spotify-cover img[hidden] { display: none; }
-button.bm-spotify-cover:hover { outline: 1px solid var(--muted); outline-offset: 2px; }
+button.bm-spotify-cover:is(:hover,:focus-visible) { outline: 1px solid var(--muted); outline-offset: 2px; }
 .bm-spotify-info > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm-spotify-info a { color: var(--text); font-weight: var(--weight-title); text-decoration: none; line-height: 1.3; }
 .bm-spotify-info a:hover { text-decoration: underline; }

@@ -1,3 +1,4 @@
+import { UiSurfaceButton } from "../../../ui";
 import React, { useRef } from "react";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
@@ -32,7 +33,7 @@ export default function Weather({ data, cache, loader, setData, setCache }: Prop
         )
       ) : (
         <>
-          <button
+          <UiSurfaceButton
             title={t("Show or hide humidity and apparent temperature")}
             aria-expanded={settings.showDetails}
             className="summary"
@@ -41,7 +42,7 @@ export default function Weather({ data, cache, loader, setData, setCache }: Prop
             {settings.name}
             <Icon name={symbol(reading.weatherCode)} />
             <span className="temperature">{Math.round(reading.temperature)}°</span>
-          </button>
+          </UiSurfaceButton>
           {settings.showDetails && (
             <div className="details">
               {t("Feels like")} <strong>{Math.round(reading.apparentTemperature)}°</strong>

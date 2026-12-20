@@ -1,15 +1,11 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
 <section class="sync-settings">
-  <UiHeading class="sync-section-title">
-    <div>
-      <h2>{{ data.label || folderName || t("LabelOptions") }}</h2>
-      <p v-if="providerName">{{ providerName }}</p>
-    </div>
+  <SyncHeading :title="data.label || folderName || t('LabelOptions')" :description="providerName">
     <router-link class="sync-button ui-button" to="/">{{
       t("LabelBack")
     }}</router-link>
-  </UiHeading>
+  </SyncHeading>
   <UiNotice
     v-if="actionError" kind="error" class="sync-notice sync-error"
   >
@@ -17,7 +13,7 @@
   </UiNotice>
   <UiAsyncState v-if="loading" kind="loading" :text="t('UiWorking')" />
   <UiNotice v-if="!loading && !supported" kind="warning">{{ t("SyncProviderDisabled") }}</UiNotice>
-  <UiButton v-if="!loading && !supported" @click="onDeleteUnsupported">{{ t("LabelRemoveaccount") }}</UiButton>
+  <UiButton class="ui-button-danger" v-if="!loading && !supported" @click="onDeleteUnsupported">{{ t("LabelRemoveaccount") }}</UiButton>
   <SyncForm v-if="!loading && supported">
     <SyncSwitch v-if="data.localRoot === 'tabs'" :label="t('SyncIgnorePinnedTabs')" :input-value="data.ignorePinnedTabs === true" @change="data.ignorePinnedTabs = $event" />
     <SyncTextField :value="data.label" :label="t('LabelAccountlabel')" :hint="t('DescriptionAccountlabel')" @input="data.label=$event" />
@@ -52,15 +48,15 @@
         </template>
         <template v-if="section.id==='danger'">
           <OptionFailsafe v-if="!settings" :value="data.failsafe" @input="data.failsafe=$event" />
-          <p class="caption">{{t('DescriptionDownloadlogs')}}</p>
+          <UiNote>{{t('DescriptionDownloadlogs')}}</UiNote>
           <UiActions>
             <UiButton @click="$store.dispatch('DOWNLOAD_LOGS',true)">{{t('LabelDownloadanonymizedlogs')}}</UiButton>
             <UiButton @click="$store.dispatch('DOWNLOAD_LOGS',false)">{{t('LabelDownloadfulllogs')}}</UiButton>
           </UiActions>
-          <p class="caption">{{t('DescriptionResetcache')}}</p>
+          <UiNote>{{t('DescriptionResetcache')}}</UiNote>
           <UiActions>
             <UiButton @click="onReset">{{t('LabelResetCache')}}</UiButton>
-            <UiButton @click="onDeleteUnsupported">{{t('LabelRemoveaccount')}}</UiButton>
+            <UiButton class="ui-button-danger" @click="onDeleteUnsupported">{{t('LabelRemoveaccount')}}</UiButton>
           </UiActions>
         </template>
       </SyncCardBody>

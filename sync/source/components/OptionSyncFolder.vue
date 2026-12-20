@@ -2,8 +2,8 @@
 <template>
   <div>
     <div>
-      <h3 class="text-h6">{{ t("LabelLocaltarget") }}</h3>
-      <p class="caption">{{ t(allowSettings?"DescriptionSettingsTarget":"DescriptionLocaltarget") }}</p>
+      <UiTitle as="h3">{{ t("LabelLocaltarget") }}</UiTitle>
+      <UiNote>{{ t(allowSettings?"DescriptionSettingsTarget":"DescriptionLocaltarget") }}</UiNote>
       <SyncRadioGroup :aria-label="t('LabelLocaltarget')" :value="mode" @input="mode = $event" column>
         <SyncRadio :label="t('LabelLocalfolder')" value="folder" />
         <UiButton class="sync-folder-picker" aria-haspopup="dialog"
@@ -11,13 +11,9 @@
           <SyncIcon aria-hidden="true">mdi-folder</SyncIcon>
           <span>{{ path }}</span>
         </UiButton>
-        <div class="caption ms-8 mb-6">
-          {{ t("DescriptionLocalfolder") }}
-        </div>
+        <UiNote class="sync-radio-note">{{ t("DescriptionLocalfolder") }}</UiNote>
         <SyncRadio :label="t('LabelSyncTabs')" value="tabs" />
-        <div class="caption ms-8 mb-2">
-          {{ t("DescriptionSyncTabs") }}
-        </div>
+        <UiNote class="sync-radio-note">{{ t("DescriptionSyncTabs") }}</UiNote>
         <SyncRadio v-if="allowSettings" :label="t('LabelSyncSettings')" value="settings" />
       </SyncRadioGroup>
     </div>

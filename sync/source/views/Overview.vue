@@ -1,14 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
 <section class="sync-overview">
-  <UiHeading class="sync-section-title">
-    <div>
-      <h2>
-        {{ t("UiProfiles") }}
-        <span class="sync-count ui-count">{{ accounts.length }}</span>
-      </h2>
-      <p>{{ t("UiProfilesHelp") }}</p>
-    </div>
+  <SyncHeading :title="t('UiProfiles')" :count="accounts.length" :description="t('UiProfilesHelp')">
     <UiButton
       v-if="accounts.length && !error"
       class="sync-button"
@@ -18,13 +11,13 @@
       <SyncIcon small aria-hidden="true">mdi-sync</SyncIcon
       >{{ t("LabelSyncall") }}
     </UiButton>
-  </UiHeading>
+  </SyncHeading>
   <UiAsyncState :kind="error ? 'error' : busy || (loading && !accounts.length) ? 'loading' : ''"
     :text="error ? t(error) : t('UiWorking')" :retry="error ? t('LabelSyncall') : ''" :disabled="busy" @retry="syncAll" />
   <template v-if="accounts.length">
     <UiField class="sync-search ui-focus-within ui-search"
       ><span class="ui-icon ui-icon-search" aria-hidden="true"></span
-      ><span class="sr-only">{{ t("UiSearch") }}</span
+      ><UiSr>{{ t("UiSearch") }}</UiSr
       ><UiControl v-model="query" type="search" :placeholder="t('UiSearch')"
     /></UiField>
     <div class="sync-profiles">
@@ -34,7 +27,7 @@
         :account="account"
       />
     </div>
-    <p v-if="!filtered.length" class="sync-empty">{{ t("UiNoMatches") }}</p>
+    <UiEmpty as="p" role="status" v-if="!filtered.length" class="sync-empty">{{ t("UiNoMatches") }}</UiEmpty>
     <router-link class="sync-add-profile" to="/new"
       ><SyncIcon small aria-hidden="true">mdi-plus</SyncIcon
       >{{ t("UiNew") }}</router-link
@@ -44,8 +37,8 @@
     <div class="sync-empty-icon">
       <SyncIcon large aria-hidden="true">mdi-bookmark-multiple-outline</SyncIcon>
     </div>
-    <h2>{{ t("UiEmptyTitle") }}</h2>
-    <p>{{ t("UiEmptyHelp") }}</p>
+    <UiTitle>{{ t("UiEmptyTitle") }}</UiTitle>
+    <UiNote>{{ t("UiEmptyHelp") }}</UiNote>
     <router-link
       class="sync-button sync-primary ui-button ui-button-primary"
       to="/new"

@@ -2,14 +2,7 @@
   <div>
     <SyncTextField data-git-url :label="t('LabelGiturl')" :value="profile.url" :rules="[repositoryUrl]" @input="profile.url=$event" />
     <SyncTextField :label="t('LabelUsername')" :value="profile.username" @input="profile.username=$event" />
-    <SyncTextField data-git-secret :label="t('LabelPassword')" :type="visible?'text':'password'" :value="profile.password"
-      autocomplete="new-password" @input="profile.password=$event">
-      <template #append>
-        <UiButton :aria-label="t(visible?'LabelHidepassword':'LabelShowpassword')" @click="visible=!visible">
-          <SyncIcon aria-hidden="true">{{ visible?'mdi-eye-off':'mdi-eye' }}</SyncIcon>
-        </UiButton>
-      </template>
-    </SyncTextField>
+    <SyncSecret data-git-secret :label="t('LabelPassword')" :value="profile.password" @input="profile.password=$event" />
     <UiActions v-if="review">
       <UiButton :disabled="!canRetry" @click="$emit('retry')">{{t('UiRetry')}}</UiButton>
     </UiActions>
@@ -33,7 +26,6 @@ export default {
   computed:{settings(){return this.profile.localRoot==="settings";}},
   name:"OptionsGit",components:{OptionPassphrase,OptionFileType,OptionAllowRedirects,OptionClientCert},
   props:{profile:Object,review:Boolean,canRetry:Boolean},emits:["retry"],
-  data:()=>({visible:false}),
   mounted(){
     if (!this.review) return;
     const target=this.profile.errorCode==="SyncGitNotFound"?"[data-git-url]":"[data-git-secret]";

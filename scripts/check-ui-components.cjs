@@ -6,8 +6,7 @@ const catalog = require("../ui/catalog.json");
 const primitives = new Set(Object.values(catalog).map(item => item.class));
 const root = path.resolve(__dirname, "..");
 
-// Specialized controls (graphs, inline editing, file pickers) can stay native.
-// A literal base class or switch role identifies a shared control.
+// Keep a native file input for the hidden picker accessed through a Vue ref.
 function inspect(file, source) {
   const issues = [];
   function check(name, attrs, offset) {
@@ -17,8 +16,10 @@ function inspect(file, source) {
     const classes = attrs.match(/(?:^|\s)class(?:Name)?\s*=\s*(?:\{\s*)?["'`]([^"'`}]*)/)?.[1]?.split(/\s+/) || [];
     if (shared && classes.includes(catalog[key]?.class))
       issues.push(file + ":" + line + " redundant " + catalog[key].class);
-    if (["button","input","select","textarea","form","fieldset","label"].includes(name) &&
-        (classes.some(token => primitives.has(token)) || /\brole=["']switch["']/.test(attrs)))
+    const picker = name === "input" && /\btype=["']file["']/.test(attrs) && /(?:^|\s)hidden(?:\s|$)/.test(attrs);
+    if ((!picker && ["button","input","select","textarea","form","fieldset"].includes(name)) ||
+        (name === "label" &&
+        (classes.some(token => primitives.has(token)) || /\brole=["']switch["']/.test(attrs))))
       issues.push(file + ":" + line + " use the shared adapter for " + name);
   }
   if (file.endsWith(".tsx")) {

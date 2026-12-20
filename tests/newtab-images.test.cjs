@@ -65,6 +65,23 @@ test('React controls share the catalog and preserve controlled values, checkbox 
     assert.equal(d.querySelector('button').type, 'button');
   } finally { await ui.close(); }
 });
+test('map surfaces and inline fields forward focus without submitting or inheriting form sizing', async () => {
+  const ui = dom(), {UiSurfaceButton, UiInlineInput, UiForm} = fixture().load('ui/index.tsx');
+  const input = React.createRef(), button = React.createRef();
+  let submitted = false;
+  try {
+    await act(async () => ui.root.render(React.createElement(UiForm, {onSubmit:e=>{ e.preventDefault(); submitted = true; }},
+      React.createElement(UiInlineInput, { ref:input, role:'combobox', 'aria-label':'Search', defaultValue:'test' }),
+      React.createElement(UiSurfaceButton, { ref:button, className:'bm-node', onClick:()=>input.current.focus() }, 'Open'))));
+    assert.equal(button.current.type, 'button');
+    assert.equal(button.current.className, 'ui-surface-button bm-node');
+    assert.equal(input.current.className, 'ui-inline-input');
+    assert.equal(input.current.value, 'test');
+    button.current.click();
+    assert.equal(ui.d.window.document.activeElement, input.current);
+    assert.equal(submitted, false);
+  } finally { await ui.close(); }
+});
 test('React primitives preserve catalog semantics, input refs, and button defaults inside forms', async () => {
   const ui = dom(), components = fixture().load('ui/index.tsx');
   const { UiForm, UiToggle, UiSwitch, UiInput, UiButton, UiFieldset, UiHeading,

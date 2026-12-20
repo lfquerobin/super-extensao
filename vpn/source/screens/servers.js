@@ -17,8 +17,9 @@ export function createServerViews({model, t, country, button, openCountries}) {
         .slice(0, limit)
         .map((server) => {
           const label = server.name + (server.city ? " · " + server.city : "");
+          const meta = !server.allowed ? t("paid") : !server.available ? t("maintenance") : Number.isFinite(server.load) ? `${t("load")} ${Math.round(server.load)}%` : "";
           const unavailable = model.needsLogin || model.serversLoading || model.serversError || !server.available || !server.allowed;
-          return `<ui-button type="button" class="vpn-server" data-action="connect" data-server="${e(server.id)}" ${model.busy || unavailable ? "disabled" : ""} aria-label="${e(t("connect") + " " + label)}"><span><strong>${e(server.name)}</strong><small>${e(server.city || country(server.country))}${server.secureCore ? " · Secure Core" : ""}</small></span><span class="vpn-server-meta">${e(!server.allowed ? t("paid") : !server.available ? t("maintenance") : Number.isFinite(server.load) ? `${Math.round(server.load)}% ${t("load")}` : t("connect"))}</span></ui-button>`;
+          return `<ui-button type="button" class="vpn-server" data-action="connect" data-server="${e(server.id)}" ${model.busy || unavailable ? "disabled" : ""} aria-label="${e([unavailable ? "" : t("connect"), label, server.secureCore ? "Secure Core" : "", meta].filter(Boolean).join(" · "))}"><span><strong>${e(server.name)}</strong><small>${e(server.city || country(server.country))}${server.secureCore ? " · Secure Core" : ""}</small></span><span class="vpn-server-meta">${e(meta || t("connect"))}</span></ui-button>`;
         })
         .join("") +
       (servers.length > limit
@@ -37,7 +38,7 @@ export function createServerViews({model, t, country, button, openCountries}) {
       countryGroups.set(servers, groups);
     }
     const groups = countryGroups.get(servers);
-    if (!groups.size) return `<p class="vpn-empty">${e(t("empty"))}</p>`;
+    if (!groups.size) return `<ui-empty as="p" role="status">${e(t("empty"))}</ui-empty>`;
     return `<div class="vpn-countries">${[...groups]
       .map(([code, items]) => {
         const key = list + ":" + code;
@@ -60,7 +61,7 @@ export function createServerViews({model, t, country, button, openCountries}) {
     );
     const status = serversStatus();
     const list = Array.isArray(model.snapshot.servers) || !status ? listMarkup(servers, "servers") : "";
-    return `<section><div class="vpn-section-heading"><h2>${e(t("servers"))} <span class="vpn-count ui-count">${servers.length}</span></h2>${button(t("refresh"), "refresh")}</div><ui-field class="vpn-field vpn-search ui-search ui-focus-within"><ui-sr>${e(t("search"))}</ui-sr><ui-control type="search" data-field="search" placeholder="${e(t("search"))}" value="${e(model.query)}" /></ui-field><ui-field class="vpn-field"><ui-sr>${e(t("servers"))}</ui-sr><ui-control as="select" data-field="server-filter">${["available", "free", "all", "secureCore"].map((filter) => `<option value="${filter}" ${model.filter === filter ? "selected" : ""}>${e(t(filter))}</option>`).join("")}</ui-control></ui-field>${status}${list}</section>`;
+    return `<ui-card as="section" class="vpn-card vpn-catalog"><ui-heading class="vpn-section-heading"><ui-title>${e(t("servers"))} <span class="vpn-count ui-count">${servers.length}</span></ui-title>${model.serversError ? "" : button(t("refresh"), "refresh")}</ui-heading><ui-field class="vpn-field vpn-search ui-search ui-focus-within"><ui-sr>${e(t("search"))}</ui-sr><ui-control type="search" data-field="search" placeholder="${e(t("search"))}" value="${e(model.query)}" /></ui-field><ui-field class="vpn-field"><ui-sr>${e(t("servers"))}</ui-sr><ui-control as="select" data-field="server-filter">${["available", "free", "all", "secureCore"].map((filter) => `<option value="${filter}" ${model.filter === filter ? "selected" : ""}>${e(t(filter))}</option>`).join("")}</ui-control></ui-field>${status}${list}</ui-card>`;
   }
   return {listMarkup, serversStatus, serverMarkup};
 }

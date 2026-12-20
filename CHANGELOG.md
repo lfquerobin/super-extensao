@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.33
+
+- Ajustamos o painel lateral, as opções e os avisos de proteção para telas estreitas.
+- Unificamos controles da Nova guia, da sincronização e da VPN, com melhorias nos rótulos e no foco pelo teclado.
+- Os títulos do leitor agora acompanham o tamanho do texto e as mensagens longas da Nova guia quebram linha.
+
 ## 2.1.32
 
 - A VPN agrupa domínios nas regras de proteção do túnel dividido. Se o navegador não comportar a lista, a extensão avisa antes de substituir a configuração salva.

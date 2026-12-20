@@ -1,4 +1,14 @@
 @import url("../ui-theme.css");
+
+:where(.ui-surface-button) {
+  cursor: pointer;
+  transition: var(--motion-colors);
+}
+:where(.ui-surface-button):disabled {
+  cursor: not-allowed;
+  opacity: var(--disabled-opacity, .55);
+}
+:where(.ui-inline-input) { min-width: 0; max-width: 100%; }
 html,body {background:var(--bg);}
 /* Keep content opaque. Only the glass changes over photographs and artwork. */
 :root {

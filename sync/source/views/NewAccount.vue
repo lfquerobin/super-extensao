@@ -2,7 +2,7 @@
   <UiCard as="section" class="sync-wizard ui-wizard">
     <UiSteps :steps="steps.map(key=>t(key))" :current="currentStep" :label="t('UiNew')" />
     <UiStack class="ui-wizard-body">
-      <h2 class="headline">{{t(title)}}</h2>
+      <UiTitle ref="stepTitle" tabindex="-1">{{t(title)}}</UiTitle>
       <UiAsyncState v-if="createError" kind="error" :text="createError" />
       <section v-if="currentStep===0">
         <p class="sync-wizard-help">{{t("UiWizardHelp")}}</p>
@@ -25,14 +25,7 @@
           <SyncTextField :value="server" :rules="[repositoryUrl]" :label="t('LabelGiturl')" @input="server=$event"/>
           <UiNotice kind="warning" v-if="server.startsWith('http:')">{{t("DescriptionNonhttps")}}</UiNotice>
           <SyncTextField :value="username" :label="t('LabelUsername')" @input="username=$event"/>
-          <SyncTextField :value="password" :type="visible?'text':'password'" :label="t('LabelPassword')"
-            autocomplete="new-password" @input="password=$event">
-            <template #append>
-              <UiButton :aria-label="t(visible?'LabelHidepassword':'LabelShowpassword')" @click="visible=!visible">
-                <SyncIcon aria-hidden="true">{{visible?'mdi-eye-off':'mdi-eye'}}</SyncIcon>
-              </UiButton>
-            </template>
-          </SyncTextField>
+          <SyncSecret :value="password" :label="t('LabelPassword')" @input="password=$event" />
         </template>
         <p v-else>{{t("DescriptionLogingoogle")}}</p>
       </section>
@@ -100,7 +93,7 @@ export default {
   data:()=>({
     providers:[{id:"google-drive",icon:"mdi-google-drive",label:"Google Drive"},{id:"git",icon:"mdi-git",label:"Git"}],
     steps:["UiProvider","UiName","UiAccess","UiFolder","UiDone"],
-    ...defaultDraft(),busy:false,visible:false,createError:"",
+    ...defaultDraft(),busy:false,createError:"",
   }),
   async mounted(){
     document.getElementById("openOptions")?.addEventListener("click",this.openInTab);
@@ -124,6 +117,7 @@ export default {
     this.transfer?.abort();
   },
   watch:{
+    currentStep(){ this.$nextTick(()=>this.$refs.stepTitle?.$el.focus()); },
     consentScope(next,previous){
       if(previous && next!==previous) this.settingsConsent=false;
     },
@@ -188,11 +182,10 @@ export default {
     choose(id){
       if(id!==this.adapter) Object.assign(this,defaultConnection(),{adapter:id,settingsConsent:false,bookmark_file:this.settings?"settings.json":"bookmarks.xbel"});
     },
-    back(){this.createError="";this.currentStep--;this.visible=false;},
+    back(){this.createError="";this.currentStep--;},
     async advance(){
       if(this.busy || !this.ready) return;
       this.createError="";
-      this.visible=false;
       if(this.currentStep===4) return this.onCreate();
       if(this.currentStep===2 && !this.git) {
         this.busy=true;

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../../locales/ui";
-import { UiButton, UiCard } from "../../../ui";
+import { UiButton, UiCard, UiInlineInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { Bookmark, BookmarkSnapshot, pathTo, useOpenCounts } from "./browserBookmarks";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
@@ -118,7 +118,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
       {searching && <UiCard className="bm-search-panel">
         <div className="bm-search-field">
           {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
-          <input ref={searchInput} type="text" role="combobox" aria-label={label}
+          <UiInlineInput ref={searchInput} type="text" role="combobox" aria-label={label}
             aria-keyshortcuts={data.repository ? undefined : "Tab"}
             aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
             aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}

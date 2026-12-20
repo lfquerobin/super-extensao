@@ -1,5 +1,5 @@
 <template>
-  <UiNotice kind="warning">
+  <UiNotice as="div" kind="warning" class="ui-stack">
     <p>{{t("SettingsConsentInfo")}}</p>
     <UiButton @click="authorize">{{t(consent?'SettingsRevoke':'SettingsAllow')}}</UiButton>
   </UiNotice>

@@ -12,6 +12,7 @@ export const messages = {
   blockDirectOnFailureHelp: {"pt-BR": "Desligado: sites fora da VPN continuam pela conexão normal durante uma falha. No modo de exclusão, são os sites da lista; no modo de inclusão, são os sites fora dela. Sites que usam VPN continuam bloqueados até a conexão ser confirmada.", en: "When off, sites that bypass the VPN keep using your regular connection during a failure: listed sites in exclusion mode, unlisted sites in inclusion mode. VPN sites stay blocked until the connection is verified."},
   VpnNoRecoveryServer: {"pt-BR": "Nenhum outro servidor compatível está disponível agora. Tente reconectar ou escolha um servidor.", en: "No other compatible server is available right now. Try reconnecting or choose a server."},
   connectFastest: {"pt-BR": "Conectar ao mais rápido", en: "Connect to fastest"},
+  domainLabel: {"pt-BR": "domínio", en: "domain"},
   domainsLabel: {"pt-BR": "domínios", en: "domains"},
   featuresLoading: {"pt-BR": "Aguardando carregar os recursos e os dados da conta…", en: "Waiting for features and account details to load…"},
   featuresLoadFailed: {"pt-BR": "Não foi possível concluir o carregamento dos recursos e da conta. Tente novamente para habilitar as opções disponíveis.", en: "Could not finish loading features and account details. Retry to enable available options."},
@@ -67,6 +68,10 @@ export const messages = {
   VpnConnectionTimedOut: {
     "pt-BR": "A VPN não confirmou a conexão em 30 segundos. Os sites que usam a VPN continuam bloqueados. Tente novamente ou escolha outro servidor.",
     en: "The VPN did not confirm the connection within 30 seconds. Sites using the VPN remain blocked. Try again or choose another server.",
+  },
+  protectionTitle: {
+    "pt-BR": "Proteção durante falhas",
+    en: "Protection during outages",
   },
   protectionDetails: {
     "pt-BR": "Ver proteção e recuperação",
@@ -143,16 +148,18 @@ export const messages = {
   },
   blockedHelp: {
     "pt-BR":
-      "Sites que usam VPN ficam bloqueados até a reconexão. O switch em Recursos define se os sites fora da VPN também serão bloqueados durante falhas. A página de conta Proton e chamadas da extensão são exceções de recuperação.",
+      "Sites que usam VPN ficam bloqueados até a reconexão. Em Recursos, você pode escolher se os demais sites também ficam bloqueados. A conta Proton e as chamadas da extensão continuam acessíveis para recuperação.",
     en: "VPN sites stay blocked until reconnection. The switch in Features determines whether sites that bypass the VPN are also blocked during failures. The Proton account page and extension requests remain available for recovery.",
   },
   releaseNetwork: {
     "pt-BR": "Liberar rede sem VPN",
     en: "Release networking without VPN",
   },
+  keepBlocked: {"pt-BR": "Manter bloqueio", en: "Keep blocking"},
+  confirmReleaseTitle: {"pt-BR": "Continuar sem a proteção da VPN?", en: "Continue without VPN protection?"},
   confirmRelease: {
-    "pt-BR": "Liberar a rede sem VPN? Os sites poderão usar seu IP real.",
-    en: "Release networking without VPN? Websites may use your real IP.",
+    "pt-BR": "Isso desconecta a VPN e remove o bloqueio de todos os sites. Sua conexão normal poderá expor seu IP.",
+    en: "This disconnects the VPN and removes blocking for all sites. Your normal connection may expose your IP.",
   },
   VpnProxyControlledElsewhere: {
     "pt-BR": "Outra extensão ou uma política do navegador controla o proxy. Confira as extensões de VPN e proxy ou consulte o administrador.",

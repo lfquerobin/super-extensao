@@ -70,6 +70,14 @@
 :root[data-theme="light"] .brand-mark,
 :root[data-super-theme="light"] .brand-mark {filter:brightness(0);}
 
+/* In forced colors the system canvas can override the selected app theme. */
+@media (forced-colors: active) {
+  :root .brand-mark { filter: brightness(0) !important; }
+}
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  :root .brand-mark { filter: none !important; }
+}
+
 /* Decorative scrim behind the browser's top-layer picker. Kept in the global
    theme sheet so panel scoping does not create duplicate overlays. */
 @supports (appearance: base-select) and selector(body:has(select:open)) {

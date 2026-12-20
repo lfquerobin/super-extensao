@@ -206,15 +206,28 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
   const accountMarkup = createAccountView({model, t, button, hasLanguage: () => Boolean(document.getElementById("language"))});
   function navigationMarkup() {
     if (!model.snapshot.signedIn) return "";
-    return `<nav class="${hostNavigation ? "sub-nav ui-submenu" : "vpn-navigation"}" aria-label="VPN">${pages.map((page) => `<ui-button type="button" data-action="navigate" data-page="${page}" class="${hostNavigation ? "tab " : ""}${model.page === page ? "active" : ""}" ${model.page === page ? 'aria-current="page"' : ""}>${e(t(page))}</ui-button>`).join("")}</nav>`;
+    return `<ui-nav class="${hostNavigation ? "sub-nav ui-submenu" : "vpn-navigation"}" aria-label="VPN">${pages.map((page) => `<ui-tab data-action="navigate" data-page="${page}" class="${hostNavigation ? "tab " : ""}${model.page === page ? "active" : ""}" ${model.page === page ? 'aria-current="page"' : ""}>${e(t(page))}</ui-tab>`).join("")}</ui-nav>`;
+  }
+  function panelMarkup() {
+    if (model.loading) return `<ui-empty as="p" role="status">${e(t("loading"))}</ui-empty>`;
+    if (!model.snapshot.signedIn) return `<ui-card as="section" class="vpn-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><ui-title>${e(t("loginTitle"))}</ui-title><ui-note>${e(t(model.needsLogin ? "sessionRejected" : "loginHelp"))}</ui-note>${button(t(model.needsLogin ? "signInAgain" : "login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>`;
+    return { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]();
+  }
+  function protectionMarkup() {
+    if (!model.networkBlocked) return "";
+    return `<ui-card as="section" class="vpn-card vpn-protection">
+      <ui-title>${e(t("protectionTitle"))}</ui-title>
+      <ui-note class="vpn-note">${e(t("blockedHelp"))}</ui-note>
+      <ui-actions><ui-button as="a" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</ui-button>
+      ${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-actions>
+    </ui-card>`;
   }
   function render() {
     if (!hydrated || disposed) return;
-    if (disposed) return;
     const oldScroll = root.scrollTop;
     const previousList = root.querySelector("[data-domain-list]");
     const domainListScroll = previousList?.scrollTop || 0;
-    const focusedNavigation = hostNavigation?.contains(document.activeElement)
+    const focusedNavigation = (hostNavigation || root).contains(document.activeElement)
       ? document.activeElement.dataset.page
       : null;
     const focused = root.contains(document.activeElement)
@@ -235,20 +248,17 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     const recovery = model.snapshot.signedIn && model.needsLogin ? asyncStateMarkup({
       kind: "error", text: t("sessionRejected"), retry: t("signInAgain"), action: "login", disabled: model.busy,
     }) : "";
-    root.innerHTML = renderUi(
-      `<div class="vpn-app">${hostNavigation ? "" : navigationMarkup()}<p class="vpn-error ui-notice ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</p>${recovery}${model.loading ? `<p class="vpn-empty" role="status">${e(t("loading"))}</p>` : !model.snapshot.signedIn ? `<ui-card as="section" class="vpn-card vpn-welcome"><div class="vpn-shield" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><h2>${e(t("loginTitle"))}</h2><p>${e(t(model.needsLogin ? "sessionRejected" : "loginHelp"))}</p>${button(t(model.needsLogin ? "signInAgain" : "login"), "login", "", "vpn-primary")}${button(t("reloadLogin"), "refresh")}</ui-card>` : { connection: connectionMarkup, servers: serverMarkup, features: featuresMarkup, account: accountMarkup }[model.page]()}${model.networkBlocked ? `<ui-card as="section" class="vpn-card"><p>${e(t("blockedHelp"))}</p><ui-button as="a" class="vpn-button" href="vpn-blocked.html" target="_blank" rel="noopener">${e(t("protectionDetails"))}</ui-button>${button(t("releaseNetwork"), "disconnect", "", "vpn-danger")}</ui-card>` : ""}<footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer></div>`,
-    );
-    activeRoute.sync(model.page === "connection" && model.snapshot.signedIn && !model.offline &&
-      !model.networkBlocked && status() === "connected" ? model.state : undefined);
     const statusMessage = model.offline ? "offline" :
       model.snapshot.signedIn && model.incognitoAllowed === false ? "incognitoUnavailable" : "";
-    if (statusMessage) {
-      const notice = document.createElement("p");
-      notice.className = "vpn-note ui-notice";
-      notice.setAttribute("role", "status");
-      notice.textContent = t(statusMessage);
-      root.querySelector(".vpn-app").prepend(notice);
-    }
+    root.innerHTML = renderUi(`<div class="vpn-app">
+      ${hostNavigation ? "" : navigationMarkup()}
+      ${statusMessage ? `<ui-notice class="vpn-banner ui-notice-warning">${e(t(statusMessage))}</ui-notice>` : ""}
+      <ui-notice class="vpn-error ui-notice-error" role="alert" ${model.error ? "" : "hidden"}>${e(model.error)}</ui-notice>
+      ${recovery}${panelMarkup()}${protectionMarkup()}
+      <footer class="vpn-provider-note ui-footer-note">${e(t("provider"))}</footer>
+    </div>`);
+    activeRoute.sync(model.page === "connection" && model.snapshot.signedIn && !model.offline &&
+      !model.networkBlocked && status() === "connected" ? model.state : undefined);
     let domainList = root.querySelector("[data-domain-list]");
     if (domainList) {
       if (previousList) {
@@ -279,13 +289,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     }
     const importerHost = root.querySelector("[data-bookmark-importer]");
     if (importerHost) { bookmarkImporter.attach(importerHost); void bookmarkImporter.refresh().catch(() => {}); }
-    if (hostNavigation) {
-      hostNavigation.innerHTML = renderUi(navigationMarkup());
-      if (focusedNavigation)
-        hostNavigation
-          .querySelector(`[data-page="${focusedNavigation}"]`)
-          ?.focus({ preventScroll: true });
-    }
+    if (hostNavigation) hostNavigation.innerHTML = renderUi(navigationMarkup());
+    if (focusedNavigation) (hostNavigation || root).querySelector(`[data-page="${focusedNavigation}"]`)?.focus({ preventScroll: true });
     const freeDetails = root.querySelector("[data-free]");
     if (freeDetails) freeDetails.open = freeOpen;
     root.scrollTop = oldScroll;
@@ -461,7 +466,11 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     if (action === "more") {
       model.limits[button.dataset.list] =
         (model.limits[button.dataset.list] || 50) + 50;
+      const previous = button.closest("[data-country-group]").querySelectorAll("[data-server]").length;
       render();
+      const group = [...root.querySelectorAll("[data-country-group]")].find(item => item.dataset.countryGroup === button.dataset.list);
+      const added = [...group.querySelectorAll("[data-server]")].slice(previous);
+      (added.find(item => !item.disabled) || group.querySelector("summary")).focus();
       return;
     }
     if (action === "remove-domain") {
@@ -487,7 +496,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       if (model.dirty) return;
       const revision = stateRevision;
       if (model.busy || !await confirmAction(root.ownerDocument, t("confirmSignOut"), {
-        locale: model.locale, confirmLabel: t("signOut"), cancelLabel: t("keepAccount"),
+        locale: model.locale, title: t("signOut"), confirmLabel: t("signOut"), cancelLabel: t("keepAccount"),
         confirmAction: "signout", cancelAction: "cancel-signout",
       }) || disposed || revision !== stateRevision) return;
       void run(async () => {
@@ -505,7 +514,10 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     }
     if (action === "disconnect" && model.networkBlocked) {
       const revision = stateRevision;
-      if (!await confirmAction(root.ownerDocument, t("confirmRelease"), {locale: model.locale}) || revision !== stateRevision) return;
+      if (!await confirmAction(root.ownerDocument, t("confirmRelease"), {
+        locale: model.locale, title: t("confirmReleaseTitle"),
+        confirmLabel: t("releaseNetwork"), cancelLabel: t("keepBlocked"),
+      }) || revision !== stateRevision) return;
     }
     if (disposed) return;
     void run(async () => {

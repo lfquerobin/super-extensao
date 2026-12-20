@@ -30059,41 +30059,22 @@
   }
 }
 /* Native Vue 3 controls use the shared catalog and theme tokens. */
-.sync-workspace { font: 13px/1.5 var(--ui-font); color: var(--text); background: var(--bg); }
+.sync-workspace { font: var(--font-body)/var(--leading-body) var(--ui-font); color: var(--text); background: var(--bg); }
 .sync-workspace .sync-container { width: 100%; min-width: 0; }
-.sync-workspace .sync-row { display: flex; flex-wrap: wrap; gap: 12px; }
-.sync-workspace .sync-col { flex: 1 1 180px; min-width: 0; }
-.sync-workspace .sync-native-field { margin: 12px 0; min-width: 0; }
+.sync-workspace .sync-native-field { display: grid; gap: var(--field-gap); margin: var(--space-3) 0; min-width: 0; }
 .sync-workspace .sync-native-field label { color: var(--text); }
-.sync-workspace .sync-native-input { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sync-workspace .sync-native-input { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .sync-workspace .sync-native-input input, .sync-workspace .sync-native-input select { width: 100%; min-width: 0; flex: 1; }
-.sync-workspace .sync-native-field small { display: block; margin-top: 5px; }
-.sync-workspace .sync-native-field output { display: block; color: var(--accent); margin-top: 6px; }
-.sync-workspace input[type=range] { accent-color: var(--accent); }
+.sync-workspace .sync-native-field small { display: block; }
+.sync-workspace .sync-native-field output { display: block; color: var(--accent); }
 .sync-workspace input[aria-invalid=true] { border-color: var(--danger); }
-.sync-workspace .sync-radio-group { display: grid; gap: 12px; margin: 12px 0; }
-.sync-workspace .sync-radio-option { display: flex; align-items: flex-start; gap: 9px; }
+.sync-workspace .sync-radio-group { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-2); margin: var(--space-3) 0; }
+.sync-workspace .sync-radio-option { display: flex; align-items: flex-start; gap: var(--space-2); }
 .sync-workspace .sync-radio-option > div { min-width: 0; flex: 1; }
-.sync-workspace .sync-native-icon { font-size: 18px; line-height: 1; display: inline-block; vertical-align: middle; color: inherit; }
-.sync-workspace .sync-native-icon[role=button] { cursor: pointer; padding: 5px; }
-.sync-workspace .sync-native-icon[role=button]:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
-.sync-workspace .ui-card-body + .ui-card-body { margin-top: 12px; }
-.sync-workspace .ui-card-framed { margin-bottom: 16px; }
+.sync-workspace .sync-native-icon { font-size: var(--icon-size); line-height: 1; display: inline-block; vertical-align: middle; color: inherit; }
+.sync-workspace .ui-card-body + .ui-card-body { margin-top: var(--space-3); }
+.sync-workspace .ui-card-framed { margin-bottom: var(--space-4); }
 .sync-workspace .ui-form { min-width: 0; }
-.sync-workspace .text-h5, .sync-workspace .text-h6, .sync-workspace .headline { font: var(--weight-title) var(--font-title)/1.5 var(--ui-font); }
-.sync-workspace .caption { color: var(--muted); font-size: 12px; }
-.sync-workspace .mb-2 { margin-bottom: 8px; }
-.sync-workspace .mb-4 { margin-bottom: 16px; }
-.sync-workspace .mb-5 { margin-bottom: 20px; }
-.sync-workspace .mb-6 { margin-bottom: 24px; }
-.sync-workspace .mt-1 { margin-top: 4px; }
-.sync-workspace .mt-2 { margin-top: 8px; }
-.sync-workspace .mt-3 { margin-top: 12px; }
-.sync-workspace .mt-8 { margin-top: 32px; }
-.sync-workspace .ms-2 { margin-inline-start: 8px; }
-.sync-workspace .ms-8 { margin-inline-start: 32px; }
-.sync-workspace .pa-5 { padding: 0; }
-.sync-workspace .flex-grow-0 { flex-grow: 0; flex-basis: auto; }
-.sync-workspace .text-uppercase { text-transform: uppercase; }
+.sync-workspace .caption { color: var(--muted); font-size: var(--font-description); }
+.sync-workspace .mb-4 { margin-bottom: var(--space-4); }
 .sync-workspace .sync-confirm .ui-actions { justify-content: flex-end; }
-.sync-workspace .form-buttons.flex-row-reverse { flex-direction: row-reverse; justify-content: flex-start; }

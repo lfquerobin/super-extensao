@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createAutoSave } from "../../../../../ui/autosave";
 import browser from "webextension-polyfill";
-import { UiButton, UiInput } from "../../../ui";
+import { UiButton, UiField, UiForm, UiInput, UiSurfaceButton } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
 import { repository } from "./githubRepository";
@@ -103,16 +103,16 @@ function RepositoryEditor({repo, initial, close, credential}: {
       credential(repo,tokenRevision(entry));
     } catch { setReadError(true); }
   }
-  return <form onSubmit={event => {event.preventDefault(); void leave();}}>
+  return <UiForm onSubmit={event => {event.preventDefault(); void leave();}}>
     <header><strong>{t("Edit repository")}</strong>
       <UiButton onClick={() => void leave()}>{t("Close")}</UiButton></header>
-    <label>{t("Repository")}<UiInput readOnly value={repo} /></label>
-    <label>{t("Display name")}<UiInput autoFocus value={name} maxLength={80} placeholder={t("Optional")}
-      onChange={event => {const value = event.currentTarget.value; setName(value); void writer.set(value);}} /></label>
+    <UiField>{t("Repository")}<UiInput readOnly value={repo} /></UiField>
+    <UiField>{t("Display name")}<UiInput autoFocus value={name} maxLength={80} placeholder={t("Optional")}
+      onChange={event => {const value = event.currentTarget.value; setName(value); void writer.set(value);}} /></UiField>
     {failed && <UiButton role="alert" onClick={() => void writer.retry()}>{t("Save failed. Retry")}</UiButton>}
     <UiButton onClick={() => void leave(true)}>{t("Update credential")}</UiButton>
     {readError && <p role="alert">{t("Could not unlock this credential. Edit the token to replace it.")}</p>}
-  </form>;
+  </UiForm>;
 }
 
 export default function RepositoryShelf({recent,busy,active,open,forget,credential}: Props) {
@@ -218,14 +218,14 @@ export default function RepositoryShelf({recent,busy,active,open,forget,credenti
   const resume = items.map(item => ({item,last:lastRead(item.repo)})).filter(r => r.last)
     .sort((a,b) => b.last!.at-a.last!.at)[0];
   return <div className="gh-picker">
-    {editing ? <RepositoryEditor key={editing} repo={editing} initial={name} close={() => edit(undefined)} credential={credential} /> : editing === "" ? <form onSubmit={e => { e.preventDefault(); save(); }}>
+    {editing ? <RepositoryEditor key={editing} repo={editing} initial={name} close={() => edit(undefined)} credential={credential} /> : editing === "" ? <UiForm onSubmit={e => { e.preventDefault(); save(); }}>
       <header><strong>{t("Add repository")}</strong>
         <UiButton disabled={pending} onClick={() => {edit(undefined);fail("");}}>{t("Cancel")}</UiButton></header>
-      <label>{t("Repository")}<UiInput autoFocus required value={address} placeholder="owner/repository"
-        onChange={e=>setAddress(e.target.value)} /></label>
-      <label>{t("Display name")}<UiInput value={name} maxLength={80} placeholder={t("Optional")} onChange={e=>setName(e.target.value)} /></label>
-      <label>{t("Read-only token for private repositories")}<UiInput ref={token} type="password" autoComplete="off" maxLength={4096}
-        placeholder={t("Optional")} /></label>
+      <UiField>{t("Repository")}<UiInput autoFocus required value={address} placeholder="owner/repository"
+        onChange={e=>setAddress(e.target.value)} /></UiField>
+      <UiField>{t("Display name")}<UiInput value={name} maxLength={80} placeholder={t("Optional")} onChange={e=>setName(e.target.value)} /></UiField>
+      <UiField>{t("Read-only token for private repositories")}<UiInput ref={token} type="password" autoComplete="off" maxLength={4096}
+        placeholder={t("Optional")} /></UiField>
       <small><Icon name="lock" size={13}/> {t("Use Contents: read-only. Encrypted sync can include repository names and credentials.")}</small>
       <div className="gh-buttons">
         <UiButton disabled={locked} className="ui-button-secondary" onClick={()=>{
@@ -235,27 +235,27 @@ export default function RepositoryShelf({recent,busy,active,open,forget,credenti
         }}>{t("Open once")}</UiButton>
         <UiButton type="submit" disabled={locked} className="ui-button-primary">{t("Add")}</UiButton>
       </div>
-    </form> : <>
+    </UiForm> : <>
       <div className="gh-tools">
         <div><Icon name="search" size={16}/><UiInput type="search" value={query} aria-label={t("Search repositories")}
           placeholder={t("Search repositories")} onChange={e=>search(e.target.value)}
           onKeyDown={e=>{if(e.key==="Enter" && visible[0]) enter(visible[0]);}}/></div>
         <UiButton className="ui-button-primary gh-add" onClick={()=>start()} disabled={locked} aria-label={t("Add repository")}><Icon name="plus" size={17}/>{t("Add")}</UiButton>
       </div>
-      {!query && !active && resume?.last && <button type="button" className="gh-resume" disabled={locked} onClick={()=>enter(resume.item,resume.last!.path)}>
+      {!query && !active && resume?.last && <UiSurfaceButton className="gh-resume" disabled={locked} onClick={()=>enter(resume.item,resume.last!.path)}>
         <span>{t("Resume reading")}</span><b>{resume.item.name}</b><small>{resume.last.path}</small>
         <Icon name="arrow-right" size={17}/>
         {resume.last.percent !== undefined && <progress max={100} value={resume.last.percent}/>}
-      </button>}
+      </UiSurfaceButton>}
       <header className="gh-heading"><strong>{t("My library")} · {items.length}</strong>
         <UiButton aria-pressed={pinned} onClick={()=>pin(!pinned)}>{pinned?t("All"):t("Favorites")}</UiButton></header>
       {!visible.length && <small>{items.length ? t("No matching repositories.") : t("Add a repository to keep it here.")}</small>}
       {visible.map(item=><div className="gh-row" key={item.repo}>
-        <div><button className="gh-open" disabled={locked} title={item.repo} onClick={()=>enter(item)}>
+        <div><UiSurfaceButton className="gh-open" disabled={locked} title={item.repo} onClick={()=>enter(item)}>
           <Cover repo={item.repo}/><span><b>{item.name}</b><small>{item.repo}</small>
             <small className="gh-access"><Icon name={item.credential?"lock":item.restricted?"key":"globe"} size={11}/>
               {item.credential?t("With credential"):item.restricted?t("Token required"):t("No token")}</small></span>
-        </button>
+        </UiSurfaceButton>
         <UiButton disabled={locked} className="gh-star" aria-label={t("Favorites")+" · "+item.name} aria-pressed={item.favorite}
           onClick={()=>action(item,"star")}><Icon name="star" size={15}/></UiButton>
         <UiButton disabled={locked} aria-label={t("More options")+" · "+item.name} aria-expanded={menu===item.repo}
@@ -271,7 +271,7 @@ export default function RepositoryShelf({recent,busy,active,open,forget,credenti
         </>}</div>}
       </div>)}
       {!!history.length && <details><summary>{t("Recent public repositories")}</summary>
-        {history.map(repo=><button key={repo} onClick={()=>open(repo,"",undefined,true)}>{repo}</button>)}</details>}
+        {history.map(repo=><UiSurfaceButton key={repo} onClick={()=>open(repo,"",undefined,true)}>{repo}</UiSurfaceButton>)}</details>}
     </>}
     {error && <p role="alert">{error}</p>}
   </div>;

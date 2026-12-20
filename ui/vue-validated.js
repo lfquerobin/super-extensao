@@ -31,9 +31,10 @@ function field(kind) {
       const toggle = kind === "checkbox" || kind === "switch", slider = kind === "range", select = kind === "select";
       const id = this.$attrs.id || "sync-field-" + this.$.uid;
       const input = { ...controlAttrs(this.$attrs), ref: "control", id, disabled: this.disabled || this.loading,
-        readonly: this.readonly, class: toggle ? "ui-checkbox" : catalog.control.class, type: toggle ? "checkbox" : slider ? "range" : this.type,
+        readonly: this.readonly, class: toggle ? catalog.checkbox.class : slider ? catalog.range.class : catalog.control.class,
+        type: select ? undefined : toggle ? catalog.checkbox.attrs.type : slider ? catalog.range.attrs.type : this.type,
         value: this.value ?? "", min: this.min, max: this.max, step: this.step,
-        "aria-describedby": this.hint ? id + "-hint" : undefined };
+          "aria-describedby": [this.$attrs["aria-describedby"], this.hint && id + "-hint"].filter(Boolean).join(" ") || undefined };
       const update = event => {
         const value = toggle ? event.target.checked : slider ? Number(event.target.value) : select ?
           this.items[event.target.selectedIndex]?.value ?? event.target.value : event.target.value;
@@ -49,8 +50,8 @@ function field(kind) {
       const node = select ? h("select", input, this.items.map(item => h("option", { value: item.value }, item.text ?? item.label ?? item.value))) : h("input", input);
       return h("div", mergeProps({ class: ["sync-native-field", { "sync-native-toggle": toggle }], style: this.$attrs.style },
         { class: this.$attrs.class, onClick: this.$attrs.onClick }), [
-        toggle ? h("label", { for: id, class: "ui-check" }, [node, h("span", this.label)]) : [
-          this.label ? h("label", { for: id, class: "ui-field" }, this.label) : null,
+        toggle ? h("label", { for: id, class: catalog.check.class }, [node, h("span", this.label)]) : [
+          this.label ? h("label", { for: id, class: catalog.field.class }, this.label) : null,
           h("div", { class: "sync-native-input" }, [node, this.$slots.append?.()]),
         ],
         slider && this.$slots["thumb-label"] ? h("output", { for: id }, this.$slots["thumb-label"]({ value: this.value })) : null,
@@ -76,7 +77,7 @@ export function installEngineUi(app) {
     setup(props, { slots }) {
       const group = inject(radioGroup), uid = getCurrentInstance().uid, id = "sync-radio-" + uid;
       return () => h("div", { class: "sync-radio-option" }, [
-        h("input", { type: "radio", value: String(props.value), class: "ui-radio", id, name: group.name, checked: group.value.value === props.value,
+        h("input", { ...catalog.radio.attrs, value: String(props.value), class: catalog.radio.class, id, name: group.name, checked: group.value.value === props.value,
           disabled: props.disabled || group.disabled.value, "aria-labelledby": id + "-label", onChange: () => group.select(props.value) }),
         slots.label ? h("div", { id: id + "-label" }, slots.label()) : h("label", { for: id, id: id + "-label" }, props.label),
       ]);

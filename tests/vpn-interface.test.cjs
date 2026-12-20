@@ -360,6 +360,8 @@ test("server picker keeps Free, paid and maintenance states, search and connecti
       ui.w.document.querySelector('[data-server="down"]').disabled,
       true,
     );
+    assert.match(ui.w.document.querySelector('[data-server="down"]').getAttribute("aria-label"), /Em manutenção/);
+    assert.match(ui.w.document.querySelector('[data-server="paid"]').getAttribute("aria-label"), /Plano pago/);
     const search = ui.w.document.querySelector('[data-field="search"]');
     search.value = "japão";
     search.dispatchEvent(new ui.w.Event("input", { bubbles: true }));
@@ -516,6 +518,7 @@ test("split tunneling autosaves each domain change and preserves both modes", as
     assert.equal(config.value[0].mode, "include");
     assert.equal(config.value[1].domain, "example.com");
     assert.equal(config.value[1].withSubDomains, true);
+    assert.ok(ui.w.document.querySelector('[data-split] fieldset.ui-fieldset'));
     assert.doesNotMatch(ui.w.document.body.textContent, /Regras salvas|Salvo automaticamente/);
     const toggle = ui.w.document.querySelector(
       '[data-feature="preventWebrtcLeak"]',
@@ -1024,6 +1027,7 @@ test("country groups start collapsed, use local SVG flags and paginate independe
     assert.equal(ui.w.document.querySelectorAll("[data-server]").length, 50);
     await ui.click("more");
     assert.equal(ui.w.document.querySelectorAll("[data-server]").length, 100);
+    assert.equal(ui.w.document.activeElement,ui.w.document.querySelectorAll("[data-server]")[50]);
     assert.equal(
       ui.w.document.querySelector('[data-country-group="servers:JP"]').open,
       true,
@@ -1123,6 +1127,7 @@ test("server list stays visible during refresh and errors, and the refresh butto
     reject(new Error("Catalog unavailable"));
     await tick();
     assert.match(ui.w.document.body.textContent, /Catalog unavailable/);
+    assert.equal(ui.w.document.querySelectorAll('[data-action="refresh"]').length, 1);
     assert.ok(visibleServer());
     refreshButton().click();
     finish(snapshot());
@@ -1705,4 +1710,41 @@ test("VPN rejects unsupported bookmark rules before mutating or persisting the l
   assert.equal(ui.calls.filter(call=>call[0]==="split").length,0);
   assert.match(ui.w.document.querySelector('[data-bookmark-preview]').textContent,/2 novos domínios/);
  } finally {await ui.close();}
+});
+
+test("standalone VPN navigation preserves focus and uses shared card and empty states",async()=>{
+ const ui=await boot();
+ try{
+  const doc=ui.w.document;
+  const nav=()=>doc.querySelector('.ui-nav.vpn-navigation [data-page="servers"]');
+  nav().focus();
+  nav().click();
+  await tick();
+  assert.equal(doc.activeElement,nav());
+  assert.equal(nav().getAttribute("aria-current"),"page");
+  const field=doc.querySelector('.vpn-catalog.ui-card input[type="search"]');
+  field.value="no match here xyz";
+  field.dispatchEvent(new ui.w.Event("input",{bubbles:true}));
+  assert.ok(doc.querySelector('.vpn-catalog .ui-empty[role="status"]'));
+  assert.ok(doc.querySelector('.vpn-catalog .ui-section-heading .ui-title'));
+ }finally{await ui.close();}
+});
+
+test("blocked VPN has one explicit network release action with localized choices",async()=>{
+ const ui=await boot({...snapshot(),state:{state:"blocked",error:{message:"VpnProbeForbidden"}}});
+ try{
+  const doc=ui.w.document;
+  for(const [locale,cancel,accept] of [["pt-BR","Manter bloqueio","Liberar rede sem VPN"],["en","Keep blocking","Release networking without VPN"]]){
+   await ui.preferences.locale.set(locale);
+   assert.equal(doc.querySelectorAll('[data-action="disconnect"]').length,1);
+   assert.ok(doc.querySelector(".vpn-protection .ui-actions .ui-button-danger"));
+   await ui.click("disconnect");
+   const dialog=doc.querySelector("dialog");
+   assert.equal(dialog.querySelector("[data-confirm=cancel]").textContent,cancel);
+   assert.equal(dialog.querySelector("[data-confirm=accept]").textContent,accept);
+   dialog.querySelector("[data-confirm=cancel]").click();
+   await tick();
+  }
+  assert.ok(!ui.calls.some(([action])=>action==="disconnect"));
+ }finally{await ui.close();}
 });

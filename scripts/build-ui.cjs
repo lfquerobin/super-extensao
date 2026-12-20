@@ -5,14 +5,24 @@ const { catalog } = require('../ui/render.cjs');
 const { createUi, create } = require('../ui/dom.cjs');
 const { cleanupPanel } = require('../ui/cleanup-editors.cjs');
 const { bookmarkImporterMarkup } = require('../ui/bookmark-importer.js');
+const { ids } = require('../modules.js');
+const messages = require('../_locales/pt_BR/messages.json');
+const { escape } = require('../ui/async-state.js');
 const root = path.resolve(__dirname, '..');
 const templates = path.join(root, 'ui/templates');
 const entries = { 'options.html': 'options.html', 'popup.html': 'popup.html', 'spare-tab.html': 'spare-tab.html', 'newtab/index.html': 'newtab.html' };
+
+function moduleToggle(id) {
+  const key = 'uiModules' + id[0].toUpperCase() + id.slice(1);
+  const help = key + 'Help';
+  return `<ui-toggle><span><span id="${key}" data-i18n="${key}">${escape(messages[key].message)}</span><small id="${help}" data-i18n="${help}">${escape(messages[help].message)}</small></span><ui-switch data-module="${id}" aria-labelledby="${key}" aria-describedby="${help}" /></ui-toggle>`;
+}
 
 function readTemplate(file, parents = []) {
   const absolute = path.resolve(templates, file);
   if (!absolute.startsWith(templates + path.sep) || parents.includes(absolute)) throw new Error(`Invalid template include: ${file}`);
   return fs.readFileSync(absolute, 'utf8')
+    .replace('<!-- module-toggles -->', () => ids.map(moduleToggle).join('\n    '))
     .replace(/<!-- cleanup-panel:(\w+) -->/g, (_, type) => cleanupPanel(type))
     .replace('<!-- bookmark-importer -->', bookmarkImporterMarkup({ids:{load:'loadFolders', controls:'bookmarkControls', folder:'bookmarkFolder', recursive:'includeSubfolders', count:'previewCount', detail:'previewDetail', domains:'previewDomains', apply:'importBookmarks'}}))
     .replace(/<!-- include:([\w/.-]+) -->/g,

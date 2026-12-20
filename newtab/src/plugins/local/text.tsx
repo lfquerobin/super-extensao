@@ -12,7 +12,7 @@ type Notebook = API<{ notes: { contents: string }[] }>;
 const message = (data: Text["data"]) => data?.messages?.[0] ?? t("Add a message to your dashboard");
 
 export function Caption({ data }: Text) {
-  return <div className="Message"><h3 style={{ whiteSpace: "pre" }}>{message(data)}</h3></div>;
+  return <div className="Message"><h3 style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxWidth: "90vw" }}>{message(data)}</h3></div>;
 }
 
 export function CaptionPanel({ data, setData }: Text) {

@@ -3,7 +3,7 @@ import React from "react";
 import GitHubCalendar from "github-calendar";
 import "github-calendar/dist/github-calendar.css";
 import { usePushError } from "../../contexts/error";
-import { UiField, UiInput, UiSelect, UiStack } from "../../ui";
+import { UiField, UiForm, UiInlineInput, UiInput, UiSelect, UiStack } from "../../ui";
 import { t } from "../../locales/ui";
 import { API } from "../types";
 import { Props, defaultData } from "../widgets/search/types";
@@ -52,13 +52,13 @@ export function AccountPanel({ data, setData }: Account) {
 }
 
 export function Lookup({ data = defaultData }: Props) {
-  return <form className="Search" role="search" onSubmit={event => {
+  return <UiForm className="Search" role="search" onSubmit={event => {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get("term");
     if (typeof value === "string" && value.trim()) window.location.assign(navigate(value, data.searchEngine));
   }}>
-    <input type="text" autoFocus name="term" placeholder={t("What are you looking for?")} aria-label={t("Search")} />
-  </form>;
+    <UiInlineInput type="text" autoFocus name="term" placeholder={t("What are you looking for?")} aria-label={t("Search")} />
+  </UiForm>;
 }
 
 export function LookupPanel({ data = defaultData, setData }: Props) {

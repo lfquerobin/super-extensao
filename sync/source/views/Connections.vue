@@ -1,12 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
 <section class="sync-connections">
-  <UiHeading class="sync-section-title">
-    <div>
-      <h2>{{ t("UiConnections") }}</h2>
-      <p>{{ t("UiConnectionHelp") }}</p>
-    </div>
-  </UiHeading>
+  <SyncHeading :title="t('UiConnections')" :description="t('UiConnectionHelp')" />
   <UiForm class="sync-form" @submit.prevent>
     <UiNotice class="sync-notice">{{ t("SuperOAuthHelp") }}</UiNotice>
     <UiField

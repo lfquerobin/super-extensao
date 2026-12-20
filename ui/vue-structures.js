@@ -1,4 +1,5 @@
 import { h } from "vue";
+import catalog from "./catalog.json";
 import { openModal } from "./modal.js";
 
 export function installStructures(app) {
@@ -32,9 +33,10 @@ export function installStructures(app) {
       const branch = items => h("ul", items.filter(item => !item.url).map(item => {
         const title = item.title || this.emptyLabel, children = (item.children || []).filter(child => !child.url);
         return h("li", { key: item.id, class: "ui-folder-node" }, [
-          h("input", { class: "ui-radio ui-folder-select", type: "radio", name: "ui-folder-" + this.$.uid,
+          h("input", { class: [catalog.radio.class, "ui-folder-select"], ...catalog.radio.attrs, id:"folder-"+this.$.uid+"-"+item.id, name: "ui-folder-" + this.$.uid,
             "aria-label": title, disabled: this.disabled, checked: String(item.id) === this.value, onChange: () => this.$emit("input", String(item.id)) }),
-          children.length ? h("details", { open: items === this.items }, [h("summary", title), branch(children)]) : h("span", { class: "ui-folder-title" }, title),
+          children.length ? h("details", { open: items === this.items }, [h("summary", title), branch(children)]) :
+            h("label", { class: "ui-folder-title", for:"folder-"+this.$.uid+"-"+item.id }, title),
         ]);
       }));
       return h("div", { class: "ui-folder-tree", role: "group", "aria-label": this.label }, [branch(this.items || [])]);

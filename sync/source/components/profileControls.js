@@ -6,17 +6,20 @@ function control(name,suffix,render) {
       const label=this.t("Label"+suffix),description=this.t("Description"+suffix);
       const input=value=>this.$emit("input",value);
       return h("section",{class:"mb-4"},[
-        h("h3",{class:"text-h6"},label),
-        h("p",{class:"caption"},description),
+        h(resolveComponent("UiTitle"),{as:"h3"},{default:()=>label}),
+        h(resolveComponent("UiNote"),null,{default:()=>description}),
         render.call(this,label,input),
       ]);
     },
   };
 }
 function toggle(name,key) {
-  return control(name,key,function(label,input) {
-    return h(resolveComponent("SyncSwitch"),{label,inputValue:this.value,onChange:input});
-  });
+  return {name,props:["value"],emits:["input"],render(){
+    return h(resolveComponent("SyncSwitch"),{
+      label:this.t("Label"+key),hint:this.t("Description"+key),
+      inputValue:this.value,onChange:value=>this.$emit("input",value),
+    });
+  }};
 }
 function choice(name,key,options) {
   return control(name,key,function(label,input) {
@@ -41,7 +44,7 @@ export const OptionSyncInterval=control("OptionSyncInterval","Syncinterval",func
   const distance=n=>Math.abs(n-this.value);
   const selected=minutes.reduce((best,m)=>distance(m)<distance(best)?m:best);
   return h(resolveComponent("SyncSlider"),{
-    min:0,max:minutes.length-1,step:1,"aria-label":label,value:minutes.indexOf(selected),onInput:index=>input(minutes[index]),
+    min:0,max:minutes.length-1,step:1,"aria-label":label,"aria-valuetext":selected+" min",value:minutes.indexOf(selected),onInput:index=>input(minutes[index]),
   },{"thumb-label":({value})=>minutes[value]%60?minutes[value]+" min":minutes[value]/60+" h"});
 });
 export function repositoryUrl(value) {

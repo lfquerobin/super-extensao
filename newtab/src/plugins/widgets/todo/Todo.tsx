@@ -1,3 +1,4 @@
+import { UiInlineInput, UiSurfaceButton } from "../../../ui";
 import React, { useState } from "react";
 import { Icon } from "../../../views/shared";
 import { t } from "../../../locales/ui";
@@ -30,14 +31,14 @@ export default function Todo({ data, setData }: Props) {
           const remove = () => save(items.filter((entry) => entry.id !== item.id));
           return (
             <div className="TodoItem" key={item.id}>
-              <button
+              <UiSurfaceButton
                 title={t("Task completed")}
                 aria-pressed={item.completed}
                 onClick={() => patch({ completed: !item.completed })}
               >
                 <Icon name={item.completed ? "check-circle" : "circle"} />
-              </button>
-              <input
+              </UiSurfaceButton>
+              <UiInlineInput
                 aria-label={t("Task")}
                 defaultValue={item.contents}
                 key={item.contents}
@@ -56,14 +57,14 @@ export default function Todo({ data, setData }: Props) {
                   }
                 }}
               />
-              <button title={t("Remove task")} onClick={remove}>
+              <UiSurfaceButton title={t("Remove task")} onClick={remove}>
                 <Icon name="x" />
-              </button>
+              </UiSurfaceButton>
             </div>
           );
         })}
         {adding && (
-          <input
+          <UiInlineInput
             autoFocus
             aria-label={t("Add task")}
             onBlur={(e) => {
@@ -83,16 +84,16 @@ export default function Todo({ data, setData }: Props) {
         )}
       </div>
       <div>
-        <button title={t("Add task")} onClick={() => add(true)}>
+        <UiSurfaceButton title={t("Add task")} onClick={() => add(true)}>
           <Icon name="plus" />
-        </button>
-        <button title={t("Show completed tasks")} aria-pressed={completed} onClick={() => toggle(!completed)}>
+        </UiSurfaceButton>
+        <UiSurfaceButton title={t("Show completed tasks")} aria-pressed={completed} onClick={() => toggle(!completed)}>
           <Icon name={completed ? "check-circle" : "circle"} />
-        </button>
+        </UiSurfaceButton>
         {show > 0 && list.length > show && (
-          <button title={t("Show all tasks")} aria-expanded={all} onClick={() => showAll(!all)}>
+          <UiSurfaceButton title={t("Show all tasks")} aria-expanded={all} onClick={() => showAll(!all)}>
             <Icon name={all ? "chevron-up" : "chevron-down"} />
-          </button>
+          </UiSurfaceButton>
         )}
       </div>
     </div>

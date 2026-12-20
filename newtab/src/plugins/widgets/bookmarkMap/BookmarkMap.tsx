@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { createAutoSave, AutoSave, AutoSaveState } from "../../../../../ui/autosave";
 import { UiContext } from "../../../contexts/ui";
 import { iconLabel, t } from "../../../locales/ui";
-import { UiActions, UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, UiForm, UiInput, UiNotice, UiTitle } from "../../../ui";
+import { UiActions, UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, UiFieldset, UiForm, UiInput, UiNotice, UiSelect, UiSurfaceButton, UiTitle } from "../../../ui";
 import { Icon } from "../../../views/shared";
 import {
   defaultStyle, folderColors, folderIcons, FolderStyle, setFolderStyle,
@@ -152,20 +152,20 @@ function FolderAppearance({ node, value, draft, change, close }: {
       <UiButton className="bm-icon-button ui-button-secondary" aria-label={t("Close")} onClick={close}><Icon name="x" size={17} /></UiButton>
     </header>
     <div className="bm-folder-sample"><FolderIcon appearance={value} /><span>{bookmarkTitle(node)}</span></div>
-    <fieldset>
+    <UiFieldset>
       <legend>{t("Icon")}</legend>
-      {folderIcons.map(icon => <label key={icon} title={iconLabel(icon)}>
-        <input type="radio" name="folderIcon" aria-label={iconLabel(icon)} checked={icon === value.icon} onChange={() => change({ icon })} />
+      {folderIcons.map(icon => <UiCheck key={icon} title={iconLabel(icon)}>
+        <UiInput type="radio" name="folderIcon" aria-label={iconLabel(icon)} checked={icon === value.icon} onChange={() => change({ icon })} />
         <Icon name={icon} size={18} colour={folderColors[value.color]} />
-      </label>)}
-    </fieldset>
-    <fieldset>
+      </UiCheck>)}
+    </UiFieldset>
+    <UiFieldset>
       <legend>{t("Color")}</legend>
-      {(Object.keys(folderColors) as FolderStyle["color"][]).map(color => <label key={color} title={t(color)}>
-        <input type="radio" name="folderColor" aria-label={t(color)} checked={color === value.color} onChange={() => change({ color })} />
+      {(Object.keys(folderColors) as FolderStyle["color"][]).map(color => <UiCheck key={color} title={t(color)}>
+        <UiInput type="radio" name="folderColor" aria-label={t(color)} checked={color === value.color} onChange={() => change({ color })} />
         {folderColors[color] ? <span style={{ backgroundColor: folderColors[color] }} /> : <Icon name="slash" size={17} />}
-      </label>)}
-    </fieldset>
+      </UiCheck>)}
+    </UiFieldset>
     {draft && <SaveStatus slot={draft} />}
     <UiButton className="ui-button-secondary" onClick={() => change(defaultStyle)}>{t("Restore defaults")}</UiButton>
   </UiDialog>;
@@ -377,45 +377,45 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   const orderHint = useId();
   return (
     <span className={`bm-node-tools ${folder ? "bm-folder-tools" : "bm-link-tools"}`} data-tools-for={node.id}>
-      <label title={inherited ? inheritedLabel : undefined}>
-        <input type="checkbox" checked={enabled} disabled={inherited}
+      <UiCheck title={inherited ? inheritedLabel : undefined}>
+        <UiInput type="checkbox" checked={enabled} disabled={inherited}
           aria-label={inherited ? `${label} · ${inheritedLabel}` : label}
           onChange={event => graph.setPrivacy(node.id, event.target.checked)} />
         <span className="bm-switch" aria-hidden="true" />{label}
-      </label>
-      {!node.unmodifiable && <button type="button" aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
+      </UiCheck>
+      {!node.unmodifiable && <UiSurfaceButton aria-label={`${t("Edit")} ${bookmarkTitle(node)}`} onClick={() => graph.edit(node)}>
         <Icon name="edit-2" size={12} />{t("Edit")}
-      </button>}
-      {folder && <button type="button" onClick={() => graph.customize(node.id)}>
+      </UiSurfaceButton>}
+      {folder && <UiSurfaceButton onClick={() => graph.customize(node.id)}>
         <Icon name="sliders" size={12} />{t("Folder appearance")}
-      </button>}
+      </UiSurfaceButton>}
       {folder && !node.unmodifiable && <>
-        <button type="button" onClick={() => graph.add({ parent: node, kind: "bookmark" })}>
+        <UiSurfaceButton onClick={() => graph.add({ parent: node, kind: "bookmark" })}>
           <Icon name="plus" size={12} />{t("Add bookmark")}
-        </button>
-        <button type="button" onClick={() => graph.add({ parent: node, kind: "folder" })}>
+        </UiSurfaceButton>
+        <UiSurfaceButton onClick={() => graph.add({ parent: node, kind: "folder" })}>
           <Icon name="folder-plus" size={12} />{t("Add folder")}
-        </button>
+        </UiSurfaceButton>
       </>}
-      {graph.canMove(node) && <button type="button" onClick={() => graph.requestMove(node)}
+      {graph.canMove(node) && <UiSurfaceButton onClick={() => graph.requestMove(node)}
         aria-haspopup="dialog" title={t("Move to…") + " (M)"}>
         <Icon name="move" size={12} />{t("Move to…")}
-      </button>}
-      {ordering && <label className="bm-order">
+      </UiSurfaceButton>}
+      {ordering && <UiField className="bm-order">
         <span className="bm-order-icon" aria-hidden="true"><Icon name="list" size={12} /></span>
         <span>{t("Sort order")}</span>
-        <select value={ordering.mode} disabled={!!ordering.inherited} onFocus={() => graph.focusOrder(node.id)}
+        <UiSelect value={ordering.mode} disabled={!!ordering.inherited} onFocus={() => graph.focusOrder(node.id)}
           aria-describedby={ordering.inherited ? orderHint : undefined}
           onChange={event => graph.setOrder(node.id, event.currentTarget.value as OrderMode)}>
           <option value="manual">{t("Manual")}</option>
           <option value="folder">{t("A–Z in this folder")}</option>
           <option value="recursive">{t("A–Z with subfolders")}</option>
-        </select>
+        </UiSelect>
         {ordering.inherited && <small id={orderHint}>{t("Sort order inherited from")} «{bookmarkTitle(ordering.inherited)}»</small>}
-      </label>}
-      {graph.canRemove(node) && <button type="button" className="bm-remove-action" onClick={() => graph.requestRemoval(node)}>
+      </UiField>}
+      {graph.canRemove(node) && <UiSurfaceButton className="bm-remove-action" onClick={() => graph.requestRemoval(node)}>
         <Icon name="trash-2" size={12} />{folder ? t("Remove folder") : t("Remove bookmark")}
-      </button>}
+      </UiSurfaceButton>}
       {!!draft?.state.error && (folder ? <span className="bm-folder-tools-status"><SaveStatus slot={draft} /></span> : <SaveStatus slot={draft} />)}
     </span>
   );
@@ -426,7 +426,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
   const title = bookmarkTitle(node);
   return (
     <span className="bm-link-wrap">
-      <button type="button" className={buttonClass + " bm-link"} data-bookmark-id={node.id}
+      <UiSurfaceButton className={buttonClass + " bm-link"} data-bookmark-id={node.id}
         aria-label={enabled ? `${title} · ${t("Open in private tab")}` : title}
         title={title} aria-keyshortcuts={graph.canMove(node) ? "M" : undefined}
         onFocus={() => graph.focus(node)}
@@ -435,7 +435,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
         onAuxClick={event => { if (event.button === 1) graph.activate(node, true); }}>
         {graph.repository ? <Icon name="file-text" size={15} /> : <BookmarkFavicon url={node.url!} revision={graph.faviconRevision} />}
         <span>{title}</span><Icon name={graph.repository ? "book-open" : enabled ? "shield" : "arrow-up-right"} size={12} />
-      </button>
+      </UiSurfaceButton>
       {!graph.repository && <BookmarkTools node={node} graph={graph} />}
     </span>
   );
@@ -443,12 +443,12 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
 
 function FolderMenuToggle({ node, graph }: { node: Bookmark; graph: GraphState }) {
   const open = graph.folderMenuId === node.id;
-  return <button type="button" className="bm-folder-menu" data-folder-menu-for={node.id}
+  return <UiSurfaceButton className="bm-folder-menu" data-folder-menu-for={node.id}
     aria-label={`${open ? t("Close folder actions") : t("Folder actions")} · ${bookmarkTitle(node)}`}
     aria-expanded={open} onFocus={() => graph.focus(node)}
     onClick={() => graph.toggleFolderMenu(node)}>
     <Icon name={open ? "x" : "chevron-left"} size={13} />
-  </button>;
+  </UiSurfaceButton>;
 }
 
 function Branch({ point, graph, expanded, pinned, activePath, foreground, hovered }: {
@@ -471,7 +471,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
       data-link-menu-closed={graph.closedLinkMenuId === node.id || undefined}
       style={{ left: x, top: y - height / 2, width, height }}>
       {isFolder ? <>
-        <button type="button" className={buttonClass} data-bookmark-id={node.id}
+        <UiSurfaceButton className={buttonClass} data-bookmark-id={node.id}
           title={folderLabel + " · " + t("Ctrl + click or Ctrl + Enter to keep other folders open")}
           aria-label={folderLabel} aria-expanded={expanded} aria-keyshortcuts={graph.canMove(node) ? "Control+Enter M" : "Control+Enter"}
           aria-description={t("Ctrl + click or Ctrl + Enter to keep other folders open")}
@@ -488,7 +488,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
           <FolderIcon appearance={graph.appearance(node.id)} /><span>{bookmarkTitle(node)}</span>
           <small className="bm-link-count" aria-hidden="true">{linkCount}</small>
           <Icon name="chevron-right" size={13} />
-        </button>
+        </UiSurfaceButton>
         {!graph.repository && <FolderMenuToggle node={node} graph={graph} />}
         {!graph.repository && <BookmarkTools node={node} graph={graph} />}
       </> : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
@@ -1551,10 +1551,10 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       {spotify && <SpotifyMiniPlayer key={spotify.session} settings={spotify} active={active}
         showPlayer={chosen === top && spotify.enabled} openSettings={openMapSettings} onArtwork={onSpotifyArtwork} />}
       <nav className="bm-trail" aria-label={t("Bookmark path")} data-at-root={chosen === top || undefined}>
-        {trail.map(id => <button type="button" key={id} data-trail-id={id}
+        {trail.map(id => <UiSurfaceButton key={id} data-trail-id={id}
           data-drop={dropTarget?.trail && dropTarget.parentId === id ? "inside" : undefined} aria-current={id === chosen ? "location" : undefined} onClick={() => enter(id)}>
           {id === top ? originLabel : data.nodes.get(id)?.title || t("Unnamed folder")}
-        </button>)}
+        </UiSurfaceButton>)}
       </nav>
       <div className="bm-stage"
         onClick={() => { setLocatedId(undefined); if (searching) closeSearch(false); }}
@@ -1615,10 +1615,10 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
               <div className="bm-origin"
                 data-drop={dropTarget && !dropTarget.trail && !dropTarget.referenceId && dropTarget.parentId === top ? "inside" : undefined}
                 style={{ left: scene.origin.x, top: scene.origin.y, width: scene.origin.width }}>
-                <button type="button" data-bookmark-id={top} title={originLabel} onClick={() => enter(top)}
+                <UiSurfaceButton data-bookmark-id={top} title={originLabel} onClick={() => enter(top)}
                   onAuxClick={event => { if (event.button === 1) requestOpenFolder(data.root); }}>
                   {originLabel}
-                </button>
+                </UiSurfaceButton>
               </div>
               <ul>
                 {renderedColumns.flat().map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={visibleFolders.has(point.node.id)} pinned={expanded.has(point.node.id)} activePath={activeTrail.includes(point.node.id)}
@@ -1723,11 +1723,11 @@ export default function BookmarkMap() {
   const map = useContext(BookmarkMapContext);
   if (!map) return null;
   return (
-    <button type="button" className="bm-trigger" aria-label={t("Bookmark map")} title={t("Bookmark map")}
+    <UiSurfaceButton className="bm-trigger" aria-label={t("Bookmark map")} title={t("Bookmark map")}
       aria-controls={map.id} aria-expanded={map.active} onClick={event => map.open(event.currentTarget)}
       onPointerEnter={event => { if (event.pointerType === "mouse") map.open(event.currentTarget); }}>
       <Icon name="star" size="1em" />
-    </button>
+    </UiSurfaceButton>
   );
 }
 

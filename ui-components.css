@@ -20,6 +20,8 @@
   --font-caption: 10px;
   --font-title: 14px;
   --font-heading: 16px;
+  --font-section: 18px;
+  --font-page-compact: 22px;
   --font-display: 19px;
   --font-page-title: 28px;
   --weight-medium: 500;
@@ -105,6 +107,11 @@
 }
 .ui-check input { flex-shrink: 0; accent-color: var(--accent); }
 .ui-checkbox, .ui-radio, .ui-range { accent-color: var(--accent); }
+.ui-check > input[type="checkbox"], .ui-check > input[type="radio"] {
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  margin: 0;
+}
 .ui-range { width: 100%; min-width: 0; }
 .ui-color { width: 48px; height: 32px; padding: 3px; border: 1px solid var(--control-border); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
 .ui-file { min-width: 0; max-width: 100%; font: var(--font-description)/var(--leading-body) var(--ui-font); }
@@ -456,7 +463,7 @@
   outline-color: var(--bg) !important;
   outline-offset: calc(-2 * var(--focus-width)) !important;
 }
-.ui-switch:focus-visible {
+:is(.ui-switch, .ui-checkbox, .ui-radio, .ui-check input):focus-visible {
   outline-offset: var(--focus-width) !important;
 }
 @media (forced-colors: active) {

@@ -3,7 +3,7 @@
 <div id="app" class="sync-workspace">
   <header v-if="!embedded" class="sync-heading">
     <UiField v-if="!embedded" class="sync-language"
-      ><span class="sr-only">{{ t("SuperLanguage") }}</span
+      ><UiSr>{{ t("SuperLanguage") }}</UiSr
       ><UiControl as="select"
         v-model="locale"
         :aria-label="t('SuperLanguage')"
@@ -50,7 +50,7 @@
   /></main>
   <section v-if="initialized && locked" class="sync-unlock">
     <SyncIcon large aria-hidden="true">mdi-lock-outline</SyncIcon>
-    <h2>{{ t("LabelUnlock") }}</h2>
+    <UiTitle>{{ t("LabelUnlock") }}</UiTitle>
     <UiForm @submit.prevent="onUnlock">
       <UiField
         >{{ t("LabelKey")

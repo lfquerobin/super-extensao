@@ -49,7 +49,7 @@ html.settings-page { height:100%; }
 #tab-vpn { --section-icon:url("icons/settings-vpn.svg"); }
 #tab-modules { --section-icon:url("icons/settings-modules.svg"); }
 .settings-page .main-nav .active {
-  text-decoration:none; font-weight:650; box-shadow:inset 3px 0 currentColor;
+  text-decoration:none; font-weight:var(--weight-title); box-shadow:inset 3px 0 currentColor;
 }
 .settings-page .popup-navigation > :is(#cleanupSubmenu,.module-submenu) {
   grid-area:sub; min-width:0; margin:20px var(--gutter) 0;
@@ -63,7 +63,7 @@ html.settings-page { height:100%; }
   scroll-padding-block:20px;
 }
 .settings-page body:is([data-active-tab="sync"],[data-active-tab="vpn"]) > main { padding-bottom:12px; }
-.settings-page .section-heading .ui-title { font-size:18px; }
+.settings-page .section-heading .ui-title { font-size:var(--font-section); }
 .settings-page body.searching > main { display:block; overflow-y:auto; }
 .settings-page body.searching > main > :not(#searchResults,#preferenceFeedback) { display:none !important; }
 #searchResults { margin:var(--space-4) 0; }
@@ -87,11 +87,12 @@ html.settings-page { height:100%; }
   .settings-page body > header .ui-header-controls { grid-auto-columns:minmax(82px,auto); }
   .settings-search { order:3; flex-basis:100%; max-width:none; }
   .settings-page .popup-navigation .main-nav {
-    padding:5px var(--gutter); border:0; gap:3px;
+    padding:var(--space-1) var(--gutter); border:0; gap:var(--space-1);
     display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
   }
-  .settings-page .main-nav .tab { justify-content:center; min-height:30px; padding:5px 2px; font-size:var(--font-control); white-space:normal; }
+  .settings-page .main-nav .tab { justify-content:center; min-height:var(--button-compact-height); padding:5px 2px; font-size:var(--font-control); white-space:normal; }
   .settings-page .main-nav .tab::before { display:none; }
+  .settings-page .main-nav .active { box-shadow:none; text-decoration:underline; text-underline-offset:3px; }
   .settings-page .popup-navigation > :is(#cleanupSubmenu,.module-submenu) { margin-top:0; }
   .settings-page body.searching .popup-navigation { display:none; }
   #settingsMatches button { flex-wrap:wrap; gap:4px 12px; }

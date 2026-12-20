@@ -9,14 +9,6 @@ body {
   background: var(--bg);
   color: var(--text);
 }
-.sync-workspace {
-  font: var(--font-body)/var(--leading-body) var(--ui-font) !important;
-  background: var(--bg) !important;
-  color: var(--text) !important;
-}
-.sync-workspace {
-  --sync-pad: 16px;
-}
 .sync-heading,
 .sync-navigation,
 .sync-workspace .sync-main > section,
@@ -41,14 +33,7 @@ body {
   text-transform: uppercase;
   margin: 0 0 5px !important;
 }
-.sync-language select {
-  background: var(--surface);
-  color: var(--muted);
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  padding: 6px;
-  font: var(--font-description) var(--ui-font);
-}
+
 .sync-navigation {
   display: flex;
   gap: var(--space-1);
@@ -61,6 +46,8 @@ body {
   justify-content: center;
   gap: 6px;
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-weight: var(--weight-action);
   font-size: var(--font-control);
@@ -73,7 +60,7 @@ body {
   border-color: currentColor;
   background: var(--accent-bg);
 }
-.sync-workspace a {
+.sync-workspace a:where(:not(.ui-button)) {
   color: var(--accent);
 }
 .sync-workspace .sync-native-icon {
@@ -85,20 +72,8 @@ body {
 .sync-workspace .sync-main > .container {
   padding: 0 !important;
 }
-.sync-section-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-}
-.sync-section-title h2 {
-  font: var(--weight-title) var(--font-title)/var(--leading-body) var(--ui-font);
-  margin: 0;
-}
-.sync-section-title p {
-  color: var(--muted);
-  margin: 5px 0 0;
-}
+.sync-section-title > div {min-width: 0;}
+.sync-section-title .ui-note {margin-top: var(--space-1);}
 .sync-backup-profiles {
   display: grid;
   gap: var(--space-2);
@@ -199,17 +174,17 @@ body {
   color: var(--muted);
   font-size: var(--font-description);
   overflow-wrap: anywhere;
-  margin: 5px 0 var(--space-3) !important;
+  margin: var(--space-1) 0;
 }
 .sync-profile-actions {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-top: 14px;
+  margin-top: var(--space-3);
   flex-wrap: wrap;
 }
 .sync-advanced {
-  margin-top: 14px;
+  margin-top: var(--space-3);
   border-top: 1px solid var(--line);
   padding-top: 10px;
 }
@@ -262,20 +237,13 @@ body {
 }
 .sync-welcome > a {
   display: flex !important;
-  width: max-content;
+  width: fit-content;
+  max-width: 100%;
   margin: var(--space-3) auto 0;
   font-size: var(--font-control);
 }
-.sync-workspace .sync-error {
-  color: var(--danger) !important;
-  overflow-wrap: anywhere;
-}
-.sync-form label,
-.sync-unlock label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-}
+.sync-workspace .sync-error {overflow-wrap: anywhere;}
+
 .sync-form legend {
   font-size: var(--font-body);
   font-weight: var(--weight-action);
@@ -291,18 +259,7 @@ body {
 .sync-workspace .ui-form > .sync-container {
   padding: 0 !important;
 }
-.sync-workspace .headline,
-.sync-workspace .text-h6 {
-  font: var(--weight-title) var(--font-heading)/var(--leading-body) var(--ui-font) !important;
-}
-.sync-workspace .caption {
-  font: var(--font-description)/var(--leading-body) var(--ui-font) !important;
-  color: var(--muted);
-}
-.sync-workspace .options {
-  max-width: none;
-  padding: 0;
-}
+
 .sync-wizard-help {
   color: var(--muted);
   margin: 6px 0 var(--space-4) !important;
@@ -318,7 +275,7 @@ body {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  text-align: left;
+  text-align: start;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
@@ -345,17 +302,7 @@ body {
 .sync-service-heading .mdi-check-circle {
   color: var(--accent);
 }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
+
 .spinning {
   animation: sync-spin 2s linear infinite;
 }
@@ -388,9 +335,6 @@ body {
   padding: var(--space-3) 0;
   flex-wrap: wrap;
 }
-.sync-workspace .ui-wizard-step .headline {
-  margin-bottom: var(--space-4);
-}
 
 /* Module layout; control appearance is owned by ui-components.css. */
 .sync-search {
@@ -408,10 +352,7 @@ body {
 .sync-form > .ui-notice {
   margin: 0 !important;
 }
-.sync-workspace .ui-button-primary {
-  color: var(--bg);
-}
-.sync-section-title p,
+
 .sync-folder,
 .sync-wizard-help {
   font-size: var(--font-description);
@@ -423,19 +364,14 @@ body {
   align-items: flex-start;
   flex-wrap: nowrap;
 }
-.sync-settings .sync-section-title > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
+
 .sync-settings .sync-section-title .ui-button {
   flex: none;
 }
 .sync-settings .sync-section-title h2 {
   font-size: var(--font-heading);
 }
-.sync-settings .sync-section-title p {
-  margin: var(--space-1) 0 0;
-}
+
 .sync-settings .ui-form > :is(.sync-native-field, .ui-card-framed),
 .sync-workspace .sync-drive-options > .sync-native-field {
   margin: 0;
@@ -467,11 +403,7 @@ body {
   display: block;
   font-weight: var(--weight-title);
 }
-.sync-form label,
-.sync-unlock label {
-  margin: var(--section-gap) 0;
-  font-size: var(--font-control);
-}
+
 .sync-workspace .sync-service {
   border-radius: var(--control-radius);
 }
@@ -480,3 +412,20 @@ body {
 .sync-workspace .ui-modal .ui-card {background: var(--surface); color: var(--text);}
 .sync-workspace .ui-folder-tree ul {padding-inline-start: 0;}
 .sync-workspace .ui-folder-tree ul ul {padding-inline-start: var(--space-2);}
+
+.sync-workspace :is(.sync-backup-profile > span, .sync-received > span, .sync-status, .sync-service-heading) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-workspace .sync-navigation a {text-align: center;}
+.sync-workspace .sync-radio-note {margin-inline-start: var(--space-5);}
+.sync-workspace .sync-wizard.ui-card {padding: 0;}
+.sync-workspace .sync-folder {margin: var(--space-1) 0;}
+.sync-workspace .sync-unlock {box-sizing: border-box;}
+.sync-workspace .sync-unlock .ui-form {margin-top: var(--section-gap) !important; text-align: start;}
+.sync-settings .ui-card-body > :is(.ui-actions, .ui-stack, .ui-note, .ui-notice) + * {
+  margin-block-start: var(--space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-workspace .spinning {animation: none;}
+}

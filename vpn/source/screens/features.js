@@ -14,7 +14,7 @@ export function createFeaturesView({model, t, invalidSplit}) {
     </ui-actions>`;
   }
   function bookmarkMarkup() {
-    return bookmarkImporterMarkup({locale: model.locale}) + `<p class="vpn-note">${e(t("bookmarkHelp"))} ${e(t(model.draft.mode === "exclude" ? "bookmarkExclude" : "bookmarkInclude"))}</p>`;
+    return bookmarkImporterMarkup({locale: model.locale}) + `<ui-note class="vpn-note">${e(t("bookmarkHelp"))} ${e(t(model.draft.mode === "exclude" ? "bookmarkExclude" : "bookmarkInclude"))}</ui-note>`;
   }
   function featuresMarkup() {
     const features = model.snapshot.features || {};
@@ -63,15 +63,15 @@ export function createFeaturesView({model, t, invalidSplit}) {
     const editor = domainEditorMarkup({
       value: model.domain, subdomains: model.subdomains, count: rules.length,
       labels: {domain: t("domain"), add: t("add"), subdomains: t("subdomains"),
-        empty: t("noDomains"), count: `${rules.length} ${t("domainsLabel")}`},
+        empty: t("noDomains"), count: `${rules.length} ${t(rules.length === 1 ? "domainLabel" : "domainsLabel")}`},
     });
     return `${resourceStatus}
       <ui-card as="section" class="vpn-card vpn-toggles">
-        <h2>${e(t("features"))}</h2>${toggles}
+        <ui-title>${e(t("features"))}</ui-title>${toggles}
       </ui-card>
       <ui-card as="section" class="vpn-card">
-        <h2>${e(t("split"))}</h2><p class="vpn-note">${e(t("splitHelp"))}</p>
-        <ui-form data-split><fieldset ${disabled ? "disabled" : ""}>
+        <ui-title>${e(t("split"))}</ui-title><ui-note class="vpn-note">${e(t("splitHelp"))}</ui-note>
+        <ui-form data-split><ui-fieldset ${disabled ? "disabled" : ""}>
           <ui-toggle class="vpn-toggle">
             <span>${e(t("enableSplit"))}</span>
             <ui-switch data-field="split-enabled" ${config.enabled ? "checked" : ""} />
@@ -87,8 +87,8 @@ export function createFeaturesView({model, t, invalidSplit}) {
             </ui-control>
           </ui-field>
           ${editor}${bookmarkMarkup()}${rulesFeedback}
-        </fieldset></ui-form>
-        ${!pending && !model.snapshot.splitControllable ? `<p class="vpn-note">${e(t("managed"))}</p>` : ""}
+        </ui-fieldset></ui-form>
+        ${!pending && !model.snapshot.splitControllable ? `<ui-note class="vpn-note">${e(t("managed"))}</ui-note>` : ""}
       </ui-card>`;
   }
   return featuresMarkup;

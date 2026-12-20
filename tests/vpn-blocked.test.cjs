@@ -41,6 +41,9 @@ test("unchanged background checks keep controls focused and leave the live regio
   f.setReply(async () => ({...blocked, status:"connected", retryAvailable:false}));
   f.poll();await tick();
   assert.equal(f.$("protection").dataset.status, "connected");
+  assert.equal(f.$("reason").hidden, true);
+  assert.equal(f.$("error").hidden, true);
+  assert.equal(f.$("releaseActions").hidden, true);
   assert.equal(f.w.document.activeElement, f.$("refresh"));
   observer.disconnect();
  } finally { f.dispose(); }

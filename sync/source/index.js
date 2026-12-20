@@ -2,6 +2,8 @@
 import {read} from "../../modules.js";
 import { createApp } from "vue";
 import App from "./App";
+import SyncHeading from "./components/SyncHeading.vue";
+import SyncSecret from "./components/SyncSecret.vue";
 import { router } from "./router";
 import store from "./store";
 import i18nPlugin, { setupDirection } from "./plugins/i18n";
@@ -20,6 +22,8 @@ async function mountSync() {
   setupDirection();
   const app = createApp(App);
   app.use(installUi); app.use(installEngineUi);
+  app.component("SyncHeading",SyncHeading);
+  app.component("SyncSecret",SyncSecret);
   app.mixin(i18nPlugin);
   app.use(store); app.use(router);
   await router.isReady();
