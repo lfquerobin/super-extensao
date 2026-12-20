@@ -194,7 +194,6 @@ test('a failed preference response never overwrites an unrelated local edit duri
   };
   const run = () => b.run({ client: a.remote, settingsStorage: bSettings });
   await assert.rejects(run, { code: 'SyncLocalWriteFailed' });
-  await assert.rejects(run, { code: 'SyncLocalTreeChanged' });
   await run();
   assert.equal(writes, 1);
   await a.run({ settingsStorage: aSettings });
@@ -775,6 +774,36 @@ test('older Chromium root caches with localized titles retain existing remote id
   assert.equal(f.remote.calls.length, 1);
 });
 
+test('Drive retries a local edit after upload under one lease without duplicating downloads', async () => {
+  let leases = 0, releases = 0;
+  const f = setup(root([bookmark('a', 'local')]), root([bookmark('1', 'remote')]), {
+    afterWrite() {
+      if (f.remote.calls.length === 1) f.d.edit(tree => tree.children[0].title = 'edited');
+    },
+  });
+  f.remote.acquireLease = async () => { leases++; f.remote.lease = true; };
+  f.remote.releaseLease = async () => { releases++; };
+  await f.run();
+  assert.equal(leases, 1);
+  assert.equal(releases, 1);
+  assert.deepEqual(f.d.tree.children.map(item => item.title).sort(), ['edited', 'remote']);
+  assert.deepEqual(content(f.d.tree), content(parseXbel(f.remote.file.content)));
+  assert.equal(f.data.profile.journal, null);
+});
+
+test('continuous edits stop Drive retries without uploading a stale snapshot', async () => {
+  let edits = 0;
+  const f = setup(root([bookmark('a', 'local')]), null, {
+    onSave(state) {
+      if (state.journal?.phase === 'planned') f.d.edit(tree => tree.children[0].title = String(++edits));
+    },
+  });
+  await assert.rejects(f.run, /SyncLocalTreeChanged/);
+  assert.equal(edits, 3);
+  assert.equal(f.remote.calls.length, 0);
+  assert.equal(f.d.tree.children[0].title, '3');
+});
+
 test('local changes before upload discard the stale plan and converge on the same retry', async () => {
   let once = true;
   const f = setup(root([bookmark('a', 'local')]), root([bookmark('1', 'remote')]), {
@@ -785,9 +814,8 @@ test('local changes before upload discard the stale plan and converge on the sam
       }
     },
   });
-  await assert.rejects(f.run, /SyncLocalTreeChanged/);
-  assert.equal(f.remote.calls.length, 0);
   await f.run();
+  assert.equal(f.remote.calls.length, 1);
   assert.deepEqual(new Set(f.d.tree.children.map(item => item.title)), new Set(['edited', 'remote']));
   assert.deepEqual(content(f.d.tree), content(parseXbel(f.remote.file.content)));
   const uploads = f.remote.calls.length;

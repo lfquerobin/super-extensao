@@ -475,6 +475,23 @@ async function synchronizeCore({
   await progress(1);
   return { ...journal.stats, resumed: alreadyWritten, ...(reload ? {reload:true} : {}) };
 }
+async function synchronizeDrive(input) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await synchronizeCore(input);
+    } catch (error) {
+      const { profile } = input;
+      if (error.code !== "SyncLocalTreeChanged" || attempt >= 2 || input.dryRun ||
+          ["tabs", "settings"].includes(profile.localRoot) ||
+          (profile.strategy || "default") !== "default") throw error;
+      if (input.signal?.aborted) fail("SyncCancelled");
+      await input.validate?.();
+      // Reuse the Drive lease. The core rechecks both snapshots before rebasing.
+      const journal = (await input.storage.load(input.id))?.journal;
+      if (!journal || journal.pending || journal.paused) throw error;
+    }
+  }
+}
 async function synchronize(input) {
   if (!supportsOwnEngine(input.profile) || (input.profile.localRoot === "settings" && !input.api)) fail("SyncUnsupportedProvider");
   if (input.profile.type === "git") {
@@ -499,7 +516,7 @@ async function synchronize(input) {
       signal: input.signal,
     });
   if (input.dryRun || !client.acquireLease)
-    return synchronizeCore({ ...input, client });
+    return synchronizeDrive({ ...input, client });
   const scope = await fingerprint(profileScope(input.profile, input.oauth));
   const state = (await input.storage.load(input.id)) || {
     schema: 1,
@@ -513,7 +530,7 @@ async function synchronize(input) {
   try {
     const file = await client.read(input.profile.bookmark_file);
     if (file.exists) await client.acquireLease(file, owner);
-    return await synchronizeCore({ ...input, client, owner });
+    return await synchronizeDrive({ ...input, client, owner });
   } finally {
     try {
       await client.releaseLease();
