@@ -742,8 +742,18 @@ button.bm-spotify-cover:is(:hover,:focus-visible) { outline: 1px solid var(--mut
   max-width: clamp(min(120px, 90vmin), 100vmin - 96px, 640px);
   max-height: clamp(min(120px, 90vmin), 100vmin - 96px, 640px);
 }
-.bm-spotify-viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.bm-spotify-viewer:has(canvas:not([hidden])) img { opacity: 0; }
+:is(.bm-spotify-viewer, .bm-spotify-cover, .bm-spotify-backdrop) canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Keep the original fade on the incoming image until it becomes the current layer. */
+.bm-spotify-backdrop img[data-incoming] + canvas { display: none; }
+:is(.bm-spotify-viewer, .bm-spotify-cover, .bm-spotify-backdrop) img:not([data-incoming]):has(+ canvas:not([hidden])) {
+  opacity: 0;
+}
 .bm-spotify p, .bm-spotify-settings p { margin: 0; color: var(--muted); }
 .bm-spotify-settings, .bm-map-appearance {
   display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line);

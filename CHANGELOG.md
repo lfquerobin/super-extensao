@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.1.36
+
+- O fundo do Spotify usa ampliação bicúbica com recorte central. A miniatura e a capa aberta também ajustam a resolução à densidade da tela, com redução de alta qualidade quando necessário.
+
 ## 2.1.35
 
 - A capa ampliada do Spotify respeita o tamanho original até 640 px e usa redução de alta qualidade em janelas menores. O fundo escurece sem desfoque e a capa ganha cantos arredondados e sombra.

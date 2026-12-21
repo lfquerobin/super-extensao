@@ -176,43 +176,78 @@ function SpotifySignIn({ settings, expired, openSettings }: {
 
 type AlbumArtwork = { src: string; title: string };
 
-function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void }) {
-  const [failed, setFailed] = useState(false);
+function AlbumImage({ backdrop = false, ...props }: React.ImgHTMLAttributes<HTMLImageElement> & { backdrop?: boolean }) {
   const source = useRef<HTMLImageElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const image = source.current, canvas = preview.current;
     if (!image || !canvas) return;
-    // Keep the original at native size. Only resample when fewer physical pixels are needed.
-    function resize() {
-      if (!image || !canvas) return;
+    let worker: Worker | undefined;
+    let timer: number | undefined;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      worker?.terminate();
+      worker = undefined;
+    };
+    const resize = () => {
+      cancel();
       canvas.hidden = true;
-      const width = Math.round(image.width * window.devicePixelRatio);
-      const height = Math.round(image.height * window.devicePixelRatio);
-      if (!width || !height || width >= image.naturalWidth || height >= image.naturalHeight) return;
+      const { naturalWidth: sw, naturalHeight: sh } = image;
+      if (!sw || !sh || !image.width || !image.height) return;
+      // Include the map's parallax overscan, but limit each buffer to about 36 MB.
+      const ratio = Math.min(window.devicePixelRatio * (backdrop ? 1.08 : 1),
+        Math.sqrt(9_000_000 / (image.width * image.height)));
+      const width = Math.round(image.width * ratio), height = Math.round(image.height * ratio);
+      if (!width || !height || (width === sw && height === sh)) return;
       const context = canvas.getContext("2d");
       if (!context) return;
-      canvas.width = width;
-      canvas.height = height;
-      context.imageSmoothingQuality = "high";
-      context.drawImage(image, 0, 0, width, height);
-      canvas.hidden = false;
-    }
-    resize();
+      const scale = (backdrop ? Math.max : Math.min)(width / sw, height / sh);
+      const draw = (pixels?: ImageData) => {
+        canvas.width = width;
+        canvas.height = height;
+        if (pixels) context.putImageData(pixels, Math.round((width - pixels.width) / 2), Math.round((height - pixels.height) / 2));
+        else {
+          context.imageSmoothingQuality = "high";
+          context.drawImage(image, (width - sw * scale) / 2, (height - sh * scale) / 2, sw * scale, sh * scale);
+        }
+        canvas.hidden = false;
+      };
+      if (scale <= 1 || typeof Worker === "undefined") return draw();
+      timer = window.setTimeout(() => {
+        try {
+          const job = worker = new Worker("album-resize.js");
+          const finish = (pixels?: ImageData) => {
+            if (job !== worker) return;
+            cancel();
+            draw(pixels);
+          };
+          job.onmessage = event => finish(event.data);
+          job.onerror = () => finish();
+          job.postMessage({ src: image.src, width: backdrop ? width : Math.round(sw * scale),
+            height: backdrop ? height : Math.round(sh * scale) });
+        } catch { cancel(); draw(); }
+      }, 100);
+    };
+    if (image.complete) resize();
     image.addEventListener("load", resize);
     window.addEventListener("resize", resize);
     return () => {
+      cancel();
       image.removeEventListener("load", resize);
       window.removeEventListener("resize", resize);
     };
-  }, [artwork.src, failed]);
+  }, [props.src, backdrop]);
+  return <>
+    <img ref={source} alt="" referrerPolicy="no-referrer" draggable={false} {...props} />
+    <canvas ref={preview} hidden aria-hidden="true" />
+  </>;
+}
+
+function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void }) {
+  const [failed, setFailed] = useState(false);
   return <UiDialog onDismiss={close} className="bm-spotify-viewer" aria-label={t("Album artwork")}>
     {failed ? <p role="status">{t("Could not load album artwork.")}</p>
-      : <>
-        <img ref={source} src={artwork.src} alt={artwork.title} referrerPolicy="no-referrer" draggable={false}
-          onError={() => setFailed(true)} />
-        <canvas ref={preview} hidden aria-hidden="true" />
-      </>}
+      : <AlbumImage src={artwork.src} alt={artwork.title} onError={() => setFailed(true)} />}
   </UiDialog>;
 }
 
@@ -261,7 +296,7 @@ export function AlbumBackdrop({ src, visible, wallpaper }: { src?: string; visib
         else if (failed) setLayers({ failed });
       }}>
       {[current, incoming].filter((url): url is string => Boolean(url)).map(url => (
-        <img key={url} src={url} alt="" referrerPolicy="no-referrer"
+        <AlbumImage key={url} src={url} backdrop
           data-incoming={url === incoming || undefined}
           onAnimationEnd={event => {
             if (event.animationName === "bm-spotify-artwork-in")
@@ -523,7 +558,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   const openArtwork = artwork ? () => setViewer(artwork) : undefined;
   const cover = track && <>
     <Icon name="music" size={18} />
-    {track.cover && <img src={image ?? track.cover} alt="" width={44} height={44} referrerPolicy="no-referrer"
+    {track.cover && <AlbumImage src={image ?? track.cover} width={44} height={44}
       onError={event => { event.currentTarget.hidden = true; }} key={image ?? track.cover} />}
   </>;
   return <>

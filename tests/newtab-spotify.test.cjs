@@ -4,6 +4,30 @@ const { webcrypto, createHash } = require("node:crypto");
 const { resolve } = require("node:path");
 const load = require("./helpers/load-ts.cjs");
 
+test("Spotify bicubic enlargement preserves colour, interpolates edges and centres the crop", () => {
+  const worker = { self: {}, ImageData: class {
+    constructor(width, height) {
+      this.width = width;
+      this.height = height;
+      this.data = new Uint8ClampedArray(width * height * 4);
+    }
+  } };
+  require("node:vm").runInNewContext(require("node:fs").readFileSync(
+    resolve(__dirname, "../newtab/album-resize.js"), "utf8"), worker);
+  const solid = worker.enlarge({ width: 1, height: 1, data: [225, 117, 41, 255] }, 7, 5);
+  assert.deepEqual([...solid.data], Array(35).fill([225, 117, 41, 255]).flat());
+  const input = { width: 2, height: 2, data: [
+    0, 0, 0, 255, 255, 0, 0, 255,
+    0, 255, 0, 255, 255, 255, 0, 255,
+  ] };
+  const square = worker.enlarge(input, 6, 6);
+  const wide = worker.enlarge(input, 6, 4);
+  assert.deepEqual(wide.data, square.data.slice(24, -24));
+  assert.equal(square.data[8], 76, "Catmull-Rom at one third of the red gradient");
+  assert.equal(square.data[12], 179);
+  assert.deepEqual([...square.data.slice(-4)], [255, 255, 0, 255]);
+});
+
 function fixture(cache = new Map()) {
   const values = {};
   const requests = [];
@@ -310,8 +334,14 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
   const code = ts.transpileModule(fs.readFileSync(source, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
   });
+  const jobs = [];
   vm.runInNewContext(code.outputText, {
     exports, document, window: dom.window, Date, AbortController, localStorage,
+    Worker: class {
+      constructor(url) { this.url = url; jobs.push(this); }
+      postMessage(data) { this.data = data; }
+      terminate() { this.stopped = true; }
+    },
     setInterval(fn) { tickers.add(fn); return fn; },
     clearInterval(fn) { tickers.delete(fn); },
     fetch: async () => ({ ok: true, blob: async () => ({ size: 3, type: "image/jpeg" }) }),
@@ -377,6 +407,13 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     assert.equal(backdrop.dataset.visible, "true");
     assert.ok(backdrop.matches(".Dashboard > .Background > .bm-spotify-backdrop"));
     const cover = document.querySelector("button.bm-spotify-cover");
+    const thumb = cover.querySelector("img");
+    const thumbContext = { drawImage() {} };
+    thumb.nextElementSibling.getContext = () => thumbContext;
+    Object.defineProperties(thumb, { naturalWidth: { value: 300 }, naturalHeight: { value: 300 } });
+    thumb.dispatchEvent(new dom.window.Event("load"));
+    assert.equal(thumbContext.imageSmoothingQuality, "high");
+    assert.equal(thumb.nextElementSibling.width, 44);
     cover.focus();
     await act(async () => cover.click());
     const viewer = document.querySelector(".bm-spotify-viewer");
@@ -396,6 +433,25 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     dom.window.dispatchEvent(new dom.window.Event("resize"));
     assert.equal(canvas.hidden, true);
     assert.equal(draws.length, 1);
+    const background = backdrop.querySelector("img");
+    Object.defineProperties(background, { naturalWidth: { value: 640 }, naturalHeight: { value: 640 } });
+    background.width = 1920;
+    background.height = 1080;
+    const painted = [];
+    background.nextElementSibling.getContext = () => ({ putImageData: pixels => painted.push(pixels) });
+    background.dispatchEvent(new dom.window.Event("load"));
+    await new Promise(resolve => dom.window.setTimeout(resolve, 130));
+    assert.equal(jobs[0].url, "album-resize.js");
+    assert.equal(jobs[0].data.width, 2074);
+    assert.equal(jobs[0].data.height, 1166);
+    dom.window.dispatchEvent(new dom.window.Event("resize"));
+    assert.equal(jobs[0].stopped, true);
+    jobs[0].onmessage({ data: jobs[0].data });
+    assert.equal(painted.length, 0);
+    await new Promise(resolve => dom.window.setTimeout(resolve, 130));
+    jobs[1].onmessage({ data: jobs[1].data });
+    assert.equal(painted.length, 1);
+    assert.equal(background.nextElementSibling.hidden, false);
     await act(async () => viewer.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     assert.equal(document.querySelector(".bm-spotify-viewer"), null);
     assert.equal(document.activeElement, cover);
