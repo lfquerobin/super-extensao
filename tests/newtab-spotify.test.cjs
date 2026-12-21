@@ -311,7 +311,7 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2020 },
   });
   vm.runInNewContext(code.outputText, {
-    exports, document, Date, AbortController, localStorage,
+    exports, document, window: dom.window, Date, AbortController, localStorage,
     setInterval(fn) { tickers.add(fn); return fn; },
     clearInterval(fn) { tickers.delete(fn); },
     fetch: async () => ({ ok: true, blob: async () => ({ size: 3, type: "image/jpeg" }) }),
@@ -381,8 +381,21 @@ test("the Spotify backdrop fades across album, playback, map and setting changes
     await act(async () => cover.click());
     const viewer = document.querySelector(".bm-spotify-viewer");
     assert.equal(viewer.open, true);
-    assert.deepEqual(Array.from(viewer.children, child => child.tagName), ["IMG"]);
-    assert.equal(viewer.firstElementChild.src, fixtureTrack.artwork);
+    const [image, canvas] = viewer.children;
+    assert.equal(image.src, fixtureTrack.artwork);
+    const draws = [];
+    const context = { drawImage(...args) { draws.push(args); } };
+    canvas.getContext = () => context;
+    Object.defineProperties(image, { naturalWidth: { value: 640 }, naturalHeight: { value: 640 } });
+    image.width = image.height = 400;
+    image.dispatchEvent(new dom.window.Event("load"));
+    assert.equal(context.imageSmoothingQuality, "high");
+    assert.deepEqual(draws, [[image, 0, 0, 400, 400]]);
+    assert.equal(canvas.hidden, false);
+    image.width = image.height = 640;
+    dom.window.dispatchEvent(new dom.window.Event("resize"));
+    assert.equal(canvas.hidden, true);
+    assert.equal(draws.length, 1);
     await act(async () => viewer.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     assert.equal(document.querySelector(".bm-spotify-viewer"), null);
     assert.equal(document.activeElement, cover);

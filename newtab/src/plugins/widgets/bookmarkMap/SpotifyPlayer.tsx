@@ -178,10 +178,41 @@ type AlbumArtwork = { src: string; title: string };
 
 function AlbumViewer({ artwork, close }: { artwork: AlbumArtwork; close(): void }) {
   const [failed, setFailed] = useState(false);
+  const source = useRef<HTMLImageElement>(null);
+  const preview = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const image = source.current, canvas = preview.current;
+    if (!image || !canvas) return;
+    // Keep the original at native size. Only resample when fewer physical pixels are needed.
+    function resize() {
+      if (!image || !canvas) return;
+      canvas.hidden = true;
+      const width = Math.round(image.width * window.devicePixelRatio);
+      const height = Math.round(image.height * window.devicePixelRatio);
+      if (!width || !height || width >= image.naturalWidth || height >= image.naturalHeight) return;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      canvas.width = width;
+      canvas.height = height;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(image, 0, 0, width, height);
+      canvas.hidden = false;
+    }
+    resize();
+    image.addEventListener("load", resize);
+    window.addEventListener("resize", resize);
+    return () => {
+      image.removeEventListener("load", resize);
+      window.removeEventListener("resize", resize);
+    };
+  }, [artwork.src, failed]);
   return <UiDialog onDismiss={close} className="bm-spotify-viewer" aria-label={t("Album artwork")}>
     {failed ? <p role="status">{t("Could not load album artwork.")}</p>
-      : <img src={artwork.src} alt={artwork.title} referrerPolicy="no-referrer" draggable={false}
-        onError={() => setFailed(true)} />}
+      : <>
+        <img ref={source} src={artwork.src} alt={artwork.title} referrerPolicy="no-referrer" draggable={false}
+          onError={() => setFailed(true)} />
+        <canvas ref={preview} hidden aria-hidden="true" />
+      </>}
   </UiDialog>;
 }
 
