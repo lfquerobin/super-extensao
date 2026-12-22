@@ -558,7 +558,6 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   useEffect(() => { onArtwork(backgroundArtwork); }, [onArtwork, backgroundArtwork]);
   useEffect(() => () => { onArtwork(undefined); }, [onArtwork]);
 
-
   const toggle: SpotifyCommand = track?.playing ? "pause" : "play";
   const disabled = busy || Boolean(error);
   const artwork = track?.artwork && { src: track.artwork, title: track.title };

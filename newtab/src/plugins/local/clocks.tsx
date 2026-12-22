@@ -3,7 +3,7 @@ import React from "react";
 import { useIntl } from "react-intl";
 import { utcToZonedTime } from "date-fns-tz";
 import { zonedTime } from "../../../engine/time";
-import { useTime } from "../../hooks/useTime";
+import { useDisplayTime } from "../../hooks/useTime";
 import { t } from "../../locales/ui";
 import { UiCheck, UiField, UiInput, UiStack } from "../../ui";
 import TimeZoneInput from "../../views/shared/timeZone/TimeZoneInput";
@@ -16,7 +16,7 @@ const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const office = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
 
 export function Welcome({ data }: Name) {
-  const hour = useTime().getHours();
+  const hour = useDisplayTime().getHours();
   const phrases = ["Sleep well", "Rise and shine", "Good morning", "Hello", "Good afternoon", "Good evening", "Good night"];
   const phrase = phrases[[3, 6, 10, 14, 18, 22, 24].findIndex(limit => hour < limit)];
   return <div className="Greeting"><h2>{t(phrase)}{data?.name && ", " + data.name}</h2></div>;
@@ -35,7 +35,7 @@ function minutes(value: string) {
 }
 
 export function ShiftProgress({ data = office }: Shift) {
-  const clock = useTime();
+  const clock = useDisplayTime();
   const now = clock.getHours() * 60 + clock.getMinutes() + clock.getSeconds() / 60;
   const start = minutes(data.startTime);
   const end = minutes(data.endTime);
@@ -73,7 +73,7 @@ export function Clock({ data }: ClockProps) {
   const { locale } = useIntl();
   const opts = { ...clockDefaults, ...data };
   const { timeZone, hour12, showMinutes, showSeconds, showDayPeriod } = opts;
-  const now = useTime(timeZone ? "absolute" : "zoned");
+  const now = useDisplayTime(timeZone ? "absolute" : "zoned");
   const date = timeZone ? zonedTime(now, timeZone, utcToZonedTime) : now;
   const formatter = React.useMemo(() => new Intl.DateTimeFormat(locale, {
     hourCycle: hour12 ? "h12" : "h23", hour: "numeric",

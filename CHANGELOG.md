@@ -7,6 +7,7 @@ Notas para quem instala a extensão. Para resultados de testes e limitações, c
 - O mapa reaproveita conexões e itens durante a navegação e localiza diretamente o trecho visível de pastas grandes. O movimento do fundo acompanha os quadros da tela.
 - A pesquisa reutiliza resultados ao continuar digitando. Alterações de cor, ícone e privacidade atualizam os dados necessários sem reler todos os favoritos.
 - A biblioteca evita filtrar capítulos enquanto a estante está fechada. O progresso do Spotify é atualizado separadamente da capa e dos controles.
+- Relógios pausam a atualização visual em abas ocultas e retomam o horário atual ao voltar.
 
 ## 2.1.36
 

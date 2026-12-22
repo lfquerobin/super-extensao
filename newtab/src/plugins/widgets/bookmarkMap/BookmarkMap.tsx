@@ -1249,7 +1249,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       if (!searching) cameraTarget.current = { id: chosen, center: true, focus: true };
     }
     if (!hoveredNode) setHoveredId(undefined);
-  }, [active, data]);
+  }, [active, data.nodes]);
 
   useLayoutEffect(() => {
     // Reveal the relocated item only after the new snapshot includes its new parent.

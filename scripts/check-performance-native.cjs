@@ -15,13 +15,14 @@ function measure(dir) {
   assert.equal(run.status, 0);
   const data = output.trim().split(/\r?\n/).map(line => JSON.parse(line));
   const {version, samples, warmMedianFcpMs} = data[0];
-  const {motion} = data.at(-1);
+  const {motion, geometryHash} = data.at(-1);
   const median = values => values.sort((a,b) => a-b)[Math.floor(values.length/2)];
   const summary = {version, warmMedianFcpMs, heapKiB:median(samples.slice(1).map(s => s.heapKiB)),
-    searchMs:data.find(row => row.medianSearchMs !== undefined).medianSearchMs};
+    searchMs:data.find(row => row.medianSearchMs !== undefined).medianSearchMs,
+    refineMs:data.find(row => row.medianRefineMs !== undefined).medianRefineMs};
   for (const key of ["scriptMs","layoutMs","mutations","p95Ms"]) summary[key] = median(motion.map(row => row[key]));
   console.log("MAP_METRICS", JSON.stringify(summary));
-  return motion.map(({first,last,rows,x,scroll}) => ({first,last,rows,x,scroll}));
+  return {geometryHash, windows:motion.map(({first,last,rows,x,scroll}) => ({first,last,rows,x,scroll}))};
 }
 if (require("../manifest.json").version === "2.2.0") {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(),"map-baseline-"));
