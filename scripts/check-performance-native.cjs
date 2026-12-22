@@ -1,0 +1,33 @@
+// Reuse one harness and one installed browser, isolating extension profiles.
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const {execFileSync} = require("node:child_process");
+const assert = require("node:assert/strict");
+const root = path.resolve(__dirname, "..");
+const baseline = "486ffbccb1ee9947a93c898ce058df494120f678";
+function measure(dir) {
+  const output = execFileSync(process.execPath, [path.join(__dirname,"measure-newtab.cjs"), "--map", "--motion"], {
+    env:{...process.env, MEASURE_ROOT:dir}, encoding:"utf8", timeout:110000,
+  });
+  console.log(output);
+  const data = output.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  const {version, samples, warmMedianFcpMs} = data[0];
+  const {motion} = data.at(-1);
+  const median = values => values.sort((a,b) => a-b)[Math.floor(values.length/2)];
+  const summary = {version, warmMedianFcpMs, heapKiB:median(samples.slice(1).map(s => s.heapKiB)),
+    searchMs:data.find(row => row.medianSearchMs !== undefined).medianSearchMs};
+  for (const key of ["scriptMs","layoutMs","mutations","p95Ms"]) summary[key] = median(motion.map(row => row[key]));
+  console.log("MAP_METRICS", JSON.stringify(summary));
+  return motion.map(({first,last,rows,x,scroll}) => ({first,last,rows,x,scroll}));
+}
+if (require("../manifest.json").version === "2.2.0") {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(),"map-baseline-"));
+  try {
+    execFileSync("git",["archive","-o",path.join(temp,"base.tar"),baseline],{cwd:root});
+    execFileSync("tar",["-xf","base.tar"],{cwd:temp});
+    const before = measure(temp);
+    const after = measure(root);
+    assert.deepEqual(after,before);
+  } finally {
+    fs.rmSync(temp,{recursive:true,force:true,maxRetries:3});
+  }
+} else measure(root);

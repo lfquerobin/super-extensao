@@ -138,7 +138,7 @@ export default function GitHubLibrary({ active, children }: {
   const storage = useLibraryStorage();
   const { save, notice } = storage;
   const list = useMemo(() => chapters(book?.entries || []), [book]);
-  const index = list.findIndex(item => item.path === path);
+  const index = useMemo(() => path ? list.findIndex(item => item.path === path) : -1, [list, path]);
   const tree = useMemo(() => book && repositoryTree(book.repo, list), [book, list]);
   const showing = active && (open || !!path);
   function editCredential(target?: Target) {
@@ -244,9 +244,15 @@ export default function GitHubLibrary({ active, children }: {
     return () => { controller.abort(); unwatch?.(); };
   }, [request]);
 
-  const last = book && read(book.repo + ":last", "");
-  const visible = list.filter(item => (!onlyStars || favorites.includes(item.path)) &&
-    item.path.toLowerCase().includes(filter.trim().toLowerCase()));
+  const shelf = showing && index < 0;
+  const last = shelf && book && read(book.repo + ":last", "");
+  const visible = useMemo(() => {
+    if (!shelf) return [];
+    const query = filter.trim().toLowerCase();
+    if (!query && !onlyStars) return list;
+    const stars = onlyStars ? new Set(favorites) : undefined;
+    return list.filter(item => (!stars || stars.has(item.path)) && item.path.toLowerCase().includes(query));
+  }, [shelf, list, filter, onlyStars, favorites]);
   const libraryButton = <UiButton className="bm-icon-button ui-button-secondary" aria-haspopup="dialog"
     aria-label={t("GitHub library")} onClick={() => setOpen(true)}
     title={(book?.repo || t("GitHub library")) + (book?.offline ? " · Offline" : "")}>

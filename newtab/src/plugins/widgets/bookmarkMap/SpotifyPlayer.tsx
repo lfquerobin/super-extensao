@@ -412,6 +412,32 @@ async function pollPlayback(settings: SpotifySettings, signal: AbortSignal, forc
   return locks ? locks.request(previewKey, read) : read();
 }
 
+function SpotifyTimeline({ track, active }: { track: SpotifyTrack; active: boolean }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active || !track.playing) return;
+    let ticker: ReturnType<typeof setInterval> | undefined;
+    const update = () => {
+      clearInterval(ticker);
+      if (document.visibilityState === "hidden") return;
+      setNow(Date.now());
+      ticker = setInterval(() => setNow(Date.now()), 500);
+    };
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(ticker);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [active, track.playing, track.sampledAt]);
+  const progress = Math.min(track.duration, track.progress + (track.playing ? Math.max(0, now - track.sampledAt) : 0));
+  return <div className="bm-spotify-timeline">
+    <span aria-hidden="true">{formatTime(progress)}</span>
+    <progress aria-label={t("Spotify track progress")} value={progress} max={track.duration} />
+    <span aria-hidden="true">{formatTime(track.duration)}</span>
+  </div>;
+}
+
 export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, onArtwork }: {
   settings: SpotifySettings; active: boolean; showPlayer: boolean; openSettings(): void; onArtwork(src?: string): void;
 }) {
@@ -428,25 +454,8 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   }, [active, showPlayer]);
   const [error, setError] = useState<PlaybackFailure>();
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(Date.now);
   const command = useRef<(value: SpotifyCommand) => void>();
   const retry = useRef<() => void>();
-  useEffect(() => {
-    if (!active || !showPlayer || !settings.connected || !track?.playing) return;
-    let ticker: ReturnType<typeof setInterval> | undefined;
-    const update = () => {
-      clearInterval(ticker);
-      if (document.visibilityState === "hidden") return;
-      setNow(Date.now());
-      ticker = setInterval(() => setNow(Date.now()), 500);
-    };
-    update();
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearInterval(ticker);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [active, showPlayer, settings.connected, track?.playing]);
   useEffect(() => {
     if (!settings.connected || !listening) {
       setTrack(undefined);
@@ -490,7 +499,6 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
         const playback = await pollPlayback(settings, signal, force);
         if (signal.aborted) return;
         setTrack(playback);
-        setNow(Date.now());
         setError(undefined);
         schedule(playback?.playing ? 10000 : 15000);
       } catch (reason) { failed(reason, signal); }
@@ -518,7 +526,6 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
               playing: value === "play",
               sampledAt: time,
             });
-            setNow(time);
           }
           schedule(550, true);
         }
@@ -551,7 +558,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
   useEffect(() => { onArtwork(backgroundArtwork); }, [onArtwork, backgroundArtwork]);
   useEffect(() => () => { onArtwork(undefined); }, [onArtwork]);
 
-  const progress = track ? Math.min(track.duration, track.progress + (track.playing ? Math.max(0, now - track.sampledAt) : 0)) : 0;
+
   const toggle: SpotifyCommand = track?.playing ? "pause" : "play";
   const disabled = busy || Boolean(error);
   const artwork = track?.artwork && { src: track.artwork, title: track.title };
@@ -592,11 +599,7 @@ export function SpotifyMiniPlayer({ settings, active, showPlayer, openSettings, 
               </UiButton>)}
             </div>
           </div>
-          <div className="bm-spotify-timeline">
-            <span aria-hidden="true">{formatTime(progress)}</span>
-            <progress aria-label={t("Spotify track progress")} value={progress} max={track.duration} />
-            <span aria-hidden="true">{formatTime(track.duration)}</span>
-          </div>
+          <SpotifyTimeline track={track} active={active && showPlayer && settings.connected} />
         </> : !error && <p role="status">{t(track === undefined ? "Loading Spotify playback…" : "Start playing a song on a Spotify device.")}</p>}
         {error && <p role="status">{t(errorMessage(error))}{" "}
           {(error === "permission" || error === "controls") &&

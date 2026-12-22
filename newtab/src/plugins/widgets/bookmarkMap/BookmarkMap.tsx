@@ -11,7 +11,7 @@ import {
   OrderMode, PrivateAccessRequired, canDragBookmark, folderOrder, moveBookmark, pathTo,
   defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isAlongPreviewRows, isBetweenPreviewRows, approachingTools, folderToggleWidth, menuPlacement, MenuSide, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
+import { isAlongPreviewRows, isBetweenPreviewRows, approachingTools, folderToggleWidth, menuPlacement, MenuSide, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, columnWindow, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
 import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
 import GitHubLibrary from "./GitHubLibrary";
@@ -451,7 +451,7 @@ function FolderMenuToggle({ node, graph }: { node: Bookmark; graph: GraphState }
   </UiSurfaceButton>;
 }
 
-function Branch({ point, graph, expanded, pinned, activePath, foreground, hovered }: {
+const Branch = React.memo(function Branch({ point, graph, expanded, pinned, activePath, foreground, hovered }: {
   point: Point; graph: GraphState; expanded: boolean; pinned: boolean; activePath: boolean; foreground: boolean; hovered: boolean;
 }) {
   const { node, width, height, x, y, linkCount } = point;
@@ -494,7 +494,7 @@ function Branch({ point, graph, expanded, pinned, activePath, foreground, hovere
       </> : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
     </li>
   );
-}
+});
 
 function hasFocusedOrder(ancestor: HTMLElement | null) {
   const focused = ancestor?.ownerDocument.activeElement;
@@ -575,15 +575,16 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   const creatingItem = useRef(false);
   const top = data.root.id;
   const chosen = [...selection].reverse().find(id => data.nodes.has(id)) ?? top;
-  const trail = useMemo(() => pathTo(data, chosen), [data, chosen]);
-  const originLabel = data.repository ? data.root.title : t("Bookmark root");
+  const trail = useMemo(() => pathTo(data, chosen), [data.nodes, chosen]);
+  const rootLabel = t("Bookmark root");
+  const originLabel = data.repository ? data.root.title : rootLabel;
   const hoveredNode = hoveredId === undefined ? undefined : data.nodes.get(hoveredId);
   const previewId = hoveredNode?.children?.length ? hoveredId : hoveredNode?.parentId;
   const visibleFolders = useMemo(() => {
     const open = new Set(expanded);
     if (previewId) for (const id of pathTo(data, previewId).slice(1)) open.add(id);
     return open;
-  }, [data, expanded, previewId]);
+  }, [data.nodes, expanded, previewId]);
   const measureTitle = useMemo(() => {
     const context = document.createElement("canvas").getContext("2d");
     const font = `${13 * mapZoom}px system-ui, "Segoe UI", sans-serif`;
@@ -597,7 +598,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       widths.set(key, width);
       return width;
     };
-  }, [data]);
+  }, [data.nodes]);
   const layout = useCallback((open: Set<string>, anchor?: ReturnType<typeof mapLayout>) => mapLayout(data.root, {
     width: size.width / mapZoom,
     height: size.height / mapZoom,
@@ -612,17 +613,31 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   const marginY = Math.round(size.height * .4) + Math.max(0, Math.ceil(-scene.bounds.top * mapZoom));
   const rootScrollTop = marginY;
   const visiblePoints = useMemo(() => new Map(scene.points.map(point => [point.node.id, point])), [scene]);
-  const hasLongColumn = scene.wires.some(wire => wire.children.length > longColumnSize);
+  const hasLongColumn = useMemo(() => scene.wires.some(wire => wire.children.length > longColumnSize), [scene]);
   const windowTop = renderWindow?.folderId === chosen ? renderWindow.top : rootScrollTop;
+  const minY = (windowTop - marginY - renderMargin) / mapZoom;
+  const maxY = (windowTop - marginY + size.height + renderScrollStep + renderMargin) / mapZoom;
+  const outside = (id?: string) => {
+    const point = hasLongColumn && id !== undefined ? visiblePoints.get(id) : undefined;
+    return point && (point.y < minY || point.y > maxY) ? point : undefined;
+  };
+  // Hovering between mounted rows does not change the window or its SVG.
+  const focused = outside(focusId), hovered = outside(hoveredId);
+  const dragged = outside(draggedId), destination = outside(dropTarget?.parentId);
   const renderedColumns = useMemo(() => {
-    const min = (windowTop - marginY - renderMargin) / mapZoom;
-    const max = (windowTop - marginY + size.height + renderScrollStep + renderMargin) / mapZoom;
-    // Keep interactive rows mounted as the camera moves away from them.
-    return scene.wires.map(({ children }) => children.length <= longColumnSize ? children : children.filter(
-      ({ node, y }) => (y >= min && y <= max) || node.id === focusId || node.id === hoveredId
-        || node.id === draggedId || node.id === dropTarget?.parentId || visibleFolders.has(node.id),
-    ));
-  }, [scene.wires, windowTop, marginY, size.height, focusId, hoveredId, draggedId, dropTarget?.parentId, visibleFolders]);
+    const retained = new Set<Point>();
+    if (hasLongColumn) {
+      for (const point of [focused, hovered, dragged, destination]) if (point) retained.add(point);
+      for (const id of visibleFolders) {
+        const point = visiblePoints.get(id);
+        if (point) retained.add(point);
+      }
+    }
+    return scene.wires.map(({ children }) => columnWindow(children, minY, maxY, retained));
+  }, [scene, hasLongColumn, minY, maxY, focused, hovered, dragged, destination, visibleFolders, visiblePoints]);
+  const renderedPoints = useMemo(() => renderedColumns.flat(), [renderedColumns]);
+  const wirePaths = useMemo(() => scene.wires.map(({ parent, children }, index) =>
+    wirePath(parent, children, renderedColumns[index])), [scene, renderedColumns]);
   const syncRenderWindow = (frame: HTMLDivElement) => {
     if (!hasLongColumn) return;
     const top = Math.floor(frame.scrollTop / renderScrollStep) * renderScrollStep;
@@ -780,13 +795,14 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     const corner = frame.closest(".bm-dialog")?.querySelector(".bm-library-trigger");
     const folder = menu.classList.contains("bm-folder-tools");
     const ancestors = pathTo(data, menu.dataset.toolsFor).slice(0, -1).map(buttonFor);
+    const covered: { point: HTMLElement; overlap: boolean }[] = [];
     const place = () => {
       const view = frame.getBoundingClientRect();
       const row = owner.getBoundingClientRect();
       if (view.width && view.height && row.width) {
         const width = menu.getBoundingClientRect().width;
         const position = menuPlacement(view, row, width, menu.scrollHeight * mapZoom, folder, corner?.getBoundingClientRect());
-        menu.dataset.side = position.side;
+        if (menu.dataset.side !== position.side) menu.dataset.side = position.side;
         menu.style.left = (position.x - row.left) / mapZoom + "px";
         menu.style.top = (position.y - row.top) / mapZoom + "px";
         menu.style.maxHeight = Math.floor(position.maxHeight / mapZoom) + "px";
@@ -796,13 +812,17 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       }
       const bounds = menu.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
+      // Read every ancestor before invalidating styles on any of them.
+      covered.length = 0;
       for (const button of ancestors) {
         const point = button?.closest<HTMLElement>(".bm-point[data-path], .bm-origin[data-folder]");
         if (!button || !point) continue;
         const rect = button.getBoundingClientRect();
-        point.toggleAttribute("data-menu-covered", rect.left < bounds.right && rect.right > bounds.left
-          && rect.top < bounds.bottom && rect.bottom > bounds.top);
+        const overlap = rect.left < bounds.right && rect.right > bounds.left
+          && rect.top < bounds.bottom && rect.bottom > bounds.top;
+        if (overlap !== point.hasAttribute("data-menu-covered")) covered.push({ point, overlap });
       }
+      for (const { point, overlap } of covered) point.toggleAttribute("data-menu-covered", overlap);
     };
     place();
     frame.addEventListener("scroll", place);
@@ -1094,6 +1114,26 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       setRemoveNode(node);
     },
   };
+
+  // Memoized rows only read presentation data during render. Route events
+  // through the latest committed handlers so edits and drag guards stay current.
+  const latestGraph = useRef(graph);
+  useLayoutEffect(() => { latestGraph.current = graph; });
+  const branchGraph = useMemo<GraphState>(() => ({
+    ...graph,
+    customize: id => latestGraph.current.customize(id),
+    setPrivacy: (id, enabled) => latestGraph.current.setPrivacy(id, enabled),
+    setOrder: (id, mode) => latestGraph.current.setOrder(id, mode),
+    focusOrder: id => latestGraph.current.focusOrder(id),
+    toggleFolderMenu: node => latestGraph.current.toggleFolderMenu(node),
+    focus: node => latestGraph.current.focus(node),
+    activate: (...args) => latestGraph.current.activate(...args),
+    edit: node => latestGraph.current.edit(node),
+    add: target => latestGraph.current.add(target),
+    requestMove: node => latestGraph.current.requestMove(node),
+    requestRemoval: node => latestGraph.current.requestRemoval(node),
+  }), [data, rootLabel, styleDrafts, privacyDrafts, organizing, matches, highlightedId,
+    faviconRevision, dropTarget, folderMenuId, closedLinkMenuId]);
 
   useLayoutEffect(() => {
     const frame = viewport.current;
@@ -1441,7 +1481,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       const point = id === undefined ? undefined : visiblePoints.get(id);
       const hovered = hoveredId === undefined ? undefined : visiblePoints.get(hoveredId);
       const anchor = hoverAnchor.current;
-      const hoverButton = hovered && buttonFor(hovered.node.id);
+      const hoverButton = hovered && anchor?.id === hoveredId && buttonFor(hovered.node.id);
       const isChild = point && point.node.parentId === hoveredId;
       const isParent = id !== undefined && id === hovered?.node.parentId;
       const isSibling = point && point.node.parentId === hovered?.node.parentId;
@@ -1458,8 +1498,9 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
           approaching = approachingTools(anchor, pointer, actions.getBoundingClientRect(), side, margin);
           approachingMenu = approaching;
         }
-        const canvasBounds = canvas.current?.getBoundingClientRect();
-        if (!approaching && !isChild && !isParent && !isSibling && canvasBounds) {
+        const canvasBounds = !approaching && !isChild && !isParent && !isSibling
+          ? canvas.current?.getBoundingClientRect() : undefined;
+        if (canvasBounds) {
           const toCanvas = ({ x, y }: { x: number; y: number }) => ({
             x: (x - canvasBounds.left) / mapZoom, y: (y - canvasBounds.top) / mapZoom,
           });
@@ -1593,17 +1634,17 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
             <div className="bm-canvas" ref={canvas} style={{ width: scene.width, height: scene.height, zoom: mapZoom,
               "--bm-toggle-width": folderToggleWidth + "px", "--bm-menu-max": Math.max(1, (size.width - 12) / mapZoom) + "px" } as React.CSSProperties}>
               <svg width={scene.width} height={scene.height} className="bm-wires" aria-hidden="true">
-                {scene.wires[0] && <path d={wirePath(scene.wires[0].parent, scene.wires[0].children, renderedColumns[0])} />}
+                {scene.wires[0] && <path d={wirePaths[0]} />}
               </svg>
               {(scene.wires.length > 1 || scene.empty.length > 0) && <svg width={scene.width} height={scene.height} className="bm-wires bm-preview-wires" aria-hidden="true">
                 {scene.empty.map(child => {
                   const parent = visiblePoints.get(child.node.id) ?? scene.origin;
                   return <path key={"empty-" + child.node.id} d={wirePath(parent, [child])} />;
                 })}
-                {scene.wires.slice(1).map(({ parent, children }, index) =>
+                {scene.wires.slice(1).map(({ parent }, index) =>
                   <path key={parent.node.id} data-foreground={parent.node.id === foreground || undefined}
                     strokeDasharray={expanded.has(parent.node.id) ? undefined : "5 4"}
-                    d={wirePath(parent, children, renderedColumns[index + 1])} />)}
+                    d={wirePaths[index + 1]} />)}
               </svg>}
               {activeTrail.length > 1 && <svg width={scene.width} height={scene.height} className="bm-wires bm-active-wires" aria-hidden="true">
                 {activeTrail.slice(1).map((id, index) => {
@@ -1621,7 +1662,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
                 </UiSurfaceButton>
               </div>
               <ul>
-                {renderedColumns.flat().map(point => <Branch key={point.node.id} point={point} graph={graph} expanded={visibleFolders.has(point.node.id)} pinned={expanded.has(point.node.id)} activePath={activeTrail.includes(point.node.id)}
+                {renderedPoints.map(point => <Branch key={point.node.id} point={point} graph={branchGraph} expanded={visibleFolders.has(point.node.id)} pinned={expanded.has(point.node.id)} activePath={activeTrail.includes(point.node.id)}
                   foreground={foreground !== undefined && point.node.parentId === foreground} hovered={point.node.id === hoveredId} />)}
                 {scene.empty.map(parent => <li key={"empty-" + parent.node.id} className="bm-empty"
                   style={{ position: "absolute", left: parent.x, top: parent.y - 14 }}>
@@ -1850,7 +1891,14 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     setWallpaper(background ?? null);
     if (!active || !element || !page) return;
     const motionLayers = background ? [element, background] : [element];
+    let pending: number | undefined;
+    let clientX = 0, clientY = 0;
+    const cancelBackground = () => {
+      if (pending !== undefined) page.cancelAnimationFrame(pending);
+      pending = undefined;
+    };
     const centerBackground = () => {
+      cancelBackground();
       if (!element.open) return;
       for (const layer of motionLayers) {
         layer.style.removeProperty("--bm-background-x");
@@ -1861,19 +1909,28 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       const fraction = Math.max(0, Math.min(1, position / Math.max(1, size)));
       return `${(fraction * 2 - 1) * 2}%`;
     };
-    const moveBackground = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
-      const x = offset(event.clientX, page.innerWidth);
-      const y = offset(event.clientY, page.innerHeight);
+    const paintBackground = () => {
+      pending = undefined;
+      if (!element.open) return;
+      const x = offset(clientX, page.innerWidth);
+      const y = offset(clientY, page.innerHeight);
       for (const layer of motionLayers) {
         layer.style.setProperty("--bm-background-x", x);
         layer.style.setProperty("--bm-background-y", y);
       }
     };
+    // Preserve every hover transition but paint only the latest position per frame.
+    const moveBackground = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      clientX = event.clientX;
+      clientY = event.clientY;
+      pending ??= page.requestAnimationFrame(paintBackground);
+    };
     element.addEventListener("pointermove", moveBackground, true);
     element.addEventListener("pointerleave", centerBackground);
     page.addEventListener("blur", centerBackground);
     return () => {
+      cancelBackground();
       element.removeEventListener("pointermove", moveBackground, true);
       element.removeEventListener("pointerleave", centerBackground);
       page.removeEventListener("blur", centerBackground);

@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.0
+
+- O mapa reaproveita conexões e itens durante a navegação e localiza diretamente o trecho visível de pastas grandes. O movimento do fundo acompanha os quadros da tela.
+- A pesquisa reutiliza resultados ao continuar digitando. Alterações de cor, ícone e privacidade atualizam os dados necessários sem reler todos os favoritos.
+- A biblioteca evita filtrar capítulos enquanto a estante está fechada. O progresso do Spotify é atualizado separadamente da capa e dos controles.
+
 ## 2.1.36
 
 - O fundo do Spotify usa ampliação bicúbica com recorte central. A miniatura e a capa aberta também ajustam a resolução à densidade da tela, com redução de alta qualidade quando necessário.

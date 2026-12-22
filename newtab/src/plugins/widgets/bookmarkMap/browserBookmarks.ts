@@ -513,6 +513,30 @@ export function moveBookmark(id: string, drop: BookmarkDrop, expectedParent?: st
   });
 }
 
+// Style and privacy writes do not affect native order or geometry. Read the
+// changed keys together under the same lock as a full refresh, keeping the
+// previous tree immutable until the entire batch is available.
+async function refreshMetadata(base: BookmarkSnapshot, keys: string[]): Promise<BookmarkSnapshot> {
+  const saved = await browser.storage.local.get(keys);
+  let { styles, privateIds } = base;
+  for (const key of keys) {
+    if (key === stylesKey) {
+      styles = readStyles(saved[key]);
+      // Only a fresh native tree may authorize pruning stale style entries.
+      for (const id of styles.keys()) {
+        if (!base.nodes.has(id) && id !== base.barId) return orderBookmarkView(await readBookmarks(true));
+      }
+    } else {
+      const id = key.slice(privatePrefix.length);
+      if (!base.nodes.has(id)) continue;
+      if (privateIds === base.privateIds) privateIds = new Set(privateIds);
+      if (saved[key] === true) privateIds.add(id);
+      else privateIds.delete(id);
+    }
+  }
+  return { ...base, styles, privateIds };
+}
+
 export function useBookmarkTree(active: boolean) {
   const [data, setData] = useState<BookmarkSnapshot>();
   const current = useRef<BookmarkSnapshot>();
@@ -524,26 +548,38 @@ export function useBookmarkTree(active: boolean) {
     let importing = false;
     let generation = 0;
     let timer: ReturnType<typeof setTimeout>;
+    let base: BookmarkSnapshot | undefined;
+    const pendingKeys = new Set<string>();
     const load = async () => {
       const request = ++generation;
       try {
-        const next = await serialWrite(treeLock, async () =>
-          !disposed && request === generation ? readBookmarks(true) : undefined);
+        const next = await serialWrite(treeLock, async () => {
+          if (disposed || request !== generation) return;
+          if (base && pendingKeys.size) return refreshMetadata(base, [...pendingKeys]);
+          return orderBookmarkView(await readBookmarks(true));
+        });
         if (next && !disposed && request === generation) {
-          current.current = orderBookmarkView(next);
-          setData(current.current);
+          base = next;
+          pendingKeys.clear();
+          current.current = next;
+          setData(next);
           setFailed(false);
         }
       } catch {
         if (!disposed && request === generation) setFailed(true);
       }
     };
-    const refresh = () => {
+    const schedule = () => {
       if (importing) return;
       generation += 1;
       current.current = undefined;
       clearTimeout(timer);
       timer = setTimeout(load, 55);
+    };
+    const refresh = () => {
+      base = undefined;
+      pendingKeys.clear();
+      schedule();
     };
     const beginImport = () => {
       importing = true;
@@ -556,7 +592,13 @@ export function useBookmarkTree(active: boolean) {
       refresh();
     };
     const changed = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && Object.keys(changes).some(key => key === stylesKey || key.startsWith(privatePrefix) || key.startsWith(orderPrefix))) refresh();
+      if (area !== "local" || importing) return;
+      const keys = Object.keys(changes);
+      if (keys.some(key => key.startsWith(orderPrefix))) return refresh();
+      const metadata = keys.filter(key => key === stylesKey || key.startsWith(privatePrefix));
+      if (!metadata.length) return;
+      if (base) for (const key of metadata) pendingKeys.add(key);
+      schedule();
     };
     type BookmarkEvent = { addListener(listener: () => void): void; removeListener(listener: () => void): void };
     const events = browser.bookmarks as typeof browser.bookmarks & {
