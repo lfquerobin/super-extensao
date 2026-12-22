@@ -31,6 +31,7 @@ for (const file of [
   fs.copyFileSync(path.join(root, file), target);
 }
 const sources = {
+  "./guard-plan.cjs": "vpn/engine/guard-plan.cjs",
   guard: "vpn/engine/network-guard.ts",
   guardRouting: "vpn/engine/guard-routing.ts",
   native: "vpn/runtime/vpn/networkGuard.ts",

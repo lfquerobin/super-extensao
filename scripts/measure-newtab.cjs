@@ -8,7 +8,8 @@ async function measure() {
   const extension = path.join(temp, "extension");
   let context;
   try {
-    stage(path.resolve(__dirname, ".."), extension);
+    const root = process.env.MEASURE_ROOT || path.resolve(__dirname, "..");
+    stage(root, extension);
     context = await chromium.launchPersistentContext(path.join(temp, "profile"), {
       executablePath: process.env.CHROMIUM_PATH, headless: !process.argv.includes("--visible"),
       ignoreDefaultArgs: ["--disable-extensions"],
@@ -52,7 +53,7 @@ async function measure() {
     const warm = samples.slice(1).map(s => s.fcp).sort((a, b) => a - b);
     const assert = require("node:assert/strict");
     assert.equal(readerLoads, 0);
-    console.log(JSON.stringify({ version: require("../manifest.json").version, browser: context.browser()?.version(),
+    console.log(JSON.stringify({ version: require(path.join(root,"manifest.json")).version, browser: context.browser()?.version(),
       samples, warmMedianFcpMs: warm[2], requestOrigins: [...requests], errors }));
     if (process.argv.includes("--map")) {
       // Synthetic native API response. Keep the real rendering pipeline and storage.
@@ -63,31 +64,98 @@ async function measure() {
             children:Array.from({length:10000}, (_, i) => ({
               id:String(i+3), parentId:"2", title:"Example " + i, url:"https://example.invalid/" + i
             })) }] }];
+          // In the motion scenario put all links directly on the bookmarks bar.
+          // The scroll workload must not depend on hover or expansion state.
+          if (location.search === "?motion") tree[0].children[0].folderType = "bookmarks-bar";
           if (callback) queueMicrotask(() => callback(tree));
           else return Promise.resolve(tree);
         };
       });
-      const query = async el => {
+      const query = async (el, text) => {
         const start = performance.now();
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el, "example");
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el, text);
         el.dispatchEvent(new Event("input", {bubbles:true}));
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
         const rows = document.querySelectorAll(".bm-search [role=option]");
         return { ms:Math.round(performance.now()-start), rendered:rows.length,
           total:Number(rows[0]?.getAttribute("aria-setsize")) || rows.length };
       };
-      const timings = [];
+      const timings = [], refinements = [];
       for (let i = 0; i < 5; ++i) {
         await page.reload();
         const input = page.locator(".bm-search input");
         await input.waitFor();
-        const result = await input.evaluate(query);
+        const result = await input.evaluate(query, "example");
         assert.equal(result.total, 10001);
         assert.ok(result.rendered < 40);
         timings.push(result.ms);
         console.log(JSON.stringify({ search: result }));
+        if (process.argv.includes("--motion")) {
+          await input.evaluate(query, "example 8");
+          const refined = await input.evaluate(query, "example 89");
+          const expected = Array.from({length:10000}, (_,i) => String(i)).filter(id => id.includes("89")).length;
+          assert.equal(refined.total, expected + 1);
+          refinements.push(refined.ms);
+        }
       }
-      console.log(JSON.stringify({medianSearchMs: timings.sort((a,b) => a-b)[2]}));
+      console.log(JSON.stringify({medianSearchMs: timings.sort((a,b) => a-b)[2],
+        medianRefineMs: refinements.sort((a,b) => a-b)[2]}));
+      if (process.argv.includes("--motion")) {
+        await page.goto(url + "?motion");
+        await page.locator(".bm-search input").press("Escape");
+        await page.locator("dialog.bm-dialog[open]").waitFor();
+        await page.locator(".bm-viewport .bm-link").first().waitFor({state:"attached"});
+        const stats = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics
+          .map(m => [m.name, m.value]));
+        const motion = async () => page.evaluate(async () => {
+          const dialog = document.querySelector(".bm-dialog");
+          const frame = dialog.querySelector(".bm-viewport");
+          const next = () => new Promise(done => requestAnimationFrame(done));
+          const times = [];
+          let mutations = 0;
+          const observer = new MutationObserver(records => { mutations += records.length; });
+          observer.observe(dialog, {attributes:true, attributeFilter:["style"]});
+          let previous = await next();
+          for (let i=0; i<90; i++) {
+            frame.scrollTop = 500 + 180 * i;
+            // Bursts exercise the backdrop independently of platform pointer coalescing.
+            for (let j=0; j<16; j++) dialog.dispatchEvent(new PointerEvent("pointermove", {
+              bubbles:true, pointerType:"mouse", clientX:200 + i + j, clientY:320 + j,
+            }));
+            const now = await next();
+            times.push(now - previous);
+            previous = now;
+          }
+          await next();
+          observer.disconnect();
+          times.sort((a,b) => a-b);
+          const rows = Array.from(frame.querySelectorAll(".bm-link"), el => el.dataset.bookmarkId);
+          return { mutations, p95Ms:+times[85].toFixed(2), rows:rows.length, first:rows[0], last:rows.at(-1),
+            x:dialog.style.getPropertyValue("--bm-background-x"), scroll:frame.scrollTop };
+        });
+        await motion();
+        const runs = [];
+        for (let i=0; i<5; i++) {
+          const before = await stats();
+          const result = await motion();
+          const after = await stats();
+          assert.ok(result.rows > 0 && result.rows < 100 && result.scroll > 15000 && result.x);
+          runs.push({...result, scriptMs:Math.round(1000*(after.ScriptDuration-before.ScriptDuration)),
+            layoutMs:Math.round(1000*(after.LayoutDuration-before.LayoutDuration))});
+        }
+        // Compare logical positions and wire geometry outside the timed work.
+        const geometry = await page.locator(".bm-viewport").evaluate(frame => ({
+          rows:Array.from(frame.querySelectorAll(".bm-point"), row => [
+            row.querySelector("[data-bookmark-id]")?.dataset.bookmarkId,
+            row.style.left, row.style.top, row.style.width, row.style.height,
+          ]),
+          wires:Array.from(frame.querySelectorAll(".bm-wires path"), path => path.getAttribute("d")),
+          y:document.querySelector(".bm-dialog").style.getPropertyValue("--bm-background-y"),
+        }));
+        assert.ok(geometry.rows.length && geometry.wires.length && geometry.y);
+        const geometryHash = require("node:crypto").createHash("sha256").update(JSON.stringify(geometry)).digest("hex");
+        console.log(JSON.stringify({motion:runs,geometryHash}));
+      }
     }
     if (process.argv.includes("--reader")) {
       await page.evaluate(() => chrome.storage.local.set({"superBookmarkMap/openOnNewTab":true}));

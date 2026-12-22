@@ -9,6 +9,7 @@ for(const file of ['vpn-blocked.html','vpn-blocked.css','icons/icon32.png','icon
  const target=path.join(extension,file);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(path.join(root,file),target);
 }
 const modules={
+ './guard-plan.cjs':'vpn/engine/guard-plan.cjs',
  guard:'vpn/engine/network-guard.ts',guardRouting:'vpn/engine/guard-routing.ts',native:'vpn/runtime/vpn/networkGuard.ts',routing:'vpn/engine/routing.js',
 };
 const factories=Object.entries(modules).map(([name,file])=>`${JSON.stringify(name)}:function(module,exports,require){${file.endsWith('.ts')?ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText:fs.readFileSync(path.join(root,file),'utf8')}\n}`).join(',');

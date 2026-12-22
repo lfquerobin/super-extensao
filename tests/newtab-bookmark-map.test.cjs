@@ -49,7 +49,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   let rejectRemove = false;
   let rejectMove = false;
   let rejectTree = false;
-  let treeReads = 0;
+  let treeReads = 0, pendingNativeRead;
   let rejectUpdate = false;
   let pendingUpdate;
   let pendingNavigation;
@@ -61,6 +61,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     onImportBegan: signal(), onImportEnded: signal(),
     getTree: async () => {
       treeReads++;
+      if (pendingNativeRead) await pendingNativeRead;
       if (rejectTree) throw Error("Bookmark tree unavailable");
       return structuredClone([tree]);
     },
@@ -195,6 +196,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   };
   let reducedMotion = false;
   let nextFrame = 0;
+  // Keep the page's backdrop scheduler independent of the camera VM clock.
+  const backdropFrames = new Map();
+  w.requestAnimationFrame = callback => {
+    backdropFrames.set(++nextFrame, callback);
+    return nextFrame;
+  };
+  w.cancelAnimationFrame = id => backdropFrames.delete(id);
+  const stepBackdrop = () => {
+    const pending = [...backdropFrames.values()];
+    backdropFrames.clear();
+    pending.forEach(callback => callback());
+  };
   const animationFrames = new Map();
   const stepCameraAnimation = () => {
     const pending = [...animationFrames.values()];
@@ -408,7 +421,12 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       Simulate.change(field);
     });
     query(".gh-shelf input[type=password]").value = "dummy-test-only";
-    await act(async () => {Simulate.submit(query(".gh-shelf form")); await settle();});
+    await act(async () => {
+      Simulate.submit(query(".gh-shelf form"));
+      // IndexedDB and vault writes may finish on separate event loop turns.
+      const deadline = Date.now() + 5000;
+      while (!values["bm.github.user/saved:repository"] && Date.now() < deadline) await settle();
+    });
     assert.equal(query(".gh-notice"),null);
     assert.equal(values["bm.github.user/saved:repository"].name,"saved");
     assert.equal(values["githubVault:user/saved"].iv.length,12);
@@ -548,16 +566,31 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       wallpaper.style.getPropertyValue("--bm-background-x"),
       wallpaper.style.getPropertyValue("--bm-background-y"),
     ];
-    const pointAtCorner = pointerType => {
-      const event = new w.MouseEvent("pointermove", { clientX: w.innerWidth, clientY: 0 });
+    const pointAtCorner = (pointerType, clientX = w.innerWidth) => {
+      const event = new w.MouseEvent("pointermove", { clientX, clientY: 0 });
       Object.defineProperty(event, "pointerType", { value: pointerType });
       query(".bm-header button").dispatchEvent(event);
     };
     await act(async () => pointAtCorner("touch"));
     assert.deepEqual(wallpaperOffset(), ["", ""]);
-    await act(async () => pointAtCorner("mouse"));
+    assert.equal(backdropFrames.size, 0);
+    await act(async () => {
+      pointAtCorner("mouse", 0);
+      pointAtCorner("mouse");
+    });
+    assert.equal(backdropFrames.size, 1);
+    assert.deepEqual(wallpaperOffset(), ["", ""]);
+    await act(async () => stepBackdrop());
     assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    await act(async () => pointAtCorner("mouse", 0));
     await act(async () => query("dialog").dispatchEvent(new w.Event("pointerleave")));
+    assert.deepEqual(wallpaperOffset(), ["", ""]);
+    assert.equal(backdropFrames.size, 0);
+    await act(async () => {
+      pointAtCorner("mouse");
+      w.dispatchEvent(new w.Event("blur"));
+      stepBackdrop();
+    });
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     const node = id => query(`[data-bookmark-id="${id}"]`);
     const current = () => query(".bm-trail [aria-current]").textContent;
@@ -656,18 +689,27 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => { bookmarks.onRemoved.fire("bulk-0"); await settle(); });
     checkCount("2", 0);
     const originalUrl = item.url;
+    // Hold getTree until the stale click has been checked, even on slow runners.
+    let releaseNativeRead;
+    pendingNativeRead = new Promise(resolve => { releaseNativeRead = resolve; });
     item.url = "https://example.test/updated";
     await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); node("3").click(); });
     assert.match(query(".bm-notice").textContent, /Loading bookmarks/);
     assert.equal(tabs.length, 0);
-    await act(async () => settle());
+    await act(async () => {
+      releaseNativeRead();
+      pendingNativeRead = undefined;
+      await settle();
+    });
     assert.equal(tabs.pop()[1].url, item.url);
     await act(async () => w.dispatchEvent(new w.Event("pagehide")));
     item.url = originalUrl;
     await act(async () => { bookmarks.onChanged.fire(item.id, { url: item.url }); await settle(); });
 
     await act(async () => pointAtCorner("mouse"));
+    await act(async () => stepBackdrop());
     assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    await act(async () => pointAtCorner("mouse", 0));
     const fadingAlbum = wallpaper.querySelector(".bm-spotify-backdrop");
     assert.equal(fadingAlbum.dataset.visible, "false");
     fadingAlbum.style.opacity = "0.4";
@@ -676,6 +718,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     fadingAlbum.getAnimations = () => [{ transitionProperty: "opacity", finished: albumFade }];
     await act(async () => query('.bm-header button[aria-label="Close"]').click());
     assert.equal(query("dialog").open, false);
+    assert.equal(backdropFrames.size, 0);
     assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
     assert.equal(backgroundEffects.dataset.active, "true");
     await act(async () => {
@@ -710,8 +753,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(tabs.length + windows.length + newTabs.length, 0);
     await act(async () => key("ArrowDown"));
     assert.equal(query("[data-match]"), null);
+    const readsBeforePrivacy = treeReads;
     delete values["superBookmarkMap/private/3"];
     await act(async () => { storage.onChanged.fire({ "superBookmarkMap/private/3": {} }, "local"); await settle(); });
+    assert.equal(treeReads, readsBeforePrivacy);
     await act(async () => key("r"));
 
     await act(async () => auxClick(node("2")));
@@ -1539,8 +1584,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     values[stylesKey]["2"] = { icon: "invalid", color: "constructor" };
     await refreshStyles();
     assert.equal(node("2").querySelector("i").dataset.icon, "folder");
+    const readsBeforeStyle = treeReads;
     values[stylesKey]["2"] = { icon: "music", color: "Green" };
     await refreshStyles();
+    assert.equal(treeReads, readsBeforeStyle);
     assert.equal(node("2").querySelector("i").dataset.icon, "music");
     await customize("2");
     await act(async () => { styleDialog().querySelector(":scope > button").click(); await settle(); });

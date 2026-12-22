@@ -13,6 +13,31 @@ export type Point = {
 type Wire = { parent: Point; children: Point[] };
 export const mapZoom = 1.08;
 export const longColumnSize = 48;
+// Rows are strictly increasing in y within a wire. Keep both viewport edges
+// inclusive and retain interactive rows outside the window in their DOM order.
+export function columnWindow(children: Point[], min: number, max: number, retained: ReadonlySet<Point>): Point[] {
+  if (children.length <= longColumnSize) return children;
+  function bound(y: number, after: boolean) {
+    let left = 0, right = children.length;
+    while (left < right) {
+      const mid = Math.floor((left + right) / 2);
+      const row = children[mid].y;
+      if (row < y || (after && row === y)) left = mid + 1;
+      else right = mid;
+    }
+    return left;
+  }
+  const first = bound(min, false), end = bound(max, true);
+  const visible = children.slice(first, end);
+  for (const point of retained) {
+    if (point.y >= min && point.y <= max) continue;
+    // Different wires can have the same vertical coordinates.
+    if (children[bound(point.y, false)] === point) visible.push(point);
+  }
+  if (visible.length > end - first) visible.sort((a, b) => a.y - b.y);
+  return visible;
+}
+
 const wireCornerRadius = 8;
 const columnGap = 34;
 type Segment = [x1: number, y1: number, x2: number, y2: number];

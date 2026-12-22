@@ -24,14 +24,18 @@ export function normalizeSearch(text: string) {
 
 type SearchResult = { id: string; node?: Bookmark };
 
+type SearchEntry = { id: string; node: Bookmark; title: string; text: string };
+
 function buildSearchIndex(data: BookmarkSnapshot) {
-  return Array.from(data.nodes.values())
-    .filter(node => node.id !== data.root.id)
-    .sort((a, b) => Number(a.url === undefined) - Number(b.url === undefined))
-    .map(node => {
-      const title = normalizeSearch(bookmarkTitle(node).trim());
-      return { node, title, text: `${title} ${normalizeSearch(node.url ?? "")}` };
-    });
+  const links: SearchEntry[] = [], folders: SearchEntry[] = [];
+  for (const node of data.nodes.values()) {
+    if (node.id === data.root.id) continue;
+    const title = normalizeSearch(bookmarkTitle(node).trim());
+    const group = node.url === undefined ? folders : links;
+    group.push({ id: node.id, node, title, text: `${title} ${normalizeSearch(node.url ?? "")}` });
+  }
+  // Preserve the original link-first tie break without sorting every node.
+  return links.concat(folders);
 }
 
 export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string | undefined, googleOnly: boolean) {
@@ -40,8 +44,23 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
   // the first normalization pass without delaying keyboard focus.
   const searchIndex = useMemo(() => {
     let index: ReturnType<typeof buildSearchIndex> | undefined;
-    return () => index ??= buildSearchIndex(data);
-  }, [data]);
+    let prefix = "";
+    let matches: SearchEntry[] | undefined;
+    return (text = "") => {
+      const all = index ??= buildSearchIndex(data);
+      if (!text) return all;
+      if (matches && prefix === text) return matches;
+      // Extending the normalized query can only remove candidates. Keep
+      // them in index order, independent of the final ranking or counts.
+      const candidates = matches && text.startsWith(prefix) ? matches : all;
+      const terms = text.split(/\s+/);
+      matches = terms.length === 1
+        ? candidates.filter(entry => entry.text.includes(text))
+        : candidates.filter(entry => terms.every(term => entry.text.includes(term)));
+      prefix = text;
+      return matches;
+    };
+  }, [data.nodes, data.root.id]);
   const prepare = !googleOnly && query === "" && data.nodes.size >= 1000;
   useEffect(() => {
     if (!prepare || typeof requestIdleCallback !== "function") return;
@@ -51,14 +70,20 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
   return useMemo(() => {
     if (!query?.trim()) return [];
     const text = normalizeSearch(query.trim());
-    const terms = text.split(/\s+/);
-    const results: SearchResult[] = !googleOnly && text ? searchIndex()
-      .filter(entry => terms.every(term => entry.text.includes(term)))
-      .map(({ node, title }) => ({
-        id: node.id, node,
-        priority: title === text ? 2 : title.startsWith(text) ? 1 : 0,
-      }))
-      .sort((a, b) => b.priority - a.priority || (counts[b.id] ?? 0) - (counts[a.id] ?? 0)) : [];
+    // Stable priority buckets reuse the index entries. An unvisited list
+    // already has the desired tie order, even for a broad first keystroke.
+    const exact: SearchEntry[] = [], prefixes: SearchEntry[] = [], other: SearchEntry[] = [];
+    if (!googleOnly && text) {
+      for (const entry of searchIndex(text)) {
+        const group = entry.title === text ? exact : entry.title.startsWith(text) ? prefixes : other;
+        group.push(entry);
+      }
+      if (Object.keys(counts).length) {
+        for (const group of [exact, prefixes, other])
+          group.sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
+      }
+    }
+    const results: SearchResult[] = exact.concat(prefixes, other);
     if (!data.repository) results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
     return results;
   }, [query, searchIndex, counts, googleOnly, data.repository]);
