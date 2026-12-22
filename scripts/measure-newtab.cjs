@@ -64,6 +64,9 @@ async function measure() {
             children:Array.from({length:10000}, (_, i) => ({
               id:String(i+3), parentId:"2", title:"Example " + i, url:"https://example.invalid/" + i
             })) }] }];
+          // In the motion scenario put all links directly on the bookmarks bar.
+          // The scroll workload must not depend on hover or expansion state.
+          if (location.search === "?motion") tree[0].children[0].folderType = "bookmarks-bar";
           if (callback) queueMicrotask(() => callback(tree));
           else return Promise.resolve(tree);
         };
@@ -90,9 +93,9 @@ async function measure() {
       }
       console.log(JSON.stringify({medianSearchMs: timings.sort((a,b) => a-b)[2]}));
       if (process.argv.includes("--motion")) {
-        await page.reload();
+        await page.goto(url + "?motion");
         await page.locator(".bm-search input").press("Escape");
-        await page.locator('.bm-viewport button[data-bookmark-id="2"]').evaluate(el => el.click());
+        await page.locator("dialog.bm-dialog[open]").waitFor();
         await page.locator(".bm-viewport .bm-link").first().waitFor({state:"attached"});
         const stats = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics
           .map(m => [m.name, m.value]));

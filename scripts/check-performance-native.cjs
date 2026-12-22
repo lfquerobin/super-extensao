@@ -1,14 +1,18 @@
 // Reuse one harness and one installed browser, isolating extension profiles.
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
-const {execFileSync} = require("node:child_process");
+const {execFileSync, spawnSync} = require("node:child_process");
 const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const baseline = "486ffbccb1ee9947a93c898ce058df494120f678";
 function measure(dir) {
-  const output = execFileSync(process.execPath, [path.join(__dirname,"measure-newtab.cjs"), "--map", "--motion"], {
+  const run = spawnSync(process.execPath, [path.join(__dirname,"measure-newtab.cjs"), "--map", "--motion"], {
     env:{...process.env, MEASURE_ROOT:dir}, encoding:"utf8", timeout:110000,
   });
+  const output = run.stdout || "";
   console.log(output);
+  if (run.stderr) console.error(run.stderr);
+  if (run.error) throw run.error;
+  assert.equal(run.status, 0);
   const data = output.trim().split(/\r?\n/).map(line => JSON.parse(line));
   const {version, samples, warmMedianFcpMs} = data[0];
   const {motion} = data.at(-1);
