@@ -53,6 +53,8 @@ Use **Mover para…** ou pressione **M** sobre um favorito editável. Busque o d
 
 Clique com o botão do meio em uma pasta para abrir em segundo plano apenas os links que estão diretamente nela. Acima de 5 desses links, o mapa pede confirmação antes de abrir as guias.
 
+Na busca do mapa, os favoritos já abertos pelo mapa aparecem por número de aberturas, seguidos pelos demais favoritos, pastas e páginas recentes do histórico. O atalho do Google continua no meio dos resultados do mapa.
+
 Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. Para usar **Abrir em guia privada**, permita a execução da Super Extensão no modo privado nas configurações do navegador. O módulo de sincronização da Super Extensão leva essa preferência e a regra de ordenação das pastas incluídas no perfil do Google Drive ou Git.
 
 Ao fechar o mapa, a capa do Spotify desaparece com o desfoque e a opacidade configurados. Ao reabrir na mesma guia durante a reprodução, o mapa reaproveita a capa já carregada.
@@ -179,6 +181,7 @@ A proteção da última aba mantém uma reserva criada pela extensão e preserva
 | `favicon` | Ícones dos sites no Mapa de favoritos pela API interna do navegador |
 | `declarativeNetRequest` | Regras de bloqueio durante a proteção e a recuperação da VPN |
 | `tabs`, `tabGroups`, `bookmarks` | Abas, site atual, indicador VPN, sincronização e importação manual de domínios |
+| `history` | Consultar o histórico local na busca do mapa de favoritos |
 | `unlimitedStorage`, `identity` | Cache e autenticação OAuth |
 | `proxy`, `privacy`, `idle` | VPN, proteção WebRTC e recuperação da conexão |
 | `scripting`, `webRequest`, `webRequestAuthProvider` e acesso HTTP/HTTPS | Integração da VPN, autenticação do proxy e scripts de controle de mídia |

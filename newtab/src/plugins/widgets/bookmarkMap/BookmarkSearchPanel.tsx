@@ -1,3 +1,4 @@
+import browser from "webextension-polyfill";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../../locales/ui";
 import { UiButton, UiCard, UiInlineInput } from "../../../ui";
@@ -22,7 +23,44 @@ export function normalizeSearch(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-type SearchResult = { id: string; node?: Bookmark };
+export type SearchResult = { id: string; node?: Bookmark; history?: { title: string; url: string } };
+
+function useHistoryResults(text: string, local: SearchResult[]) {
+  const [response, setResponse] = useState<{ text: string; rows: SearchResult[] }>();
+  useEffect(() => {
+    setResponse(undefined);
+    if (!text || !browser.history?.search) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const items = await browser.history.search({ text, startTime: 0, maxResults: 100 });
+        if (!active) return;
+        const rows: SearchResult[] = [];
+        for (const { url, title } of items) {
+          if (!url || !/^https?:\/\//i.test(url)) continue;
+          rows.push({ id: `history:${url}`, history: { url, title: title?.trim() || url } });
+        }
+        setResponse({ text, rows });
+      } catch {
+        // Local matches remain available when history access is denied.
+      }
+    }, 150);
+    return () => { active = false; clearTimeout(timer); };
+  }, [text]);
+
+  return useMemo(() => {
+    if (response?.text !== text || !response.rows.length) return local;
+    const seen = new Set(local.map(row => row.node?.url));
+    const results = local.slice();
+    for (const row of response.rows) {
+      const url = row.history!.url;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      results.push(row);
+    }
+    return results;
+  }, [response, text, local]);
+}
 
 type SearchEntry = { id: string; node: Bookmark; title: string; text: string };
 
@@ -67,7 +105,7 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
     const request = requestIdleCallback(() => { searchIndex(); });
     return () => cancelIdleCallback(request);
   }, [prepare, searchIndex]);
-  return useMemo(() => {
+  const local = useMemo(() => {
     if (!query?.trim()) return [];
     const text = normalizeSearch(query.trim());
     // Stable priority buckets reuse the index entries. An unvisited list
@@ -78,15 +116,21 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
         const group = entry.title === text ? exact : entry.title.startsWith(text) ? prefixes : other;
         group.push(entry);
       }
-      if (Object.keys(counts).length) {
-        for (const group of [exact, prefixes, other])
-          group.sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
-      }
     }
-    const results: SearchResult[] = exact.concat(prefixes, other);
-    if (!data.repository) results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
+    const ordered = exact.concat(prefixes, other);
+    if (data.repository) return ordered;
+    const ranked: SearchEntry[] = [], links: SearchEntry[] = [], folders: SearchEntry[] = [];
+    for (const entry of ordered) {
+      if (entry.node.url === undefined) folders.push(entry);
+      else if (counts[entry.id] > 0) ranked.push(entry);
+      else links.push(entry);
+    }
+    ranked.sort((a, b) => counts[b.id] - counts[a.id]);
+    const results: SearchResult[] = ranked.concat(links, folders);
+    results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
     return results;
   }, [query, searchIndex, counts, googleOnly, data.repository]);
+  return useHistoryResults(googleOnly || data.repository ? "" : query?.trim() ?? "", local);
 }
 
 const rowHeight = 56;
@@ -119,10 +163,10 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   onQueryChange(value: string): void;
   onSelect(id: string): void;
   onLocate(): void;
-  onOpen(node: Bookmark | undefined, background?: boolean): void;
+  onOpen(result: SearchResult, background?: boolean): void;
 }) {
   const searching = query !== undefined;
-  const label = data.repository ? t("Search chapters") : googleOnly ? t("Search Google") : t("Search bookmarks");
+  const label = data.repository ? t("Search chapters") : googleOnly ? t("Search Google") : t("Search bookmarks and history");
   // Crossing other rows on the way to Locate must not change the selection.
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>();
   const cancelHover = () => clearTimeout(hoverTimer.current);
@@ -160,7 +204,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
             if (windowed) setScrollRow(Math.floor(event.currentTarget.scrollTop / rowHeight));
           }}>
           {indices.map(index => {
-            const { id, node } = results[index];
+            const { id, node, history } = results[index];
             const folders = node && pathTo(data, id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
             const selected = index === selectedIndex;
             return <li key={id} id={resultId(index)} role="option" aria-selected={selected}
@@ -173,10 +217,13 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
                 }
               }}
               onPointerLeave={cancelHover}
-              ref={selected ? selectedResult : undefined} onClick={() => onOpen(node)}
+              ref={selected ? selectedResult : undefined} onClick={() => onOpen(results[index])}
               onMouseDown={googleOnly ? event => event.preventDefault() : preventMiddleAutoScroll}
-              onAuxClick={event => { if (event.button === 1) onOpen(node, true); }}>
-              {node ? <>
+              onAuxClick={event => { if (event.button === 1) onOpen(results[index], true); }}>
+              {history ? <>
+                <Icon name="clock" size={17} />
+                <span><strong>{history.title}</strong><small>{t("History")} · {history.url}</small></span>
+              </> : node ? <>
                 {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : data.repository ? <Icon name="file-text" size={15} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}
                 <span><strong>{bookmarkTitle(node)}</strong><small>{folders?.join(" › ") || (data.repository ? data.root.title : t("Bookmark root"))}</small></span>
               </> : <>

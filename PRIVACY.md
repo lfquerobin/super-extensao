@@ -13,7 +13,7 @@ Em **Módulos**, deixe ativos os recursos que usa. Desligar um módulo preserva 
 | --- | --- |
 | Limpeza | As listas de sites, categorias e pausas controlam o que apagar. A extensão guarda até 20 relatórios locais por sete dias, além do estado de recuperação de tarefas interrompidas. |
 | Autoplay e Abas | As regras por site, a identificação de abas e o estado das janelas orientam o controle de mídia e a proteção da última aba. |
-| Nova guia | O navegador guarda a disposição do painel, as opções de widgets, notas, tarefas, links e preferências do mapa. Imagens locais e caches usam IndexedDB. |
+| Nova guia | A busca do mapa consulta o histórico local sem copiar os resultados para o armazenamento da extensão. O navegador guarda a disposição do painel, as opções de widgets, notas, tarefas, links e preferências do mapa. Imagens locais e caches usam IndexedDB. |
 | Sincronização | Os perfis guardam destinos, opções, credenciais e, conforme a configuração, senhas de criptografia. Cópias de recuperação e registros de operações podem incluir favoritos e endereços de abas. |
 | VPN | A extensão mantém a sessão Proton, credenciais temporárias do proxy, preferências de conexão e regras por site no perfil local. |
 | Leitor do GitHub | A biblioteca guarda repositórios, nomes, caminhos, favoritos e progresso, inclusive de projetos privados. Consultas autenticadas ficam fora do cache de leitura offline. |

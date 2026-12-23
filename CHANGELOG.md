@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.1
+
+- A busca do mapa mostra primeiro os favoritos mais abertos pelo mapa, depois os demais favoritos, as pastas e as páginas do histórico. Endereços que já aparecem nos favoritos da busca não se repetem no histórico.
+- O navegador pode pedir permissão para consultar o histórico local ao atualizar a extensão.
+
 ## 2.2.0
 
 - O mapa reaproveita conexões e itens durante a navegação e localiza diretamente o trecho visível de pastas grandes. O movimento do fundo acompanha os quadros da tela.

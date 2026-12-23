@@ -16,7 +16,7 @@ import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyP
 import { SpotifySettings } from "./spotify";
 import GitHubLibrary from "./GitHubLibrary";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
-import { BookmarkSearchPanel, useBookmarkSearchResults } from "./BookmarkSearchPanel";
+import { BookmarkSearchPanel, SearchResult, useBookmarkSearchResults } from "./BookmarkSearchPanel";
 import { BookmarkMove, dropHint } from "./BookmarkMove";
 import { BookmarkMapHeader } from "./BookmarkMapHeader";
 import { useBookmarkCamera } from "./useBookmarkCamera";
@@ -1021,7 +1021,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     closeSearch(false);
     enter(node.parentId ?? top, { locate: node.id });
   };
-  const openResult = (node: Bookmark | undefined, background = false) => {
+  const openResult = ({ node, history }: SearchResult, background = false) => {
+    if (history) return launch(history.url, false, background, !background);
     if (node) return activate(node, background, !background);
     if (data.repository || !query?.trim() || redirectInProgress.current) return;
     const google = new URL("https://www.google.com/search");
@@ -1319,7 +1320,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       }
       if (key === "Enter" && selectedIndex >= 0) {
         event.preventDefault();
-        openResult(results[selectedIndex].node);
+        openResult(results[selectedIndex]);
       }
       if ((key === "ArrowUp" || key === "ArrowDown") && results.length) {
         event.preventDefault();
