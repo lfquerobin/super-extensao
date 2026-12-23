@@ -3,6 +3,9 @@ import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } f
 import { defaultPointerSensitivity } from "./browserBookmarks";
 import { pointerCameraOffset } from "./mapLayout";
 
+export const reducedMotion = typeof matchMedia === "function"
+  ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+
 type CameraPosition = { left: number; top: number };
 type Drag = CameraPosition & { pointer: number; button: number; x: number; y: number; moved?: boolean };
 type PointerPan = { x: number; y: number; request?: number; lastFrame?: number; elapsed?: number };
@@ -54,7 +57,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     resetCameraPan();
     resumeFromView.current = false;
     manualOffset.current = { left: 0, top: 0 };
-    const behavior = animate ? "smooth" : "auto";
+    const behavior = animate && !reducedMotion?.matches ? "smooth" : "auto";
     viewport.current?.scrollTo({ left: marginX, top: rootScrollTop, behavior });
   }, [marginX, rootScrollTop, resetCameraPan]);
 
@@ -93,7 +96,8 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     const dx = targetLeft - left;
     const dy = targetTop - top;
     const elapsed = motion.lastFrame === undefined ? 16 : Math.min(50, time - motion.lastFrame);
-    const progress = 1 - Math.exp(-elapsed / 55);
+    const instant = reducedMotion?.matches;
+    const progress = instant ? 1 : 1 - Math.exp(-elapsed / 55);
     const step = cameraStep(frame, progress);
     frame.scrollTo({
       left: left + step(dx),
@@ -102,7 +106,7 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     });
     if (frame.scrollLeft !== left) manualOffset.current.left = frame.scrollLeft - motion.base.left;
     if (frame.scrollTop !== top) manualOffset.current.top = frame.scrollTop - motion.base.top;
-    if ((Math.abs(dx) <= 1 && Math.abs(dy) <= 1) || (frame.scrollLeft === left && frame.scrollTop === top)) {
+    if (instant || (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) || (frame.scrollLeft === left && frame.scrollTop === top)) {
       wheelPan.current = undefined;
     } else {
       motion.lastFrame = time;
@@ -200,8 +204,8 @@ export function useBookmarkCamera({ active, viewport, itemDrag, centerY, marginX
     const left = Math.max(0, Math.min(frame.scrollWidth - frame.clientWidth, base.left + manualOffset.current.left));
     const top = Math.max(0, Math.min(frame.scrollHeight - frame.clientHeight, base.top + manualOffset.current.top));
     const dx = left - currentLeft, dy = top - currentTop;
-    const settleX = Math.abs(dx) <= 1;
-    const settleY = Math.abs(dy) <= 1;
+    const settleX = reducedMotion?.matches || Math.abs(dx) <= 1;
+    const settleY = reducedMotion?.matches || Math.abs(dy) <= 1;
     const elapsed = time !== undefined && motion.lastFrame !== undefined ? Math.min(50, time - motion.lastFrame) : 16;
     const previousElapsed = motion.elapsed ?? 0;
     const accelerationTime = 96;

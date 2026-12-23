@@ -135,7 +135,7 @@ test('Busca interna normaliza acentos e usa múltiplos termos do título e da UR
 });
 test('Busca prioriza frequência, título exato e prefixo, sem duplicar a opção de pesquisa externa',async()=>{
  const data=await fixture([link('p','Rede pública'),link('q','Rede principal'),link('e','Rede'),link('f','Minha rede')]).app.readBookmarks();
- const search=searcher({f:100,q:2});assert.equal(ids(search(data,'rede',false)),'f,q,google-search,e,p');
+ const search=searcher({f:100,q:2});assert.equal(ids(search(data,'rede',false)),'f,q,e,p,google-search');
  assert.equal(ids(search(data,'rede',true)),'google-search');assert.equal(search(data,'   ',false).length,0);
 });
 test('Geometria mantém cartões separados e finitos em 120 cenários variados',()=>{

@@ -21,7 +21,7 @@ A matriz nativa inclui navegação por teclado, cores forçadas, movimentação 
 | Abrir painéis e apresentar avisos | `--motion-enter` | 180 ms |
 | Fechar diálogos persistentes e menus | `--motion-exit` | 120 ms |
 
-Aplique `--motion-colors` nos controles. Preserve o contorno de teclado imediato e a área de clique. Um botão com ícone reduz apenas o desenho ao ser pressionado. O indicador do interruptor percorre 13 px por transformação. A preferência de movimento do Windows não altera esses tempos.
+Aplique `--motion-colors` nos controles. Preserve o contorno de teclado imediato e a área de clique. Um botão com ícone reduz apenas o desenho ao ser pressionado. O indicador do interruptor percorre 13 px por transformação. No mapa de favoritos, a preferência de movimento reduzido do sistema desativa as transições e a suavização da câmera.
 
 O estado de carregamento usa `aria-busy`. Sem barra de progresso, o indicador aparece após 180 ms para evitar um flash em gravações rápidas. Com progresso desconhecido, a faixa percorre a barra. Com valor conhecido, o indicador acompanha o valor fornecido. Sucesso, aviso e erro usam os estados de persistência já existentes.
 

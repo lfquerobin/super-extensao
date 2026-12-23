@@ -244,7 +244,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
           ({ path: "Arc/" + path, type: "blob", sha: String(i).repeat(40) })) }) :
           new Response("# Chapter\n\nHello[^1]\n\n[^1]: Note\n\n<script>alert(1)</script>");
       },
-      matchMedia: () => ({ matches: reducedMotion }), ResizeObserver: class { observe() {} disconnect() {} },
+      matchMedia: () => ({ get matches() { return reducedMotion; } }), ResizeObserver: class { observe() {} disconnect() {} },
       requestAnimationFrame(callback) {
         animationFrames.set(++nextFrame, callback);
         return nextFrame;
@@ -592,6 +592,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       stepBackdrop();
     });
     assert.deepEqual(wallpaperOffset(), ["", ""]);
+    reducedMotion = true;
+    await act(async () => pointAtCorner("mouse"));
+    assert.equal(backdropFrames.size, 0);
+    assert.deepEqual(wallpaperOffset(), ["", ""]);
+    reducedMotion = false;
     const node = id => query(`[data-bookmark-id="${id}"]`);
     const current = () => query(".bm-trail [aria-current]").textContent;
     const search = () => query(".bm-search input");
@@ -645,11 +650,10 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(query("[data-match]"), null);
     assert.equal(locate(), null);
     await searchFor("cloudflare");
-    await act(async () => key("ArrowDown"));
-    await act(async () => key("ArrowDown"));
+    await act(async () => key("ArrowUp"));
     assert.equal(query('.bm-search [aria-selected="true"]').textContent, "Search Google for «cloudflare»");
     assert.equal(locate(), null);
-    await act(async () => key("ArrowDown"));
+    await act(async () => key("ArrowUp"));
     const selectedOption = () => query('.bm-search [aria-selected="true"]');
     assert.match(selectedOption().textContent, /Documentação/);
     assert.equal(node("b"), null);
@@ -659,6 +663,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(node("b"), null);
     await act(async () => key("f"));
     await searchFor("cloudflare");
+    await act(async () => key("ArrowUp"));
     await act(async () => key("ArrowUp"));
     await act(async () => key("ArrowUp"));
     await act(async () => { await bookmarks.move("c", { parentId: "4", index: 3 }); await settle(); });
@@ -783,7 +788,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(search().value, "");
     await searchFor("referencia");
     const matches = [...doc.querySelectorAll(".bm-search [role=option] strong")];
-    assert.deepEqual(matches.map(match => match.textContent), [reference.children[0].children[0].title, "Search Google for «referencia»", "Referência"]);
+    assert.deepEqual(matches.map(match => match.textContent), [reference.children[0].children[0].title, "Referência", "Search Google for «referencia»"]);
     await act(async () => { key("r"); key("f"); });
     assert.equal(doc.activeElement, search());
     const result = query('.bm-search [aria-selected="true"]');
@@ -1127,8 +1132,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.deepEqual(camera(), beforeReducedWheel);
     assert.equal(animationFrames.size, 1);
     stepCameraAnimation();
-    assert.ok(camera()[0] > beforeReducedWheel[0] && camera()[0] < beforeReducedWheel[0] + 40);
-    finishCameraAnimation();
+    assert.equal(animationFrames.size, 0);
     assert.deepEqual(camera(), [beforeReducedWheel[0] + 40, beforeReducedWheel[1]]);
     await act(async () => key("r"));
     await pointerAt(background, 500, 200);
@@ -1143,8 +1147,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await acrossPageBoundary("pointerenter", 500, 200);
     assert.deepEqual(camera(), reducedRight);
     stepCameraAnimation();
-    assert.ok(camera()[0] < reducedRight[0] && camera()[0] > reducedLeft[0]);
-    finishCameraAnimation();
+    assert.equal(animationFrames.size, 0);
     assert.deepEqual(camera(), reducedLeft);
 
     await act(async () => query(".bm-search-trigger").click());
@@ -1447,9 +1450,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(windows.at(-1).url, item.url);
     await act(async () => key("f"));
     await searchFor("documentacao");
-    await act(async () => key("ArrowDown"));
+    await act(async () => key("ArrowUp"));
     assert.equal(selectedOption().textContent, "Search Google for «documentacao»");
-    await act(async () => key("ArrowDown"));
+    await act(async () => key("ArrowUp"));
     await act(async () => key("Enter"));
     assert.equal(current(), "Documentação");
     await act(async () => key("r"));
@@ -1765,7 +1768,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       listbox.scrollTop = 200 * 56;
       Simulate.scroll(listbox);
     });
-    assert.match(listbox.querySelector('[aria-posinset="201"]').textContent, /Search Google/);
+    assert.match(listbox.querySelector('[aria-posinset="401"]').textContent, /Search Google/);
     assert.equal(selectedOption().getAttribute("aria-posinset"), "401");
     await act(async () => key("ArrowDown"));
     assert.equal(selectedOption().getAttribute("aria-posinset"), "1");
@@ -2218,7 +2221,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await searchFor("alpha");
     assert.deepEqual(options(), ["Alpha", "Search Google for «alpha»"]);
     await searchFor("ranking");
-    assert.deepEqual(options(), ["Alpha", "Beta", google, "Gamma", "Delta"]);
+    assert.deepEqual(options(), ["Alpha", "Beta", "Gamma", "Delta", google]);
+    await act(async () => key("ArrowUp"));
     await act(async () => key("ArrowUp"));
     assert.equal(values[countsKey].Delta, undefined);
     await act(async () => auxClick(selectedOption()));
@@ -2235,18 +2239,18 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await searchFor("world");
     await act(async () => auxClick(selectedOption()));
     await searchFor("x");
-    assert.deepEqual(options(), ["World", "X", "Search Google for «x»", "Xbox"]);
+    assert.deepEqual(options(), ["World", "X", "Xbox", "Search Google for «x»"]);
     assert.equal(selectedOption().querySelector("strong").textContent, "World");
     await searchFor("ranking");
-    assert.deepEqual(options(), ["Delta", "Alpha", google, "Beta", "Gamma"]);
-    await act(async () => doc.querySelectorAll(".bm-search [role=option]")[3].click());
+    assert.deepEqual(options(), ["Delta", "Alpha", "Beta", "Gamma", google]);
+    await act(async () => doc.querySelectorAll(".bm-search [role=option]")[2].click());
     assert.equal(values[countsKey].Beta, 1);
     links.splice(2, 1);
     await act(async () => renderPage(6, false));
     await searchFor("ranking");
-    assert.deepEqual(options(), ["Delta", "Beta", google, "Alpha"]);
+    assert.deepEqual(options(), ["Delta", "Beta", "Alpha", google]);
     await act(async () => auxClick(doc.querySelectorAll(".bm-search [role=option]")[1]));
-    assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha"]);
+    assert.deepEqual(options(), ["Beta", "Delta", "Alpha", google]);
     const beforeGoogle = JSON.stringify(values[countsKey]);
     const toggleGoogle = () => act(async () => {
       assert.equal(key("Tab"), false);
@@ -2276,7 +2280,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(search().value, "ranking");
     assert.equal(selectedOption().textContent, previousSelection);
     assert.ok(query('.bm-search-field > [data-icon="search"]'));
-    assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha"]);
+    assert.deepEqual(options(), ["Beta", "Delta", "Alpha", google]);
     await toggleGoogle();
     await act(async () => key("Escape"));
     await act(async () => key("f"));
@@ -2317,6 +2321,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
 
     tree.children = [{ id: "1", title: "Barra", children: [...links, { id: "5000", parentId: "1", title: "ranking", children: [] }] }];
     browser.history = { search: async ({ text }) => {
+      if (text === "visited") return [{ title: "Visited", url: "https://visited.test/ranking" }];
       assert.equal(text, "ranking");
       return [
         { title: "Duplicate", url: "https://ranking.test/" },
@@ -2328,8 +2333,14 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     } };
     await act(async () => renderPage("history", false));
     await searchFor("ranking");
+    await searchFor("visited");
     await act(async () => new Promise(resolve => setTimeout(resolve, 220)));
-    assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha", "ranking", "Popular", "Recent", "Visited"]);
+    assert.deepEqual(options(), ["Visited", "Search Google for «visited»"]);
+    assert.match(selectedOption().textContent, /Visited/);
+    await searchFor("ranking");
+    await act(async () => new Promise(resolve => setTimeout(resolve, 220)));
+    assert.deepEqual(options(), ["Beta", "Delta", "Alpha", "ranking", "Popular", "Recent", "Visited", google]);
+    await act(async () => key("ArrowUp"));
     await act(async () => key("ArrowUp"));
     assert.match(selectedOption().textContent, /History/);
     const icon = selectedOption().querySelector("img.bm-favicon");

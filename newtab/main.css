@@ -1531,6 +1531,20 @@ button.bm-spotify-cover:is(:hover,:focus-visible) { outline: 1px solid var(--mut
   .bm-layout:has(.bm-search-panel) .bm-spotify { z-index: 3; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .bm-dialog, .bm-dialog *, .bm-dialog *::before, .bm-dialog *::after,
+  .bm-background-effects, .bm-spotify-viewer, .Dashboard > .Background {
+    transition: none !important;
+    /* Finish artwork swaps immediately while preserving animationend. */
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+  body:has(> .bm-background-effects[data-active="true"]) .Dashboard > .Background {
+    transform: none;
+  }
+}
+
 .Image.fullscreen { background: #212121 center / cover no-repeat; }
 .photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
 .photo-preview { display: grid; place-items: center; border-radius: .3em; overflow: hidden; }

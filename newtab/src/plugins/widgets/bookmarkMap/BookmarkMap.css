@@ -765,3 +765,17 @@ button.bm-spotify-cover:is(:hover,:focus-visible) { outline: 1px solid var(--mut
 @media (max-width: 720px) {
   .bm-layout:has(.bm-search-panel) .bm-spotify { z-index: 3; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-dialog, .bm-dialog *, .bm-dialog *::before, .bm-dialog *::after,
+  .bm-background-effects, .bm-spotify-viewer, .Dashboard > .Background {
+    transition: none !important;
+    /* Finish artwork swaps immediately while preserving animationend. */
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+  body:has(> .bm-background-effects[data-active="true"]) .Dashboard > .Background {
+    transform: none;
+  }
+}

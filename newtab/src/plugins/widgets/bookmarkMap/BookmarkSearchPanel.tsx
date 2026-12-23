@@ -129,10 +129,12 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
     }
     ranked.sort((a, b) => counts[b.id] - counts[a.id]);
     const results: SearchResult[] = ranked.concat(links, folders);
-    results.splice(Math.ceil(results.length / 2), 0, { id: "google-search" });
     return results;
   }, [query, searchIndex, counts, googleOnly, data.repository]);
-  return useHistoryResults(googleOnly || data.repository ? "" : query?.trim() ?? "", local);
+  const results = useHistoryResults(googleOnly || data.repository ? "" : query?.trim() ?? "", local);
+  const includeGoogle = !data.repository && Boolean(query?.trim());
+  return useMemo<SearchResult[]>(() => includeGoogle ? [...results, { id: "google-search" }] : results,
+    [results, includeGoogle]);
 }
 
 const rowHeight = 56;

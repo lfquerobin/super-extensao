@@ -91,7 +91,8 @@ async function main() {
     for (const file of ['newtab/main.css','newtab/integration.css','ui-components.css','popup-panels.css']) {
       await page.addStyleTag({path: path.resolve(__dirname, '..', file)});
     }
-    let normal;
+    const mapEffects = new Set(['.bm-background-effects', '.Background', '.bm-dialog',
+      '.bm-spotify-backdrop', '.bm-spotify-viewer', 'img[data-incoming]']);
     for (const reducedMotion of ['no-preference', 'reduce']) {
       await page.emulateMedia({reducedMotion});
       const durations = await page.evaluate(() => {
@@ -106,12 +107,15 @@ async function main() {
         return result;
       });
       for (const [selector, duration] of Object.entries(durations)) {
-        assert.ok(parseFloat(duration) > 0.01, selector + ' ' + reducedMotion + ': ' + duration);
+        if (reducedMotion === 'reduce' && mapEffects.has(selector)) {
+          assert.equal(duration, '0s', selector);
+        } else {
+          assert.ok(parseFloat(duration) > 0.01, selector + ' ' + reducedMotion + ': ' + duration);
+        }
       }
-      if (normal) assert.deepEqual(durations, normal);
-      normal = durations;
+
     }
-    console.log('PASS motion with no-preference and reduce', normal);
+    console.log('PASS motion with no-preference and reduce');
     await checkInteractions(browser);
   } finally {
     await browser.close();

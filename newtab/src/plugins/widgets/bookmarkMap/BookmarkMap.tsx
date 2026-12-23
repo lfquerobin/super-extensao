@@ -19,7 +19,7 @@ import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } f
 import { BookmarkSearchPanel, SearchResult, useBookmarkSearchResults } from "./BookmarkSearchPanel";
 import { BookmarkMove, dropHint } from "./BookmarkMove";
 import { BookmarkMapHeader } from "./BookmarkMapHeader";
-import { useBookmarkCamera } from "./useBookmarkCamera";
+import { reducedMotion, useBookmarkCamera } from "./useBookmarkCamera";
 import { ItemDrag, ItemTarget, useBookmarkDrag } from "./useBookmarkDrag";
 import "./BookmarkMap.css";
 
@@ -657,7 +657,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   const selectedIndex = results.length ? Math.max(0, results.findIndex(({ id }) => id === resultId)) : -1;
   const selectedId = results[selectedIndex]?.id;
   useLayoutEffect(() => {
-    if (!googleOnly && resultId !== selectedId) setResultId(selectedId);
+    // Let the first history match take focus when Google was the only provisional result.
+    if (!googleOnly && resultId !== selectedId && (resultId || selectedId !== "google-search")) setResultId(selectedId);
   }, [googleOnly, resultId, selectedId]);
   const highlightedId = searching ? results[selectedIndex]?.node?.id : locatedId;
   const activeTrail = highlightedId && data.nodes.has(highlightedId) ? pathTo(data, highlightedId) : trail;
@@ -1922,16 +1923,18 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     };
     // Preserve every hover transition but paint only the latest position per frame.
     const moveBackground = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
+      if (reducedMotion?.matches || event.pointerType !== "mouse") return;
       clientX = event.clientX;
       clientY = event.clientY;
       pending ??= page.requestAnimationFrame(paintBackground);
     };
+    reducedMotion?.addEventListener?.("change", centerBackground);
     element.addEventListener("pointermove", moveBackground, true);
     element.addEventListener("pointerleave", centerBackground);
     page.addEventListener("blur", centerBackground);
     return () => {
       cancelBackground();
+      reducedMotion?.removeEventListener?.("change", centerBackground);
       element.removeEventListener("pointermove", moveBackground, true);
       element.removeEventListener("pointerleave", centerBackground);
       page.removeEventListener("blur", centerBackground);

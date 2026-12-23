@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.3
+
+- A opção de pesquisar no Google aparece por último, depois do histórico.
+- Com as animações do Windows desativadas, a câmera do mapa responde sem suavização e o fundo fica parado.
+
 ## 2.2.2
 
 - O histórico na busca do mapa mostra o ícone de cada site. As páginas com mais visitas aparecem primeiro. Em caso de empate, a visita mais recente tem prioridade.
