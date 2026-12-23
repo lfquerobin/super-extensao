@@ -22,3 +22,15 @@ Abra nova guia e mapa. No console DevTools, `document.documentElement.dataset.bl
 Teste movimento, arrastar, rodinha, pesquisa, menus, subpastas, troca de abas; compare os modos no mesmo perfil sintético ou com os mesmos favoritos. Confira também memória/CPU no gerenciador de tarefas do Helium (Shift+Esc). Nenhum ganho de FPS está comprovado até medir no navegador.
 
 O código mantém o padrão de movimento reduzido da versão 2.2.3. Não há novo ajuste visual.
+
+## Medição inicial — 2026-12-23
+
+Node 24.24.0 (V8), execução das funções transpiladas no mesmo contexto, amostras intercaladas e checksum idêntico:
+
+| Rotina | TypeScript (ms) | Blood com integração (ms) |
+| --- | ---: | ---: |
+| Câmera | 2,835 | 27,655 |
+| Corredor | 3,644 | 10,716 |
+| Colunas | 87,238 | 81,688 |
+
+O ganho de 6,4% no recorte de colunas não comprova ganho global; câmera e corredor ficaram mais lentos na chamada WASM. Por isso o padrão ativa apenas colunas; o modo integral é diagnóstico. O WASM tem 3.137 bytes e zero imports. Testes Blood: 2/2; testes gerais: 981/981; auditoria: 211/211; nova guia: 39/39; integração geométrica focada: 15/15. Integridade, UI e ZIP verificados. Os testes de navegador não puderam iniciar localmente: Helium 0.23.4.1 foi baixado e conferido, mas o ambiente negou a criação de socket; o Chromium instalado estava incompleto. O CI é necessário para medir FPS e validar o navegador real.
