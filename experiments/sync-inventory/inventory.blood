@@ -1,0 +1,33 @@
+namespace sync_inventory;
+
+// Complete canonical keys are interned by the caller into dense integer IDs.
+// Count multiset intersection exactly: every occurrence consumes one match.
+@export("bm_inventory")
+pub fn inventory(left: [u32], right: [u32], mut counts: [u32]) -> u32 {
+    for key in left {
+        let id = key.to_u64()
+        if id >= counts.len() { return 4294967295 }
+        counts[id] += 1
+    }
+    let common: u32 = 0
+    for key in right {
+        let id = key.to_u64()
+        if id >= counts.len() { return 4294967295 }
+        if counts[id] > 0 {
+            counts[id] -= 1
+            common += 1
+        }
+    }
+    common
+}
+
+@export("bm_root")
+pub fn root() -> u32 {
+    1
+}
+
+test "duplicate consumption, empty and missing items" {
+    let counts: [u32; 4] = [0, 0, 0, 0]
+    assert inventory([0u32, 0u32, 1u32], [0u32, 0u32, 0u32, 2u32], mut counts) == 2
+    assert counts[1] == 1
+}

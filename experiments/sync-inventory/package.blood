@@ -1,0 +1,8 @@
+Package {
+    name: "sync-inventory"
+    src: "."
+    entry: "sync_inventory.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bm_*"] }
+}
