@@ -71,3 +71,96 @@ test "column edges are inclusive and the upper index is exclusive" {
     assert column_bound(0.25, 38.0, 100, -1.0, 0) == 0
     assert column_bound(0.25, 38.0, 100, 4000.0, 1) == 100
 }
+
+// Compute both viewport edges in one JS/WASM crossing. A column is capped
+// at 1,000,000 rows at the adapter, so the packed pair is exactly representable.
+@export("bm_window_pair")
+pub fn window_pair(first: f64, pitch: f64, count: u32, low: f64, high: f64) -> f64 {
+    column_bound(first, pitch, count, low, 0).to_f64() * 4294967296.0 +
+        column_bound(first, pitch, count, high, 1).to_f64()
+}
+
+@export("bm_windows")
+pub fn windows(columns: [f64], mut output: [u32], pitch: f64, low: f64, high: f64) -> u32 {
+    let count = columns.len() / 2
+    if columns.len() % 2 != 0 || output.len() != columns.len() { return 0 }
+    for i in 0..count {
+        let first = columns[i * 2]
+        let rows = columns[i * 2 + 1].to_u32()
+        output[i * 2] = column_bound(first, pitch, rows, low, 0)
+        output[i * 2 + 1] = column_bound(first, pitch, rows, high, 1)
+    }
+    count.to_u32()
+}
+
+// Operate on JS-normalized UTF-16 code units, not UTF-8, preserving the exact
+// semantics of String.includes (even unmatched surrogate code units).
+fn contains_units(text: [u16], needle: [u16]) -> bool {
+    if needle.len() == 0 { return true }
+    if needle.len() > text.len() { return false }
+    let last = text.len() - needle.len()
+    for i in 0..(last + 1) {
+        let j: u64 = 0
+        while j < needle.len() && text[i + j] == needle[j] { j += 1 }
+        if j == needle.len() { return true }
+    }
+    false
+}
+
+// Index offsets and candidate IDs are resident in the instance's memory.
+// Results preserve the input order, including for a multi-term query.
+@export("bm_search")
+pub fn search(text: [u16], offsets: [u32], query: [u16], terms: [u32], candidates: [u32], mut output: [u32]) -> u32 {
+    if offsets.len() == 0 || terms.len() < 2 || output.len() < candidates.len() { return 4294967295 }
+    let found: u64 = 0
+    for candidate in candidates {
+        let i = candidate.to_u64()
+        if i + 1 >= offsets.len() { return 4294967295 }
+        let start = offsets[i].to_u64()
+        let end = offsets[i + 1].to_u64()
+        if start > end || end > text.len() { return 4294967295 }
+        let row = text[start..end]
+        let matches = true
+        for k in 0..(terms.len() - 1) {
+            let a = terms[k].to_u64()
+            let b = terms[k + 1].to_u64()
+            if a > b || b > query.len() { return 4294967295 }
+            if !contains_units(row, query[a..b]) {
+                matches = false
+                break
+            }
+        }
+        if matches {
+            output[found] = candidate
+            found += 1
+        }
+    }
+    found.to_u32()
+}
+
+// Exact multiset intersection. JS interns complete canonical keys; no hashes,
+// collisions, title/URL normalization or conflict semantics are changed here.
+@export("bm_inventory")
+pub fn inventory(left: [u32], right: [u32], mut counts: [u32]) -> u32 {
+    for key in left {
+        let id = key.to_u64()
+        if id >= counts.len() { return 4294967295 }
+        counts[id] += 1
+    }
+    let common: u32 = 0
+    for key in right {
+        let id = key.to_u64()
+        if id >= counts.len() { return 4294967295 }
+        if counts[id] > 0 {
+            counts[id] -= 1
+            common += 1
+        }
+    }
+    common
+}
+
+test "window pair and UTF16 substring preserve semantics" {
+    assert window_pair(0.25, 38.0, 100, 38.25, 38.25) == 4294967298.0
+    assert contains_units([97u16, 98u16, 99u16], [98u16, 99u16])
+    assert !contains_units([97u16, 98u16, 99u16], [99u16, 98u16])
+}

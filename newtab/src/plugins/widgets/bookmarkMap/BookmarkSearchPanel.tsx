@@ -1,4 +1,5 @@
 import browser from "webextension-polyfill";
+import { createBloodSearch, getBloodSearchModule, prepareBloodSearch } from "./bloodBatch";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../../locales/ui";
 import { UiButton, UiCard, UiInlineInput } from "../../../ui";
@@ -86,6 +87,8 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
     let index: ReturnType<typeof buildSearchIndex> | undefined;
     let prefix = "";
     let matches: SearchEntry[] | undefined;
+    let blood: ReturnType<typeof createBloodSearch> | undefined;
+    let failed = false;
     return (text = "") => {
       const all = index ??= buildSearchIndex(data);
       if (!text) return all;
@@ -93,6 +96,24 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
       // Extending the normalized query can only remove candidates. Keep
       // them in index order, independent of the final ranking or counts.
       const candidates = matches && text.startsWith(prefix) ? matches : all;
+      // Only the explicit experiment uses Blood. The original incremental
+      // index, ranking, Unicode normalization and history remain authoritative.
+      if (typeof window !== "undefined" && !failed && all.length >= 1000) {
+        try {
+          const module = getBloodSearchModule();
+          if (module) {
+            blood ??= createBloodSearch(module, all.map(entry => entry.text));
+            matches = blood.filter(text).map(i => all[i]);
+            prefix = text;
+            document.documentElement.dataset.bloodSearch = "active";
+            return matches;
+          }
+        } catch {
+          failed = true;
+          blood = undefined;
+          document.documentElement.dataset.bloodSearch = "fallback";
+        }
+      }
       const terms = text.split(/\s+/);
       matches = terms.length === 1
         ? candidates.filter(entry => entry.text.includes(text))
@@ -101,6 +122,7 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
       return matches;
     };
   }, [data.nodes, data.root.id]);
+  useEffect(() => { if (typeof window !== "undefined") prepareBloodSearch(); }, []);
   const prepare = !googleOnly && query === "" && data.nodes.size >= 1000;
   useEffect(() => {
     if (!prepare || typeof requestIdleCallback !== "function") return;

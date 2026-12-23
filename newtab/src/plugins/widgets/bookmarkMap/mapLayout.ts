@@ -19,6 +19,11 @@ const rowPitch = 38;
 // with no imports. Never block rendering, fetch remote code or persist state.
 type BloodGeometry = {
   __wasm_call_ctors?(): void;
+  memory: WebAssembly.Memory;
+  blood_alloc(bytes: number, alignment: number): number;
+  blood_free(pointer: number, bytes: number): void;
+  bm_window_pair(first: number, pitch: number, count: number, low: number, high: number): number;
+  bm_windows(...args: number[]): number;
   bm_root(): number;
   bm_camera_offset(position: number, extent: number, origin: number): number;
   bm_corridor(fx: number, fy: number, px: number, py: number, near: number, far: number, top: number, bottom: number, margin: number): number;
@@ -27,32 +32,52 @@ type BloodGeometry = {
 let bloodGeometry: BloodGeometry | undefined;
 let bloodRequested = false;
 let bloodFullGeometry = false;
+let bloodBatchGeometry = false;
+let batchScratch = 0, batchBytes = 0;
+const batchWires = new WeakMap<readonly Wire[], number[]>();
+function checkedPair(first: number, end: number, count: number): [number, number] {
+  if (!Number.isInteger(first) || !Number.isInteger(end) || first < 0 || end < first || end > count)
+    throw Error("Invalid Blood window");
+  return [first, end];
+}
+function batchable(children: Point[]) {
+  return children.length > longColumnSize && children.length <= 1000000 &&
+    regularColumns.has(children) && Number.isFinite(children[0].y);
+}
 const regularColumns = new WeakSet<Point[]>();
 function bloodStatus(status: string) {
   if (typeof document !== "undefined") document.documentElement.dataset.bloodMap = status;
 }
 function disableBlood(error: unknown) {
   bloodGeometry = undefined;
+  batchScratch = batchBytes = 0;
   bloodFullGeometry = false;
+  bloodBatchGeometry = false;
   bloodStatus("fallback");
   console.warn("[Blood map] TypeScript fallback", error);
 }
 
 // Exposed to the differential test; normal activation happens once below.
-export function installBloodMapGeometry(module: WebAssembly.Module, mode: "columns" | "all" = "all") {
+export function installBloodMapGeometry(module: WebAssembly.Module, mode: "columns" | "all" | "batch" = "all") {
   if (WebAssembly.Module.imports(module).length) throw new Error("Unexpected WASM imports");
   const exports = new WebAssembly.Instance(module, {}).exports as unknown as BloodGeometry;
   for (const name of ["bm_root", "bm_camera_offset", "bm_corridor", "bm_column_bound"] as const)
     if (typeof exports[name] !== "function") throw new Error("Missing WASM export: " + name);
   exports.__wasm_call_ctors?.();
   if (exports.bm_root() !== 1) throw new Error("WASM geometry self-test failed");
+  if (mode === "batch" && (typeof exports.bm_window_pair !== "function" || typeof exports.bm_windows !== "function"))
+    throw Error("Missing Blood batch exports");
   bloodGeometry = exports;
+  batchScratch = batchBytes = 0;
+  bloodBatchGeometry = mode === "batch";
   bloodFullGeometry = mode === "all";
-  bloodStatus(bloodFullGeometry ? "blood-all" : "blood-columns");
+  bloodStatus(bloodBatchGeometry ? "blood-batch" : bloodFullGeometry ? "blood-all" : "blood-columns");
 }
 export function resetBloodMapGeometry() {
   bloodGeometry = undefined;
+  batchScratch = batchBytes = 0;
   bloodFullGeometry = false;
+  bloodBatchGeometry = false;
   bloodStatus("typescript");
 }
 function requestBloodGeometry() {
@@ -68,7 +93,7 @@ function requestBloodGeometry() {
     try {
       const response = await fetch(new URL("blood-map.wasm", window.location.href).href);
       if (!response.ok) throw new Error("WASM asset not available");
-      const mode = requestedMode === "all" ? "all" : "columns";
+      const mode = requestedMode === "batch" ? "batch" : requestedMode === "all" ? "all" : "columns";
       installBloodMapGeometry(await WebAssembly.compile(await response.arrayBuffer()), mode);
       console.info("[Blood map] Blood 0.0.20 WASM active:", mode);
     } catch (error) { disableBlood(error); }
@@ -76,7 +101,7 @@ function requestBloodGeometry() {
 }
 // Rows are strictly increasing in y within a wire. Keep both viewport edges
 // inclusive and retain interactive rows outside the window in their DOM order.
-export function columnWindow(children: Point[], min: number, max: number, retained: ReadonlySet<Point>): Point[] {
+export function columnWindow(children: Point[], min: number, max: number, retained: ReadonlySet<Point>, pair?: readonly [number, number]): Point[] {
   if (children.length <= longColumnSize) return children;
   function bound(y: number, after: boolean) {
     if (bloodGeometry && regularColumns.has(children) && Number.isFinite(y)) {
@@ -95,7 +120,14 @@ export function columnWindow(children: Point[], min: number, max: number, retain
     }
     return left;
   }
-  const first = bound(min, false), end = bound(max, true);
+  if (!pair && bloodBatchGeometry && bloodGeometry && batchable(children) &&
+      Number.isFinite(min) && Number.isFinite(max) && min <= max) {
+    try {
+      const packed = bloodGeometry.bm_window_pair(children[0].y, rowPitch, children.length, min, max);
+      pair = checkedPair(Math.floor(packed / 4294967296), packed % 4294967296, children.length);
+    } catch (error) { disableBlood(error); }
+  }
+  const first = pair?.[0] ?? bound(min, false), end = pair?.[1] ?? bound(max, true);
   const visible = children.slice(first, end);
   for (const point of retained) {
     if (point.y >= min && point.y <= max) continue;
@@ -104,6 +136,48 @@ export function columnWindow(children: Point[], min: number, max: number, retain
   }
   if (visible.length > end - first) visible.sort((a, b) => a.y - b.y);
   return visible;
+}
+
+// One call covers all regular long columns; irregular columns and exceptional
+// numeric inputs use the unchanged TypeScript/previous Blood path.
+export function columnWindows(wires: readonly Wire[], min: number, max: number, retained: ReadonlySet<Point>) {
+  const e = bloodGeometry;
+  if (!bloodBatchGeometry || !e || wires.length <= 1 || !Number.isFinite(min) || !Number.isFinite(max) || min > max)
+    return wires.map(({ children }) => columnWindow(children, min, max, retained));
+  let eligible = batchWires.get(wires);
+  if (!eligible) {
+    eligible = [];
+    wires.forEach(({children}, i) => { if (batchable(children)) eligible!.push(i); });
+    batchWires.set(wires, eligible);
+  }
+  if (eligible.length <= 1) return wires.map(({ children }) => columnWindow(children, min, max, retained));
+  try {
+    const count = eligible.length * 2, bytes = count * 12;
+    if (batchBytes < bytes) {
+      if (batchScratch) e.blood_free(batchScratch, batchBytes);
+      batchScratch = e.blood_alloc(bytes, 16) >>> 0;
+      batchBytes = bytes;
+      if (!batchScratch) throw Error("Blood batch allocation failed");
+    }
+    const input = new Float64Array(e.memory.buffer, batchScratch, count);
+    const output = new Uint32Array(e.memory.buffer, batchScratch + count * 8, count);
+    eligible.forEach((index, i) => {
+      const children = wires[index].children;
+      input[i * 2] = children[0].y;
+      input[i * 2 + 1] = children.length;
+    });
+    if (e.bm_windows(batchScratch, count, batchScratch + count * 8, count, rowPitch, min, max) !== eligible.length)
+      throw Error("Invalid Blood batch count");
+    let cursor = 0;
+    return wires.map(({children}, index) => {
+      const pair = eligible![cursor] === index
+        ? checkedPair(output[cursor * 2], output[cursor++ * 2 + 1], children.length) : undefined;
+      return columnWindow(children, min, max, retained, pair);
+    });
+  } catch (error) {
+    disableBlood(error);
+    return wires.map(({children}) => columnWindow(children, min, max, retained));
+  }
 }
 
 const wireCornerRadius = 8;

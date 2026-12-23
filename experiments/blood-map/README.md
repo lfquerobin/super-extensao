@@ -38,3 +38,12 @@ O ganho de 6,4% no recorte de colunas não comprova ganho global; câmera e corr
 ## Repetição balanceada do benchmark
 
 `node scripts/benchmark-blood-ci.cjs` usa os seis arranjos possíveis dos três modos (30 amostras de movimento por modo e por sistema, cada bloco com três perfis novos). O relatório compara medianas por execução e as diferenças pareadas dentro de cada bloco, incluindo quantos blocos melhoraram ou empataram. A geometria, a janela visível e a rolagem precisam ser idênticas. O FPS é a média efetiva das 90 callbacks de animação; o p95 indica o tempo de quadro nos casos mais lentos. A memória amostrada é apenas o heap JavaScript do mapa aberto após GC, não a RAM total do navegador nem a memória linear do WASM. O CI da branch roda este teste tanto no Helium Windows quanto no Linux. Não houve mudança no artefato instalável.
+
+## Segundo ciclo experimental (branch `experiment/blood-batch`)
+
+A produção continua no backend de colunas da 2.2.4 até a comparação no Helium.
+- `?blood=batch`: recorta ambas as bordas de uma coluna em uma chamada e processa várias colunas regulares em lote. Mantém as linhas interativas e as colunas irregulares no caminho anterior.
+- `?bloodSearch=on`: índice residente em WASM para pelo menos 1.000 favoritos. A normalização Unicode, ranking, histórico, Google, seleção e renderização permanecem no TS. O índice recebe UTF-16 para manter precisamente `String.includes`; consultas maiores que 4.096 unidades, índices grandes demais e erros retornam ao TS.
+- `compareTrees(local, remote, module)`: inventário experimental somente leitura; chaves completas são internadas antes de contar correspondências em Blood. Não substitui reconciliação, ordem, controles antiexclusão, criptografia ou gravação.
+
+`node --test tests/blood-batch.test.cjs` compara os resultados, identidades, duplicidades e limites. `node scripts/benchmark-blood-batch.cjs --node` é uma medição preliminar, não validação no navegador. `CHROMIUM_PATH=... node scripts/benchmark-blood-batch.cjs` mede o núcleo no renderer do Helium (6 pares AB/BA por tamanho) e a extensão instalada com dados simulados (2 pares AB/BA, 1.000/10.000/50.000 favoritos), incluindo latência perceptível, tempo de script, quadros, lista de resultados e hash da geometria SVG real. Registra tempo de construção do índice, não apenas consultas aquecidas. Não há teste em conta ou dados reais.

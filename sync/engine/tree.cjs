@@ -161,48 +161,52 @@ function fromBrowserTree(root) {
   if (tree.kind !== "folder") fail("SyncInvalidLocalTree");
   return tree;
 }
-function compareTrees(local, remote) {
-  function entries(root) {
-    const result = new Map();
-    function visit(folder, path) {
-      // Paths are arrays, so titles containing '/' cannot collide with nesting.
-      for (const item of folder.children) {
-        const next = [...path, item.title];
-        const key = JSON.stringify([
-          item.kind,
-          next,
-          item.kind === "bookmark" ? item.url : null,
-        ]);
-        result.set(key, (result.get(key) || 0) + 1);
-        if (item.kind === "folder") visit(item, next);
-      }
+// The same canonical key is used by both the original diagnostic inventory
+// and the optional Blood implementation. No key is hashed or normalized anew.
+function visitInventory(root, consume) {
+  function visit(folder, path) {
+    for (const item of folder.children) {
+      const next = [...path, item.title];
+      const key = JSON.stringify([
+        item.kind, next, item.kind === "bookmark" ? item.url : null,
+      ]);
+      consume(key);
+      if (item.kind === "folder") visit(item, next);
     }
-    visit(root, []);
-    return result;
   }
-  const left = entries(local),
-    right = entries(remote);
-  let common = 0,
-    localOnly = 0,
-    remoteOnly = 0;
+  visit(root, []);
+}
+function compareTrees(local, remote, bloodModule) {
+  const result = (common, localTotal, remoteTotal) => ({
+    common, localOnly: localTotal - common, remoteOnly: remoteTotal - common,
+    localTotal, remoteTotal,
+  });
+  if (bloodModule) {
+    try {
+      // Read-only experimental inventory. Never use it to authorize a merge
+      // or deletion. Any failure falls back to the original exact comparison.
+      return require("./blood-inventory.cjs").inventory(bloodModule, local, remote, visitInventory);
+    } catch {
+      // The regular inventory below remains available.
+    }
+  }
+  function entries(root) {
+    const values = new Map();
+    visitInventory(root, key => values.set(key, (values.get(key) || 0) + 1));
+    return values;
+  }
+  const left = entries(local), right = entries(remote);
+  let common = 0, localOnly = 0, remoteOnly = 0;
   for (const key of new Set([...left.keys(), ...right.keys()])) {
-    const l = left.get(key) || 0,
-      r = right.get(key) || 0;
+    const l = left.get(key) || 0, r = right.get(key) || 0;
     common += Math.min(l, r);
     localOnly += Math.max(0, l - r);
     remoteOnly += Math.max(0, r - l);
   }
-  // This is an inventory, not an executable merge/deletion plan. Identity,
-  // ordering and concurrent edits need the future three-way reconciliation.
-  return {
-    common,
-    localOnly,
-    remoteOnly,
-    localTotal: common + localOnly,
-    remoteTotal: common + remoteOnly,
-  };
+  return result(common, common + localOnly, common + remoteOnly);
 }
-module.exports = { LIMITS, fail, parseXbel, fromBrowserTree, compareTrees };
+
+module.exports = { LIMITS, fail, parseXbel, fromBrowserTree, compareTrees, visitInventory };
 
 function serializeXbel(tree, highestId) {
   function nodes(folder) {

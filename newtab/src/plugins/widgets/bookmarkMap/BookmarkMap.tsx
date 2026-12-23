@@ -11,7 +11,7 @@ import {
   OrderMode, PrivateAccessRequired, canDragBookmark, folderOrder, moveBookmark, pathTo,
   defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
-import { isAlongPreviewRows, isBetweenPreviewRows, approachingTools, folderToggleWidth, menuPlacement, MenuSide, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, columnWindow, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
+import { isAlongPreviewRows, isBetweenPreviewRows, approachingTools, folderToggleWidth, menuPlacement, MenuSide, isInPreviewApproach, isInPreviousColumnApproach, isNearWire, longColumnSize, columnWindows, mapLayout, mapZoom, Point, revealRange, wirePath } from "./mapLayout";
 import { AlbumBackdrop, SpotifyMiniPlayer, useSpotifySettings } from "./SpotifyPlayer";
 import { SpotifySettings } from "./spotify";
 import GitHubLibrary from "./GitHubLibrary";
@@ -633,7 +633,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
         if (point) retained.add(point);
       }
     }
-    return scene.wires.map(({ children }) => columnWindow(children, minY, maxY, retained));
+    return columnWindows(scene.wires, minY, maxY, retained);
   }, [scene, hasLongColumn, minY, maxY, focused, hovered, dragged, destination, visibleFolders, visiblePoints]);
   const renderedPoints = useMemo(() => renderedColumns.flat(), [renderedColumns]);
   const wirePaths = useMemo(() => scene.wires.map(({ parent, children }, index) =>

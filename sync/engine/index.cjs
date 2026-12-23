@@ -12,6 +12,7 @@ async function inspectGoogleDriveProfile({
   bookmarks,
   signal,
   fetchImpl,
+  bloodModule, // explicit experimental diagnostic only
 }) {
   if (profile?.type !== "google-drive") fail("SyncUnsupportedProvider");
   if (!profile.localRoot || profile.localRoot === "tabs")
@@ -47,7 +48,7 @@ async function inspectGoogleDriveProfile({
   if (JSON.stringify(local) !== JSON.stringify(after))
     fail("SyncLocalTreeChanged");
   return {
-    ...compareTrees(local, remote),
+    ...compareTrees(local, remote, bloodModule),
     remoteExists: file.exists,
     revision: file.revision || null,
   };
