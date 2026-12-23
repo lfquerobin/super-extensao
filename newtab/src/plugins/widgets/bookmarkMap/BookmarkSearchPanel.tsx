@@ -35,6 +35,8 @@ function useHistoryResults(text: string, local: SearchResult[]) {
       try {
         const items = await browser.history.search({ text, startTime: 0, maxResults: 100 });
         if (!active) return;
+        items.sort((a, b) => (b.visitCount ?? 0) - (a.visitCount ?? 0)
+          || (b.lastVisitTime ?? 0) - (a.lastVisitTime ?? 0));
         const rows: SearchResult[] = [];
         for (const { url, title } of items) {
           if (!url || !/^https?:\/\//i.test(url)) continue;
@@ -221,7 +223,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
               onMouseDown={googleOnly ? event => event.preventDefault() : preventMiddleAutoScroll}
               onAuxClick={event => { if (event.button === 1) onOpen(results[index], true); }}>
               {history ? <>
-                <Icon name="clock" size={17} />
+                <BookmarkFavicon url={history.url} revision={faviconRevision} />
                 <span><strong>{history.title}</strong><small>{t("History")} · {history.url}</small></span>
               </> : node ? <>
                 {node.url === undefined ? <FolderIcon appearance={data.styles.get(node.id)} /> : data.repository ? <Icon name="file-text" size={15} /> : <BookmarkFavicon url={node.url} revision={faviconRevision} />}

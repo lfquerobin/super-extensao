@@ -2321,15 +2321,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       return [
         { title: "Duplicate", url: "https://ranking.test/" },
         { title: "Unsafe", url: "javascript:alert(1)" },
-        { title: "Visited", url: "https://visited.test/ranking" },
+        { title: "Visited", url: "https://visited.test/ranking", visitCount: 2, lastVisitTime: 200 },
+        { title: "Popular", url: "https://popular.test/ranking", visitCount: 9, lastVisitTime: 100 },
+        { title: "Recent", url: "https://recent.test/ranking", visitCount: 2, lastVisitTime: 300 },
       ];
     } };
     await act(async () => renderPage("history", false));
     await searchFor("ranking");
     await act(async () => new Promise(resolve => setTimeout(resolve, 220)));
-    assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha", "ranking", "Visited"]);
+    assert.deepEqual(options(), ["Beta", "Delta", google, "Alpha", "ranking", "Popular", "Recent", "Visited"]);
     await act(async () => key("ArrowUp"));
     assert.match(selectedOption().textContent, /History/);
+    const icon = selectedOption().querySelector("img.bm-favicon");
+    assert.equal(new URL(icon.src).searchParams.get("pageUrl"), "https://visited.test/ranking");
     assert.equal(query(".bm-locate"), null);
     await act(async () => auxClick(selectedOption()));
     assert.deepEqual({ ...newTabs.pop() }, { url: "https://visited.test/ranking", active: false });

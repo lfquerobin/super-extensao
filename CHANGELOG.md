@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.2
+
+- O histórico na busca do mapa mostra o ícone de cada site. As páginas com mais visitas aparecem primeiro. Em caso de empate, a visita mais recente tem prioridade.
+
 ## 2.2.1
 
 - A busca do mapa mostra primeiro os favoritos mais abertos pelo mapa, depois os demais favoritos, as pastas e as páginas do histórico. Endereços que já aparecem nos favoritos da busca não se repetem no histórico.

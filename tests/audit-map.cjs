@@ -126,16 +126,16 @@ test('Leitura incompleta por falha do armazenamento não autoriza movimentação
 });
 function searcher(counts={}){
  const presentation=load('bookmarkPresentation.tsx',{'../../../locales/ui':{t:s=>s}});
- const search=load('BookmarkSearchPanel.tsx',{react:{useMemo:fn=>fn(),useEffect:fn=>fn()},'./browserBookmarks':{useOpenCounts:()=>counts},'./bookmarkPresentation':presentation});
+ const search=load('BookmarkSearchPanel.tsx',{react:{useMemo:fn=>fn(),useEffect:fn=>fn(),useState:()=>[undefined,()=>{}]},'./browserBookmarks':{useOpenCounts:()=>counts},'./bookmarkPresentation':presentation});
  return search.useBookmarkSearchResults;
 }
 test('Busca interna normaliza acentos e usa múltiplos termos do título e da URL',async()=>{
  const data=await fixture([link('cascavel','Ação cultural'),link('xyz','Ação social')]).app.readBookmarks();
  const result=searcher()(data,'   ACAO   Cascavel ',false);assert.equal(ids(result),'cascavel,google-search');
 });
-test('Busca prioriza título exato, prefixo e frequência, sem duplicar a opção de pesquisa externa',async()=>{
+test('Busca prioriza frequência, título exato e prefixo, sem duplicar a opção de pesquisa externa',async()=>{
  const data=await fixture([link('p','Rede pública'),link('q','Rede principal'),link('e','Rede'),link('f','Minha rede')]).app.readBookmarks();
- const search=searcher({f:100,q:2});assert.equal(ids(search(data,'rede',false)),'e,q,google-search,p,f');
+ const search=searcher({f:100,q:2});assert.equal(ids(search(data,'rede',false)),'f,q,google-search,e,p');
  assert.equal(ids(search(data,'rede',true)),'google-search');assert.equal(search(data,'   ',false).length,0);
 });
 test('Geometria mantém cartões separados e finitos em 120 cenários variados',()=>{
