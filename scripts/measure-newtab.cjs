@@ -138,7 +138,9 @@ async function measure() {
           observer.disconnect();
           times.sort((a,b) => a-b);
           const rows = Array.from(frame.querySelectorAll(".bm-link"), el => el.dataset.bookmarkId);
-          return { mutations, p95Ms:+times[85].toFixed(2), rows:rows.length, first:rows[0], last:rows.at(-1),
+          const elapsedMs = times.reduce((sum, value) => sum + value, 0);
+          return { mutations, fps:+(1000 * times.length / elapsedMs).toFixed(2),
+            p50Ms:+times[44].toFixed(2), p95Ms:+times[85].toFixed(2), rows:rows.length, first:rows[0], last:rows.at(-1),
             x:dialog.style.getPropertyValue("--bm-background-x"), scroll:frame.scrollTop };
         });
         await motion();
@@ -162,7 +164,10 @@ async function measure() {
         }));
         assert.ok(geometry.rows.length && geometry.wires.length && geometry.y);
         const geometryHash = require("node:crypto").createHash("sha256").update(JSON.stringify(geometry)).digest("hex");
-        console.log(JSON.stringify({motion:runs,geometryHash}));
+        // Sample the live map after timing (not total browser memory; excludes WASM linear memory).
+        await cdp.send("HeapProfiler.collectGarbage");
+        const live = await stats();
+        console.log(JSON.stringify({motion:runs,geometryHash,mapHeapKiB:Math.round(live.JSHeapUsedSize/1024),mapNodes:live.Nodes}));
       }
     }
     if (process.argv.includes("--reader")) {

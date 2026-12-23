@@ -34,3 +34,7 @@ Node 24.24.0 (V8), execução das funções transpiladas no mesmo contexto, amos
 | Colunas | 87,238 | 81,688 |
 
 O ganho de 6,4% no recorte de colunas não comprova ganho global; câmera e corredor ficaram mais lentos na chamada WASM. Por isso o padrão ativa apenas colunas; o modo integral é diagnóstico. O WASM tem 3.137 bytes e zero imports. Testes Blood: 2/2; testes gerais: 981/981; auditoria: 211/211; nova guia: 39/39; integração geométrica focada: 15/15. Integridade, UI e ZIP verificados. Os testes de navegador não puderam iniciar localmente: Helium 0.23.4.1 foi baixado e conferido, mas o ambiente negou a criação de socket; o Chromium instalado estava incompleto. O CI é necessário para medir FPS e validar o navegador real.
+
+## Repetição balanceada do benchmark
+
+`node scripts/benchmark-blood-ci.cjs` usa os seis arranjos possíveis dos três modos (30 amostras de movimento por modo e por sistema, cada bloco com três perfis novos). O relatório compara medianas por execução e as diferenças pareadas dentro de cada bloco, incluindo quantos blocos melhoraram ou empataram. A geometria, a janela visível e a rolagem precisam ser idênticas. O FPS é a média efetiva das 90 callbacks de animação; o p95 indica o tempo de quadro nos casos mais lentos. A memória amostrada é apenas o heap JavaScript do mapa aberto após GC, não a RAM total do navegador nem a memória linear do WASM. O CI da branch roda este teste tanto no Helium Windows quanto no Linux. Não houve mudança no artefato instalável.
