@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.5
+
+- Otimiza a comparação de inventários de favoritos com um único mapa de contagens, preservando duplicatas, caminhos e todos os resultados. A reconciliação, a proteção contra exclusões, a sincronização e a interface permanecem inalteradas.
+- Mantém as rotinas Blood já ativadas no mapa de favoritos.
+
 ## 2.2.4 — Blood WASM experimental
 
 - Branch de laboratório: cálculos de câmera, corredores e janelas de colunas do mapa em Blood 0.0.20, com fallback automático para TypeScript. Por padrão, só o recorte de colunas usa WASM; câmera e corredores são opcionais no modo de diagnóstico. Nenhuma alteração de interface, preferências ou dados.
