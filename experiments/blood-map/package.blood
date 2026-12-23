@@ -1,0 +1,8 @@
+Package {
+    name: "bookmark-map"
+    src: "."
+    entry: "bookmark_map.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bm_*"] }
+}

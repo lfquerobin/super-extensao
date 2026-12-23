@@ -1,0 +1,73 @@
+namespace bookmark_map;
+
+// All inputs are finite screen coordinates supplied by the extension.
+// No host imports, permissions, heap buffers or browser state.
+
+@export("bm_camera_offset")
+pub fn camera_offset(position: f64, extent: f64, origin: f64) -> f64 {
+    if extent <= 2.0 {
+        return 0.0
+    }
+    let upper = extent - 1.0
+    let limited = if origin < upper { origin } else { upper }
+    let neutral = if limited > 1.0 { limited } else { 1.0 }
+    let delta = position - neutral
+    let range = if delta < 0.0 { neutral } else { extent - neutral }
+    let magnitude = if delta < 0.0 { -delta } else { delta }
+    let ratio = magnitude / range
+    let distance = if ratio < 1.0 { ratio } else { 1.0 }
+    delta * (0.16 + 0.15 * (distance * distance))
+}
+
+@export("bm_corridor")
+pub fn corridor(fx: f64, fy: f64, px: f64, py: f64, near_x: f64, far_x: f64, top: f64, bottom: f64, margin: f64) -> u32 {
+    let shift = near_x - fx
+    let direction: f64 = if shift > 0.0 { 1.0 } else if shift < 0.0 { -1.0 } else { 0.0 }
+    let distance = (px - fx) * direction
+    if distance <= 0.0 || (px - far_x) * direction > 0.0 {
+        return 0
+    }
+    let magnitude = if shift < 0.0 { -shift } else { shift }
+    let ratio = distance / magnitude
+    let progress = if ratio < 1.0 { ratio } else { 1.0 }
+    let low = fy + (top - fy) * progress
+    let high = fy + (bottom - fy) * progress
+    if py >= low - margin && py <= high + margin { 1 } else { 0 }
+}
+
+// mapLayout generates immutable columns on a regular grid; use the identical
+// binary-search predicates without copying point objects into WASM memory.
+@export("bm_column_bound")
+pub fn column_bound(first: f64, pitch: f64, count: u32, y: f64, after: u32) -> u32 {
+    let left: u32 = 0
+    let right: u32 = count
+    while left < right {
+        let mid = left + (right - left) / 2
+        let row = first + mid.to_f64() * pitch
+        if row < y || (after != 0 && row == y) {
+            left = mid + 1
+        } else {
+            right = mid
+        }
+    }
+    left
+}
+
+@export("bm_root")
+pub fn root() -> u32 {
+    if camera_offset(100.0, 200.0, 100.0) == 0.0 && corridor(0.0, 0.0, 5.0, 0.0, 10.0, 20.0, -5.0, 5.0, 0.0) == 1 && column_bound(0.0, 38.0, 100, 38.0, 1) == 2 { 1 } else { 0 }
+}
+
+test "camera and corridor preserve geometry" {
+    assert camera_offset(100.0, 200.0, 100.0) == 0.0
+    assert camera_offset(0.0, 1.0, 0.0) == 0.0
+    assert corridor(0.0, 0.0, 5.0, 0.0, 10.0, 20.0, -5.0, 5.0, 0.0) == 1
+    assert corridor(0.0, 0.0, -5.0, 0.0, 10.0, 20.0, -5.0, 5.0, 0.0) == 0
+}
+
+test "column edges are inclusive and the upper index is exclusive" {
+    assert column_bound(0.25, 38.0, 100, 38.25, 0) == 1
+    assert column_bound(0.25, 38.0, 100, 38.25, 1) == 2
+    assert column_bound(0.25, 38.0, 100, -1.0, 0) == 0
+    assert column_bound(0.25, 38.0, 100, 4000.0, 1) == 100
+}

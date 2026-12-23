@@ -1,0 +1,24 @@
+# Experimento Blood WASM (Super Extensão 2.2.4)
+
+Base: 2.2.3, commit `974563543136c5b061d045f6ef5d63e7ef8650ac`. Este código não deve ser promovido a main sem validação no navegador.
+
+O módulo local tem três funções numéricas (câmera, corredor de ponteiro, recorte de coluna regular). Não lê favoritos, credenciais, configurações nem a rede, não possui imports WASM, e não modifica dados. A geometria irregular continua em TS. Compilação assíncrona e qualquer falha do módulo voltam ao código TypeScript.
+
+## Reproduzir
+
+Instale Blood 0.0.20 (release oficial; verifique SHA-256), Clang e wasm-ld. Use `npm run build:blood-map`, que roda test/check/lint e valida a ABI. Depois `npm ci`, `npm ci --prefix newtab` e `npm run build:newtab`. O .wasm e o JS compilado estão versionados; instalar a extensão não exige compilador.
+
+- `node --test tests/blood-map.test.cjs`: paridade com o TypeScript, incluindo limites e linhas retidas.
+- `node scripts/benchmark-blood-map.cjs`: microbenchmark Node V8, amostras intercaladas, checksum.
+- `CHROMIUM_PATH=/caminho/helium node scripts/measure-newtab.cjs --map --motion`: cenário do mapa com 10 mil favoritos, FPS/p95, métricas e geometria. Prefixe `BLOOD_MAP_OFF=1` para baseline ou `BLOOD_MAP_MODE=all` para o modo integral.
+- `npm run package`: ZIP, SHA-256 e verificação de conteúdo.
+
+## Teste manual no Helium
+
+Extraia o ZIP. Desative a instalação estável temporariamente ou use um perfil separado. Abra chrome://extensions, ative Modo do desenvolvedor e Carregar sem compactação. Escolha a pasta extraída que contém manifest.json. Não remova a instalação estável (pode apagar dados locais). A pasta experimental tem ID próprio se instalada separadamente.
+
+Abra nova guia e mapa. No console DevTools, `document.documentElement.dataset.bloodMap` deve retornar `blood-columns` (padrão: recorte em Blood). Para alternar modos, abra a própria URL chrome-extension://ID/newtab/index.html com `?blood=off` (somente TS) ou `?blood=all` (três rotinas em Blood). O ID aparece na página de extensões. O status `fallback` significa que não foi possível inicializar ou executar o WASM. Os modos não persistem.
+
+Teste movimento, arrastar, rodinha, pesquisa, menus, subpastas, troca de abas; compare os modos no mesmo perfil sintético ou com os mesmos favoritos. Confira também memória/CPU no gerenciador de tarefas do Helium (Shift+Esc). Nenhum ganho de FPS está comprovado até medir no navegador.
+
+O código mantém o padrão de movimento reduzido da versão 2.2.3. Não há novo ajuste visual.

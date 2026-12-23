@@ -14,6 +14,8 @@ function stage(root, output) {
         copy(path.join(directory,item.name));
     }
   }
+  // WASM is a single audited, locally packaged asset, not a remote script.
+  if (fs.existsSync(path.join(root, "newtab/blood-map.wasm"))) copy("newtab/blood-map.wasm");
   // Release 1.9.46 used by the upgrade check still has these files at the root.
   if (fs.existsSync(path.join(root, "src"))) {
     for (const file of [

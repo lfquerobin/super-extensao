@@ -13,11 +13,79 @@ export type Point = {
 type Wire = { parent: Point; children: Point[] };
 export const mapZoom = 1.08;
 export const longColumnSize = 48;
+const rowPitch = 38;
+
+// Experimental Blood module. Instantiated only from the packaged extension,
+// with no imports. Never block rendering, fetch remote code or persist state.
+type BloodGeometry = {
+  __wasm_call_ctors?(): void;
+  bm_root(): number;
+  bm_camera_offset(position: number, extent: number, origin: number): number;
+  bm_corridor(fx: number, fy: number, px: number, py: number, near: number, far: number, top: number, bottom: number, margin: number): number;
+  bm_column_bound(first: number, pitch: number, count: number, y: number, after: number): number;
+};
+let bloodGeometry: BloodGeometry | undefined;
+let bloodRequested = false;
+let bloodFullGeometry = false;
+const regularColumns = new WeakSet<Point[]>();
+function bloodStatus(status: string) {
+  if (typeof document !== "undefined") document.documentElement.dataset.bloodMap = status;
+}
+function disableBlood(error: unknown) {
+  bloodGeometry = undefined;
+  bloodFullGeometry = false;
+  bloodStatus("fallback");
+  console.warn("[Blood map] TypeScript fallback", error);
+}
+
+// Exposed to the differential test; normal activation happens once below.
+export function installBloodMapGeometry(module: WebAssembly.Module, mode: "columns" | "all" = "all") {
+  if (WebAssembly.Module.imports(module).length) throw new Error("Unexpected WASM imports");
+  const exports = new WebAssembly.Instance(module, {}).exports as unknown as BloodGeometry;
+  for (const name of ["bm_root", "bm_camera_offset", "bm_corridor", "bm_column_bound"] as const)
+    if (typeof exports[name] !== "function") throw new Error("Missing WASM export: " + name);
+  exports.__wasm_call_ctors?.();
+  if (exports.bm_root() !== 1) throw new Error("WASM geometry self-test failed");
+  bloodGeometry = exports;
+  bloodFullGeometry = mode === "all";
+  bloodStatus(bloodFullGeometry ? "blood-all" : "blood-columns");
+}
+export function resetBloodMapGeometry() {
+  bloodGeometry = undefined;
+  bloodFullGeometry = false;
+  bloodStatus("typescript");
+}
+function requestBloodGeometry() {
+  if (bloodRequested || typeof window === "undefined" || window.location.protocol !== "chrome-extension:") return;
+  bloodRequested = true;
+  const requestedMode = new URLSearchParams(window.location.search).get("blood");
+  if (requestedMode === "off") {
+    bloodStatus("typescript");
+    return;
+  }
+  bloodStatus("loading");
+  void (async () => {
+    try {
+      const response = await fetch(new URL("blood-map.wasm", window.location.href).href);
+      if (!response.ok) throw new Error("WASM asset not available");
+      const mode = requestedMode === "all" ? "all" : "columns";
+      installBloodMapGeometry(await WebAssembly.compile(await response.arrayBuffer()), mode);
+      console.info("[Blood map] Blood 0.0.20 WASM active:", mode);
+    } catch (error) { disableBlood(error); }
+  })();
+}
 // Rows are strictly increasing in y within a wire. Keep both viewport edges
 // inclusive and retain interactive rows outside the window in their DOM order.
 export function columnWindow(children: Point[], min: number, max: number, retained: ReadonlySet<Point>): Point[] {
   if (children.length <= longColumnSize) return children;
   function bound(y: number, after: boolean) {
+    if (bloodGeometry && regularColumns.has(children) && Number.isFinite(y)) {
+      try {
+        const index = bloodGeometry.bm_column_bound(children[0].y, rowPitch, children.length, y, +after);
+        if (!Number.isInteger(index) || index < 0 || index > children.length) throw new Error("Invalid WASM row index");
+        return index;
+      } catch (error) { disableBlood(error); }
+    }
     let left = 0, right = children.length;
     while (left < right) {
       const mid = Math.floor((left + right) / 2);
@@ -114,6 +182,17 @@ export function isNearWire({ parent, children }: Wire, x: number, y: number, mar
 }
 
 export function isInPointerCorridor(from: Position, pointer: Position, target: CorridorTarget, margin: number) {
+  if (bloodFullGeometry && bloodGeometry && Number.isFinite(from.x) && Number.isFinite(from.y) && Number.isFinite(pointer.x) && Number.isFinite(pointer.y) &&
+    Number.isFinite(target.nearX) && Number.isFinite(target.farX) && Number.isFinite(target.top) && Number.isFinite(target.bottom) && Number.isFinite(margin)) {
+    try {
+      const result = bloodGeometry.bm_corridor(from.x, from.y, pointer.x, pointer.y, target.nearX, target.farX, target.top, target.bottom, margin);
+      if (result !== 0 && result !== 1) throw new Error("Invalid WASM corridor result");
+      return result === 1;
+    } catch (error) { disableBlood(error); }
+  }
+  return pointerCorridorJs(from, pointer, target, margin);
+}
+function pointerCorridorJs(from: Position, pointer: Position, target: CorridorTarget, margin: number) {
   const direction = Math.sign(target.nearX - from.x);
   const distance = (pointer.x - from.x) * direction;
   if (distance <= 0 || (pointer.x - target.farX) * direction > 0) return false;
@@ -166,6 +245,16 @@ export function isAlongPreviewRows({ children }: Wire, current: Point, { x, y }:
 }
 
 export function pointerCameraOffset(position: number, extent: number, origin: number): number {
+  if (bloodFullGeometry && bloodGeometry && Number.isFinite(position) && Number.isFinite(extent) && Number.isFinite(origin)) {
+    try {
+      const value = bloodGeometry.bm_camera_offset(position, extent, origin);
+      if (!Number.isFinite(value)) throw new Error("Invalid WASM camera offset");
+      return value;
+    } catch (error) { disableBlood(error); }
+  }
+  return pointerCameraOffsetJs(position, extent, origin);
+}
+function pointerCameraOffsetJs(position: number, extent: number, origin: number): number {
   if (extent <= 2) return 0;
   const neutral = Math.max(1, Math.min(extent - 1, origin));
   const delta = position - neutral;
@@ -196,7 +285,8 @@ export function mapLayout(
   linkCounts?: ReadonlyMap<string, number>,
   activePath: readonly string[] = [],
 ) {
-  const pitch = 38;
+  requestBloodGeometry();
+  const pitch = rowPitch;
   const edge = 20;
   const groupGap = 10;
   const available = 2 * Math.min(viewport.centerY, viewport.height - viewport.centerY);
@@ -304,6 +394,7 @@ export function mapLayout(
         if (node.url === undefined && expanded.has(node.id)) next.push(point);
         return point;
       });
+      regularColumns.add(children);
       wires.push({ parent, children });
     }
     parents = next;

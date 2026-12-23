@@ -2,7 +2,7 @@ name: Testes da extensão
 
 on:
   push:
-    branches: [main]
+    branches: [main, experiment/blood-wasm]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -103,6 +103,22 @@ jobs:
             check "Nova guia" npm test --prefix newtab
           fi
           exit "$failed"
+
+      - name: Comparar Blood e TypeScript no Helium
+        if: github.ref == 'refs/heads/experiment/blood-wasm' && startsWith(matrix.suite, 'Helium')
+        run: |
+          set -o pipefail
+          mkdir -p work
+          BLOOD_MAP_OFF=1 node scripts/measure-newtab.cjs --map --motion | tee work/blood-baseline.jsonl
+          node scripts/measure-newtab.cjs --map --motion | tee work/blood-columns.jsonl
+          BLOOD_MAP_MODE=all node scripts/measure-newtab.cjs --map --motion | tee work/blood-all.jsonl
+      - name: Guardar comparação Blood
+        if: always() && github.ref == 'refs/heads/experiment/blood-wasm' && startsWith(matrix.suite, 'Helium')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blood-benchmark-${{ matrix.suite }}
+          path: work/blood-*.jsonl
+          retention-days: 14
 
       - name: Guardar logs e capturas em caso de falha
         if: failure()

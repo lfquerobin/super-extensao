@@ -15,6 +15,10 @@ O Tabliss 2.6.0, o Floccus 5.13.0 e a extensão Proton VPN 1.3.6 são referênci
 
 A Super Extensão é um projeto independente. Consulte os [créditos](https://github.com/lfquerobin/super-extensao/blob/main/docs/desenvolvimento.md#créditos), o [inventário de dependências](https://github.com/lfquerobin/super-extensao/blob/main/docs/dependencias.tsv) e a [revisão das origens](https://github.com/lfquerobin/super-extensao/blob/main/docs/atualizacoes-origens.md).
 
+## Experimento Blood WASM
+
+O pequeno módulo de geometria foi compilado com [Blood 0.0.20](https://github.com/anomalyco/blood/tree/v0.0.20). O runtime incluído no WASM é MIT; confira [aviso](newtab/blood-map.LICENSE.txt) e as fontes em `experiments/blood-map`.
+
 ## Obter as fontes da versão instalada
 
 1. Confira a versão em `manifest.json` ou em `chrome://extensions/`.

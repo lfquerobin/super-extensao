@@ -18,6 +18,9 @@ async function measure() {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
     await worker.evaluate(() => SuperModuleHost.ready);
     const url = new URL("/newtab/index.html", worker.url()).href;
+    const baseline = process.env.BLOOD_MAP_OFF === "1";
+    const all = !baseline && process.env.BLOOD_MAP_MODE === "all";
+    const target = (motion = false) => url + (motion || baseline || all ? "?" + [motion && "motion", baseline && "blood=off", all && "blood=all"].filter(Boolean).join("&") : "");
     const requests = new Set(), errors = [];
     context.on("request", r => { if (/^https?:/.test(r.url())) requests.add(new URL(r.url()).origin); });
     context.on("weberror", e => errors.push(e.error().message));
@@ -39,7 +42,7 @@ async function measure() {
     }
     const samples = [];
     for (let i = 0; i < 6; i++) {
-      await page.goto(url);
+      await page.goto(target());
       await page.waitForFunction(() => performance.getEntriesByName("dashboard-mounted").length &&
         performance.getEntriesByName("first-contentful-paint").length);
       const dashboard = await page.evaluate(() => Math.round(performance.getEntriesByName("dashboard-mounted")[0].startTime));
@@ -66,7 +69,7 @@ async function measure() {
             })) }] }];
           // In the motion scenario put all links directly on the bookmarks bar.
           // The scroll workload must not depend on hover or expansion state.
-          if (location.search === "?motion") tree[0].children[0].folderType = "bookmarks-bar";
+          if (new URLSearchParams(location.search).has("motion")) tree[0].children[0].folderType = "bookmarks-bar";
           if (callback) queueMicrotask(() => callback(tree));
           else return Promise.resolve(tree);
         };
@@ -101,10 +104,15 @@ async function measure() {
       console.log(JSON.stringify({medianSearchMs: timings.sort((a,b) => a-b)[2],
         medianRefineMs: refinements.sort((a,b) => a-b)[2]}));
       if (process.argv.includes("--motion")) {
-        await page.goto(url + "?motion");
+        await page.goto(target(true));
         await page.locator(".bm-search input").press("Escape");
         await page.locator("dialog.bm-dialog[open]").waitFor();
         await page.locator(".bm-viewport .bm-link").first().waitFor({state:"attached"});
+        if (require(path.join(root,"manifest.json")).version_name?.includes("Blood WASM")) {
+          const backend = baseline ? "typescript" : all ? "blood-all" : "blood-columns";
+          await page.waitForFunction(expected => document.documentElement.dataset.bloodMap === expected, backend);
+          console.log(JSON.stringify({geometryBackend:backend}));
+        }
         const stats = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics
           .map(m => [m.name, m.value]));
         const motion = async () => page.evaluate(async () => {

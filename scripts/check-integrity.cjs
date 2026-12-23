@@ -54,6 +54,7 @@ function checkIntegrity(root = path.resolve(__dirname, "..")) {
     ...Object.values(manifest.chrome_url_overrides || {}), manifest.storage?.managed_schema,
     ...(manifest.content_scripts || []).flatMap(entry => [...(entry.js || []), ...(entry.css || [])]),
     ...(manifest.web_accessible_resources || []).flatMap(entry => entry.resources || [])];
+  if (manifest.version_name?.includes("Blood WASM")) refs.push("newtab/blood-map.wasm");
   for (const ref of refs) visit(ref);
   if (manifest.default_locale) {
     const messages = readJson(`_locales/${manifest.default_locale}/messages.json`);

@@ -1,0 +1,21 @@
+// Rebuild the committed freestanding module with the pinned Blood compiler.
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const cwd = path.resolve(__dirname, '../experiments/blood-map');
+const blood = process.env.BLOOD || 'blood';
+const version = execFileSync(blood, ['--version'], {encoding:'utf8'}).trim();
+assert.match(version, /^blood 0\.0\.20\b/);
+const run = args => execFileSync(blood, args, {cwd, stdio:'inherit'});
+run(['test']);
+run(['check']);
+run(['lint']);
+const out = path.resolve(__dirname, '../newtab/blood-map.wasm');
+run(['build','bookmark_map.root','--target','wasm32-unknown-unknown','--emit','cdylib','-o',out]);
+const mod = new WebAssembly.Module(fs.readFileSync(out));
+assert.equal(WebAssembly.Module.imports(mod).length, 0);
+const e = new WebAssembly.Instance(mod, {}).exports;
+e.__wasm_call_ctors?.();
+assert.equal(e.bm_root(), 1);
+console.log('Blood map WASM validated:', fs.statSync(out).size, 'bytes');

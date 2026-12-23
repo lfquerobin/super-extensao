@@ -24,6 +24,7 @@ fs.writeFileSync(
     version: "1.0",
     permissions: ["storage", "unlimitedStorage", "bookmarks"],
     background: { service_worker: "worker.js" },
+    content_security_policy: require("../manifest.json").content_security_policy,
   })
 );
 fs.writeFileSync(
@@ -314,6 +315,10 @@ async function main() {
   assert.ok(await editor.evaluate(el => el.open && el.contains(document.activeElement)));
   console.log("PASS editor Escape, focus restoration and immediate reopen");
   await require("./newtab-map-actions.cjs")(reopened);
+  if (require("../manifest.json").version_name?.includes("Blood WASM")) {
+    await reopened.waitForFunction(() => document.documentElement.dataset.bloodMap === "blood-columns");
+    console.log("PASS packaged Blood WASM active in bookmark map");
+  }
   console.log("BROWSER", browser.browser().version());
   assert.deepEqual(errors, []);
 }
