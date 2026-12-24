@@ -20,17 +20,35 @@ async function main() {
         <nav class="ui-submenu"><a href="#" class="tab" aria-current="page">Perfis</a>
           <button class="ui-button tab" aria-current="page">VPN</button></nav>
         <label class="ui-field">Domínio<input class="ui-control" aria-invalid="true"></label>
-        <input type="checkbox" class="ui-switch" aria-label="Ativo" checked>
+        <div id="syncPanel"><label class="ui-check"><input type="checkbox" class="ui-switch" role="switch" checked><span>Ao iniciar o navegador</span></label></div>
         <div class="ui-notice ui-notice-error">Falha</div>
       </main>`);
     // Resolve local imports in order, without relying on file URLs or extension APIs.
-    for (const file of ['ui-components.css', 'ui-theme.css', 'popup.css']) {
+    for (const file of ['ui-components.css', 'ui-theme.css', 'popup.css', 'popup-panels.css']) {
       const css = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
       await page.addStyleTag({ content: css.replace(/@import[^;]+;/g, '') });
     }
     // Sample final colors even if the runner is drawing at a low frame rate.
     await page.addStyleTag({ content: '* { transition: none !important; }' });
     const style = (selector, key) => page.locator(selector).evaluate((el, prop) => getComputedStyle(el)[prop], key);
+    const toggle = page.getByRole('switch');
+    for (const checked of [true, false]) {
+      await toggle.setChecked(checked);
+      const bounds = await toggle.evaluate(el => {
+        const track = el.getBoundingClientRect();
+        const thumb = getComputedStyle(el, '::before');
+        const x = parseFloat(thumb.left) + new DOMMatrix(thumb.transform).m41;
+        return {
+          width: track.width, height: track.height,
+          inside: x >= 0 && x + parseFloat(thumb.width) <= track.width,
+          gap: el.nextElementSibling.getBoundingClientRect().left - track.right,
+        };
+      });
+      assert.equal(bounds.width, 32);
+      assert.equal(bounds.height, 19);
+      assert.ok(bounds.inside && bounds.gap > 0);
+    }
+    await toggle.check();
     const action = page.locator('#action');
     const palettes = new Set();
     for (const theme of ['dark', 'light']) {
