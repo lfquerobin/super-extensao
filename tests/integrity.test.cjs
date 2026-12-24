@@ -20,6 +20,10 @@ test("integrity audit detects missing assets, invalid scripts, version drift and
     put("sync/js/options.js", "void 0;"); put("vpn/interface.js", "void 0;");
     for (const file of ['newtab/main.js','newtab/reader.js','newtab/polyfills.js','newtab/integration.js','newtab/album-resize.js','newtab/main.css','newtab/integration.css','autoplay-main.js','autoplay-bridge.js','vpn-auth-bridge.js','vpn/js/transmit.js']) put(file,file.endsWith('.css') ? 'body{}' : 'void 0;');
     assert.doesNotThrow(() => checkIntegrity(root));
+    put("manifest.json", { version: "1.0.0", version_name: "0.9.9 experimental", background: { service_worker: "worker.js" } });
+    assert.throws(() => checkIntegrity(root), /version_name/);
+    put("manifest.json", { version: "1.0.0", version_name: "1.0.0 experimental", background: { service_worker: "worker.js" } });
+    assert.doesNotThrow(() => checkIntegrity(root));
     put("worker.js", 'importScripts("missing.js");'); assert.throws(() => checkIntegrity(root), /missing asset missing.js/);
     put("worker.js", 'let = ;'); assert.throws(() => checkIntegrity(root), /worker.js/);
     put("worker.js", 'importScripts("../outside.js");'); assert.throws(() => checkIntegrity(root), /outside extension/);

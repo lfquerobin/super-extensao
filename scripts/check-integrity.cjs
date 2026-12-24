@@ -10,6 +10,8 @@ function checkIntegrity(root = path.resolve(__dirname, "..")) {
   if (!/^\d+\.\d+\.\d+$/.test(manifest.version) ||
       [pkg.version, lock.version, lock.packages?.[""]?.version].some(version => version !== manifest.version))
     errors.push("Version mismatch: manifest, package and lockfile must agree");
+  if (manifest.version_name !== undefined && String(manifest.version_name).split(/\s+/)[0] !== manifest.version)
+    errors.push("Version mismatch: version_name must start with the manifest version");
   const visit = (reference, from = "manifest.json", base = from) => {
     if (!reference || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(reference)) return;
     let local;
