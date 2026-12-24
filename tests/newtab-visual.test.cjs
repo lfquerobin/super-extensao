@@ -27,6 +27,30 @@ test('bookmark forms and notices can scroll within the available height below th
   }
 });
 
+test('new tab has styles before module lookup and starts scripts without waiting for reader storage', async () => {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), {
+    url: 'https://extension.test/newtab/index.html', runScripts: 'outside-only',
+  });
+  const w = dom.window;
+  try {
+    const styles = () => [...w.document.querySelectorAll('link[rel="stylesheet"]')].map(link => link.getAttribute('href'));
+    assert.deepEqual(styles(), ['integration.css']);
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    w.chrome = { storage: { local: { get: () => pending }, onChanged: { addListener() {} } } };
+    w.SuperModules = { read: async () => ({ newtab: true }) };
+    w.eval(fs.readFileSync(path.join(root, 'loader.js'), 'utf8'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(styles(), ['main.css', 'integration.css']);
+    const scripts = [...w.document.scripts].slice(-3);
+    assert.deepEqual(scripts.map(s => s.getAttribute('src')), ['polyfills.js', 'main.js', 'integration.js']);
+    assert.ok(scripts.every(s => s.async === false));
+    finish({});
+    await w.superReaderReady;
+  } finally { w.close(); }
+});
+
 test('disabled new tab loads the shared theme and controls through one stylesheet chain', async () => {
   const { JSDOM } = require('jsdom');
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { runScripts: 'outside-only' });

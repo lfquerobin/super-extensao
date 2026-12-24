@@ -2,11 +2,13 @@
 (() => {
   function script(src) {
     return new Promise((resolve,reject) => {
-      const element = document.createElement('script');element.src = src;
+      const element = document.createElement('script');
+      // Fetch together, execute in insertion order.
+      element.async = false;
+      element.src = src;
       element.onload = resolve;element.onerror = reject;document.head.append(element);
     });
   }
-  function css(href) {const element = document.createElement('link');element.rel='stylesheet';element.href=href;document.head.append(element);}
   // Mirror reader preferences, recents and progress for the MV3 worker.
   async function readerStorage() {
     const local = chrome.storage.local;
@@ -49,7 +51,6 @@
     button.addEventListener('click', () => chrome.runtime.openOptionsPage());
     const state = await SuperModules.read();
     if (!state.newtab) {
-      css('integration.css');
       document.body.style.margin = '0';
       document.documentElement.style.background = 'var(--bg)';
       const root = document.getElementById('root');
@@ -60,9 +61,12 @@
     }
     // Integration installs the normal settings button handler when enabled.
     const copy = button.cloneNode(true);button.replaceWith(copy);
-    css('main.css');css('integration.css');
-    await readerStorage().catch(() => console.warn('Reader storage unavailable'));
-    await script('polyfills.js');await script('main.js');await script('integration.js');
+    const styles = document.createElement('link');
+    styles.rel = 'stylesheet';
+    styles.href = 'main.css';
+    document.head.insertBefore(styles, document.querySelector('link[href="integration.css"]'));
+    window.superReaderReady = readerStorage().catch(() => console.warn('Reader storage unavailable'));
+    await Promise.all(['polyfills.js', 'main.js', 'integration.js'].map(script));
   }
   chrome.storage.onChanged.addListener((changes,area) => {
     if (area === 'local' && changes[SuperModules.key('newtab')]) location.reload();

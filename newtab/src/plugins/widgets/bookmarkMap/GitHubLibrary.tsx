@@ -114,7 +114,18 @@ export default function GitHubLibrary({ active, children }: {
 }) {
   const [open, setOpen] = useState(false);
   const modal = useRef<HTMLDialogElement & { showModal(): void; close(): void }>(null);
-  const [recent, setRecent] = useState(() => read<string[]>("recent", []));
+  const ready = (window as Window & { superReaderReady?: Promise<void> }).superReaderReady;
+  const [readerReady, setReaderReady] = useState(!ready);
+  const [recent, setRecent] = useState(() => ready ? [] : read<string[]>("recent", []));
+  useEffect(() => {
+    let disposed = false;
+    void ready?.then(() => {
+      if (disposed) return;
+      setRecent(read<string[]>("recent", []));
+      setReaderReady(true);
+    });
+    return () => { disposed = true; };
+  }, [ready]);
   useEffect(() => {
     const key = prefix + "recent";
     const update = (changes: Record<string, {newValue?: unknown}>, area: string) => {
@@ -254,7 +265,7 @@ export default function GitHubLibrary({ active, children }: {
     return list.filter(item => (!stars || stars.has(item.path)) && item.path.toLowerCase().includes(query));
   }, [shelf, list, filter, onlyStars, favorites]);
   const libraryButton = <UiButton className="bm-icon-button ui-button-secondary" aria-haspopup="dialog"
-    aria-label={t("GitHub library")} onClick={() => setOpen(true)}
+    aria-label={t("GitHub library")} disabled={!readerReady} onClick={() => setOpen(true)}
     title={(book?.repo || t("GitHub library")) + (book?.offline ? " · Offline" : "")}>
     <Icon name="github" size={17} />
   </UiButton>;

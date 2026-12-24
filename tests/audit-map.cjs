@@ -34,6 +34,29 @@ function fixture(children){
  const app=load('browserBookmarks.ts',{'webextension-polyfill':{__esModule:true,default:browser}},'\nexport {readBookmarks,orderBookmarkView};');
  return {app,browser,values,local,actions,moves,map,bookmarks};
 }
+test('Mapa com 10 mil favoritos lê apenas metadados existentes enquanto aguarda a árvore',async()=>{
+ const {app,local,values,bookmarks}=fixture([folder('a',Array.from({length:10000},(_,i)=>link('l'+i)))]);
+ values[privateKey+'l9999']=true;
+ values[order+'a']='recursive';
+ values[counter]={l1:42};
+ const get=local.get,tree=bookmarks.getTree,reads=[];
+ local.getKeys=async()=>Object.keys(values);
+ local.get=keys=>{reads.push([...keys]);return get(keys)};
+ let release;
+ const gate=new Promise(resolve=>{release=resolve});
+ bookmarks.getTree=()=>gate.then(tree);
+ const pending=app.readBookmarks(true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(reads.length,1);
+ release();
+ const snapshot=await pending;
+ assert.deepEqual(reads,[[privateKey+'l9999',order+'a']]);
+ assert.equal(snapshot.linkCounts.get('a'),10000);
+ assert.ok(snapshot.privateIds.has('l9999'));
+ assert.equal(snapshot.orders.get('a'),'recursive');
+ local.getKeys=async()=>{throw Error('unavailable')};
+ assert.ok((await app.readBookmarks(true)).privateIds.has('l9999'));
+});
 const regular={...link('R'),isPrivate:false},privateLink={...link('P'),isPrivate:true};
 test('Sem permissão para janela privada, o lote misto é interrompido antes de abrir abas',async()=>{
  const f=fixture([]);f.browser.extension.isAllowedIncognitoAccess=async()=>false;

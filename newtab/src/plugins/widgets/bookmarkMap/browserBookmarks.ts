@@ -296,8 +296,21 @@ export type BookmarkSnapshot = {
   styles: Map<string, FolderStyle>;
 };
 
+async function readMapMetadata() {
+  const storage = browser.storage.local as typeof browser.storage.local & { getKeys?(): Promise<string[]> };
+  if (!storage.getKeys) return;
+  const keys = (await storage.getKeys()).filter(key =>
+    key === stylesKey || key.startsWith(privatePrefix) || key.startsWith(orderPrefix));
+  return keys.length ? storage.get(keys) : {};
+}
+
 async function readBookmarks(cleanStyles = false): Promise<BookmarkSnapshot> {
-  const [nativeRoot] = await browser.bookmarks.getTree();
+  // The live view observes metadata changes during both reads. Mutations
+  // still read their exact keys after fetching the native tree.
+  const [[nativeRoot], metadata] = await Promise.all([
+    browser.bookmarks.getTree(),
+    cleanStyles ? readMapMetadata().catch(() => undefined) : undefined,
+  ]);
   if (!nativeRoot) throw new Error("Missing bookmark root");
   const sections = nativeRoot.children || [];
   const bar = sections.find(node => (node as Bookmark & { folderType?: string }).folderType === "bookmarks-bar")
@@ -326,15 +339,20 @@ async function readBookmarks(cleanStyles = false): Promise<BookmarkSnapshot> {
     }
     linkCounts.set(node.id, total);
   }
-  const ids = Array.from(nodes.keys());
-  const folderIds = ids.filter(id => id !== root.id && nodes.get(id)?.url === undefined);
-  const saved = await browser.storage.local.get(ids.map(keyFor).concat(folderIds.map(orderKey), stylesKey));
+  const saved: Record<string, unknown> = metadata ?? await browser.storage.local.get([
+    stylesKey, ...stack.map(node => keyFor(node.id)), ...Array.from(linkCounts.keys(), orderKey),
+  ]);
   const styles = readStyles(saved[stylesKey]);
-  const privateIds = new Set(ids.filter(id => saved[keyFor(id)] === true));
+  const privateIds = new Set<string>();
   const orders = new Map<string, OrderMode>();
-  for (const id of folderIds) {
-    const mode = saved[orderKey(id)];
-    if (mode === "folder" || mode === "recursive") orders.set(id, mode);
+  for (const [key, value] of Object.entries(saved)) {
+    if (key.startsWith(privatePrefix) && value === true) {
+      const id = key.slice(privatePrefix.length);
+      if (nodes.has(id)) privateIds.add(id);
+    } else if (key.startsWith(orderPrefix) && (value === "folder" || value === "recursive")) {
+      const id = key.slice(orderPrefix.length);
+      if (id !== root.id && linkCounts.has(id)) orders.set(id, value);
+    }
   }
   // Only prune after a successful full native read, never from visible columns.
   if (cleanStyles && nativeRoot.children) {
