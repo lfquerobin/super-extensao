@@ -1,5 +1,5 @@
 const { test } = require("node:test");
-const assert = require("node:assert/strict");
+const assert = require("./helpers/dom-assert.cjs");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), ts = require("typescript");
 const { JSDOM } = require("jsdom");
 const React = require("../newtab/node_modules/react");
@@ -580,12 +580,19 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     assert.equal(backdropFrames.size, 1);
     assert.deepEqual(wallpaperOffset(), ["", ""]);
+    const artworkViewer = doc.createElement("dialog");
+    artworkViewer.className = "bm-spotify-viewer";
+    query(".bm-dialog").append(artworkViewer);
     await act(async () => stepBackdrop());
     assert.deepEqual(wallpaperOffset(), ["2%", "-2%"]);
+    assert.equal(query(".bm-dialog").style.getPropertyValue("--bm-background-x"), "");
+    assert.equal(artworkViewer.style.getPropertyValue("--bm-background-x"), "2%");
     await act(async () => pointAtCorner("mouse", 0));
     await act(async () => query("dialog").dispatchEvent(new w.Event("pointerleave")));
     assert.deepEqual(wallpaperOffset(), ["", ""]);
     assert.equal(backdropFrames.size, 0);
+    assert.equal(artworkViewer.style.getPropertyValue("--bm-background-x"), "");
+    artworkViewer.remove();
     await act(async () => {
       pointAtCorner("mouse");
       w.dispatchEvent(new w.Event("blur"));
@@ -1791,7 +1798,11 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     const firstArchive = archiveLinks[0];
     assert.ok(node(firstArchive.id));
     assert.ok(canvas.querySelectorAll(".bm-link").length < 48);
+    assert.equal(tools(archiveLinks[1].id), null);
+    await hover(archiveLinks[1].id);
+    assert.ok(tools(archiveLinks[1].id).querySelector("button"));
     await act(async () => node(firstArchive.id).focus());
+    assert.ok(tools(firstArchive.id).querySelector("input"));
     const lastArchive = archiveLinks.at(-1);
     await act(async () => {
       frame.scrollTop = parseFloat(canvas.style.height) * 1.08 - 350;
@@ -1799,6 +1810,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     });
     assert.ok(node(lastArchive.id));
     assert.equal(doc.activeElement, node(firstArchive.id));
+    assert.ok(tools(firstArchive.id));
+    assert.equal(tools(lastArchive.id), null);
     assert.ok(canvas.querySelectorAll(".bm-link").length < 48);
     await act(async () => key("ArrowDown"));
     assert.equal(doc.activeElement, node(archiveLinks[1].id));
@@ -2103,6 +2116,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => node("4").click());
     const confirmation = () => query(".bm-remove-bookmark");
     const confirm = () => confirmation().querySelector(".bm-remove-actions button:last-child");
+    // Removing a styled folder also prunes its stored style. The storage event
+    // invalidates the first getTree, so wait for React to commit the new tree.
+    async function confirmRemoval(id, doubleClick = false) {
+      const reads = treeReads;
+      await act(async () => {
+        confirm().click();
+        if (doubleClick) confirm().click();
+      });
+      assert.equal(findBookmark(id), undefined);
+      const deadline = performance.now() + 5000;
+      while ((treeReads === reads || node(id)) && performance.now() < deadline) {
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+      }
+      assert.ok(treeReads > reads, "expected a fresh bookmark tree after removal");
+    }
     await act(async () => action("500", "Remove bookmark").click());
     assert.match(confirmation().textContent, /Novo favorito/);
     assert.equal(doc.activeElement.textContent, "Cancel");
@@ -2116,11 +2144,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.match(confirmation().querySelector("[role=alert]").textContent, /Could not remove this bookmark/);
     assert.ok(node("500"));
     rejectRemove = false;
-    await act(async () => {
-      confirm().click();
-      confirm().click();
-      await settle();
-    });
+    await confirmRemoval("500", true);
     assert.equal(confirmation(), null);
     assert.equal(node("500"), null);
     assert.ok(node("3"));
@@ -2128,10 +2152,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => action("4", "Remove folder").click());
     assert.match(confirmation().textContent, /Infraestrutura digital/);
     assert.match(confirmation().textContent, /all its contents/);
-    await act(async () => {
-      confirm().click();
-      await settle();
-    });
+    await confirmRemoval("4");
     assert.equal(confirmation(), null);
     assert.equal(node("4"), null);
     assert.equal(values[stylesKey], undefined);

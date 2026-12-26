@@ -20,7 +20,8 @@ function measure(dir) {
   const summary = {version, warmMedianFcpMs, heapKiB:median(samples.slice(1).map(s => s.heapKiB)),
     searchMs:data.find(row => row.medianSearchMs !== undefined).medianSearchMs,
     refineMs:data.find(row => row.medianRefineMs !== undefined).medianRefineMs};
-  for (const key of ["scriptMs","layoutMs","mutations","p95Ms"]) summary[key] = median(motion.map(row => row[key]));
+  for (const key of ["fps","p95Ms","scriptMs","styleMs","layoutMs","taskMs","mutations"])
+    summary[key] = median(motion.map(row => row[key]));
   console.log("MAP_METRICS", JSON.stringify(summary));
   return {geometryHash, windows:motion.map(({first,last,rows,x,scroll}) => ({first,last,rows,x,scroll}))};
 }

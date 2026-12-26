@@ -15,6 +15,20 @@ test("folder counters reserve a gap and digit widths without shifting link-only 
   assert.equal(child.x, parent.x + parent.width + 34);
 });
 
+test("preview uses the narrowest card even when it is not the first row", () => {
+  const root = { id: "r", children: [{ id: "link", url: "https://example.test" }, { id: "folder", children: [] }] };
+  const [wire] = mapLayout(root, { width: 1200, height: 600, centerY: 300 }, 100,
+    node => node.url ? 300 : 80, new Set()).wires;
+  const [link, folder] = wire.children;
+  assert.ok(folder.width < link.width);
+  const from = { x: link.x - 50, y: link.y };
+  const edge = folder.x + folder.width;
+  for (const column of [wire, { ...wire, children: wire.children.slice() }]) {
+    assert.equal(isInPreviewApproach(column, from, { x: edge, y: 300 }, 0), true);
+    assert.equal(isInPreviewApproach(column, from, { x: edge + 1, y: 300 }, 0), false);
+  }
+});
+
 test("repository names fit the root without overlapping the first connection", () => {
   const root = { id: "repo", title: "lfquerobin/rezero-webnovel", children: [{ id: "docs", children: [] }] };
   const layout = (width, labelWidth) => mapLayout(root, { width, height: 600, centerY: 300 },

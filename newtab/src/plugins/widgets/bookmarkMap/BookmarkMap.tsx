@@ -421,7 +421,9 @@ function BookmarkTools({ node, graph }: { node: Bookmark; graph: GraphState }) {
   );
 }
 
-function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: GraphState; buttonClass: string }) {
+function BookmarkLink({ node, graph, buttonClass, mountTools }: {
+  node: Bookmark; graph: GraphState; buttonClass: string; mountTools: boolean;
+}) {
   const { enabled } = graph.privacy(node);
   const title = bookmarkTitle(node);
   return (
@@ -436,7 +438,7 @@ function BookmarkLink({ node, graph, buttonClass }: { node: Bookmark; graph: Gra
         {graph.repository ? <Icon name="file-text" size={15} /> : <BookmarkFavicon url={node.url!} revision={graph.faviconRevision} />}
         <span>{title}</span><Icon name={graph.repository ? "book-open" : enabled ? "shield" : "arrow-up-right"} size={12} />
       </UiSurfaceButton>
-      {!graph.repository && <BookmarkTools node={node} graph={graph} />}
+      {mountTools && !graph.repository && <BookmarkTools node={node} graph={graph} />}
     </span>
   );
 }
@@ -451,7 +453,8 @@ function FolderMenuToggle({ node, graph }: { node: Bookmark; graph: GraphState }
   </UiSurfaceButton>;
 }
 
-const Branch = React.memo(function Branch({ point, graph, expanded, pinned, activePath, foreground, hovered }: {
+const Branch = React.memo(function Branch({ point, graph, expanded, pinned, activePath, foreground, hovered, mountTools }: {
+  mountTools: boolean;
   point: Point; graph: GraphState; expanded: boolean; pinned: boolean; activePath: boolean; foreground: boolean; hovered: boolean;
 }) {
   const { node, width, height, x, y, linkCount } = point;
@@ -490,8 +493,8 @@ const Branch = React.memo(function Branch({ point, graph, expanded, pinned, acti
           <Icon name="chevron-right" size={13} />
         </UiSurfaceButton>
         {!graph.repository && <FolderMenuToggle node={node} graph={graph} />}
-        {!graph.repository && <BookmarkTools node={node} graph={graph} />}
-      </> : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} />}
+        {mountTools && !graph.repository && <BookmarkTools node={node} graph={graph} />}
+      </> : <BookmarkLink node={node} graph={graph} buttonClass={buttonClass} mountTools={mountTools} />}
     </li>
   );
 });
@@ -1664,7 +1667,9 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
                 </UiSurfaceButton>
               </div>
               <ul>
+                {/* Virtual rows need their actions only while interacting with them. */}
                 {renderedPoints.map(point => <Branch key={point.node.id} point={point} graph={branchGraph} expanded={visibleFolders.has(point.node.id)} pinned={expanded.has(point.node.id)} activePath={activeTrail.includes(point.node.id)}
+                  mountTools={!hasLongColumn || point.node.id === focusId || point.node.id === hoveredId || point.node.id === folderMenuId}
                   foreground={foreground !== undefined && point.node.parentId === foreground} hovered={point.node.id === hoveredId} />)}
                 {scene.empty.map(parent => <li key={"empty-" + parent.node.id} className="bm-empty"
                   style={{ position: "absolute", left: parent.x, top: parent.y - 14 }}>
@@ -1881,7 +1886,7 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     if (backgroundActive) return;
     const element = dialog.current;
     const background = element?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background");
-    for (const layer of [element, background]) {
+    for (const layer of [element?.querySelector<HTMLElement>(".bm-spotify-viewer"), background]) {
       layer?.style.removeProperty("--bm-background-x");
       layer?.style.removeProperty("--bm-background-y");
     }
@@ -1892,7 +1897,9 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     const background = element?.ownerDocument.querySelector<HTMLElement>(".Dashboard > .Background");
     setWallpaper(background ?? null);
     if (!active || !element || !page) return;
-    const motionLayers = background ? [element, background] : [element];
+    // Keep inherited properties off the dialog. Only the wallpaper and the
+    // optional artwork viewer move, and the viewer can open between frames.
+    const motionLayers = () => [background, element.querySelector<HTMLElement>(".bm-spotify-viewer")];
     let pending: number | undefined;
     let clientX = 0, clientY = 0;
     const cancelBackground = () => {
@@ -1902,7 +1909,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
     const centerBackground = () => {
       cancelBackground();
       if (!element.open) return;
-      for (const layer of motionLayers) {
+      for (const layer of motionLayers()) {
+        if (!layer) continue;
         layer.style.removeProperty("--bm-background-x");
         layer.style.removeProperty("--bm-background-y");
       }
@@ -1916,7 +1924,8 @@ export function BookmarkMapProvider({ children }: { children: React.ReactNode })
       if (!element.open) return;
       const x = offset(clientX, page.innerWidth);
       const y = offset(clientY, page.innerHeight);
-      for (const layer of motionLayers) {
+      for (const layer of motionLayers()) {
+        if (!layer) continue;
         layer.style.setProperty("--bm-background-x", x);
         layer.style.setProperty("--bm-background-y", y);
       }

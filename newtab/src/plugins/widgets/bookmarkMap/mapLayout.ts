@@ -27,7 +27,9 @@ type BloodGeometry = {
 let bloodGeometry: BloodGeometry | undefined;
 let bloodRequested = false;
 let bloodFullGeometry = false;
-const regularColumns = new WeakSet<Point[]>();
+// A layout owns its immutable columns. Record the nearest right edge while
+// building them so pointer movement never needs to scan the whole column.
+const columnEdges = new WeakMap<Point[], number>();
 function bloodStatus(status: string) {
   if (typeof document !== "undefined") document.documentElement.dataset.bloodMap = status;
 }
@@ -79,7 +81,7 @@ function requestBloodGeometry() {
 export function columnWindow(children: Point[], min: number, max: number, retained: ReadonlySet<Point>): Point[] {
   if (children.length <= longColumnSize) return children;
   function bound(y: number, after: boolean) {
-    if (bloodGeometry && regularColumns.has(children) && Number.isFinite(y)) {
+    if (bloodGeometry && columnEdges.has(children) && Number.isFinite(y)) {
       try {
         const index = bloodGeometry.bm_column_bound(children[0].y, rowPitch, children.length, y, +after);
         if (!Number.isInteger(index) || index < 0 || index > children.length) throw new Error("Invalid WASM row index");
@@ -97,13 +99,16 @@ export function columnWindow(children: Point[], min: number, max: number, retain
   }
   const first = bound(min, false), end = bound(max, true);
   const visible = children.slice(first, end);
+  if (!retained.size) return visible;
+  const above: Point[] = [], below: Point[] = [];
   for (const point of retained) {
     if (point.y >= min && point.y <= max) continue;
     // Different wires can have the same vertical coordinates.
-    if (children[bound(point.y, false)] === point) visible.push(point);
+    if (children[bound(point.y, false)] === point) (point.y < min ? above : below).push(point);
   }
-  if (visible.length > end - first) visible.sort((a, b) => a.y - b.y);
-  return visible;
+  if (!above.length && !below.length) return visible;
+  const byY = (a: Point, b: Point) => a.y - b.y;
+  return above.sort(byY).concat(visible, below.sort(byY));
 }
 
 const wireCornerRadius = 8;
@@ -202,11 +207,15 @@ function pointerCorridorJs(from: Position, pointer: Position, target: CorridorTa
   return pointer.y >= top - margin && pointer.y <= bottom + margin;
 }
 
+function nearestRightEdge(children: Point[]) {
+  return columnEdges.get(children) ?? children.reduce((right, row) => Math.min(right, row.x + row.width), Infinity);
+}
+
 export function isInPreviewApproach({ children }: Wire, from: Position, pointer: Position, margin: number) {
   const first = children[0];
   if (!first || from.x >= first.x) return false;
   const last = children[children.length - 1];
-  const farX = children.reduce((right, child) => Math.min(right, child.x + child.width), first.x + first.width);
+  const farX = nearestRightEdge(children);
   return isInPointerCorridor(from, pointer, {
     nearX: first.x, farX, top: first.y - first.height / 2, bottom: last.y + last.height / 2,
   }, margin);
@@ -216,7 +225,7 @@ export function isInPreviousColumnApproach(
   { children }: Wire, parent: Point, child: Point, from: Position, pointer: Position, margin: number,
 ) {
   const first = children[0], last = children[children.length - 1];
-  const edge = children.reduce((right, row) => Math.min(right, row.x + row.width), parent.x + parent.width);
+  const edge = Math.min(parent.x + parent.width, nearestRightEdge(children));
   const multipleRows = children.length > 1;
   const farX = multipleRows ? edge - margin : edge;
   const edgePadding = multipleRows ? margin * 2 : 0;
@@ -351,16 +360,19 @@ export function mapLayout(
       }
     }
 
-    let folderWidth = 186, linkWidth = 200;
+    let folderWidth = 186, linkWidth = 200, column = 0;
     for (const { nodes } of rows) for (const node of nodes) {
       const title = Math.ceil(titleWidth(node));
       const count = linkCounts?.get(node.id);
       const counter = count === undefined ? 0 : 6 + String(count).length * 7;
-      if (node.url === undefined) folderWidth = Math.max(folderWidth, Math.min(depth ? 280 : 260, title + 62 + counter));
-      else linkWidth = Math.max(linkWidth, Math.min(320, title + 61));
+      if (node.url === undefined) {
+        folderWidth = Math.max(folderWidth, Math.min(depth ? 280 : 260, title + 62 + counter));
+        column = Math.max(column, folderWidth);
+      } else {
+        linkWidth = Math.max(linkWidth, Math.min(320, title + 61));
+        column = Math.max(column, linkWidth);
+      }
     }
-    const column = rows.reduce((width, row) => row.nodes.reduce((max, node) =>
-      Math.max(max, node.url === undefined ? folderWidth : linkWidth), width), 0);
     widths.push(anchor?.widths[depth] ?? (column || 200));
     const gap = !depth && viewport.width >= 800 ? columnGap * 2 : columnGap;
     if (!depth) {
@@ -385,16 +397,18 @@ export function mapLayout(
         empty.push({ ...parent, x, y });
         continue;
       }
+      let nearestEdge = Infinity;
       const children = nodes.map((node, i) => {
         const width = anchor?.cardWidths.get(node.id) ??
           Math.min(widths[depth], node.url === undefined ? folderWidth : linkWidth);
         cardWidths.set(node.id, width);
+        nearestEdge = Math.min(nearestEdge, x + width);
         const point = { node, linkCount: linkCounts?.get(node.id), x, y: y + i * pitch, width, height: 30 };
         points.push(point);
         if (node.url === undefined && expanded.has(node.id)) next.push(point);
         return point;
       });
-      regularColumns.add(children);
+      columnEdges.set(children, nearestEdge);
       wires.push({ parent, children });
     }
     parents = next;

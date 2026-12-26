@@ -31,7 +31,7 @@ export function BlendFill({ data }: API<Blend>) {
   const backgroundImage = type === "radial-gradient"
     ? "radial-gradient(" + from + ", " + to + ")"
     : "linear-gradient(" + angle + "deg, " + from + ", " + to + ")";
-  return <div className="Gradient fullscreen" style={{ backgroundImage }} />;
+  return <div className="Gradient fullscreen" data-uniform={from === to || undefined} style={{ backgroundImage }} />;
 }
 
 export function BlendPanel({ data, setData }: API<Blend>) {

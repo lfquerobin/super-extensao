@@ -1,6 +1,6 @@
 {
   "name": "super-extensao",
-  "version": "2.2.8",
+  "version": "2.2.13",
   "private": true,
   "description": "Extensão modular para Helium e Chromium com nova guia, sincronização, VPN, limpeza, autoplay e controle de abas.",
   "scripts": {

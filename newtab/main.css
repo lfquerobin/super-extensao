@@ -804,7 +804,12 @@ body { --bm-artwork-fade: .65s; }
 }
 .bm-background-effects[data-active="true"] { opacity: 1; }
 .Dashboard > .Background { transition: transform .3s ease-out; }
-body:has(> .bm-background-effects[data-active="true"]) .Dashboard > .Background {
+/* Moving a flat fill only forces the compositor to blur identical pixels.
+   Keep parallax while an album cover is present, including its fade-out. */
+body:has(> .bm-background-effects[data-active="true"]) .Dashboard > .Background:is(
+  :not(:has(> .Colour, > .Gradient[data-uniform])),
+  :has(> .bm-spotify-backdrop > img)
+) {
   transform: translate3d(var(--bm-background-x, 0%), var(--bm-background-y, 0%), 0) scale(1.08);
 }
 body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashboard > .Widgets {
@@ -929,7 +934,10 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-trail button:not([aria-current])::before { content: "‹ "; color: var(--accent); }
 .bm-trail button[aria-current], .bm-origin > button[data-bookmark-id] { color: var(--accent); }
 .bm-trail button:is(:hover, [aria-current]) { background: var(--raised); }
-.bm-stage { position: absolute; inset: 0; }
+.bm-stage {
+  position: absolute;
+  inset: 0;
+}
 .bm-viewport {
   position: absolute;
   inset: 0;

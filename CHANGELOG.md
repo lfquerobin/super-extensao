@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.13
+
+- Reduz o trabalho de renderização do mapa ao rolar colunas longas e mover o ponteiro. As ações dos links continuam acessíveis pelo mouse e pelo teclado.
+- Mantém Blood nas colunas. A taxa de quadros depende também da composição gráfica do navegador e do sistema.
+
 ## 2.2.5
 
 - Otimiza a comparação de inventários de favoritos com um único mapa de contagens, preservando duplicatas, caminhos e todos os resultados. A reconciliação, a proteção contra exclusões, a sincronização e a interface permanecem inalteradas.

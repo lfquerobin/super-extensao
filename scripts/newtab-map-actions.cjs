@@ -88,4 +88,27 @@ module.exports = async function checkMapActions(page) {
   await page.keyboard.press("r");
   console.log("PASS bookmark action targets, diagonal travel, Escape, edge placement and independent menu scrolling");
   await require("./newtab-map-move.cjs")(page, folder, link, destination);
+
+  // Exercise virtual rows with the real keyboard focus and pointer hit testing.
+  const ids = await page.evaluate(async parentId => {
+    const links = await Promise.all(Array.from({length: 80}, (_, index) =>
+      chrome.bookmarks.create({parentId, title: "Row " + index, url: "https://fixture.invalid/" + index})));
+    return links.map(item => item.id);
+  }, folder.parentId);
+  await page.reload();
+  await page.locator(".bm-trigger").hover();
+  const first = page.locator(`[data-bookmark-id="${ids[0]}"]`);
+  const actions = page.locator(`[data-tools-for="${ids[0]}"]`);
+  await first.waitFor();
+  assert.equal(await page.locator(`[data-bookmark-id="${ids.at(-1)}"]`).count(), 0);
+  assert.ok(await page.locator(".bm-link-tools").count() < 3);
+  await first.hover();
+  await actions.waitFor();
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Tab");
+  await first.focus();
+  await actions.waitFor();
+  await page.keyboard.press("Tab");
+  assert.ok(await actions.evaluate(el => el.contains(document.activeElement)));
+  console.log("PASS virtualized link actions on hover, focus and Tab");
 };
