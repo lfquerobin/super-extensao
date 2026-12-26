@@ -108,7 +108,11 @@ module.exports = async function checkMapActions(page) {
   await page.keyboard.press("Tab");
   await first.focus();
   await actions.waitFor();
-  await page.keyboard.press("Tab");
-  assert.ok(await actions.evaluate(el => el.contains(document.activeElement)));
+  for (let pass = 0; pass < 5; pass++) {
+    await page.keyboard.press("Tab");
+    assert.ok(await actions.evaluate(el => el.contains(document.activeElement)));
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await first.evaluate(el => el === document.activeElement));
+  }
   console.log("PASS virtualized link actions on hover, focus and Tab");
 };

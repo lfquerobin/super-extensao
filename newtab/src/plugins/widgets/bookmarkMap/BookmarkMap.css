@@ -366,6 +366,11 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
   transition: opacity var(--motion-exit) ease-out, visibility var(--motion-exit);
   interactivity: inert;
 }
+/* The link loses :focus-visible before Tab reaches the first control.
+   Keep the common wrapper interactive throughout that focus transfer. */
+.bm-point:not([data-link-menu-closed]) > .bm-link-wrap:focus-within .bm-link-tools:not([data-offscreen]) {
+  interactivity: auto;
+}
 .bm-node-tools[data-scroll] {
   overflow: auto;
   overscroll-behavior: contain;
