@@ -5,8 +5,8 @@ const root = path.resolve(__dirname, '..'), output = path.join(root,'work/ui-rev
 fs.mkdirSync(output,{recursive:true});
 let browser;
 async function main() {
-  // One synthetic origin keeps SVG masks and fonts same-origin without a server.
-  const base = 'https://sync-ui.invalid/';
+  // Intercept loopback to keep a secure context for Web Crypto without a server or DNS.
+  const base = 'http://127.0.0.1/';
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true});
   const page=await browser.newPage({viewport:{width:600,height:700}}),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('PAGE',error.message);});
@@ -21,6 +21,14 @@ async function main() {
     return route.fulfill({path:path.join(root,file)});
   });
   await page.goto(base);
+  // Hash routing must preserve the document that owns the mocked extension APIs.
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      const message = 'Unexpected document navigation during the sync audit';
+      errors.push(message);
+      console.error(message);
+    }
+  });
   await page.evaluate(base=>{
     const listeners=new Set(),event={addListener(fn){listeners.add(fn);},removeListener(fn){listeners.delete(fn);}};
     const local={theme:'dark','superSync:accounts':JSON.stringify({saved:{type:'git',label:'Perfil de teste',url:'https://example.test/dav/',username:'audit',password:'fictitious',localRoot:'1',rootPath:'/Favoritos',bookmark_file:'bookmarks.xbel',enabled:true,failsafe:true,strategy:'default',syncInterval:15}})};
