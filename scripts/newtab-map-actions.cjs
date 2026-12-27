@@ -23,6 +23,19 @@ module.exports = async function checkMapActions(page) {
   await row.click({button: "right"});
   await tools.waitFor();
   assert.equal(await tools.getAttribute("data-side"), "left");
+  // Inherited privacy disables the native checkbox behind the custom switch.
+  const opacity = await tools.locator('input[type="checkbox"]').evaluate(input => {
+    const inherited = input.closest("label").cloneNode(true);
+    const checkbox = inherited.querySelector("input");
+    checkbox.checked = checkbox.disabled = true;
+    input.closest("label").after(inherited);
+    try {
+      return [getComputedStyle(input).opacity, getComputedStyle(checkbox).opacity];
+    } finally {
+      inherited.remove();
+    }
+  });
+  assert.deepEqual(opacity, ["0", "0"], "Only the custom privacy switch should be painted");
   const sizes = await tools.locator(":scope > :is(button,label)").evaluateAll(items =>
     items.map(el => el.getBoundingClientRect().height));
   assert.ok(sizes.length >= 8 && sizes.every(height => height >= 28), JSON.stringify(sizes));

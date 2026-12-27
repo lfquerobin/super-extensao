@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.15
+
+- Corrige a caixa de seleção que aparecia atrás do interruptor de abertura em guia privada no mapa de favoritos quando a opção era herdada da pasta.
+
 ## 2.2.14
 
 - Mantém o ID e o segredo OAuth do Google Drive neste navegador. Atualize todos os dispositivos antes de sincronizar. Arquivos antigos podem conter esses valores. A próxima gravação das configurações no destino os remove, mas cópias anteriores podem continuar no histórico.
