@@ -99,7 +99,7 @@ Atualize a extensão nos dois dispositivos e abra uma Nova guia em cada um para 
 
 O perfil conserva o arquivo, o destino e os agendamentos existentes. As configurações ficam em uma seção criptografada dentro do arquivo de favoritos ou abas. O perfil separado de configurações continua disponível para quem já usa `settings.json`. Ao migrar para um perfil combinado, pause o agendamento do perfil separado.
 
-As preferências e as chaves cadastradas são incluídas automaticamente. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [o conteúdo sincronizado, os limites e a restauração](sync-settings.md).
+As preferências e as chaves cadastradas são incluídas automaticamente, exceto o ID e o segredo OAuth do Google Drive, que ficam neste navegador. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [o conteúdo sincronizado, os limites e a restauração](sync-settings.md).
 
 ### Sincronização de favoritos e abas
 

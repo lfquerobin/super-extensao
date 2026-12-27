@@ -313,6 +313,7 @@ test('profile autosave keeps the latest edit during a slow write and waits befor
     const options = ui.component('AccountOptions');
     options.data.label = 'Primeira';await tick();
     assert.equal(options.saving, true);
+    assert.equal(ui.w.document.querySelector("progress.sync-saving").getAttribute("aria-label"), "Gravando configurações");
     options.data.label = profile.label;await tick();
     const leaving = ui.app.$router.push('/');await tick();
     assert.equal(ui.app.$route.path, '/options/saved');
@@ -1124,7 +1125,7 @@ test("Drive login works from the profile card for stored errors in either langua
     const card=ui.component("AccountCard"), doc=ui.w.document;
     const action=()=>doc.querySelector(".sync-profile [data-action=retry]");
     assert.equal(action().textContent,"Entrar novamente");
-    assert.match(doc.querySelector(".sync-profile").textContent,/HTTP 400/);
+    assert.match(doc.querySelector(".sync-profile").textContent,/autenticação.*HTTP 400/);
     assert.match(doc.querySelector(".sync-profile details").textContent,/Tentar novamente/);
     let finish;
     ui.w.chrome.runtime.sendMessage=message=>{
@@ -1139,6 +1140,11 @@ test("Drive login works from the profile card for stored errors in either langua
     assert.equal(action().disabled,false);
     assert.match(doc.body.textContent,/Não foi possível concluir o login/);
     assert.equal(card.data.refreshToken,"test-only");
+    ui.w.chrome.runtime.sendMessage=async()=>({error:"SyncGoogleLoginFailed",
+      driveAuth:{stage:"exchange",reason:"invalid_client",status:401,message:"private"}});
+    action().click();await tick();
+    assert.match(doc.body.textContent,/Troca do código por token.*invalid_client.*HTTP 401/);
+    assert.doesNotMatch(doc.body.textContent,/private/);
     card.actionError="";
     card.data.error="Check the Google configuration in Connections and this profile’s authorization. (HTTP 401)";
     await tick();assert.equal(action().textContent,"Entrar novamente");

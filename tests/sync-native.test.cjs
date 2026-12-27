@@ -113,6 +113,13 @@ test("module routing waits for initialization, ignores other alarms and preserve
   assert.equal(events.message({channel:"super-sync",type:"constructor",params:[]}),undefined);
   const response=await new Promise(resolve=>events.message({channel:"super-sync",type:"getUnlocked",params:[]},null,resolve));
   assert.deepEqual(response.params,[true]);
+  controller.reconnectDrive=async()=>{throw Object.assign(Error("SyncGoogleLoginFailed"),{
+    driveAuth:{stage:"exchange",reason:"invalid_client",status:401,description:"private"},
+  });};
+  const failed=await new Promise(resolve=>events.message({channel:"super-sync",type:"reconnectDrive",params:["manual"]},null,resolve));
+  assert.equal(failed.error,"SyncGoogleLoginFailed");
+  assert.deepEqual(failed.driveAuth,{stage:"exchange",reason:"invalid_client",status:401});
+  assert.doesNotMatch(JSON.stringify(failed),/private/);
 });
 const marker = "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n";
 test("Netscape files retain legacy ID watermark, nested folders, escaped URLs, duplicate items and missing IDs", () => {

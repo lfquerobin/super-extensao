@@ -49,8 +49,7 @@ function reconcile(before, local, remote, category, field = "") {
 
   // Ordered arrays (such as widget layouts) are indivisible. Merging by
   // index could apply one widget's settings to a different widget.
-  if (!(category === "credentials" && field === "google") &&
-      record(local) && record(remote) && (before === undefined || record(before))) {
+  if (record(local) && record(remote) && (before === undefined || record(before))) {
     const entries = [];
     for (const key of new Set([...Object.keys(local), ...Object.keys(remote)])) {
       const value = reconcile(get(before, key), get(local, key), get(remote, key), category, key);

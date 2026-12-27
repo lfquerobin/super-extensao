@@ -2,7 +2,6 @@ const {deviceVault} = require("../../credential-vault.cjs");
 const {equal} = require("./settings-merge.cjs");
 const profiles = require("./settings-profiles.cjs");
 
-const google = "superSync:oauthClients";
 const spotify = "bookmarkMap:spotify";
 const providers = "superNewtab:imageProviders";
 const vaultPrefix = "githubVault:";
@@ -43,11 +42,9 @@ async function read(api, categories) {
   const area = api.storage.local;
   const keys = area.getKeys ? await area.getKeys() : null;
   const repoKeys = keys?.filter(key=>key.startsWith(vaultPrefix) || (key.startsWith(repoPrefix) && key.endsWith(":repository")));
-  const values = await area.get(repoKeys ? [google,spotify,providers,profiles.accountsKey,profiles.cacheKey,profiles.lockedKey,...repoKeys] : null);
+  const values = await area.get(repoKeys ? [spotify,providers,profiles.accountsKey,profiles.cacheKey,profiles.lockedKey,...repoKeys] : null);
   const credentials = {};
-  const client = populated(values[google],googleFields);
   const images = populated(values[providers],providerNames);
-  if (Object.keys(client).length) credentials.google = client;
   if (values[spotify]?.clientId) credentials.spotify = values[spotify].clientId;
   if (Object.keys(images).length) credentials.images = images;
   const catalog = await profiles.collect(api,values);
@@ -71,17 +68,15 @@ async function apply(api, data, before) {
   const nextRepos = credentials.repositories || {}, previousRepos = before.repositories || {};
   const repos = [...new Set([...Object.keys(nextRepos), ...Object.keys(previousRepos)])]
     .filter(repo => nextRepos[repo] !== previousRepos[repo]).sort();
-  const locks = [google,spotify,providers,profiles.accountsKey,...repos.map(repoKey)];
+  const locks = [spotify,providers,profiles.accountsKey,...repos.map(repoKey)];
   const withLocks = (task,index=0) => index===locks.length ? task() : locked(locks[index],()=>withLocks(task,index+1));
   return withLocks(async () => {
     if (!equal((await read(api,["credentials"])).credentials,before))
       throw Object.assign(Error("SyncSettingsChanged"),{code:"SyncSettingsChanged"});
     const grant = spotify + "Grant";
-    const original = await area.get([google,spotify,grant,providers,profiles.accountsKey,profiles.cacheKey,profiles.lockedKey,
+    const original = await area.get([spotify,grant,providers,profiles.accountsKey,profiles.cacheKey,profiles.lockedKey,
       ...repos.flatMap(repo=>[repoKey(repo),vaultPrefix+repo])]);
     const patch = await profiles.changes(api,original,before.profiles,credentials.profiles);
-    if (!equal(credentials.google,before.google))
-      patch[google] = {...original[google],...Object.fromEntries(googleFields.map(key=>[key,credentials.google?.[key] || ""]))};
     if (credentials.spotify !== before.spotify) {
       patch[spotify] = {...original[spotify],clientId:credentials.spotify || "",session:crypto.randomUUID(),requiresLogin:false};
       patch[grant] = null;
@@ -112,10 +107,16 @@ async function apply(api, data, before) {
 }
 
 function matches(changes, area) {
-  return area === "local" && (Object.hasOwn(changes,google) || Object.hasOwn(changes,providers) ||
+  return area === "local" && (Object.hasOwn(changes,providers) ||
     profiles.edited(changes[profiles.accountsKey]) ||
     changes[spotify]?.newValue?.clientId !== changes[spotify]?.oldValue?.clientId ||
     Object.keys(changes).some(key => key.startsWith(vaultPrefix)));
 }
 
-module.exports = {read,validate,apply,matches};
+// Old files and checkpoints may contain OAuth. Never mutate a recovery backup.
+function portable(data) {
+  if (!data?.credentials || !Object.hasOwn(data.credentials,"google")) return data;
+  const {google,...credentials}=data.credentials;
+  return {...data,credentials};
+}
+module.exports = {read,validate,apply,matches,portable};

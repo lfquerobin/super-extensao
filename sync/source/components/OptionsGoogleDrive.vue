@@ -14,6 +14,8 @@
   </div>
 </template>
 <script>
+import {loginText} from "../../engine/drive-diagnostics.cjs";
+import {i18n} from "../catalog.cjs";
 import {uiMessages} from "../messages";
 import {driveFile} from "./profileControls";
 import OptionPassphrase from "./OptionPassphrase.vue";
@@ -34,7 +36,7 @@ export default {
         await this.$store.dispatch("RECONNECT_DRIVE",id);
         if (this.$route.params.accountId===id) this.$emit("refresh");
       } catch (error) {
-        this.authError=this.t(Object.hasOwn(uiMessages,error.message)?error.message:"LabelLoginFlowError");
+        this.authError=loginText(error,i18n.getLocale()) || this.t(Object.hasOwn(uiMessages,error.message)?error.message:"LabelLoginFlowError");
       }
       finally {this.authenticating=false;}
     },

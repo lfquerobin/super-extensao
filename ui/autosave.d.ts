@@ -4,6 +4,10 @@ export interface AutoSaveState<T> {
   value?: T;
 }
 
+export function delayedSaveFeedback(
+  render: (state: Pick<AutoSaveState<unknown>, "saving" | "error">) => void
+): (state: AutoSaveState<unknown>) => void;
+
 export interface AutoSave<T> {
   set(value: T): Promise<void>;
   retry(): Promise<void>;

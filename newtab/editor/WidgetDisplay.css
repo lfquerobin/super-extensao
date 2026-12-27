@@ -6,4 +6,6 @@
   gap: var(--space-3);
 }
 .WidgetDisplay input[type=range] { max-width: 100%; }
-@media (max-width: 330px) { .WidgetDisplay { grid-template-columns: 1fr; } }
+@container settings-pane (max-width: 340px) {
+  .WidgetDisplay { grid-template-columns: minmax(0, 1fr); }
+}

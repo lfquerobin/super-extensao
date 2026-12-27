@@ -2,6 +2,13 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.14
+
+- Mantém o ID e o segredo OAuth do Google Drive neste navegador. Atualize todos os dispositivos antes de sincronizar. Arquivos antigos podem conter esses valores. A próxima gravação das configurações no destino os remove, mas cópias anteriores podem continuar no histórico.
+- Permite procurar e restaurar credenciais anteriores em backups locais pela tela Conexões. A restauração geral preserva as credenciais atuais. As mensagens de erro identificam a etapa da autorização sem exibir códigos de login ou tokens.
+- Corrige a gravação de alterações simultâneas na nova guia e evita que uma gravação antiga da VPN interfira em outra sessão.
+- Melhora o foco na busca de configurações, o layout em painéis estreitos e os indicadores de gravação automática.
+
 ## 2.2.13
 
 - Reduz o trabalho de renderização do mapa ao rolar colunas longas e mover o ponteiro. As ações dos links continuam acessíveis pelo mouse e pelo teclado.

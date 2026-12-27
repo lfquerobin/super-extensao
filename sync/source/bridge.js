@@ -1,6 +1,6 @@
 export async function send(type,...params) {
   const response = await chrome.runtime.sendMessage({channel:"super-sync",type,params});
-  if (!response || response.error) throw Error(response?.error || "SyncStorageFailed");
+  if (!response || response.error) throw Object.assign(Error(response?.error || "SyncStorageFailed"),{driveAuth:response?.driveAuth});
   return response.params?.[0];
 }
 

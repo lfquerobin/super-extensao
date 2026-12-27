@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const stopTheme = SuperPreferences.bindTheme(document.documentElement);
-  window.addEventListener("unload", stopTheme, { once: true });
+  window.addEventListener("pagehide", event => { if (!event.persisted) stopTheme(); });
   const button = document.getElementById("super-settings");
   function applyLanguage() {
     button.title = /^en(?:-|$)/i.test(document.documentElement.lang)

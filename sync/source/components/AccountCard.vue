@@ -23,7 +23,7 @@
     <UiNotice v-if="data.ignoredBookmarks && status!=='syncing' && !data.error" kind="warning">
       {{t('SyncIgnoredBookmarks').replace('{count}',data.ignoredBookmarks)}}
     </UiNotice>
-    <UiAsyncState v-if="actionError" kind="error" :text="t(actionError)"
+    <UiAsyncState v-if="actionError" kind="error" :text="actionError"
       :retry="retrySync && available ? t('UiRetry') : ''" @retry="onTriggerSync" />
     <UiActions class="sync-profile-actions">
       <router-link :to="settings" class="sync-button ui-button">
@@ -69,6 +69,7 @@ import {confirmAction} from "../../../ui/confirmation.js";
 import {isSupportedProvider} from "../../providers.cjs";
 import {i18n} from "../catalog.cjs";
 import {uiMessages} from "../messages";
+import {loginText} from "../../engine/drive-diagnostics.cjs";
 import {isDriveAuthError} from "../../engine/authorize.cjs";
 const indicators={
   disabled:["mdi-pause-circle-outline","StatusDisabled"],
@@ -157,7 +158,10 @@ export default {
       switch(this.status) {
         case "error":
           if(!this.needsLogin) return p.error;
-          return this.t("UiGoogleReconnectHelp") + (String(p.error).match(/ \(HTTP \d{3}\)$/)?.[0] || "");
+          for (const prefix of Object.values(uiMessages.SyncGoogleAuthorizationRequired)) {
+            if (String(p.error).startsWith(prefix)) return this.t("UiGoogleReconnectHelp")+p.error.slice(prefix.length);
+          }
+          return p.error;
         case "scheduled":return this.t("DescriptionSyncscheduled");
         case "authorize":return this.t("DescriptionAuthorizationneeded");
         case "pending":return changes.initial ? this.t("DescriptionPendingInitialSync")
@@ -185,7 +189,7 @@ export default {
       catch (error) {
         // One-way overrides always require another explicit confirmation.
         this.retrySync=action==="TRIGGER_SYNC";
-        this.actionError=Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed";
+        this.actionError=loginText(error,i18n.getLocale()) || this.t(Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed");
       }
       finally {this.busy=false;}
     },
@@ -194,7 +198,7 @@ export default {
       this.retrySync=false;
       this.cancelling=true;
       try {await this.$store.dispatch("CANCEL_SYNC",this.account.id);}
-      catch (error) {this.actionError=Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed";}
+      catch (error) {this.actionError=this.t(Object.hasOwn(uiMessages,error.message) ? error.message : "SyncActionFailed");}
       finally {this.cancelling=false;}
     },
     recover(){

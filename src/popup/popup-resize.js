@@ -32,10 +32,11 @@
   SuperI18n.watch(render);
   const queue = SuperAutoSave.createAutoSave({
     write: value => chrome.storage.local.set({popupHeight:value}),
-    onState({saving, error}) {
-      if (!saving && error) show({kind:"error", key:"uiPopupSaveFailed", retry:queue.retry});
+    onState: SuperAutoSave.delayedSaveFeedback(({saving, error}) => {
+      if (saving) show({kind:"loading", key:"uiPopupSaving"});
+      else if (error) show({kind:"error", key:"uiPopupSaveFailed", retry:queue.retry});
       else show(null);
-    }
+    })
   });
   function apply(value) {
     height = Math.max(MIN, Math.min(MAX, Math.round(value)));

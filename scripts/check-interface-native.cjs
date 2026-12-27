@@ -1,21 +1,26 @@
 // Native UI-only audit. Fictitious profiles, mocked extension APIs, no account access.
-const fs = require('node:fs'), path = require('node:path'), {pathToFileURL} = require('node:url'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const root = path.resolve(__dirname, '..'), output = path.join(root,'work/ui-review');
 fs.mkdirSync(output,{recursive:true});
 let browser;
 async function main() {
-  // A network tab may be reloaded while Helium initializes its content blocker.
-  // Keep the mocked UI and all of its resources on the local filesystem.
-  const base = pathToFileURL(root + path.sep).href;
-  const fixture = path.join(output, 'ui-audit.html');
-  fs.writeFileSync(fixture, '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
+  // One synthetic origin keeps SVG masks and fonts same-origin without a server.
+  const base = 'https://sync-ui.invalid/';
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true});
   const page=await browser.newPage({viewport:{width:600,height:700}}),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('PAGE',error.message);});
   page.on('console',message=>{if(message.type()==='error')console.error('CONSOLE',message.text());});
-  await page.route(/^https?:/,route=>route.abort());
-  await page.goto(pathToFileURL(fixture).href);
+  await page.route(/^https?:/,route=>{
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(base).origin) return route.abort();
+    if (url.pathname === '/') return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><body></body>'});
+    const file = url.pathname.slice(1);
+    if (!/^(?:ui-(?:theme|components)\.css|preferences\.js|sync\/js\/options\.js|icons\/[\w-]+\.svg|sync\/js\/[\w-]+\.(?:woff2?|ttf|eot))$/.test(file))
+      return route.abort();
+    return route.fulfill({path:path.join(root,file)});
+  });
+  await page.goto(base);
   await page.evaluate(base=>{
     const listeners=new Set(),event={addListener(fn){listeners.add(fn);},removeListener(fn){listeners.delete(fn);}};
     const local={theme:'dark','superSync:accounts':JSON.stringify({saved:{type:'git',label:'Perfil de teste',url:'https://example.test/dav/',username:'audit',password:'fictitious',localRoot:'1',rootPath:'/Favoritos',bookmark_file:'bookmarks.xbel',enabled:true,failsafe:true,strategy:'default',syncInterval:15}})};
@@ -30,7 +35,7 @@ async function main() {
   },base);
   await page.addStyleTag({url:base+'ui-theme.css'});
   const panels=fs.readFileSync(path.join(root,'popup-panels.css'),'utf8');
-  await page.addStyleTag({content:panels.replaceAll('url(/','url('+base)});
+  await page.addStyleTag({content:panels});
   for(const file of ['preferences.js','sync/js/options.js']) await page.addScriptTag({url:base+file});
   await page.evaluate(()=>{window.SuperPreferences.bindTheme(document.documentElement);});
   await page.waitForFunction(()=>window.superSyncApp,null,{timeout:10000});

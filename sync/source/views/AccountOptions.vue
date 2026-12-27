@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <template>
 <section class="sync-settings">
+  <progress v-if="saving" class="ui-progress sync-saving" :aria-label="t('UiSaving')"></progress>
   <SyncHeading :title="data.label || folderName || t('LabelOptions')" :description="providerName">
     <router-link class="sync-button ui-button" to="/">{{
       t("LabelBack")

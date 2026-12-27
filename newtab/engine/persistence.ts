@@ -27,8 +27,7 @@ export async function connect(
   const errors = Events.init<StorageError>();
   const dirty = new Map<string, unknown>(),
     incoming = new Map<string, unknown>(),
-    versions = new Map<string, number>(),
-    pending = new Map<string, number>();
+    pending = new Map<string, symbol>();
   let applying = false,
     ready = false,
     disposed = false,
@@ -61,7 +60,6 @@ export async function connect(
   };
   const unlisten = DB.listen(db, ([key, value]) => {
     if (applying || disposed) return;
-    versions.set(key, (versions.get(key) || 0) + 1);
     dirty.set(key, value);
     schedule();
   });
@@ -70,6 +68,11 @@ export async function connect(
       for (const change of changes) incoming.set(...change);
       apply();
     }) || (() => {});
+  function reportFailure(error: unknown) {
+    const failure = new StorageError("Cannot save new-tab storage", error);
+    Events.publish(errors, failure);
+    return failure;
+  }
   function flush(): Promise<void> {
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -77,35 +80,33 @@ export async function connect(
     }
     if (!dirty.size) return active;
     // Capture values now. A later batch must never overtake an earlier native write.
-    const batch = [...dirty].map(
-      ([key, value]) =>
-        [
-          key,
-          typeof (globalThis as any).structuredClone === "function"
-            ? (globalThis as any).structuredClone(value)
-            : value,
-        ] as DB.Change,
-    );
-    const captured = new Map(batch.map(([key]) => [key, versions.get(key)]));
-    for (const [key] of batch) pending.set(key, (pending.get(key) || 0) + 1);
+    const batch: DB.Change[] = [];
+    const platform = globalThis as { structuredClone?: (value: unknown) => unknown };
+    try {
+      for (const [key, value] of dirty)
+        batch.push([key, platform.structuredClone ? platform.structuredClone(value) : value]);
+    } catch (error) {
+      return Promise.reject(reportFailure(error));
+    }
+    // Writes are serialized. Only the last queued batch can release or retry a key.
+    const token = Symbol();
+    for (const [key] of batch) pending.set(key, token);
     dirty.clear();
     const previous = active.catch(() => {});
     const task = previous.then(async () => {
       inFlight = true;
+      // Events already buffered precede this write, even if it emits no change.
+      for (const [key] of batch) incoming.delete(key);
       try {
         await port.write(batch);
       } catch (error) {
         for (const [key, value] of batch)
-          if (versions.get(key) === captured.get(key) && !dirty.has(key))
+          if (pending.get(key) === token && !dirty.has(key))
             dirty.set(key, value);
-        const failure = new StorageError("Cannot save new-tab storage", error);
-        Events.publish(errors, failure);
-        throw failure;
+        throw reportFailure(error);
       } finally {
         for (const [key] of batch) {
-          const count = pending.get(key)! - 1;
-          if (count) pending.set(key, count);
-          else pending.delete(key);
+          if (pending.get(key) === token) pending.delete(key);
         }
         inFlight = false;
         apply();

@@ -16,9 +16,11 @@ O destino e os agendamentos são preservados. As configurações circulam em uma
 | Aparência, módulos e controles | Tema, idioma, altura do popup, escolha entre popup e painel lateral, pastas acompanhadas pela limpeza e inclusão de subpastas, estado de limpeza, autoplay, abas, Nova guia e VPN, regras por site e preferências de limpeza e abas |
 | Nova guia e imagens | Fundo, layout, widgets, CSS personalizado, notas, tarefas, links e localização do clima. As galerias ativas e inativas aceitam até 256 fotos por galeria e aproximadamente 6 MiB somados. Formatos PNG, JPEG, GIF, BMP, WebP e AVIF |
 | Mapa e leitor | Preferências do mapa e do leitor, ícones e cores de pastas, contagem de aberturas, biblioteca de repositórios, tokens cadastrados, progresso, capítulos favoritos e repositórios recentes |
-| Chaves e clientes | Client ID e segredo do Google Drive, Client ID do Spotify e chaves cadastradas do Giphy e Unsplash |
+| Chaves e clientes | Client ID do Spotify e chaves cadastradas do Giphy e Unsplash |
 | Spotify e VPN | Preferências do player e do fundo de álbum, conexão automática da VPN, Secure Core, notificações, última localização, servidores recentes, reconexão e regras de túnel dividido |
 | Abas e perfis | Em perfis de abas, fixação, aba ativa, cor e recolhimento de grupos. Nos perfis de sincronização, destino, nome, agendamento, opções e credenciais de acesso ao Git |
+
+O ID e o segredo OAuth do Google Drive ficam somente neste navegador. A sincronização ignora esses campos de arquivos antigos e os remove na próxima gravação normal do arquivo. Versões anteriores do arquivo podem conservar os valores. Atualize todos os dispositivos antes de sincronizar. Em **Conexões → Procurar credenciais anteriores**, é possível restaurar apenas o par do Google de um backup local anterior à mudança. A restauração geral de configurações preserva o par atual.
 
 As sessões do Drive, Spotify e VPN, as senhas dos arquivos sincronizados, as chaves de criptografia do dispositivo e o interruptor do módulo **Sincronização** pertencem a cada instalação. O widget Links mantém os endereços que carregam credenciais no navegador de origem e sincroniza os outros endereços. Confirmar alterações de limpeza ou VPN permite que o perfil aplique essas preferências neste navegador. Mudanças de módulos podem recarregar a extensão.
 

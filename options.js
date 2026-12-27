@@ -50,7 +50,15 @@
   function choose({tab,target}) {
     clear();
     if (tab) activateTab(tab);
-    const focus = target.matches(":disabled") ? $("tab-" + tab) : target;
+    // Keep the disabled setting and its explanation in view without enabling it.
+    let focus = target;
+    if (target.matches(":disabled")) {
+      focus = target.labels?.[0] || (tab ? $("tab-" + tab) : input);
+      if (focus.tagName === "LABEL" && !focus.hasAttribute("tabindex")) {
+        focus.tabIndex = -1;
+        focus.addEventListener("blur", () => focus.removeAttribute("tabindex"), {once:true});
+      }
+    }
     focus.focus({preventScroll:true});
     focus.scrollIntoView?.({block:"nearest"});
   }
@@ -59,10 +67,15 @@
     if (!query) return clear();
     if (results.hidden) previousScroll = main.scrollTop;
     const terms = query.split(/\s+/);
-    const matches = destinations().filter(({title, section, keywords = ""}) => {
-      const haystack = fold([title,section,keywords].join(" "));
-      return terms.every(part => haystack.includes(part));
-    }).sort((a,b) => Number(fold(b.title).startsWith(query)) - Number(fold(a.title).startsWith(query)));
+    const preferred = [], other = [];
+    for (const entry of destinations()) {
+      const {title, section, keywords = ""} = entry;
+      const haystack = fold([title, section, keywords].join(" "));
+      if (terms.every(part => haystack.includes(part))) {
+        (fold(title).startsWith(query) ? preferred : other).push(entry);
+      }
+    }
+    const matches = preferred.concat(other);
     $("resultsTitle").textContent = SuperI18n.t(!matches.length ? "uiSettingsNoMatch" :
       matches.length === 1 ? "uiSettingsOne" : "uiSettingsMany", {count:matches.length});
     list.replaceChildren(...matches.map(item => {

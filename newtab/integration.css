@@ -107,7 +107,7 @@ html,body {background:var(--bg);}
 .Settings {--se-bg:var(--bg);--se-surface:var(--surface);--se-raised:var(--raised);--se-text:var(--text);--se-muted:var(--muted);--se-line:var(--line);--se-accent:var(--accent);--se-accent-bg:var(--accent-bg);color:var(--se-text);font:var(--font-body)/var(--leading-body) var(--ui-font);}
 dialog.Settings {--dialog-offset:-10px 0;box-sizing:border-box;position:fixed;inset:12px auto 12px 12px;margin:0;width:min(460px,calc(100vw - 24px));max-width:none;height:calc(100dvh - 24px);max-height:none;padding:0;background:var(--se-bg);border:1px solid var(--se-line);border-radius:var(--dialog-radius);box-shadow:var(--shadow-dialog);color-scheme:inherit;overflow:hidden;}
 dialog.Settings::backdrop {background:var(--scrim);backdrop-filter:blur(4px);}
-.Settings .plane {height:100%;padding:20px;}
+.Settings .plane {box-sizing:border-box;height:100%;padding:clamp(12px,4vw,20px);container:settings-pane / inline-size;}
 .Settings .editor-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-5);padding:var(--space-1) 0 20px;border-bottom:1px solid var(--se-line);}
 .Settings .editor-heading .ui-button {flex:none;}
 .Settings .Logo.super-brand {display:flex;align-items:center;gap:var(--space-3);min-width:0;overflow-wrap:anywhere;margin:0;text-align:left;line-height:1.3;}
@@ -141,6 +141,10 @@ dialog.Settings::backdrop {background:var(--scrim);backdrop-filter:blur(4px);}
 .Settings .provider-access a {max-width:100%;overflow-wrap:anywhere;}
 .Settings :is(.ui-form,.ui-stack) > :is(label,p) {margin:0;}
 .Settings .system-field {align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:var(--space-3);}
+@container settings-pane (max-width: 340px) {
+  .Settings .system-field {grid-template-columns:minmax(0,1fr);row-gap:var(--space-1);}
+  .Settings .settings-data-actions {flex-wrap:wrap;}
+}
 
 /* Editor compositions use the shared layout, disclosure and state components. */
 .Settings .ui-editor .ui-editor-heading .ui-actions {gap: var(--space-1);}

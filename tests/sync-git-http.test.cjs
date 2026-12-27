@@ -282,7 +282,7 @@ test("default sync transfers modules and saved keys between workers without tran
     await receiver.sync();
     assert.equal(receiver.local["superModules:vpn"],false);
     assert.equal(receiver.local["superModules:cleanup"],false);
-    assert.deepEqual(receiver.local["superSync:oauthClients"],sender.local["superSync:oauthClients"]);
+    assert.equal(receiver.local["superSync:oauthClients"],undefined);
     assert.equal(receiver.local["superNewtab:imageProviders"].giphy,"fixture-giphy-key");
     assert.equal(receiver.local["bookmarkMap:spotify"].session,"receiver-login");
     assert.equal(receiver.local["bookmarkMap:spotifyGrant"].access,"receiver-access");

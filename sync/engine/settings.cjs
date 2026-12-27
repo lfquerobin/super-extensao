@@ -87,7 +87,7 @@ async function restore({api,profile,id,storage,validate,acceptSettingsChange,upd
   const history = profile.localRoot === "settings" ? state : state?.embedded;
   const entry = history?.backups?.find(b=>b.id===entryId);
   if (!entry || state.scope!==scope || (profile.localRoot!=="settings" && (!profile.includeSettings || state.journal))) fail("SyncSettingsRecovery");
-  const target = validateData(pick(entry.data,selectCategories(profile.settingsCategories)));
+  const target = credentials.portable(validateData(pick(entry.data,selectCategories(profile.settingsCategories))));
   const keys = Object.keys(target);
   if (!keys.length) fail("SyncSettingsRecovery");
   const before = await read(api,keys);
@@ -158,7 +158,8 @@ async function syncSettings({api,profile,id,client,storage,scope,signal,validate
   return {...stats,reload};
 }
 async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
-  const remote = file.exists ? parse(await decode(file.content,password,name)) : {};
+  const original = file.exists ? parse(await decode(file.content,password,name)) : {};
+  const remote = credentials.portable(original);
   const before = await read(api,keys);
   const direction = {overwrite:"push",slave:"pull",default:"sync"}[profile.strategy || "default"];
   if (!direction || (direction==="pull" && !file.exists)) fail("SyncSettingsInvalid");
@@ -167,12 +168,12 @@ async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
   const resumed = pending && pending.digest === await fingerprint(file.content || "");
   let merged;
   if (resumed && direction==="sync") {
-    if (!equal(keys,pending.keys) || (!equal(before,pending.before) && !equal(before,pending.target)))
+    if (!equal(keys,pending.keys) || (!equal(before,credentials.portable(pending.before)) && !equal(before,credentials.portable(pending.target))))
       fail("SyncSettingsRecovery");
     merged = remote;
   } else {
     if (pending?.applying && direction==="sync") fail("SyncSettingsRecovery");
-    merged = validateData(merge(state.base || {},before,remote,keys,direction));
+    merged = validateData(merge(credentials.portable(state.base) || {},before,remote,keys,direction));
   }
   const reading = merged.reading;
   if (reading && merged.credentials?.repositories) {
@@ -190,12 +191,12 @@ async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
   const target = {...before,...pick(merged,keys)};
   const stats = {
     local:keys.filter(k=>!equal(before[k],target[k])).length,
-    server:keys.filter(k=>!equal(remote[k],merged[k])).length,
+    server:keys.filter(k=>!equal(remote[k],merged[k])).length || Number(original!==remote && direction!=="pull"),
     initial:!state.base
   };
   if (dryRun) return {stats};
   checkConsent(profile,before,target);
-  const upload = direction!=="pull" && (!file.exists || !equal(remote,merged));
+  const upload = direction!=="pull" && (!file.exists || original!==remote || !equal(remote,merged));
   const payload = upload ? await encode(JSON.stringify({format:"super-settings",version:1,data:merged}),password) : file.content;
   if (new TextEncoder().encode(payload).length > LIMITS.bytes) fail("SyncFileTooLarge");
   return {stats,upload,resumed,before,target,payload,merged};

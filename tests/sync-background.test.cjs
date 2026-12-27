@@ -47,12 +47,13 @@ function boot(config = {}) {
     async onchange() {}
   }
   const dependencies = {
+    './drive-diagnostics.cjs':require('../sync/engine/drive-diagnostics.cjs'),
     './authorize.cjs':{...require('../sync/engine/authorize.cjs'),authorizeDrive:config.authorize},
     './controller.cjs':{service:()=>({controller:new Controller(),profiles:{reconnectDrive:config.reconnect},accounts:{get:async id=>accounts[id],getAllAccounts:async()=>Object.values(accounts)}})},
     './logger.cjs':{logger:{log(value){calls.push(['log',value]);}}},
     './tabs.cjs':{createTabResource:()=>({})},
     '../source/catalog.cjs':{i18n:{setLocales(){},async load(){}}},
-    '../source/messages': { uiMessages: { SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
+    '../source/messages': { uiMessages: { SyncGoogleAuthorizationRequired:{en:'Check access'}, SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
       SyncFailureNoticeTitle: {'pt-BR':'Falha na sincronização'}, SyncFailureNoticeBody: {'pt-BR':'Abra a sincronização.'},
     }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
     './crypto.cjs': { fingerprint },
@@ -187,9 +188,18 @@ test('locking profiles during execution prevents later status writes from restor
   assert.equal(f.store['superSync:accountsLocked'], null);
 });
 
+test('Drive rejects invalid grants with the stage and safe provider code', async()=>{
+  const f=boot({execute:async()=>{throw Object.assign(Error('private'),{
+    code:'SyncGoogleAuthorizationRequired',requestStage:'oauth',authReason:'invalid_grant',status:400,
+  });}});
+  await f.controller.syncAccount('a');
+  assert.match(f.accounts.a.data.error,/invalid_grant.*autenticação.*HTTP 400/);
+  assert.equal(f.accounts.a.data.errorCode,'SyncGoogleAuthorizationRequired');
+  assert.match(f.calls.find(([kind])=>kind==='log')[1],/stage=oauth reason=invalid_grant/);
+});
 test('unexpected OAuth error fields never enter the status or logs',async()=>{
   const f=boot({execute:async()=>{throw Object.assign(Error('private'),{
-    code:'oauth?token=private',requestStage:'constructor',reason:'private',
+    code:'oauth?token=private',requestStage:'constructor',reason:'private',authReason:'private',
   });}});
   await f.controller.syncAccount('a');
   assert.equal(f.accounts.a.data.errorCode,'SyncGoogleRequestFailed');

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 export const messages = {
+  savingSettings: {"pt-BR": "Gravando configurações", en: "Saving settings"},
   tabChecking: {"pt-BR": "Verificando esta aba…", en: "Checking this tab…"},
   tabProtected: {"pt-BR": "Esta aba usa a VPN", en: "This tab uses the VPN"},
   tabDirect: {"pt-BR": "Esta aba está fora do túnel", en: "This tab bypasses the VPN"},

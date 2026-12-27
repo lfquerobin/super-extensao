@@ -41,6 +41,46 @@ test('storage failures publish errors, remain retryable and never become success
  const db=DB.init(),errors=[];let fail=true;const session=await connect(db,{read:async()=>[],write:async()=>{if(fail)throw Error('quota');}});Events.subscribe(session,error=>errors.push(error.name));DB.put(db,'keep',1);await assert.rejects(session.flush());assert.deepEqual(errors,['StorageError']);fail=false;await session.flush();assert.equal(DB.get(db,'keep'),1);session.dispose();
 });
 function chromeArea(){const data={'other:setting':'untouched','tabliss/configOther':'not ours'},listeners=new Set(),calls=[];const events={addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)};const notify=changes=>{for(const listener of listeners)listener(changes,'sync');};const area={get:async()=>({...data}),set:async values=>{calls.push(['set',plain(values)]);Object.assign(data,values);notify(Object.fromEntries(Object.entries(values).map(([key,newValue])=>[key,{newValue}])));},remove:async keys=>{calls.push(['remove',keys]);for(const key of keys)delete data[key];notify(Object.fromEntries(keys.map(key=>[key,{}])));}};return{area,events,data,calls,notify,listeners};}
+test('an event received before a queued write cannot undo it when storage emits no echo', async () => {
+  const db = DB.init(), gate = deferred(), writes = [];
+  let receive;
+  const session = await connect(db, {
+    read: async () => [],
+    watch(listener) { receive = listener; return () => {}; },
+    async write(batch) { writes.push(plain(batch)); await gate.promise; },
+  });
+  try {
+    DB.put(db, 'locale', 'en');
+    const first = session.flush();
+    await tick();
+    receive([['focus', false], ['unrelated', 1]]);
+    DB.put(db, 'focus', true);
+    const second = session.flush();
+    gate.resolve();
+    await Promise.all([first, second]);
+    assert.equal(DB.get(db, 'focus'), true);
+    assert.equal(DB.get(db, 'unrelated'), 1);
+    receive([['focus', false]]);
+    assert.equal(DB.get(db, 'focus'), false);
+    assert.equal(writes.length, 2);
+  } finally { session.dispose(); }
+});
+
+test('a clone failure reports a storage error and keeps other edits for retry', async () => {
+  const db = DB.init(), writes = [], errors = [];
+  const session = await connect(db, {read: async () => [], write: async batch => writes.push(plain(batch))});
+  Events.subscribe(session, error => errors.push(error.name));
+  try {
+    DB.put(db, 'keep', 1);
+    DB.put(db, 'broken', () => {});
+    await assert.rejects(session.flush(), /Cannot save/);
+    assert.deepEqual(errors, ['StorageError']);
+    DB.put(db, 'broken', 'fixed');
+    await session.flush();
+    assert.deepEqual(writes, [[['keep', 1], ['broken', 'fixed']]]);
+  } finally { session.dispose(); }
+});
+
 test('native extension adapter isolates exact namespace and propagates other-tab changes without echo writes',async()=>{
  const f=chromeArea(),a=DB.init(),b=DB.init(),sa=await connect(a,extensionPort(f.area,f.events,'tabliss/config','sync')),sb=await connect(b,extensionPort(f.area,f.events,'tabliss/config','sync'));assert.equal(DB.get(a,'ther'),undefined);DB.put(a,'focus',true);await sa.flush();assert.equal(DB.get(b,'focus'),true);await sb.flush();assert.equal(f.calls.length,1);assert.equal(f.data['other:setting'],'untouched');DB.del(a,'focus');await sa.flush();assert.equal(DB.get(b,'focus'),undefined);assert.equal(f.data['tabliss/configOther'],'not ours');sa.dispose();sb.dispose();assert.equal(f.listeners.size,0);
 });

@@ -83,6 +83,8 @@ test('as gravações de altura são serializadas e o último tamanho prevalece a
   assert.equal(f.height(), '520px');
   assert.equal(f.feedback.textContent, '');
   assert.equal(f.feedback.querySelector('[data-state=success]'), null);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.match(f.feedback.querySelector('[role=status][aria-busy=true]').textContent, /Salvando/);
   release();
   await settle();
   assert.deepEqual(calls, [480,520]);

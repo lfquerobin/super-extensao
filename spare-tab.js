@@ -2,7 +2,7 @@
 
 (() => {
   const stopTheme = SuperPreferences.bindTheme(document.documentElement);
-  window.addEventListener("unload", stopTheme, { once: true });
+  window.addEventListener("pagehide", event => { if (!event.persisted) stopTheme(); });
 
   // A browser can restore this page after the disabled worker has finished starting.
   async function checkProtection() {

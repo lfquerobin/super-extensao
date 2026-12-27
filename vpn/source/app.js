@@ -155,18 +155,34 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     void edit.save.set(value);
   }
   const flushFeatures = () => Promise.all([...model.featureEdits.values()].map(edit => edit.save.flush()));
-  const autoSave = createAutoSave({
-    write: config => engine.saveSplit(config),
-    onState(state) {
-      model.splitSaving = state.saving;
-      if (state.value) model.snapshot.split = clone(state.value);
-      model.dirty = JSON.stringify(model.draft) !== JSON.stringify(model.snapshot.split);
-      model.splitError = state.error && (["VpnRoutingCapacity", "VpnInvalidRoutingRules"].includes(state.error.message)
-        ? state.error.message : "saveFailed");
-      model.saved = !state.saving && !state.error && !model.dirty;
-      render();
-    },
-  });
+  // A late completion from a signed-out session must neither update the new
+  // account nor start another write from the old queue.
+  function createRuleQueue() {
+    const queue = createAutoSave({
+      write: config => queue === autoSave ? engine.saveSplit(config) : undefined,
+      onState(state) {
+        if (queue !== autoSave) return;
+        model.splitSaving = state.saving;
+        if (state.value) model.snapshot.split = clone(state.value);
+        model.dirty = JSON.stringify(model.draft) !== JSON.stringify(model.snapshot.split);
+        model.splitError = state.error && (["VpnRoutingCapacity", "VpnInvalidRoutingRules"].includes(state.error.message)
+          ? state.error.message : "saveFailed");
+        model.saved = !state.saving && !state.error && !model.dirty;
+        render();
+      },
+    });
+    return queue;
+  }
+  let autoSave = createRuleQueue();
+  function clearSessionEdits() {
+    model.featureEdits.clear();
+    autoSave = createRuleQueue();
+    model.splitSaving = false;
+    model.domain = "";
+    model.subdomains = true;
+    restoreRules();
+    resetImporter();
+  }
   const invalidSplit = () => model.draft.enabled && model.draft.mode === "include"
     && !domainRules(model.draft, "include").length;
   function saveRules() {
@@ -236,8 +252,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     const focusKey = focused?.getAttribute("data-field");
     const featureKey = focused?.dataset.feature || focused?.dataset.retryFeature;
     const selection =
-      focused && "selectionStart" in focused
-        ? [focused.selectionStart, focused.selectionEnd]
+      focused?.selectionStart != null
+        ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection]
         : null;
     const focusGroup =
       focused?.tagName === "SUMMARY"
@@ -308,7 +324,7 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
         (input) => input.dataset.field === focusKey,
       );
       element?.focus({ preventScroll: true });
-      if (selection && element?.type === "search")
+      if (selection && element?.selectionStart != null)
         element.setSelectionRange(...selection);
     }
   }
@@ -362,8 +378,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
           restoreRules();
           return;
         }
-        if (!snapshot.signedIn) model.featureEdits.clear();
         model.snapshot = snapshot;
+        if (!snapshot.signedIn) clearSessionEdits();
         if (stateRevision === revision) {
           model.needsLogin = false;
           model.state = snapshot.state || { state: "disconnected" };
@@ -502,9 +518,11 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       void run(async () => {
         await engine.signOut();
         if (disposed) return;
-        model.featureEdits.clear();
         model.needsLogin = false;
-        model.snapshot = {signedIn: false}; resetImporter(); model.state = {state: "disconnected"}; model.dirty = false; stopChecking();
+        model.snapshot = {signedIn: false};
+        clearSessionEdits();
+        model.state = {state: "disconnected"};
+        stopChecking();
       });
       return;
     }
@@ -628,10 +646,8 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
       if (data.state === "connecting") startChecking();
       else stopChecking();
       if (data.state === "logged-out") {
-        model.featureEdits.clear();
         model.snapshot = { signedIn: false };
-        resetImporter();
-        model.dirty = false;
+        clearSessionEdits();
       } else if (!model.snapshot.signedIn && started) {
         void refresh();
       }
@@ -712,7 +728,10 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     if (model.state.state === "connecting") startChecking();
   }
   if (!root.closest("[hidden]")) show();
+  const onPageHide = event => { if (!event.persisted) dispose(); };
   const dispose = () => {
+    if (disposed) return;
+    window.removeEventListener("pagehide", onPageHide);
     disposed = true;
     activeRoute.dispose();
     bookmarkImporter.dispose(); disposeDomainEditor?.(); cancelConfirmation(root.ownerDocument);
@@ -733,6 +752,6 @@ export async function mountVpn(root, engine, preferences, browser = globalThis.c
     root.removeEventListener("scroll", scroll);
     root.removeEventListener("super-vpn:show", show);
   };
-  window.addEventListener("unload", dispose, { once: true });
+  window.addEventListener("pagehide", onPageHide);
   return { refresh, navigate, dispose };
 }

@@ -1,7 +1,8 @@
 "use strict";
 const {fail} = require("./tree.cjs");
 const {selectCategories, validPassphrase, settingsPassword} = require("../settings-profile.cjs");
-const {decode} = require("./crypto.cjs");
+const {portable} = require("./settings-credentials.cjs");
+const {decode,encode} = require("./crypto.cjs");
 const {equal} = require("./settings-merge.cjs");
 
 // An encrypted JSON envelope uses only hex and standard base64. Its alphabet
@@ -33,8 +34,21 @@ async function plan(api,profile,state,content,dryRun) {
   if (stats.local || upload) settings.backup(state.embedded,before);
   return {content:payload,upload,step:{keys,before,target}};
 }
+// Old interrupted writes and bookmark-only edits can bypass settings.prepare.
+async function scrub(text,profile) {
+  const document=split(text);
+  if (!document.content) return text;
+  const key=settingsPassword(profile);
+  if (!validPassphrase(key)) fail("SyncEncryptionRequired");
+  const data=require("./settings.cjs").parse(await decode(document.content,key,profile.bookmark_file));
+  const clean=portable(data);
+  if (clean===data) return text;
+  return append(document.text,await encode(JSON.stringify({format:"super-settings",version:1,data:clean}),key));
+}
 async function verifyResume(journal,profile,text) {
   if (!journal.preferences) return;
+  journal.preferences.before=portable(journal.preferences.before);
+  journal.preferences.target=portable(journal.preferences.target);
   const key = settingsPassword(profile);
   if (!profile.includeSettings || !validPassphrase(key)) fail("SyncProfileChanged");
   const {content} = split(text);
@@ -61,4 +75,4 @@ async function finish(api,profile,state,step,check,acceptSettingsChange) {
   state.embedded.base = step.target;
   return reload;
 }
-module.exports = {split,append,plan,verify,verifyResume,finish};
+module.exports = {split,append,plan,verify,verifyResume,finish,scrub};

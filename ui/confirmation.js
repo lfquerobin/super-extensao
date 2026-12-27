@@ -47,7 +47,6 @@
         if (active.get(doc) !== settle) return;
         active.delete(doc);
         doc.defaultView?.removeEventListener("pagehide", dismiss);
-        doc.defaultView?.removeEventListener("unload", dismiss);
         dispose?.();
         dialog.remove();
         resolve(accepted);
@@ -58,7 +57,6 @@
       confirm.addEventListener("click", () => settle(true));
       dialog.addEventListener("close", dismiss);
       doc.defaultView?.addEventListener("pagehide", dismiss);
-      doc.defaultView?.addEventListener("unload", dismiss);
       doc.body.append(dialog);
       try {
         dispose = openModal(dialog, dismiss, cancel);

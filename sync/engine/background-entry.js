@@ -8,6 +8,7 @@ import { createGitClient } from "./git";
 import { fingerprint } from "./crypto.cjs";
 import { isSupportedProvider } from "../providers.cjs";
 import { authorizeDrive, isDriveAuthError } from "./authorize.cjs";
+import { diagnostic, providerCode, reasonText } from "./drive-diagnostics.cjs";
 import { protectSettingsState } from "./settings-state.cjs";
 import { equal } from "./settings-merge.cjs";
 import { matches as bookmarkMetadataChanged } from "./map-settings.cjs";
@@ -187,20 +188,12 @@ async function options(account, signal) {
       });
   }
   async function acceptSettingsChange(before,target) {
-    const googleChanged = profile.type === "google-drive" && !equal(before.credentials?.google,target.credentials?.google);
-    const profileChanged = !equal(before.credentials?.profiles,target.credentials?.profiles);
-    if (!googleChanged && !profileChanged) return;
-    const current = googleChanged ? (await configuration()).oauthClients : oauth;
-    if (googleChanged) {
-      const portable = target.credentials?.google || {};
-      if (["googleClientId","googleClientSecret"].some(key=>(current[key] || "")!==(portable[key] || "")))
-        throw Object.assign(Error("SyncSettingsChanged"),{code:"SyncSettingsChanged"});
-    }
-    const incoming = profileChanged && target.credentials?.profiles?.[destination(profile)];
+    if (equal(before.credentials?.profiles,target.credentials?.profiles)) return;
+    const incoming = target.credentials?.profiles?.[destination(profile)];
     const accepted = incoming && !profile.receivedPending ? {...profile,...existingPatch(profile,incoming)} : profile;
-    expected = await profileConfiguration(accepted,current);
+    expected = await profileConfiguration(accepted,oauth);
     await validate();
-    updatedScope = await fingerprint(profileScope(accepted,current));
+    updatedScope = await fingerprint(profileScope(accepted,oauth));
   }
   return {
     validate, acceptSettingsChange, updatedScope:()=>updatedScope, api:chrome,
@@ -273,7 +266,9 @@ async function execute(id, strategy, abort, dryRun = false) {
     const locale = await globalThis.SuperPreferences.locale.get();
     const stage = Object.hasOwn(requestStageMessages,error.requestStage) && requestStageMessages[error.requestStage];
     const stageLabel = stage?.[locale] || stage?.en;
-    const text = (uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
+    const authReason = provider === "google-drive" && providerCode(error.authReason);
+    const authText = provider === "google-drive" && reasonText(error.authReason,locale);
+    const text = (authText || uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
       + (stageLabel ? ` (${stageLabel})` : "");
     if (code === "SyncCancelled") await pauseJournal(id);
     const lockedNow =
@@ -307,7 +302,7 @@ async function execute(id, strategy, abort, dryRun = false) {
     Logger.log(
       `Super Sync ${id}: ${code}${
         Number.isInteger(error.status) ? ` HTTP ${error.status}` : ""
-      }${stage ? ` stage=${error.requestStage}` : ""}${
+      }${stage ? ` stage=${error.requestStage}` : ""}${authReason ? ` reason=${authReason}` : ""}${
         ["TypeError", "NetworkError", "SecurityError", "AbortError"].includes(error.reason) ? ` reason=${error.reason}` : ""
       }`
     );
@@ -340,7 +335,9 @@ controller.reconnectDrive = async id => {
     let credentials;
     try {credentials = await authorizeDrive(chrome,undefined,fileId);}
     catch (error) {
-      throw Error(error.message==="SyncGoogleFileUnavailable" ? error.message : "SyncGoogleLoginFailed");
+      const failure=Error(error?.message==="SyncGoogleFileUnavailable" ? error.message : "SyncGoogleLoginFailed");
+      failure.driveAuth=diagnostic(error?.driveAuth);
+      throw failure;
     }
     const newScope = await fingerprint(profileScope({...profile,refreshToken:credentials.refresh_token},oauth));
     if (!(await unlocked())) throw Error("SyncProfilesLocked");

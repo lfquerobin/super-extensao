@@ -182,9 +182,11 @@ async function synchronizeCore({
     fail("SyncEncryptionRequired");
   // Authenticate the checkpoint before any rebase can discard it. A failed
   // unlock must leave the original mapping and pending operations untouched.
+  let interruptedText;
   if (interrupted && !dryRun) {
     const text = await decodeBookmarks(interrupted.payload, encryptionPassword, profile.bookmark_file);
     await embedded.verifyResume(interrupted, profile, text);
+    interruptedText = text;
   }
   if (interrupted?.rejectedUrl && file.content === interrupted.payload)
     fail("SyncInvalidUrl");
@@ -304,8 +306,10 @@ async function synchronizeCore({
       : document.text, preferences.content);
     // Persist generated IDs and encryption upgrades even if the semantic diff is empty.
     const needsRemote = rewriteTree || preferences.upload || encryptExisting;
+    const outgoing = needsRemote && !preferences.upload && document.content && (!profile.includeSettings || profile.strategy === "slave")
+      ? await embedded.scrub(serialized,profile) : serialized;
     const payload = needsRemote
-      ? await encode(serialized, encryptionPassword)
+      ? await encode(outgoing, encryptionPassword)
       : file.content;
     if (new TextEncoder().encode(payload).length > LIMITS.bytes)
       fail("SyncFileTooLarge");
@@ -382,6 +386,15 @@ async function synchronizeCore({
         await validate();
         try { await embedded.verify(api, profile, journal.preferences, false); }
         catch (error) { await save(null); throw error; }
+        if (journal === interrupted && interruptedText) {
+          const clean = await embedded.scrub(interruptedText,profile);
+          if (clean !== interruptedText) {
+            journal.payload = await encode(clean,encryptionPassword);
+            if (new TextEncoder().encode(journal.payload).length > LIMITS.bytes) fail("SyncFileTooLarge");
+            delete journal.gitCommit;
+            await save(journal);
+          }
+        }
         // An interrupted plaintext write may predate the password configured now.
         if (encryptionPassword && isPlainBookmarkFile(journal.payload)) {
           const payload = await encode(journal.payload, encryptionPassword);

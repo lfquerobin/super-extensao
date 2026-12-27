@@ -65,7 +65,8 @@ export function createFeaturesView({model, t, invalidSplit}) {
       labels: {domain: t("domain"), add: t("add"), subdomains: t("subdomains"),
         empty: t("noDomains"), count: `${rules.length} ${t(rules.length === 1 ? "domainLabel" : "domainsLabel")}`},
     });
-    return `${resourceStatus}
+    const saving = model.splitSaving || [...model.featureEdits.values()].some(edit => edit.state?.saving);
+    return `${saving ? `<progress class="ui-progress vpn-saving" aria-label="${e(t("savingSettings"))}"></progress>` : ""}${resourceStatus}
       <ui-card as="section" class="vpn-card vpn-toggles">
         <ui-title>${e(t("features"))}</ui-title>${toggles}
       </ui-card>

@@ -80,8 +80,9 @@ function draftSaver(section, write, label) {
     if (!state) return;
     const {saving, error} = state;
     const host = $(section + "Save");
-    if (saving || !error) return host.replaceChildren();
-    const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t("uiPopupSaveFailed");
+    if (!saving && !error) return host.replaceChildren();
+    const text = (label ? SuperI18n.t(label) + " · " : "") + SuperI18n.t(saving ? "uiPopupSaving" : "uiPopupSaveFailed");
+    if (saving) return SuperAsyncState.renderAsyncState(host, {kind:"loading", text});
     SuperAsyncState.renderAsyncState(host, {
       kind: "error", text, retry: SuperI18n.t("uiModulesRetry")
     }, queue.retry);
@@ -93,10 +94,10 @@ function draftSaver(section, write, label) {
       await write(Object.fromEntries([...batch].map(([key, entry]) => [key, entry.value])));
       for (const [key, entry] of batch) if (draft.get(key) === entry) draft.delete(key);
     },
-    onState(next) {
+    onState: SuperAutoSave.delayedSaveFeedback(next => {
       state = next;
       render();
-    }
+    })
   });
   SuperI18n.watch(render);
   return {
@@ -509,7 +510,7 @@ async function init() {
   const stopTheme = SuperPreferences.bindTheme(document.documentElement, theme => {
     if (!themeSave.has("value")) $("theme").value = theme;
   });
-  window.addEventListener("unload", stopTheme, { once: true });
+  window.addEventListener("pagehide", event => { if (!event.persisted) stopTheme(); });
   void initToolbarView().catch(showError);
   const {popupView:savedView} = await chrome.storage.local.get({popupView:null});
   if (CLEANUP_TABS.includes(savedView?.lastCleanupTab)) lastCleanupTab = savedView.lastCleanupTab;
@@ -702,7 +703,11 @@ async function init() {
   bookmarkImporter.attach(document.querySelector("#panel-bookmarks [data-bookmark-importer]"));
   $('importMode').addEventListener('change',handle(event => changeListMode(importType(), event.target.value, "bookmarks"), "bookmarks"));
   $("importTarget").addEventListener("change", handle(refreshPreview, "bookmarks"));
-  window.addEventListener("unload", () => {bookmarkImporter.dispose(); domainEditors.forEach(dispose => dispose());}, {once: true});
+  window.addEventListener("pagehide", event => {
+    if (event.persisted) return;
+    bookmarkImporter.dispose();
+    domainEditors.forEach(dispose => dispose());
+  });
   $("clearNow").addEventListener("click", handle(async () => {
     await cleanupSave.flush();
     await mutationQueue;

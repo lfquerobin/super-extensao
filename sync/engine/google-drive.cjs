@@ -1,6 +1,7 @@
 // Google Drive connector. Credentials stay in memory.
 const { LIMITS, fail } = require("./tree.cjs");
 const { driveChecksum } = require("./drive-checksum.cjs");
+const {responseCode}=require("./drive-diagnostics.cjs");
 const API = "https://www.googleapis.com/drive/v3/files";
 const CONSISTENCY_RETRY_DELAYS = [250, 750, 1500];
 function remoteFileChanged(stage) {
@@ -41,7 +42,8 @@ class GoogleDriveReader {
     timeout = 30000,
   }) {
     if (!oauth?.googleClientId || !refreshToken)
-      fail("SyncGoogleAuthorizationRequired");
+      throw Object.assign(Error("SyncGoogleAuthorizationRequired"),{code:"SyncGoogleAuthorizationRequired",
+        requestStage:"oauth",authReason:!oauth?.googleClientId?"missingClient":"missingRefresh"});
     this.oauth = oauth;
     this.refreshToken = refreshToken;
     this.fetch = fetchImpl;
@@ -63,10 +65,13 @@ class GoogleDriveReader {
         credentials: "omit",
         cache: "no-store",
       });
+      const authReason = [400,401,403].includes(response.status) ? await responseCode(response) : undefined;
       const httpError = (code) => {
         const error = new Error(code);
         error.code = code;
         error.status = response.status;
+        if (authReason) error.authReason=authReason;
+        else if (code==="SyncGoogleAuthorizationRequired") error.authReason="rejected";
         throw error;
       };
       if (
@@ -176,7 +181,8 @@ class GoogleDriveReader {
         body,
       });
       if (typeof token.access_token !== "string" || !token.access_token)
-        fail("SyncGoogleAuthorizationRequired");
+        throw Object.assign(Error("SyncGoogleAuthorizationRequired"),{code:"SyncGoogleAuthorizationRequired",
+          requestStage:"oauth",authReason:"missingAccess"});
       this.headers = { Authorization: "Bearer " + token.access_token };
     }
     const headers = this.headers;

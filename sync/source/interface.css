@@ -5,7 +5,7 @@
 html,
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 0;
   background: var(--bg);
   color: var(--text);
 }
@@ -14,9 +14,18 @@ body {
 .sync-workspace .sync-main > section,
 .sync-workspace .sync-main > .container,
 .sync-unlock {
+  box-sizing: border-box;
   width: 100%;
   max-width: 820px;
   margin: 0 auto;
+}
+.sync-workspace .sync-saving {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  height: 3px;
+  margin: 0 0 -3px;
 }
 .sync-heading {
   display: flex;
@@ -421,7 +430,6 @@ body {
 .sync-workspace .sync-radio-note {margin-inline-start: var(--space-5);}
 .sync-workspace .sync-wizard.ui-card {padding: 0;}
 .sync-workspace .sync-folder {margin: var(--space-1) 0;}
-.sync-workspace .sync-unlock {box-sizing: border-box;}
 .sync-workspace .sync-unlock .ui-form {margin-top: var(--section-gap) !important; text-align: start;}
 .sync-settings .ui-card-body > :is(.ui-actions, .ui-stack, .ui-note, .ui-notice) + * {
   margin-block-start: var(--space-3);

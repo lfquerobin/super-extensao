@@ -53,5 +53,20 @@
       get error() {return status.error;},
     };
   }
-  return {createAutoSave};
+  // Avoid moving controls on fast writes. A burst shares one timer until
+  // the last queued change settles. Errors and completion are immediate.
+  function delayedSaveFeedback(render) {
+    let timer;
+    return ({saving, error}) => {
+      if (!saving) {
+        clearTimeout(timer);
+        timer = undefined;
+        render({saving:false, error});
+      } else if (timer === undefined) {
+        render({saving:false, error:null});
+        timer = setTimeout(() => render({saving:true, error:null}), 250);
+      }
+    };
+  }
+  return {createAutoSave, delayedSaveFeedback};
 });

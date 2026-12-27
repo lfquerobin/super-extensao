@@ -324,6 +324,7 @@ export const uiMessages = {
       "Configure o acesso ao Google Drive. O Git é configurado no próprio perfil.",
     en: "Configure Google Drive access. Git is configured in its profile.",
   },
+  UiSaving: {"pt-BR": "Gravando configurações", en: "Saving settings"},
   UiWorking: {
     "pt-BR": "Aguarde…",
     en: "Please wait…",
@@ -497,7 +498,7 @@ export const uiMessages = {
 };
 
 export const requestStageMessages = {
-  oauth: { "pt-BR": "autenticação", en: "authentication" },
+  oauth: { "pt-BR": "renovação do token", en: "token refresh" },
   list: { "pt-BR": "busca do arquivo", en: "file lookup" },
   metadata: { "pt-BR": "metadados do arquivo", en: "file metadata" },
   download: { "pt-BR": "leitura do arquivo", en: "file download" },

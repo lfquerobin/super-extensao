@@ -138,16 +138,22 @@ export default {
       setupDirection();
     });
     let unregister = () => {};
+    let disposed = false;
+    const onPageHide = event => { if (!event.persisted) cleanup(); };
     const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      window.removeEventListener("pagehide", onPageHide);
       stopTheme();
       stopLocale();
       unregister();
     };
     this.cleanupPreferences = cleanup;
-    window.addEventListener("unload", cleanup, { once: true });
+    window.addEventListener("pagehide", onPageHide);
     await this.load();
     try {
       const controller = await Controller.getSingleton();
+      if (disposed) return;
       unregister = controller.onStatusChange(() => {
         if (this.profilesReady && !this.locked && !this.retrying) this.loadAccounts();
       });

@@ -2,6 +2,24 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture, tick } = require('./popup-fixture.cjs');
 
+test('search focuses the explanation for a disabled setting without changing it', async t => {
+  const {d,w,close} = await fixture({tabGuard:{singleNewTab:false}}, {settings:true});
+  t.after(close);
+  const control = d.getElementById('newTabLast');
+  const label = control.labels[0];
+  assert.equal(control.disabled, true);
+  const input = d.getElementById('settingsSearch');
+  input.focus();
+  input.value = 'ultima posicao';
+  input.dispatchEvent(new w.Event('input'));
+  input.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Enter',bubbles:true}));
+  assert.equal(d.body.dataset.activeTab, 'tabs');
+  assert.equal(d.activeElement, label);
+  assert.equal(control.disabled, true);
+  input.focus();
+  assert.equal(label.hasAttribute('tabindex'), false);
+});
+
 test('popup opens the selected subsection and manual cleanup still requires confirmation', async t => {
   const f = await fixture({clearHistory:true});
   t.after(f.close);

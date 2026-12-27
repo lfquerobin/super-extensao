@@ -110,14 +110,12 @@ async function main(){
   await page.setViewportSize({width:600,height:760});
   assert.equal(await page.locator('.main-nav').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await page.screenshot({path:path.join(review,'modules-enabled-dark.png'),animations:'disabled'});
-  // Navigate directly to the local fixture instead of racing the New Tab override.
+  // Attach Playwright before navigation so the first request also uses the mock.
   async function fixture(url,body) {
     await context.route(url,route=>route.fulfill({contentType:'text/html',body}));
-    const [tab]=await Promise.all([
-      context.waitForEvent('page'),
-      worker.evaluate(url=>chrome.tabs.create({url}),url),
-    ]);
-    await tab.waitForURL(url);
+    const tab=await context.newPage();
+    await tab.goto(url);
+    assert.equal(tab.url(),url);
     return tab;
   }
   const account=await fixture('https://account.proton.me/','<!doctype html><title>Test</title>');

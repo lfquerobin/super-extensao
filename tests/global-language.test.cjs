@@ -139,7 +139,7 @@ function setup(html, initialLocale = "en") {
     },
     close() {
       w.superSyncUnmount?.();
-      w.dispatchEvent(new w.Event("unload"));
+      w.dispatchEvent(new w.Event("pagehide"));
       w.close();
     },
   };
@@ -329,9 +329,10 @@ test("spare tab and new-tab settings follow shared theme changes and dispose the
       assert.equal(ui.w.document.documentElement.dataset.superTheme, "light");
       await ui.w.SuperPreferences.theme.set("system"); await tick();
       assert.equal(ui.w.document.documentElement.dataset.superTheme, "dark");
+      ui.w.dispatchEvent(new ui.w.PageTransitionEvent("pagehide", { persisted:true }));
       ui.setSystemTheme(false); await tick();
       assert.equal(ui.w.document.documentElement.dataset.superTheme, "light");
-      ui.w.dispatchEvent(new ui.w.Event("unload"));
+      ui.w.dispatchEvent(new ui.w.Event("pagehide"));
       await ui.w.SuperPreferences.theme.set("dark"); await tick();
       assert.equal(ui.w.document.documentElement.dataset.superTheme, "light");
       assert.deepEqual(ui.errors, []);

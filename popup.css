@@ -108,7 +108,7 @@ body[data-active-tab="sync"] > main { display:flex; flex-direction:column; overf
 #vpnPanel, #syncPanel { flex:1; min-height:0; min-width:0; width:100%; max-width:100%; overflow-x:hidden; }
 #syncPanel[data-embedded] { min-width:0; overflow-y:auto; }
 #syncPanel[data-embedded] .v-application--wrap { min-height:100%; }
-#popupResize { flex:0 0 16px; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--bg); border-top:1px solid var(--line); }
+#popupResize { flex:0 0 24px; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; background:var(--bg); border-top:1px solid var(--line); }
 #popupResize::after { transition: opacity var(--motion-control), background-color var(--motion-control); content:""; width:44px; height:4px; border-radius:4px; background:var(--muted); opacity:.65; }
 #popupResize:hover::after, #popupResize:focus-visible::after { background:var(--accent); opacity:1; }
 body.resizing { user-select:none; cursor:ns-resize; }

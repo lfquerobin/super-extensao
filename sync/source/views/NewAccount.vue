@@ -65,6 +65,8 @@
 </template>
 <script>
 import {openWizardTab} from "../wizardTransfer";
+import {i18n} from "../catalog.cjs";
+import {loginText} from "../../engine/drive-diagnostics.cjs";
 import {authorizeDrive} from "../../engine/authorize.cjs";
 import {categories,validPassphrase,validOptionalPassphrase,validSettingsFile} from "../../settings-profile.cjs";
 import SettingsConsent from "../components/SettingsConsent.vue";
@@ -167,7 +169,7 @@ export default {
         const {username,refresh_token}=await authorizeDrive();
         if(this.git || this.currentStep!==2) return;
         Object.assign(this,{username,refreshToken:refresh_token,currentStep:3});
-      } catch {this.createError=this.t("LabelLoginFlowError");}
+      } catch (error) {this.createError=loginText(error,i18n.getLocale()) || this.t("LabelLoginFlowError");}
     },
     selectTarget(root){
       if ((root==="settings")!==this.settings) {

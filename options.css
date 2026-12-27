@@ -17,6 +17,7 @@ html.settings-page { height:100%; }
 .settings-page .brand p { margin:0; font-size:var(--font-control); }
 .settings-search {
   flex:1; min-width:0; max-width:480px; display:flex; align-items:center; position:relative;
+  container-type:inline-size;
 }
 .settings-search .ui-icon, .settings-search kbd {
   position:absolute; color:var(--muted); pointer-events:none;
@@ -28,6 +29,9 @@ html.settings-page { height:100%; }
 }
 .settings-search:focus-within kbd, .settings-search:has(input:not(:placeholder-shown)) kbd { display:none; }
 #settingsSearch { padding-left:40px; background-color:var(--surface); }
+@container (max-width:255px) {
+  .settings-search kbd { display:none; }
+}
 .settings-page .popup-navigation { display:contents; }
 .settings-page .main-nav {
   grid-area:side; flex-direction:column; align-items:stretch;

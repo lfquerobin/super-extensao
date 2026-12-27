@@ -446,6 +446,7 @@ test('VPN autosave serializes rapid switches and waits for application before na
       input.checked = checked;input.dispatchEvent(new ui.w.Event('change', {bubbles: true}));
     };
     change('block-direct-on-failure', false);await tick();
+    assert.equal(ui.w.document.querySelector("progress.vpn-saving").getAttribute("aria-label"), "Gravando configurações");
     change('split-enabled', false);await tick();
     assert.equal(ui.calls.filter(call => call[0] === 'split').length, 1);
     const leaving = ui.app.navigate('connection');await tick();
@@ -454,8 +455,53 @@ test('VPN autosave serializes rapid switches and waits for application before na
     const saved = ui.calls.filter(call => call[0] === 'split').at(-1)[1];
     assert.equal(saved.blockDirectOnFailure, false);assert.equal(saved.enabled, false);
     await ui.app.navigate('features');
+    assert.equal(ui.w.document.querySelector("progress.vpn-saving"), null);
     assert.equal(ui.w.document.querySelector('[data-field="split-enabled"]').checked, false);
     assert.equal(ui.w.document.querySelector('button[type="submit"]'), null);
+  } finally {await ui.close();}
+});
+
+test("VPN logout drops queued routing rules and ignores the previous write's result", async () => {
+  let release;
+  const ui = await boot(snapshot(), {saveSplit: () => new Promise(resolve => { release = resolve; })});
+  try {
+    await ui.app.navigate("features");
+    const doc = ui.w.document;
+    doc.querySelector('[data-field="split-enabled"]').click();
+    await tick();
+    doc.querySelector('[data-field="block-direct-on-failure"]').click();
+    const input = doc.querySelector("[data-domain-input]");
+    input.value = "private.test";
+    input.dispatchEvent(new ui.w.Event("input", {bubbles: true}));
+    ui.broadcast("changeState", {state: "logged-out"});
+    ui.engine.load = async () => snapshot();
+    await ui.app.refresh();
+    release();
+    await tick();
+    assert.equal(ui.calls.filter(call => call[0] === "split").length, 1);
+    assert.equal(doc.querySelector("[data-domain-input]").value, "");
+    assert.equal(doc.querySelector('[data-field="split-enabled"]').checked, snapshot().split.enabled);
+  } finally {await ui.close();}
+});
+
+test("VPN preserves the domain selection when a background save completes", async () => {
+  let release;
+  const ui = await boot(snapshot(), {saveSplit: () => new Promise(resolve => { release = resolve; })});
+  try {
+    await ui.app.navigate("features");
+    const doc = ui.w.document;
+    doc.querySelector('[data-field="split-enabled"]').click();
+    await tick();
+    const input = doc.querySelector("[data-domain-input]");
+    input.focus();
+    input.value = "example.test";
+    input.dispatchEvent(new ui.w.Event("input", {bubbles: true}));
+    input.setSelectionRange(1, 5, "backward");
+    release();
+    await tick();
+    const current = doc.querySelector("[data-domain-input]");
+    assert.equal(doc.activeElement, current);
+    assert.deepEqual([current.selectionStart, current.selectionEnd, current.selectionDirection], [1, 5, "backward"]);
   } finally {await ui.close();}
 });
 
@@ -972,7 +1018,7 @@ test("production bundle mounts on a fresh profile without the original Proton ma
     assert.match(w.document.body.textContent, /Entre com sua conta Proton/);
     assert.deepEqual(errors, []);
   } finally {
-    w.dispatchEvent(new w.Event("unload"));
+    w.dispatchEvent(new w.Event("pagehide"));
     w.close();
   }
 });

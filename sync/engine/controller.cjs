@@ -1,6 +1,7 @@
 const {profileStore,normalize}=require("./profiles.cjs");
 const {dueAction}=require("./schedule.cjs");
 const {isSupportedProvider}=require("../providers.cjs");
+const {diagnostic}=require("./drive-diagnostics.cjs");
 const {logger}=require("./logger.cjs");
 
 function accountRepository(profiles) {
@@ -116,7 +117,11 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
         if (!controller._isRequest(msg)) return;
         const respond=data=>reply({channel:"super-sync",type:msg.type+"Response",...data});
         ready.then(()=>controller[msg.type](...msg.params)).then(value=>respond({params:[value]}),
-          error=>respond({error:/^Sync[A-Za-z]+$/.test(error.message)?error.message:"SyncStorageFailed",params:[]}));
+          error=>{
+            const driveAuth=msg.type==="reconnectDrive" && diagnostic(error.driveAuth);
+            respond({error:/^Sync[A-Za-z]+$/.test(error.message)?error.message:"SyncStorageFailed",params:[],
+              ...(driveAuth?{driveAuth}:{})});
+          });
         return true;
       };
       if (host) host.message("sync",receive);

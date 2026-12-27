@@ -1821,7 +1821,9 @@ text.ContributionCalendar-label {
   gap: var(--space-3);
 }
 .WidgetDisplay input[type=range] { max-width: 100%; }
-@media (max-width: 330px) { .WidgetDisplay { grid-template-columns: 1fr; } }
+@container settings-pane (max-width: 340px) {
+  .WidgetDisplay { grid-template-columns: minmax(0, 1fr); }
+}
 
 .Settings .Widget{min-width:0}.Settings .Widget .settings{overflow-wrap:anywhere}.Settings .Widget .ui-editor-body:empty{display:none}
 .Settings .plane{overflow-y:auto;overscroll-behavior:contain}.Settings .ui-control{display:block}.Settings .ui-color{display:block}.Settings label:last-child,.Settings p:last-child{margin-bottom:0}
