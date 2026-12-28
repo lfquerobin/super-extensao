@@ -1,26 +1,30 @@
 // Native UI-only audit. Fictitious profiles, mocked extension APIs, no account access.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {chromium} = require('playwright');
+const {pathToFileURL} = require('node:url');
 const root = path.resolve(__dirname, '..'), output = path.join(root,'work/ui-review');
 fs.mkdirSync(output,{recursive:true});
 let browser;
+// file: documents have opaque origins. Embed masks and fonts so the normal
+// browser resource policy remains enabled and the audit needs no network.
+function localStyles(name) {
+  const types = {svg:'image/svg+xml',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',eot:'application/vnd.ms-fontobject'};
+  return fs.readFileSync(path.join(root,name),'utf8')
+    .replace('@import url("ui-components.css");', '')
+    .replace(/url\(["']?\/((?:icons|sync\/js)\/[\w-]+\.(svg|woff2?|ttf|eot))(?:\?[^)]*)?["']?\)/g,
+      (_,file,ext) => 'url("data:'+types[ext]+';base64,'+fs.readFileSync(path.join(root,file),'base64')+'")');
+}
 async function main() {
-  // Intercept loopback to keep a secure context for Web Crypto without a server or DNS.
-  const base = 'http://127.0.0.1/';
+  // Helium can reload network tabs at startup, losing the in-memory mocks.
+  const base = pathToFileURL(root + path.sep).href;
+  const fixture = path.join(output, 'sync-audit.html');
+  fs.writeFileSync(fixture,'<!doctype html><meta charset="utf-8"><body></body>');
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true});
   const page=await browser.newPage({viewport:{width:600,height:700}}),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('PAGE',error.message);});
   page.on('console',message=>{if(message.type()==='error')console.error('CONSOLE',message.text());});
-  await page.route(/^https?:/,route=>{
-    const url = new URL(route.request().url());
-    if (url.origin !== new URL(base).origin) return route.abort();
-    if (url.pathname === '/') return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><body></body>'});
-    const file = url.pathname.slice(1);
-    if (!/^(?:ui-(?:theme|components)\.css|preferences\.js|sync\/js\/options\.js|icons\/[\w-]+\.svg|sync\/js\/[\w-]+\.(?:woff2?|ttf|eot))$/.test(file))
-      return route.abort();
-    return route.fulfill({path:path.join(root,file)});
-  });
-  await page.goto(base);
+  await page.route(/^https?:/,route=>route.abort());
+  await page.goto(pathToFileURL(fixture).href);
   // Hash routing must preserve the document that owns the mocked extension APIs.
   page.on('request', request => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
@@ -41,9 +45,9 @@ async function main() {
     window.chrome={runtime:{id:'audit',getURL:p=>new URL(p,base).href,onMessage:event,sendMessage(data,cb){const value={channel:'super-sync',type:data.type+'Response',params:[true]};cb?.(value);return Promise.resolve(value);}},storage:{local:area(local,'local'),sync:area({'tabliss/config/locale':'en'},'sync'),onChanged:event},identity:{getRedirectURL:()=>base+'oauth'},permissions:{request(_value,cb){cb(true);}},i18n:{getUILanguage:()=> 'en'},tabs:{query(_value,cb){cb([]);}},bookmarks:{get(ids,cb){cb([].concat(ids).map(id=>({id,title:id==='0'?'':'Favorites',parentId:id==='0'?undefined:'0',children:[]})));},getTree(cb){cb([{id:'0',title:'Root',children:[{id:'1',title:'Favorites',children:[{id:'2',title:'A long nested folder name used to verify wrapping and selection',children:[]}]}]}]);}}};
     document.body.innerHTML='<div id="syncPanel"><div id="syncApp"></div></div>';
   },base);
-  await page.addStyleTag({url:base+'ui-theme.css'});
-  const panels=fs.readFileSync(path.join(root,'popup-panels.css'),'utf8');
-  await page.addStyleTag({content:panels});
+  for (const sheet of ['ui-components.css','ui-theme.css','popup-panels.css'])
+    await page.addStyleTag({content:localStyles(sheet)});
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
   for(const file of ['preferences.js','sync/js/options.js']) await page.addScriptTag({url:base+file});
   await page.evaluate(()=>{window.SuperPreferences.bindTheme(document.documentElement);});
   await page.waitForFunction(()=>window.superSyncApp,null,{timeout:10000});

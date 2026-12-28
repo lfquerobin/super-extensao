@@ -108,8 +108,8 @@ jobs:
           if [[ "$SUITE" != Node ]]; then
             test -f "$CHROMIUM_PATH"
             for file in scripts/check-*-native.cjs scripts/check-{popup-layout,domain-lists}.cjs; do
-              # Repeat both scenarios in fresh profiles. Every run must pass.
-              if [[ "$SUITE" == "Helium Linux" && "$file" == scripts/check-vpn-return-native.cjs ]] ||
+              # Repeat intermittent scenarios in fresh profiles. Every run must pass.
+              if [[ "$SUITE" == "Helium Linux" && ( "$file" == scripts/check-vpn-return-native.cjs || "$file" == scripts/check-interface-native.cjs ) ]] ||
                  [[ "$SUITE" == "Helium Windows" && "$file" == scripts/check-newtab-native.cjs ]]; then
                 check "$file (perfil adicional)" node "$file"
               fi
