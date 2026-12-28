@@ -16,6 +16,7 @@ fs.mkdirSync(extension);
 fs.mkdirSync(profile);
 fs.mkdirSync(path.join(root, "work"), { recursive: true });
 const requests = [];
+let phase = "initial redirect";
 let server, browserControl;
 for (const file of [
   "vpn-blocked.html",
@@ -109,7 +110,8 @@ async function connect(url) {
   socket.addEventListener("message", (e) => {
     const msg = JSON.parse(e.data);
     if (msg.method === "Network.loadingFailed")
-      console.error(JSON.stringify({ networkFailure: msg.params.errorText }));
+      console.error(JSON.stringify({ phase, networkFailure: msg.params.errorText,
+        resource: msg.params.type, canceled: msg.params.canceled }));
     if (msg.id && pending.has(msg.id)) {
       const { r, j, t } = pending.get(msg.id);
       clearTimeout(t);
@@ -201,6 +203,7 @@ async function evaluate(call, expression) {
   assert.ok(page);
   const pageCall = await connect(page.webSocketDebuggerUrl);
   await pageCall("Network.enable");
+  await pageCall("Page.bringToFront");
   async function waitFor(expression) {
     for (let i = 0; i < 100; i++) {
       try {
@@ -215,13 +218,13 @@ async function evaluate(call, expression) {
           pageCall,
           '({href:location.href,title:document.title,status:document.querySelector("main")?.dataset.status,error:document.querySelector("#error")?.textContent})',
         ),
-        requests,
+        phase, requests,
         guard: await evaluate(workerCall, "safety.status()"),
       }),
     );
     throw Error("Timeout: " + expression);
   }
-  await waitFor('document.querySelector("main")?.dataset.status === "blocked"');
+  await waitFor('document.readyState === "complete" && document.querySelector("main")?.dataset.status === "blocked"');
   const redirected = await evaluate(pageCall, "location.href");
   assert.ok(
     redirected.includes(
@@ -235,6 +238,7 @@ async function evaluate(call, expression) {
     await evaluate(pageCall, 'document.querySelector("#return").hidden'),
     true,
   );
+  phase = "open guard";
   await evaluate(workerCall, "safety.open(async()=>true)");
   await waitFor(
     'document.querySelector("main")?.dataset.status === "connected" && !document.querySelector("#return").hidden',
@@ -247,13 +251,27 @@ async function evaluate(call, expression) {
     Buffer.from(screenshot.data, "base64"),
   );
   assert.equal(requests.length, 0);
-  await waitFor('!document.querySelector("#return").disabled');
-  await evaluate(pageCall, 'document.querySelector("#return").click()');
+  // Exercise the same trusted input path as a user. A scripted .click()
+  // doesn't grant user activation for the extension-to-HTTP navigation.
+  const point = await waitFor(`(() => {
+    const button = document.querySelector("#return");
+    if (!button || button.hidden || button.disabled || document.hidden) return;
+    button.scrollIntoView({block:"center",behavior:"instant"});
+    const rect = button.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    if (!button.contains(document.elementFromPoint(x,y))) return;
+    return {x,y};
+  })()`);
+  assert.equal(requests.length, 0);
+  phase = "explicit return";
+  for (const type of ["mousePressed", "mouseReleased"])
+    await pageCall("Input.dispatchMouseEvent", {type, ...point, button:"left", clickCount:1});
   await waitFor('document.title === "Returned"');
   const returned = await evaluate(pageCall, "location.href");
   assert.equal(returned, redirected.slice(redirected.indexOf("#return=") + 8));
   assert.equal(requests.length, 1);
   assert.equal(requests[0].method, "GET");
+  phase = "blocked POST";
   await evaluate(workerCall, "safety.block()");
   await evaluate(
     pageCall,

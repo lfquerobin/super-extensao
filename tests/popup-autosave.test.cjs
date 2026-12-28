@@ -326,6 +326,8 @@ test("Autoplay atualiza uma vez, mantém foco e filtra sem ler storage", async t
   let reads = 0, draws = 0;
   const f = await fixture({autoplay:{siteSettings}}, {get(keys){ if (keys.autoplay) reads++; }});
   t.after(f.close);
+  f.d.getElementById("tab-autoplay").click();
+  await settle();
   const original = f.w.SuperDomainList.renderDomainList;
   f.w.SuperDomainList.renderDomainList = (list,...args) => {
     if (list.id === "autoplayRules") draws++;
@@ -369,6 +371,8 @@ test("edições rápidas na mesma regra preservam o último valor e o controle f
   const gate = holdFirst("autoplay");
   const f = await fixture({autoplay:{siteSettings:{"a.test":"block"}}}, gate);
   t.after(f.close);
+  f.d.getElementById("tab-autoplay").click();
+  await settle();
   const select = f.d.querySelector("#autoplayRules select");
   select.focus();
   for (const value of ["allow","block"]) {

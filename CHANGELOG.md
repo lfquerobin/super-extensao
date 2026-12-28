@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.25
+
+- Atualiza as dependências de sincronização, VPN, nova guia e testes, incluindo o processamento de favoritos HTML com htmlparser2 12 e domutils 4.1.2.
+- O teste de retorno após a reconexão da VPN usa um clique do navegador e identifica em que etapa uma navegação foi interrompida.
+
 ## 2.2.24
 
 - A limpeza ao fechar a última janela usa uma janela auxiliar temporária e preserva a recuperação na próxima abertura.

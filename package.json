@@ -1,6 +1,6 @@
 {
   "name": "super-extensao",
-  "version": "2.2.24",
+  "version": "2.2.25",
   "private": true,
   "description": "Extensão modular para Helium e Chromium com nova guia, sincronização, VPN, limpeza, autoplay e controle de abas.",
   "scripts": {
@@ -25,11 +25,11 @@
     "build:blood-map": "node scripts/build-blood-map.cjs"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": "^24.15.0 || >=26.0.0"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.9",
-    "jsdom": "^26.1.0",
+    "jsdom": "31.3.0",
     "sharp": "0.35.5",
     "typescript": "6.0.3"
   },

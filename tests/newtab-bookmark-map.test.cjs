@@ -14,6 +14,8 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
   global.window = w;
   global.document = doc;
   global.IS_REACT_ACT_ENVIRONMENT = true;
+  // jsdom has no CSS transitions. The album fade case supplies its own animation.
+  w.Element.prototype.getAnimations ??= () => [];
   w.HTMLCanvasElement.prototype.getContext = () => ({ measureText: title => ({ width: title.length * 8 }) });
   w.HTMLElement.prototype.attachEvent = w.HTMLElement.prototype.detachEvent = () => {};
   w.HTMLElement.prototype.scrollTo = function ({ left = 0, top = 0 }) {

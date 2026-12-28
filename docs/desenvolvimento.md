@@ -4,7 +4,7 @@
 
 ## Preparar o ambiente
 
-Para instalar a extensão, siga o [guia de instalação](../README.md#instalar-ou-atualizar). Para trabalhar no código, use Node.js 24, a mesma versão do GitHub Actions. O mínimo declarado pelo projeto é 20.9.
+Para instalar a extensão, siga o [guia de instalação](../README.md#instalar-ou-atualizar). Para trabalhar no código, use a versão mais recente do Node.js 24, como no GitHub Actions. Os testes com jsdom exigem pelo menos a versão 24.15 nessa série.
 
 ```sh
 git clone https://github.com/lfquerobin/super-extensao.git

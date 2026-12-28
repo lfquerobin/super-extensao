@@ -70,7 +70,7 @@ The extension replaces the new tab page and requests access to websites, bookmar
 
 ## Development and testing
 
-The detailed guides are in Portuguese. For a local checkout, use Node.js 24 and run the following from the repository root.
+The detailed guides are in Portuguese. For a local checkout, use Node.js 24.15 or later in the 24.x series and run the following from the repository root.
 
 ```sh
 npm ci --ignore-scripts

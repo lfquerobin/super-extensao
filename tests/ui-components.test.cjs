@@ -114,9 +114,9 @@ test('keyboard focus belongs to the compound field and remains inset on regular 
     const button = doc.querySelector('button'); button.focus();
     const buttonStyle = dom.window.getComputedStyle(button);
     assert.match(buttonStyle.outline, /2px solid/);
-    assert.equal(buttonStyle.outlineOffset, 'calc(-1 * 2px)');
+    assert.equal(buttonStyle.outlineOffset, '-2px');
     doc.querySelector('input').focus();
-    assert.equal(dom.window.getComputedStyle(doc.querySelector('input')).outline, 'none');
+    assert.equal(dom.window.getComputedStyle(doc.querySelector('input')).outlineStyle, 'none');
     assert.match(dom.window.getComputedStyle(doc.querySelector('label')).outline, /2px solid/);
     assert.equal(buttonStyle.overflowWrap, 'anywhere');
     assert.equal(buttonStyle.whiteSpace, 'normal');

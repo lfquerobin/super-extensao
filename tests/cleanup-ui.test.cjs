@@ -543,10 +543,13 @@ test('a aba Geral mantém limpezas concluídas apenas no histórico recolhido', 
 test("Limpeza mantém as linhas e o foco ao remover por teclado", async t => {
   const f = await fixture({excludedSites:["a.test","b.test","c.test"]});
   t.after(f.close);
+  f.d.getElementById("cookiesScope").click();
+  await tick();
   const list = f.d.querySelector("#domainList"), middle = list.children[1];
   for (const index of [0,1,0]) {
     const button = list.children[index].querySelector("button");
     button.focus();
+    assert.equal(f.d.activeElement,button);
     button.click();
     await tick();
     if (list.children.length) assert.equal(list.firstChild,middle);

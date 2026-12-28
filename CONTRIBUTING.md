@@ -30,6 +30,6 @@ Use um perfil temporário para os [testes de navegador](docs/validacao.md). A li
 
 Alterações instaláveis exigem atualizar a versão em `manifest.json`, `package.json` e nas duas entradas da raiz de `package-lock.json`. Para correções e ajustes visuais, incremente o terceiro número. Alterações exclusivamente documentais preservam a versão. Registre as mudanças em [CHANGELOG.md](CHANGELOG.md) sob um título como `## 2.1.18`.
 
-Para gerar a distribuição localmente, use Node.js 24, Git e Python 3.9 ou superior (`python` no Windows, `python3` no Linux). Execute `npm run package`. A pasta `work/release/` recebe o ZIP e `SHA256SUMS.txt`. O empacotador verifica versões, referências estáticas e avisos, recusa arquivos sem controle de versão e testa a integridade do ZIP.
+Para gerar a distribuição localmente, use Node.js 24 atualizado (24.15 ou posterior da série 24.x), Git e Python 3.9 ou superior (`python` no Windows, `python3` no Linux). Execute `npm run package`. A pasta `work/release/` recebe o ZIP e `SHA256SUMS.txt`. O empacotador verifica versões, referências estáticas e avisos, recusa arquivos sem controle de versão e testa a integridade do ZIP.
 
 O [GitHub Actions](.github/workflows/testes.yml) publica após um push em `main` no repositório oficial se as quatro suítes passarem, o commit continuar no topo da branch e a tag for inédita. O GitHub associa a tag ao commit testado e oferece os arquivos de código-fonte junto ao ZIP instalável. Pull requests, execuções manuais e verificações agendadas não publicam versões.
