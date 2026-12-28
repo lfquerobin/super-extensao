@@ -48,7 +48,7 @@
         <ui-toggle><span data-i18n="uiDeepFileSystems">Arquivos privados dos sites</span><ui-switch id="clearFileSystems" /></ui-toggle>
         <ui-toggle><span><span data-i18n="uiDeepReader">Cache do leitor</span><small data-i18n="uiDeepReaderScope">Somente cópias públicas offline do GitHub, sem filtros de sites.</small></span><ui-switch id="clearReaderCache" /></ui-toggle>
       </ui-card>
-      <ui-note class="note" data-i18n="uiDeepVerification">Ao fechar, até 24 origens ficam pendentes por até 7 dias. A verificação ocorre quando você volta ao site. Dados encontrados podem ter sido recriados. Consulte o histórico de limpeza.</ui-note>
+      <ui-note class="note" data-i18n="uiDeepVerification">Todas as origens elegíveis entram na fila. A verificação ocorre em lotes de até 25, quando você volta aos sites em até 7 dias. Os sites podem recriar dados. Consulte o histórico de limpeza.</ui-note>
       <ui-card class="options">
         <ui-toggle><span data-i18n="uiCleanupNotifications">Avisar se a limpeza automática falhar</span><ui-switch id="cleanupNotifications" /></ui-toggle>
         <div id="notificationStatus"></div>

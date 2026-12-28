@@ -1,4 +1,4 @@
-// Only synthetic data, two loopback origins and a disposable browser profile.
+// Only synthetic data, loopback origins and a disposable browser profile.
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
 const {chromium} = require("playwright");
@@ -57,6 +57,69 @@ async function inspect() {
     keep:localStorage.getItem("keep")
   };
 }
+async function closeLastWindow(worker) {
+  const windows=await worker.evaluate(async()=> (await chrome.windows.getAll()).map(w=>w.id));
+  assert.equal(windows.length,1);
+  const closed = new Promise(resolve=>context.once("close",resolve));
+  await worker.evaluate(id=>{void chrome.windows.remove(id);},windows[0]);
+  await Promise.race([closed,waitForBrowser(worker,async()=>{
+    const data=await chrome.storage.local.get(["cleanupReports","pendingSession"]);
+    return !data.pendingSession && data.cleanupReports?.at(-1)?.trigger==="exit";
+  },120000).catch(async error=>{
+    if(!/closed|destroyed/i.test(error.message)) throw error;
+  })]);
+  await context.close();
+}
+async function measureOrigins(count,worker) {
+  assert.ok([100,500,1000].includes(count));
+  const sites=[];
+  while(sites.length<count) sites.push(await fixture());
+  assert.equal(new Set(sites).size,count);
+  const pages=async()=>Promise.all(Array.from({length:25},()=>context.newPage()));
+  let pool=await pages();
+  await worker.evaluate(()=>chrome.storage.local.set({enabled:true}));
+  const started=Date.now();
+  async function run(revisit) {
+    for(let index=0;index<count;index+=pool.length) {
+      await Promise.all(pool.map(async(page,i)=>{
+        const site=sites[index+i];
+        await page.goto(site);
+        if(!revisit) await page.evaluate(seed);
+        const result=await page.evaluate(inspect);
+        assert.deepEqual(result,{indexedDB:!revisit,cacheStorage:!revisit,fileSystems:!revisit,
+          serviceWorkers:!revisit,keep:"unchanged"},site);
+      }));
+      await waitForBrowser(worker,async({seen,left})=>{
+        const {cleanupProbeState:s}=await chrome.storage.local.get("cleanupProbeState");
+        return s?.recent.length===seen && s.pending.length===left;
+      },{seen:index+pool.length,left:revisit ? count-index-pool.length : 0});
+    }
+  }
+  await run(false);
+  const seeded=Date.now();
+  await closeLastWindow(worker);
+  worker=await launch();
+  await waitForBrowser(worker,async n=>(await chrome.storage.local.get("cleanupProbeState")).cleanupProbeState?.pending.length===n,count,120000);
+  const before=await worker.evaluate(async()=>({
+    report:(await chrome.storage.local.get("cleanupReports")).cleanupReports.at(-1),
+    queueBytes:await chrome.storage.local.getBytesInUse("cleanupProbeState")
+  }));
+  assert.equal(before.report.status,"completed");
+  const deferred=before.report.items.filter(item=>item.deferred);
+  assert.equal(deferred.length,4);
+  assert.ok(deferred.every(item=>item.deferred===count && item.checked===0));
+  const restarted=Date.now();
+  pool=await pages();
+  await run(true);
+  const after=await worker.evaluate(async()=>(await chrome.storage.local.get("cleanupReports")).cleanupReports.at(-1));
+  assert.equal(after.id,before.report.id);
+  const checked=after.items.filter(item=>item.deferred);
+  assert.equal(checked.length,4);
+  assert.ok(checked.every(item=>item.revisited===count && !item.foundLater));
+  console.log("ORIGIN_METRICS",JSON.stringify({count,trigger:after.trigger,queueBytes:before.queueBytes,
+    seedMs:seeded-started,closeRestartMs:restarted-seeded,revisitMs:Date.now()-restarted,checks:count*4,residues:0}));
+  await worker.evaluate(()=>chrome.storage.local.set({enabled:false}));
+}
 async function main() {
   require("./installed-files.cjs").stage(path.resolve(__dirname,".."),extension);
   const origins = [await fixture(),await fixture()];
@@ -74,6 +137,8 @@ async function main() {
   await context.close();
   worker=await launch();
   assert.equal(await worker.evaluate(()=>SuperModuleHost.isEnabled("tabs")),false);
+  const load=process.argv.find(arg=>arg.startsWith("--origins="));
+  if(load) return measureOrigins(Number(load.split("=")[1]),worker);
   await worker.evaluate(async ()=>{
     await caches.open("bookmark-map-public-v1");
     await caches.open("keep-other-cache");
@@ -126,17 +191,7 @@ async function main() {
     const data=await chrome.storage.local.get(["cleanupProbeState","pendingSession"]);
     return data.pendingSession && data.cleanupProbeState?.recent.length===1;
   });
-  const windows=await worker.evaluate(async()=> (await chrome.windows.getAll()).map(w=>w.id));
-  assert.equal(windows.length,1);
-  const closed = new Promise(resolve=>context.once("close",resolve));
-  await worker.evaluate(id=>{void chrome.windows.remove(id);},windows[0]);
-  await Promise.race([closed,waitForBrowser(worker,async()=>{
-    const data=await chrome.storage.local.get(["cleanupReports","pendingSession"]);
-    return !data.pendingSession && data.cleanupReports?.at(-1)?.trigger==="exit";
-  }).catch(async error=>{
-    if(!/closed|destroyed/i.test(error.message)) throw error;
-  })]);
-  await context.close();
+  await closeLastWindow(worker);
   worker=await launch();
   await waitForBrowser(worker,async()=> (await chrome.storage.local.get("cleanupProbeState")).cleanupProbeState?.pending.length===1);
   const audit=()=>worker.evaluate(()=>chrome.storage.local.get(["cleanupProbeState","cleanupReports"]));

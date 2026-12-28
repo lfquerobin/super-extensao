@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.32
+
+- A verificação de limpeza profunda acompanha todas as origens elegíveis observadas. A fila não descarta mais as entradas anteriores ao chegar a 24 sites.
+- A extensão verifica até 25 origens por lote e agrupa abas repetidas. As pendências continuam válidas por até sete dias.
+
 ## 2.2.31
 
 - A [verificação automática](docs/limpeza-por-site.md#verificação-ao-fechar-a-última-janela) acompanha até 24 origens elegíveis e retoma as consultas pendentes quando você volta aos sites. A extensão não reabre páginas para verificar dados.

@@ -110,12 +110,12 @@ test('pendências sobrevivem à reinicialização, falha de leitura e dados recr
   assert.equal(items.find(item=>item.type==='indexedDB').foundLater,1);
   assert.equal(next.calls.length,0);
 });
-test('limite de origens, validade, pausa e novas exclusões restringem a verificação posterior',async()=>{
+test('a fila preserva mais de 24 origens e respeita validade, pausa e novas exclusões',async()=>{
   const w=worker(deep,null,null,true);
   for(let i=0;i<27;i++)await visit(w,'https://site'+i+'.test/');
-  assert.equal(w.state.cleanupProbeState.recent.length,24);
+  assert.equal(w.state.cleanupProbeState.recent.length,27);
   await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
-  assert.equal(w.state.cleanupProbeState.pending.length,24);
+  assert.equal(w.state.cleanupProbeState.pending.length,27);
   for(const kind of ['pause','expired','scope']){
     const settings=structuredClone(w.state);
     if(kind==='pause') settings.paused=true;
@@ -128,6 +128,49 @@ test('limite de origens, validade, pausa e novas exclusões restringem a verific
     assert.equal(probes,0);
     assert.equal(next.state.cleanupProbeState?.pending.length || 0,0);
   }
+});
+for (const count of [26,100,500,1000]) test('verifica '+count+' origens únicas em lotes de até 25, inclusive após reiniciar',async()=>{
+  const tabs=Array.from({length:count},(_,i)=>({id:i+1,url:'https://site'+i+'.example/a'}));
+  tabs.push({id:count+1,url:'https://site0.example/b'},{id:count+2,url:'https://keep.example/'},
+    {id:count+3,url:'https://private.example/',incognito:true});
+  const config={...deep,excludedSites:['keep.example']};
+  const observed=new Set();
+  let running=0,peak=0;
+  const scripting={executeScript:async({args:[origin]})=>{
+    peak=Math.max(peak,++running);
+    await new Promise(resolve=>setImmediate(resolve));
+    running--;
+    observed.add(origin);
+    return [{result:{indexedDB:false,cacheStorage:false,serviceWorkers:false,fileSystems:false}}];
+  }};
+  function setup(initial){
+    const w=worker(initial,null,null,true);
+    w.context.chrome.tabs.query=async()=>tabs;
+    w.context.chrome.scripting=scripting;
+    return w;
+  }
+  const w=setup(config);
+  await w.context.SuperModuleHost.ready;
+  await new Promise(resolve=>setImmediate(resolve));
+  await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  assert.equal(w.state.cleanupProbeState.recent.length,count);
+  await vm.runInContext('SuperCleanup.requestClear("manual")',w.context);
+  assert.equal(peak,25);
+  assert.equal(observed.size,count);
+  assert.ok(w.state.cleanupReports.at(-1).items.every(i=>i.checked===count && i.unchecked===0));
+  w.context.chrome.tabs.query=async()=>[];
+  await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+  assert.equal(w.state.cleanupProbeState.pending.length,count);
+  observed.clear();peak=0;
+  const next=setup(structuredClone(w.state));
+  await next.context.SuperModuleHost.ready;
+  await new Promise(resolve=>setImmediate(resolve));
+  await vm.runInContext('SuperCleanup.clearQueue',next.context);
+  assert.equal(peak,25);
+  assert.equal(next.state.cleanupProbeState.pending.length,0);
+  assert.ok(next.state.cleanupReports.at(-1).items.every(i=>i.revisited===count));
+  assert.deepEqual(observed,new Set(tabs.slice(0,count).map(t=>new URL(t.url).origin)));
+  assert.equal(next.calls.length,0);
 });
 test('limpeza profunda combina as inclusões e prioriza cada exclusão sem ampliar o alcance',()=>{
   const filters={...deep,historyCleanupMode:'include',includedHistorySites:['a.test','b.test','c.test'],

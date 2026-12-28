@@ -14,11 +14,11 @@ Em **Limpeza → Limpeza profunda**, ative apenas os tipos necessários. A escol
 
 Para os quatro tipos de sites, valem os modos atuais das listas de histórico, cookies, cache e armazenamento local, mesmo quando a categoria básica está desligada. Uma origem excluída em qualquer lista ativa fica protegida. Cada lista em modo de inclusão precisa conter a origem. Uma inclusão vazia impede a limpeza profunda de sites. Sem restrições, o alcance é global para sites comuns. Confira a prévia antes de confirmar. A comparação usa origem HTTP/HTTPS, host e porta, sem ampliar para outros subdomínios. As seis categorias básicas mantêm suas regras individuais.
 
-O relatório discrimina origens verificadas, com dados e não verificadas. A extensão consulta até 24 origens abertas e acessíveis, no documento principal, sem abrir abas. Não verifica conteúdo de arquivos. Dados encontrados tornam o resultado parcial, inclusive se o próprio site os recriou. Ao fechar a última janela geralmente não há páginas para consultar. A conclusão da API, sozinha, não comprova ausência de resíduos. O cache do leitor pode ser verificado diretamente mesmo sem abas abertas.
+O relatório discrimina origens verificadas, com dados e não verificadas. A extensão consulta as origens abertas e acessíveis em lotes de até 25, no documento principal, sem abrir abas. Abas da mesma origem contam uma vez por rodada. Não verifica conteúdo de arquivos. Dados encontrados na verificação imediata tornam o resultado parcial, inclusive se o próprio site os recriou. Ao fechar a última janela geralmente não há páginas para consultar. A conclusão da API, sozinha, não comprova ausência de resíduos. O cache do leitor pode ser verificado diretamente mesmo sem abas abertas.
 
 ## Verificação ao fechar a última janela
 
-Quando a limpeza automática e pelo menos um dos quatro tipos profundos de sites estão ativos, a extensão acompanha até 24 origens recentes elegíveis. Ela ignora abas anônimas e descartadas. O limite restringe a verificação. A remoção segue o alcance escolhido nas listas.
+Quando a limpeza automática e pelo menos um dos quatro tipos profundos de sites estão ativos, a extensão acompanha todas as origens elegíveis observadas. Ela ignora abas anônimas e descartadas. A remoção segue o alcance escolhido nas listas. Se você acessar 100 origens elegíveis, todas as 100 poderão ser verificadas. Se voltar a apenas dez delas dentro do prazo, as outras 90 não terão uma verificação posterior.
 
 1. Ao fechar, a extensão envia as solicitações de remoção. O cache público do leitor é consultado diretamente se selecionado. Para o histórico sem filtros de sites, a consulta procura até um registro no intervalo apagado e exibe 0 ou 1+. Se o navegador encerrar antes de concluir, a recuperação pode ocorrer na próxima abertura.
 2. Se não houver uma aba acessível para verificar os dados de um site, a fila local mantém a pendência após reiniciar. A extensão não abre abas nem visita o site em segundo plano.
@@ -26,9 +26,19 @@ Quando a limpeza automática e pelo menos um dos quatro tipos profundos de sites
 
 Em **Limpeza → Geral**, expanda o histórico e o relatório correspondente. Confira as contagens de pendências, revisitas, dados encontrados na revisita e verificações encerradas sem consulta. Uma operação concluída não certifica a ausência de dados em todas as origens. O cache HTTP e os cookies não são verificados individualmente por esse mecanismo.
 
-A fila guarda localmente até 24 identificadores recentes e até 24 pendentes, com horário e referência ao relatório quando aplicável. Cada identificador deriva da origem e de um valor aleatório local. Não guarda a URL, o caminho ou a consulta. Alguém com acesso ao perfil pode testar origens conhecidas. Os registros expiram em até sete dias por etapa e são descartados na execução seguinte se o navegador estava fechado. Pausar ou desativar a limpeza automática, mudar o conjunto de categorias profundas ou o alcance efetivo dos filtros encerra as pendências anteriores. A fila não é sincronizada.
+A fila guarda localmente os identificadores recentes e pendentes, com horário e referência ao relatório quando aplicável. Cada identificador deriva da origem e de um valor aleatório local. Não guarda a URL, o caminho ou a consulta. Alguém com acesso ao perfil pode testar origens conhecidas. Os registros expiram em até sete dias por etapa e são descartados na execução seguinte se o navegador estava fechado. Pausar ou desativar a limpeza automática, mudar o conjunto de categorias profundas ou o alcance efetivo dos filtros encerra as pendências anteriores. A fila não é sincronizada.
 
 A validação automatizada usa dois sites locais em perfil descartável, fecha a última janela, reinicia o navegador e confere tanto o site limpo como o protegido. Essa verificação lógica não mede vestígios no disco, memória, backups ou dados mantidos por terceiros.
+
+Na 2.2.32, o teste de escala no Chromium em Docker reutilizou 25 abas com portas locais distintas. Para reproduzir, execute `node scripts/check-deep-cleanup-native.cjs --origins=100` e repita com 500 e 1000. Cada origem recebeu dados nas quatro categorias profundas e um marcador de localStorage que deveria permanecer. Após fechar a última janela e reiniciar, o teste mediu a fila no armazenamento local e revisitou todas as origens.
+
+| Origens | Fila em bytes | Fechamento e reinício | Revisitas | Resíduos detectados / verificações |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 22.063 | 0,96 s | 3,30 s | 0 / 400 |
+| 500 | 109.663 | 2,33 s | 15,44 s | 0 / 2.000 |
+| 1.000 | 219.163 | 3,83 s | 32,02 s | 0 / 4.000 |
+
+Os tempos são de uma execução por cenário e incluem o trabalho do navegador. O tamanho da fila não mede o consumo de RAM.
 
 ## Ciclo do worker na 1.9.47
 

@@ -24,7 +24,7 @@
     "message": "Only public offline GitHub copies, regardless of site filters."
   },
   "uiDeepVerification": {
-    "message": "At shutdown, up to 24 origins can remain pending for up to 7 days. Checks run when you revisit a site. Sites may have recreated data. See cleanup history."
+    "message": "All eligible origins enter the queue. Checks run in batches of up to 25 when you revisit sites within 7 days. Sites may recreate data. See cleanup history."
   },
   "uiDeepLater": {
     "message": "Pending {waiting} · Checked on revisit {revisited} · With data on revisit {found} · Closed without verification {expired}"
