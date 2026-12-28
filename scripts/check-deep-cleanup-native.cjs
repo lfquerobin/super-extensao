@@ -20,7 +20,8 @@ async function fixture() {
 async function launch() {
   context = await chromium.launchPersistentContext(path.join(temp,"profile"),{
     executablePath:process.env.CHROMIUM_PATH, headless:true, ignoreDefaultArgs:["--disable-extensions"],
-    args:["--disable-extensions-except="+extension,"--load-extension="+extension,"--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND"]
+    args:["--disable-extensions-except="+extension,"--load-extension="+extension,"--no-proxy-server",
+      "--host-resolver-rules=EXCLUDE 127.0.0.1, MAP * ~NOTFOUND"]
   });
   const worker = context.serviceWorkers().find(w=>w.url().startsWith("chrome-extension://")) ||
     await context.waitForEvent("serviceworker",w=>w.url().startsWith("chrome-extension://"));
