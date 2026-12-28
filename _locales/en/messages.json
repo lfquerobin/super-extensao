@@ -24,7 +24,19 @@
     "message": "Only public offline GitHub copies, regardless of site filters."
   },
   "uiDeepVerification": {
-    "message": "Verification covers up to 24 open origins. Sites can recreate data. See counts in cleanup history."
+    "message": "At shutdown, up to 24 origins can remain pending for up to 7 days. Checks run when you revisit a site. Sites may have recreated data. See cleanup history."
+  },
+  "uiDeepLater": {
+    "message": "Pending {waiting} · Checked on revisit {revisited} · With data on revisit {found} · Closed without verification {expired}"
+  },
+  "uiHistoryNotChecked": {
+    "message": "History not checked"
+  },
+  "uiHistoryProbe": {
+    "message": "Records found in the time range {count}"
+  },
+  "uiReaderProbe": {
+    "message": "Reader caches found 0"
   },
   "uiDeepCounts": {
     "message": "Origins checked {checked} · With data {remaining} · Unchecked {unchecked}"

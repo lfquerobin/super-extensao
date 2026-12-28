@@ -109,10 +109,58 @@ async function main() {
   assert.deepEqual(await worker.evaluate(()=>caches.keys()),["keep-other-cache"]);
   await context.close();
   worker=await launch();
-  assert.deepEqual(await (await open(origins[0])).evaluate(inspect),empty);
+  const target=await open(origins[0]);
+  assert.deepEqual(await target.evaluate(inspect),empty);
   assert.deepEqual(await (await open(origins[1])).evaluate(inspect),full);
   assert.deepEqual(await worker.evaluate(()=>caches.keys()),["keep-other-cache"]);
   console.log("PASS deep cleanup and protected origin before and after restart");
+  // Exercise the actual last-window event, without sending clearNow or
+  // calling a cleanup implementation directly. No page re-seeds on load.
+  await target.evaluate(seed);
+  assert.deepEqual(await target.evaluate(inspect),full);
+  await worker.evaluate(async()=>{
+    await caches.open("bookmark-map-public-v1");
+    await chrome.storage.local.set({enabled:true,clearHistory:true});
+  });
+  await waitForBrowser(worker,async()=>{
+    const data=await chrome.storage.local.get(["cleanupProbeState","pendingSession"]);
+    return data.pendingSession && data.cleanupProbeState?.recent.length===1;
+  });
+  const windows=await worker.evaluate(async()=> (await chrome.windows.getAll()).map(w=>w.id));
+  assert.equal(windows.length,1);
+  const closed = new Promise(resolve=>context.once("close",resolve));
+  await worker.evaluate(id=>{void chrome.windows.remove(id);},windows[0]);
+  await Promise.race([closed,waitForBrowser(worker,async()=>{
+    const data=await chrome.storage.local.get(["cleanupReports","pendingSession"]);
+    return !data.pendingSession && data.cleanupReports?.at(-1)?.trigger==="exit";
+  }).catch(async error=>{
+    if(!/closed|destroyed/i.test(error.message)) throw error;
+  })]);
+  await context.close();
+  worker=await launch();
+  await waitForBrowser(worker,async()=> (await chrome.storage.local.get("cleanupProbeState")).cleanupProbeState?.pending.length===1);
+  const audit=()=>worker.evaluate(()=>chrome.storage.local.get(["cleanupProbeState","cleanupReports"]));
+  const before=await audit();
+  assert.doesNotMatch(JSON.stringify(before),/127\.0\.0\.1|probe\.png/);
+  const automatic=before.cleanupReports.at(-1);
+  assert.ok(["exit","startup"].includes(automatic.trigger));
+  assert.equal(automatic.status,"completed");
+  assert.equal(automatic.items.find(item=>item.type==="history").historyRemaining,false);
+  assert.deepEqual(await worker.evaluate(()=>caches.keys()),["keep-other-cache"]);
+  const deferred=automatic.items.filter(item=>item.deferred);
+  assert.equal(deferred.length,4);
+  assert.ok(deferred.every(item=>item.checked===0 && item.deferred===1));
+  assert.deepEqual(await (await open(origins[1])).evaluate(inspect),full);
+  assert.equal((await audit()).cleanupProbeState.pending.length,1);
+  assert.deepEqual(await (await open(origins[0])).evaluate(inspect),empty);
+  await waitForBrowser(worker,async()=> (await chrome.storage.local.get("cleanupProbeState")).cleanupProbeState?.pending.length===0);
+  const after=await audit();
+  assert.equal(after.cleanupReports.length,before.cleanupReports.length);
+  const checked=after.cleanupReports.at(-1).items.filter(item=>item.deferred);
+  assert.equal(checked.length,4);
+  assert.ok(checked.every(item=>item.revisited===1 && !item.foundLater));
+  console.log("PASS automatic last window",automatic.trigger,JSON.stringify(checked));
+  await worker.evaluate(()=>chrome.storage.local.set({enabled:false}));
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{
   await context?.close();

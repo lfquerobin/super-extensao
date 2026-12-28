@@ -10,7 +10,7 @@ const R = rulesContext.ClearRules;
 const plain = value => JSON.parse(JSON.stringify(value));
 const defaults = {enabled:true, clearHistory:true, clearCache:false, clearCookies:false, clearDownloads:false, clearFormData:false, clearLocalStorage:false, excludedSites:[]};
 const popupSender = {id:'test', url:'chrome-extension://test/popup.html'};
-function worker(initial = {}, beforeWrite, bookmarks) {
+function worker(initial = {}, beforeWrite, bookmarks, visits=false) {
   const state = {...defaults, ...initial};
   const calls = [];
   const notifications = [];
@@ -40,7 +40,7 @@ function worker(initial = {}, beforeWrite, bookmarks) {
       async removeCookies(options) { calls.push({method:'removeCookies', options}); if (state.failCookies) throw new Error('simulated cookie failure'); }
     },
     windows: {async getAll() { return state.windows || []; }, async create() { return {id:50}; }, onCreated:event('created'), onRemoved:event('removed')},
-    tabs: {onRemoved:event('tabRemoved')},
+    tabs: {onRemoved:event('tabRemoved'),...(visits?{onUpdated:event('updated'),query:async()=>[]}: {})},
     runtime: {id:'test', onStartup:event('startup'), onInstalled:event('installed'), onConnect:event('connect'),
       onMessage:{addListener(fn) {messageListeners.push(fn);}}, getURL: x => 'chrome-extension://test/' + x},
     action: {async setBadgeText() {}, async setBadgeBackgroundColor() {}},
@@ -48,7 +48,7 @@ function worker(initial = {}, beforeWrite, bookmarks) {
     notifications: {async create(id, options) { notifications.push({id, options}); }, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
     i18n: {getMessage: key => key}
   };
-  const context = vm.createContext({chrome, URL, console, setTimeout:() => 0, clearTimeout(){}, crypto:require('node:crypto').webcrypto});
+  const context = vm.createContext({chrome, URL, TextEncoder, console, setTimeout:() => 0, clearTimeout(){}, crypto:require('node:crypto').webcrypto});
   // This suite isolates the existing cleanup worker; tab protection is covered
   // by its dedicated integration suite.
   context.importScripts = (...files) => { for (const file of files) if (file !== 'src/tabs/tab-guard.js' && !file.startsWith('sync/') && (!file.startsWith('vpn/') || file === 'vpn/engine/routing.js')) vm.runInContext(fs.readFileSync(path.join(base, file), 'utf8'), context); };
@@ -56,6 +56,79 @@ function worker(initial = {}, beforeWrite, bookmarks) {
   return {state, calls, notifications, listeners, context};
 }
 const deep = {clearHistory:false,clearIndexedDB:true,clearServiceWorkers:true,clearCacheStorage:true,clearFileSystems:true};
+test('histórico global é consultado sem aba e a falha de verificação não repete a exclusão',async()=>{
+  for (const unavailable of [true,false]){
+    const w=worker();
+    let search;
+    w.context.chrome.history={search:async query=>{
+      search=query;
+      if(unavailable)throw Error('unavailable');
+      return [{url:'https://private.example/path'}];
+    }};
+    await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+    const report=w.state.cleanupReports[0];
+    assert.equal(search.endTime,report.startedAt);
+    assert.equal(search.maxResults,1);
+    assert.equal(w.calls.length,1);
+    assert.equal(report.items[0][unavailable?'historyUnavailable':'historyRemaining'],true);
+    assert.doesNotMatch(JSON.stringify(report),/private\.example/);
+  }
+});
+async function visit(w,url,incognito=false) {
+  await w.context.SuperModuleHost.ready;
+  w.listeners.updated(12,{status:'complete'},{id:12,url,incognito});
+  await new Promise(resolve=>setImmediate(resolve));
+  await vm.runInContext('SuperCleanup.clearQueue',w.context);
+}
+test('pendências sobrevivem à reinicialização, falha de leitura e dados recriados sem repetir remoção',async()=>{
+  const w=worker({...deep,excludedSites:['keep.example']},null,null,true);
+  await visit(w,'https://keep.example/');
+  await visit(w,'https://private.example/',true);
+  await visit(w,'https://target.example/secret?q=123');
+  assert.equal(w.state.cleanupProbeState.recent.length,1);
+  await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+  const {cleanupProbeState,cleanupReports}=w.state;
+  assert.equal(cleanupProbeState.pending.length,1);
+  assert.doesNotMatch(JSON.stringify({cleanupProbeState,cleanupReports}),/example|secret|q=123/);
+  const next=worker(structuredClone(w.state),null,null,true);
+  let probes=0;
+  next.context.chrome.scripting={executeScript:async()=>{
+    if(++probes===1)throw Error('navigation');
+    return [{result:{indexedDB:true,cacheStorage:false,serviceWorkers:false,fileSystems:false}}];
+  }};
+  await visit(next,'https://keep.example/');
+  await visit(next,'https://target.example/',true);
+  assert.equal(probes,0);
+  await visit(next,'https://target.example/other');
+  assert.equal(next.state.cleanupProbeState.pending.length,1);
+  await visit(next,'https://target.example/other');
+  await visit(next,'https://target.example/again');
+  assert.equal(probes,2);
+  assert.equal(next.state.cleanupProbeState.pending.length,0);
+  const items=next.state.cleanupReports[0].items;
+  assert.ok(items.every(item=>item.revisited===1 && item.remaining===0));
+  assert.equal(items.find(item=>item.type==='indexedDB').foundLater,1);
+  assert.equal(next.calls.length,0);
+});
+test('limite de origens, validade, pausa e novas exclusões restringem a verificação posterior',async()=>{
+  const w=worker(deep,null,null,true);
+  for(let i=0;i<27;i++)await visit(w,'https://site'+i+'.test/');
+  assert.equal(w.state.cleanupProbeState.recent.length,24);
+  await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+  assert.equal(w.state.cleanupProbeState.pending.length,24);
+  for(const kind of ['pause','expired','scope']){
+    const settings=structuredClone(w.state);
+    if(kind==='pause') settings.paused=true;
+    if(kind==='scope') settings.excludedSites=['site26.test'];
+    if(kind==='expired') for(const entry of settings.cleanupProbeState.pending) entry.at=0;
+    const next=worker(settings,null,null,true);
+    let probes=0;
+    next.context.chrome.scripting={executeScript:async()=>{probes++;return [];}};
+    await visit(next,'https://site26.test/');
+    assert.equal(probes,0);
+    assert.equal(next.state.cleanupProbeState?.pending.length || 0,0);
+  }
+});
 test('limpeza profunda combina as inclusões e prioriza cada exclusão sem ampliar o alcance',()=>{
   const filters={...deep,historyCleanupMode:'include',includedHistorySites:['a.test','b.test','c.test'],
     cacheCleanupMode:'include',includedCacheSites:['b.test','c.test','d.test'],excludedSites:['b.test']};

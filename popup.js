@@ -251,15 +251,25 @@ const cleanupStatus = state => SuperI18n.t(CLEANUP_STATUS[state] || CLEANUP_STAT
 const cleanupTrigger = trigger => SuperI18n.text(({manual: "Manual", exit: "Ao fechar", startup: "Recuperação na abertura"})[trigger] || "Automática");
 const cleanupTime = report => new Date(report.finishedAt || report.startedAt).toLocaleString(SuperI18n.locale);
 
-function renderCleanupItems(container, report) {
+function renderCleanupItems(container, report, pending) {
   container.replaceChildren(...report.items.map(item => {
     const row = document.createElement("li");
     const scope = item.scope === "exclude" ? "uiCleanupReportExclude" : item.scope === "include" ? "uiCleanupReportInclude" : null;
     row.textContent = `${SuperI18n.text(LABELS[item.type] || item.type)} · ${cleanupStatus(item.status)}`;
     if (scope && item.status === "completed") row.append(" · ", SuperI18n.t(scope));
-    if (item.checked !== undefined) {
+    if (item.checked !== undefined && (!item.deferred || item.checked || item.unchecked)) {
       row.append(" · ", SuperI18n.t(item.checked || item.unchecked ? "uiDeepCounts" : "uiDeepNoTabs",item));
     }
+    if (item.deferred) {
+      const waiting = pending.filter(entry=>entry?.id===report.id && entry.types?.includes(item.type)).length;
+      const revisited = item.revisited || 0;
+      row.append(" · ",SuperI18n.t("uiDeepLater",{waiting,revisited,found:item.foundLater || 0,
+        expired:Math.max(0,item.deferred-revisited-waiting)}));
+    }
+    if (item.historyUnavailable || item.historyRemaining !== undefined)
+      row.append(" · ",SuperI18n.t(item.historyUnavailable ? "uiHistoryNotChecked" : "uiHistoryProbe",
+        {count:item.historyRemaining ? "1+" : "0"}));
+    if (item.readerRemaining===false) row.append(" · ",SuperI18n.t("uiReaderProbe"));
     return row;
   }));
 }
@@ -267,7 +277,8 @@ function renderCleanupItems(container, report) {
 let reportRevision = 0;
 async function refreshReport() {
   const revision = ++reportRevision;
-  const data = await chrome.storage.local.get(["lastClearTime", "lastClearReason", "lastClearTypeKeys", "lastClearTypes", "lastClearErrorAt", "activeCleanupReport", "cleanupReports"]);
+  const data = await chrome.storage.local.get(["lastClearTime", "lastClearReason", "lastClearTypeKeys", "lastClearTypes", "lastClearErrorAt", "activeCleanupReport", "cleanupReports","cleanupProbeState"]);
+  const pending = Array.isArray(data.cleanupProbeState?.pending) ? data.cleanupProbeState.pending : [];
   if (revision !== reportRevision) return;
   const reports = (Array.isArray(data.cleanupReports) ? data.cleanupReports : [])
     .filter(report => report?.startedAt > Date.now() - 7 * 86400000 && Array.isArray(report.items));
@@ -283,7 +294,7 @@ async function refreshReport() {
     const list = document.createElement("ul");
     title.textContent = `${cleanupTime(report)} · ${cleanupStatus(report.status)} · ${cleanupTrigger(report.trigger)}`;
     list.className = "cleanup-results";
-    renderCleanupItems(list, report);
+    renderCleanupItems(list, report, pending);
     entry.append(title, list);
     return entry;
   }));
@@ -299,7 +310,7 @@ async function refreshReport() {
     SuperAsyncState.applyStatePresentation($("reportState"), presentation[latest.status]);
     $("reportTitle").textContent = cleanupStatus(latest.status);
     $("reportDetail").textContent = `${cleanupTime(latest)} · ${cleanupTrigger(latest.trigger)}`;
-    renderCleanupItems($("reportItems"), latest);
+    renderCleanupItems($("reportItems"), latest, pending);
     return;
   }
   if (data.lastClearErrorAt && (!data.lastClearTime || Date.parse(data.lastClearErrorAt) > Date.parse(data.lastClearTime))) {
@@ -945,7 +956,9 @@ async function init() {
       const tab = selectedImport && document.body.dataset.activeTab === "bookmarks" ? "bookmarks" : EXCEPTION_LISTS[type].tab;
       refreshList(type).then(() => selectedImport && bookmarkImporter.refresh()).catch(error => showError(error, tab));
     }
-    if (changes.lastClearTime || changes.lastClearErrorAt || changes.activeCleanupReport || changes.cleanupReports) refreshReport().catch(showError);
+    const probes = changes.cleanupProbeState;
+    if (changes.lastClearTime || changes.lastClearErrorAt || changes.activeCleanupReport || changes.cleanupReports ||
+        probes && probes.oldValue?.pending?.length !== probes.newValue?.pending?.length) refreshReport().catch(showError);
     if (changes.paused || changes.pauseUntil) refreshPause().catch(showError);
   });
   await refreshReport(); await refreshPause(); await refreshList(); bookmarkImporter.render();

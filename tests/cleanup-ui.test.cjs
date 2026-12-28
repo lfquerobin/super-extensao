@@ -1,6 +1,16 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {fixture,tick}=require('./popup-fixture.cjs');
+test('histórico diferencia pendências, dados na revisita e verificações encerradas sem aviso de sucesso',async t=>{
+  const f=await fixture({cleanupProbeState:{pending:[{id:'last',types:['indexedDB']}]},
+    cleanupReports:[{id:'last',startedAt:Date.now(),status:'completed',trigger:'exit',
+      items:[{type:'indexedDB',status:'completed',checked:0,deferred:3,revisited:1,foundLater:1}]}]});
+  t.after(f.close);
+  const row=f.d.querySelector('#cleanupHistoryItems li').textContent;
+  assert.match(row,/Pendentes 1.*Verificadas na revisita 1.*Com dados na revisita 1.*sem verificação 1/);
+  assert.equal(f.d.getElementById('latestCleanup').hidden,true);
+  assert.equal(f.d.getElementById('popupStatus').textContent,'');
+});
 test('limpeza profunda pede consentimento por categoria e os presets não a ativam',async t=>{
   const f=await fixture({clearHistory:false});
   t.after(f.close);

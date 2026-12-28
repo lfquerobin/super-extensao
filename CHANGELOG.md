@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.31
+
+- A [verificação automática](docs/limpeza-por-site.md#verificação-ao-fechar-a-última-janela) acompanha até 24 origens elegíveis e retoma as consultas pendentes quando você volta aos sites. A extensão não reabre páginas para verificar dados.
+- O relatório separa a execução da limpeza, as origens pendentes e os dados observados na revisita. O site pode ter recriado esses dados.
+- O cache público do leitor e o histórico sem filtros de sites podem ser consultados mesmo sem abas abertas.
+
 ## 2.2.30
 
 - Adiciona [limpeza profunda opcional](docs/limpeza-por-site.md#limpeza-profunda) de IndexedDB, Cache Storage, service workers, arquivos privados de sites e cópias públicas offline do leitor. Todos os novos controles começam desligados.

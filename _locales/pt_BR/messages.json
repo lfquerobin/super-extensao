@@ -24,7 +24,19 @@
     "message": "Somente cópias públicas offline do GitHub, sem filtros de sites."
   },
   "uiDeepVerification": {
-    "message": "A verificação abrange até 24 origens abertas. Sites podem recriar dados. Consulte os contadores no histórico de limpeza."
+    "message": "Ao fechar, até 24 origens ficam pendentes por até 7 dias. A verificação ocorre quando você volta ao site. Dados encontrados podem ter sido recriados. Consulte o histórico de limpeza."
+  },
+  "uiDeepLater": {
+    "message": "Pendentes {waiting} · Verificadas na revisita {revisited} · Com dados na revisita {found} · Encerradas sem verificação {expired}"
+  },
+  "uiHistoryNotChecked": {
+    "message": "Histórico não verificado"
+  },
+  "uiHistoryProbe": {
+    "message": "Registros encontrados no período {count}"
+  },
+  "uiReaderProbe": {
+    "message": "Caches do leitor encontrados 0"
   },
   "uiDeepCounts": {
     "message": "Origens verificadas {checked} · Com dados {remaining} · Não verificadas {unchecked}"

@@ -79,7 +79,7 @@
   }
   async function clearAlarms(id) {
     for (const alarm of await api.alarms.getAll()) {
-      if (id === 'sync' ? alarm.name.startsWith('super-sync:') : id === 'vpn' ? alarm.name.startsWith('superVpn:') : ['pause-resume', 'cleanup-report-expiration'].includes(alarm.name))
+      if (id === 'sync' ? alarm.name.startsWith('super-sync:') : id === 'vpn' ? alarm.name.startsWith('superVpn:') : ['pause-resume', 'cleanup-report-expiration','cleanup-probe-expiration'].includes(alarm.name))
         await api.alarms.clear(alarm.name);
     }
   }
@@ -181,7 +181,7 @@
       // Never replay work from a previous enabled period, including upgrades
       // where cleanup had already been disabled before this version.
       if (id === 'cleanup') Object.assign(settings, {
-        pendingSession:null, pendingClear:false, lastExitTime:null, pendingClearNotification:null,
+        pendingSession:null, pendingClear:false, lastExitTime:null, pendingClearNotification:null, cleanupProbeState:null,
       });
       await api.storage.local.set(settings);
       values = next;
@@ -194,7 +194,7 @@
       return {...values};
     } catch (error) {
       for (const alarm of alarms) {
-        if (['pause-resume', 'cleanup-report-expiration'].includes(alarm.name) || /^(superVpn:|super-sync:)/.test(alarm.name)) {
+        if (['pause-resume', 'cleanup-report-expiration','cleanup-probe-expiration'].includes(alarm.name) || /^(superVpn:|super-sync:)/.test(alarm.name)) {
           const details = {...(alarm.periodInMinutes ? {periodInMinutes:alarm.periodInMinutes} : {}),
             ...(alarm.scheduledTime ? {when:alarm.scheduledTime} : {delayInMinutes:1})};
           await api.alarms.create(alarm.name,details).catch(() => {});

@@ -32,6 +32,7 @@ const SuperCleanup = (() => {
     installDate: null,
     completedCleanupSession: null,
     pendingClearNotification: null,
+    cleanupProbeState: null,
     lastClearTime: null,
     lastClearTypes: [],
     lastClearTypeKeys: [],
@@ -217,42 +218,160 @@ const SuperCleanup = (() => {
     return results;
   }
 
-  async function verifyStorage(steps, items) {
+  const probeLimit = 24;
+  const probeAlarm = "cleanup-probe-expiration";
+  const probeKeys = ["enabled","paused",...ClearRules.deepTypes.map(flag),...Object.keys(ClearRules.filterDefaults())];
+  const probeDefaults = Object.fromEntries(probeKeys.map(key=>[key,DEFAULT_SETTINGS[key]]));
+  let observeVisits = false;
+  async function token(salt, origin) {
+    const bytes = new TextEncoder().encode(salt + "|" + origin);
+    const hash = await crypto.subtle.digest("SHA-256",bytes);
+    return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+  }
+  function eligible(tab, options) {
+    if (!tab.id || tab.incognito || tab.discarded || !/^https?:\/\//.test(tab.url)) return;
+    const origin = new URL(tab.url).origin;
+    if (options.origins && !options.origins.includes(origin) || options.excludeOrigins?.includes(origin)) return;
+    return origin;
+  }
+  async function loadProbes(saved, steps) {
+    const deep = steps.filter(step=>ClearRules.deepTypes.includes(step.type));
+    if (!deep.length) return null;
+    const salt = typeof saved?.salt==="string" ? saved.salt : crypto.randomUUID();
+    const scope = await token(salt,JSON.stringify([deep.map(step=>step.type),deep[0].options]));
+    const valid = list => saved?.scope===scope && Array.isArray(list) ?
+      list.filter(entry=>Number.isFinite(entry?.at) && entry.at>Date.now()-CLEANUP_REPORT_AGE &&
+        /^[0-9a-f]{64}$/.test(entry.key)).slice(-probeLimit) : [];
+    return {salt,scope,recent:valid(saved?.recent),pending:valid(saved?.pending)};
+  }
+  async function scheduleProbes(state) {
+    const times = state ? [...state.recent,...state.pending].map(entry=>entry.at) : [];
+    if (!times.length) return chrome.alarms.clear(probeAlarm);
+    await chrome.alarms.create(probeAlarm,{when:Math.min(...times)+CLEANUP_REPORT_AGE});
+  }
+  async function readProbe(tabId,origin,types) {
+    let timeout;
+    try {
+      const frames = await Promise.race([
+        chrome.scripting.executeScript({target:{tabId},world:"ISOLATED",func:probeStorage,args:[origin,types]}),
+        new Promise(resolve=>{timeout=setTimeout(resolve,2000);})
+      ]);
+      return frames?.[0]?.result || {};
+    } catch { return {}; }
+    finally { clearTimeout(timeout); }
+  }
+  // Serialized with removal and report pruning. A revisit never deletes data.
+  async function observe(tabs) {
+    const refresh = !tabs;
+    const settings = await local.get({...probeDefaults,cleanupProbeState:null});
+    const steps = settings.enabled===true && !settings.paused ? ClearRules.cleanupSteps(settings) : [];
+    const deep = steps.find(step=>ClearRules.deepTypes.includes(step.type));
+    observeVisits = Boolean(deep);
+    const state = await loadProbes(settings.cleanupProbeState,steps);
+    if (!state) {
+      if (settings.cleanupProbeState) {
+        await local.set({cleanupProbeState:null});
+        await scheduleProbes(null);
+      }
+      return;
+    }
+    if (!tabs) tabs = await chrome.tabs.query({url:["http://*/*","https://*/*"]}).catch(()=>[]);
+    const targets = new Map();
+    for (const tab of tabs) {
+      const origin = eligible(tab,deep.options);
+      if (origin) targets.set(origin,tab.id);
+      if (targets.size===probeLimit) break;
+    }
+    let reports;
+    const visits = await Promise.all([...targets].map(async ([origin,id])=>{
+      const key = await token(state.salt,origin);
+      const pending = state.pending.find(entry=>entry.key===key);
+      return {key,pending,origin,id};
+    }));
+    if (visits.some(visit=>visit.pending)) {
+      reports = pruneCleanupReports((await local.get({cleanupReports:[]})).cleanupReports);
+      await Promise.all(visits.map(async visit=>{
+        const {pending,origin,id} = visit;
+        if (!pending) return;
+        const report = reports.find(row=>row.id===pending.id);
+        const types = ClearRules.deepTypes.filter(type=>Array.isArray(pending.types) &&
+          pending.types.includes(type) && report?.items?.some(item=>item.type===type && item.deferred));
+        visit.types = types;
+        visit.result = types.length ? await readProbe(id,origin,types) : {};
+      }));
+    }
+    for (const {key,pending,types,result} of visits) {
+      // URL and load completion often arrive together. Avoid writing twice.
+      if (!state.recent.some(entry=>entry.key===key && entry.at>Date.now()-30000)) {
+        state.recent = state.recent.filter(entry=>entry.key!==key);
+        state.recent.push({key,at:Date.now()});
+      }
+      if (!pending) continue;
+      const report = reports.find(row=>row.id===pending.id);
+      pending.types = types.filter(type=>{
+        const item = report?.items?.find(row=>row.type===type);
+        if (!item) return false;
+        if (typeof result[type]!=="boolean") return true;
+        item.revisited = (item.revisited || 0)+1;
+        if (result[type]) item.foundLater = (item.foundLater || 0)+1;
+        return false;
+      });
+    }
+    state.recent = state.recent.slice(-probeLimit);
+    state.pending = state.pending.filter(entry=>entry.types?.length);
+    if (!SuperModuleHost.isEnabled("cleanup")) return;
+    if (!refresh && tabs.length && !reports && JSON.stringify(settings.cleanupProbeState)===JSON.stringify(state)) return;
+    await local.set({cleanupProbeState:state,...(reports ? {cleanupReports:reports} : {})});
+    await scheduleProbes(state);
+  }
+
+  async function verifyStorage(steps, items, settings, report) {
     const selected = steps.filter(step => ClearRules.deepTypes.includes(step.type) &&
       items.get(step.type).status === "completed");
+    const history = steps.find(step=>step.type==="history");
+    if (history && !history.options.origins && !history.options.excludeOrigins &&
+        items.get("history").status==="completed" && chrome.history?.search) {
+      const endTime = report.startedAt - (history.options.historyDays || 0)*86400000;
+      try {
+        const rows = await chrome.history.search({text:"",startTime:0,endTime,maxResults:1});
+        items.get("history").historyRemaining = rows.length>0;
+      } catch { items.get("history").historyUnavailable=true; }
+    }
     if (!selected.length) return;
     const types = selected.map(step => step.type);
-    const {origins, excludeOrigins} = selected[0].options;
     const targets = new Map();
     let tabs;
     try { tabs = await chrome.tabs.query({url:["http://*/*","https://*/*"]}); }
     catch { tabs = []; }
     for (const tab of tabs) {
-      if (tab.incognito || tab.discarded || !tab.id || !/^https?:\/\//.test(tab.url)) continue;
-      const origin = new URL(tab.url).origin;
-      if (origins && !origins.includes(origin) || excludeOrigins?.includes(origin)) continue;
-      targets.set(origin, tab.id);
+      const origin = eligible(tab,selected[0].options);
+      if (origin) targets.set(origin, tab.id);
     }
     // Limit the work even if many tabs are open or a renderer is frozen.
-    const results = [];
-    let timeout;
-    const probes = [...targets].slice(0,24).map(async ([origin,tabId]) => {
-      try {
-        const [frame] = await chrome.scripting.executeScript({
-          target:{tabId}, world:"ISOLATED", func:probeStorage, args:[origin,types]
-        });
-        if (frame?.result) results.push(frame.result);
-      } catch { /* Restricted tab or navigation during the probe. */ }
-    });
-    await Promise.race([Promise.all(probes), new Promise(resolve => {timeout = setTimeout(resolve,2000);})]);
-    clearTimeout(timeout);
+    const state = report.trigger!=="manual" && settings.cleanupProbeState ?
+      await loadProbes(settings.cleanupProbeState,steps) : null;
+    const results = await Promise.all([...targets].slice(0,probeLimit).map(async ([origin,id])=>({
+      key:state && await token(state.salt,origin), result:await readProbe(id,origin,types)
+    })));
     for (const type of types) {
       const item = items.get(type);
-      item.checked = results.filter(row => typeof row[type] === "boolean").length;
+      item.checked = results.filter(row => typeof row.result[type] === "boolean").length;
       item.unchecked = targets.size - item.checked;
-      item.remaining = results.filter(row => row[type] === true).length;
+      item.remaining = results.filter(row => row.result[type] === true).length;
       if (item.remaining) item.status = "partial";
     }
+    if (!state) return;
+    for (const {key} of state.recent) {
+      const observed = results.find(row=>row.key===key)?.result;
+      const missing = types.filter(type=>typeof observed?.[type]!=="boolean");
+      state.pending = state.pending.filter(entry=>entry.key!==key);
+      if (missing.length) state.pending.push({key,id:report.id,at:report.startedAt,types:missing});
+    }
+    state.recent = [];
+    state.pending = state.pending.slice(-probeLimit);
+    for (const type of types) items.get(type).deferred = state.pending.filter(entry=>
+      entry.id===report.id && entry.types.includes(type)).length;
+    return state;
   }
 
   async function showPauseBadge(paused) {
@@ -419,19 +538,22 @@ const SuperCleanup = (() => {
           if ((await checkPlan()).blocked) throw Error("CleanupSettingsChanged");
         }, () => { deleted = true; });
         item.status = "completed";
+        if (step.type==="readerCache") item.readerRemaining=false;
       } catch {
         item.status = deleted ? "partial" : "failed";
       }
       await local.set({ activeCleanupReport: report });
     }
 
-    await verifyStorage(steps,items);
+    const probes = await verifyStorage(steps,items,settings,report);
+    const verification = probes ? {cleanupProbeState:probes} : {};
+    if (probes) await scheduleProbes(probes).catch(()=>{});
     report.finishedAt = Date.now();
     const now = new Date(report.finishedAt).toISOString();
     const completed = report.items.filter(item => item.status === "completed");
     if (completed.length !== steps.length) {
       report.status = failureStatus();
-      await finishCleanupReport(report, reports, { lastClearErrorAt: now });
+      await finishCleanupReport(report, reports, { ...verification, lastClearErrorAt: now });
       throw Error("CleanupFailed");
     }
     report.status = "completed";
@@ -445,6 +567,7 @@ const SuperCleanup = (() => {
       successfulClearCount: (successfulClearCount || 0) + 1,
     };
     await finishCleanupReport(report, reports, {
+      ...verification,
       ...success,
       ...(sessionId ? { completedCleanupSession: { id: sessionId, startedAt } } : {}),
       lastClearTime: now,
@@ -698,6 +821,23 @@ const SuperCleanup = (() => {
     if (SuperModuleHost.isEnabled("cleanup")) return queueCleanup(scanBookmarks);
   }).catch(() => console.warn("Bookmark import unavailable"));
 
+  if (chrome.tabs?.onUpdated) {
+    const refresh = () => queueCleanup(()=>observe());
+    void SuperModuleHost.ready.then(()=>{
+      if (SuperModuleHost.isEnabled("cleanup")) return refresh();
+    }).catch(()=>console.warn("Cleanup verification unavailable"));
+    if (chrome.storage.onChanged) SuperModuleHost.listen("cleanup",chrome.storage.onChanged,(changes,area)=>{
+      if (area==="local" && probeKeys.some(key=>changes[key])) return refresh();
+    });
+    SuperModuleHost.listen("cleanup",chrome.tabs.onUpdated,(id,change,tab)=>{
+      if ((!change.url && change.status!=="complete") || !tab || tab.incognito) return;
+      const url = change.url || tab.url;
+      if (!/^https?:\/\//.test(url)) return;
+      const origin = new URL(url).origin;
+      return queueCleanup(()=>observeVisits && SuperModuleHost.isEnabled("cleanup") &&
+        observe([{id,url:origin,discarded:tab.discarded}]));
+    });
+  }
   if (chrome.runtime.onConnect) listen(chrome.tabs?.onRemoved, (_tabId, info) => {
     if (info.isWindowClosing) return prepareExit(info.windowId);
   });
@@ -813,6 +953,7 @@ const SuperCleanup = (() => {
 
   SuperModuleHost.listen("cleanup", chrome.alarms.onAlarm, async (alarm) => {
     if (alarm.name === CLEANUP_REPORT_ALARM) await queueCleanup(reconcileCleanupReports);
+    if (alarm.name === probeAlarm) await queueCleanup(()=>observe([]));
     if (alarm.name === "pause-resume") {
       await queueCleanup(async () => {
         const saved = await local.get({ paused: false, pauseUntil: null }).catch(async error => {
