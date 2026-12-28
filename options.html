@@ -31,6 +31,7 @@
     </nav>
     <nav id="cleanupSubmenu" class="ui-nav sub-nav ui-submenu" aria-label="Opções de limpeza" data-i18n-aria-label="uiCleanupoptions18c23">
       <button class="ui-tab tab active" id="tab-cleanup" data-tab="cleanup" aria-pressed="true" data-i18n="uiWhattoclear08caf" type="button">Geral</button>
+      <button class="ui-tab tab" id="tab-history" data-tab="history" aria-pressed="false" data-i18n="uiHistorybea29" type="button">Histórico</button>
       <button class="ui-tab tab" id="tab-exceptions" data-tab="exceptions" aria-pressed="false" type="button">Cookies</button>
       <button class="ui-tab tab" id="tab-cache" data-tab="cache" aria-pressed="false" data-i18n="cache" type="button">Cache</button>
       <button class="ui-tab tab" id="tab-local-storage" data-tab="local-storage" aria-pressed="false" data-i18n="uiLocalStorageShort" title="Armazenamento local" data-i18n-title="uiLocalstorage3d640" type="button">Arm. Local</button>
@@ -86,7 +87,18 @@
       <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><button class="ui-button ui-button-secondary" data-preset="safe" type="button"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></button><button class="ui-button ui-button-secondary" data-preset="standard" type="button"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></button><button class="ui-button ui-button-secondary" data-preset="strong" type="button"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></button></div>
       <p class="ui-note preset-help" data-i18n="uiCleanupPresetHelp">Escolher um modo muda os tipos de dados selecionados. A limpeza manual pede confirmação.</p>
       <div class="ui-card options">
-        <label class="ui-toggle"><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><input id="clearHistory"  class="ui-switch" type="checkbox" role="switch"></label>
+        <div class="cleanup-rule">
+          <label class="ui-toggle"><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><input id="clearHistory"  class="ui-switch" type="checkbox" role="switch"></label>
+          <button id="historyScope" class="ui-button cleanup-rule-link ui-button-compact" hidden type="button"></button>
+          <label class="ui-field history-period" for="historyDays"><span data-i18n="uiHistoryPeriod">Apagar visitas</span>
+            <select id="historyDays" aria-describedby="historyPeriodHelp" class="ui-control">
+              <option value="0" data-i18n="uiHistoryAll">De qualquer data</option>
+              <option value="7" data-i18n="uiHistoryWeek">Há mais de 7 dias</option>
+              <option value="30" data-i18n="uiHistoryMonth">Há mais de 30 dias</option>
+            </select>
+          </label>
+          <p id="historyPeriodHelp" hidden data-i18n="uiHistoryRecent" class="ui-note">Com filtro de sites, páginas com visitas recentes mantêm também as visitas antigas.</p>
+        </div>
         <div class="cleanup-rule">
           <label class="ui-toggle"><span data-i18n="uiBrowsercache18f9e">Cache do navegador</span><input id="clearCache"  class="ui-switch" type="checkbox" role="switch"></label>
           <button id="cacheScope" class="ui-button cleanup-rule-link ui-button-compact" hidden type="button"></button>
@@ -108,9 +120,38 @@
         <button id="cleanupNotificationRetry" class="ui-button ui-button-secondary" hidden data-i18n="uiCleanupNotificationsRetry" type="button">Tentar salvar novamente</button>
       </div>
       <p class="ui-note note" data-i18n="uiSavedpasswordsarenotdeleted74677">Senhas salvas não são apagadas. A limpeza pode ser concluída na próxima abertura se o navegador encerrar antes de terminar.</p>
-      <p class="ui-note note" data-i18n="uiCleanupGlobalNotice">As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente.</p>
+      <p class="ui-note note" data-i18n="uiCleanupGlobalNotice">Os filtros de sites não se aplicam ao histórico de downloads nem aos dados de formulários.</p>
     </section>
 
+    <section id="panel-history" aria-labelledby="tab-history" hidden>
+    <div class="ui-section-heading section-heading"><h2 id="historyFilterTitle" data-i18n="uiHistorySites" class="ui-title">Histórico por site</h2></div>
+    <p id="historyFilterInactive" class="ui-note filter-inactive" data-i18n="uiCleanupFilterDisabled" hidden>A limpeza deste tipo está desativada em Geral. Você pode preparar a lista agora.</p>
+    <details class="cleanup-scope-help">
+      <summary data-i18n="uiCleanupExpandScope">Como a regra se aplica</summary>
+      <p data-i18n="uiHistorySitesHelp" class="ui-note">A lista filtra páginas HTTP e HTTPS. Escolha o período de limpeza em Geral.</p>
+      <p class="ui-note scope" data-i18n="uiExactCleanupScope">O filtro vale para o endereço informado em HTTP e HTTPS. Outros subdomínios e portas precisam ser adicionados separadamente.</p>
+      <p data-i18n="uiCleanupExceptionDoesNotEnable" class="ui-note">Adicionar sites ou mudar o modo não ativa a exclusão desse tipo de dado. Essa opção é controlada em Geral.</p>
+    </details>
+    <fieldset id="historyFilterEditor" class="ui-fieldset cleanup-site-filter" aria-labelledby="historyFilterTitle">
+      <label for="historyListMode" class="ui-field"><span data-i18n="uiCleanupListMode">Modo da lista</span>
+        <select id="historyListMode" aria-describedby="historyListModeHelp" class="ui-control">
+          <option value="exclude" data-i18n="uiCleanupExclude">Excluir da limpeza — preservar a lista</option>
+          <option value="include" data-i18n="uiCleanupInclude">Incluir na limpeza — limpar somente a lista</option>
+        </select>
+      </label>
+      <p id="historyListModeHelp" role="status" class="ui-note"></p>
+      <p id="historyMirrorNotice" hidden class="ui-note"></p>
+      <form id="historyDomainForm" class="ui-domain-editor ui-form" data-domain-editor>
+      <label class="ui-field" for="historyDomainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="historyDomainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
+
+      <div class="ui-domain-heading"><span id="historyListCount" data-domain-count aria-live="polite">0 domínios</span><button type="button" id="historyGoImport" class="ui-button ui-domain-import" data-i18n="uiImportfrombookmarksa9c2c">Importar de favoritos →</button></div>
+      <input type="search" id="historyDomainSearch" class="ui-control search-input" aria-controls="historyDomainList" aria-label="Filtrar por domínio…" placeholder="Filtrar por domínio…" data-i18n-aria-label="uiFilterbydomain39fd8" data-i18n-placeholder="uiFilterbydomain39fd8" autocomplete="off" spellcheck="false" hidden>
+      <ul id="historyDomainList" data-domain-list class="domain-list"></ul><p id="historyEmptyList" class="ui-empty" data-domain-empty data-i18n="uiNodomainsinthislist5b710">Nenhum domínio nesta lista.</p>
+    </form>
+      <div class="ui-actions"><button class="ui-button ui-button-danger" id="historyClearExclusions" data-i18n="uiCleanupClearList" type="button">Limpar lista de exclusão</button></div>
+    </fieldset>
+    <button id="historyFilterRetry" data-i18n="uiCleanupRetry" hidden class="ui-button" type="button">Tentar novamente</button>
+  </section>
     <section id="panel-exceptions" aria-labelledby="tab-exceptions" hidden>
     <div class="ui-section-heading section-heading"><h2 id="filterTitle" data-i18n="uiKeepcookiesbywebsite78b44" class="ui-title">Cookies por site</h2></div>
     <p id="filterInactive" class="ui-note filter-inactive" data-i18n="uiCleanupFilterDisabled" hidden>A limpeza deste tipo está desativada em Geral. Você pode preparar a lista agora.</p>
@@ -128,6 +169,7 @@
         </select>
       </label>
       <p id="listModeHelp" role="status" class="ui-note"></p>
+      <p id="mirrorNotice" hidden class="ui-note"></p>
       <form id="domainForm" class="ui-domain-editor ui-form" data-domain-editor>
       <label class="ui-field" for="domainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="domainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
 
@@ -156,6 +198,7 @@
         </select>
       </label>
       <p id="cacheListModeHelp" role="status" class="ui-note"></p>
+      <p id="cacheMirrorNotice" hidden class="ui-note"></p>
       <form id="cacheDomainForm" class="ui-domain-editor ui-form" data-domain-editor>
       <label class="ui-field" for="cacheDomainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="cacheDomainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
 
@@ -184,6 +227,7 @@
         </select>
       </label>
       <p id="localStorageListModeHelp" role="status" class="ui-note"></p>
+      <p id="localStorageMirrorNotice" hidden class="ui-note"></p>
       <form id="localStorageDomainForm" class="ui-domain-editor ui-form" data-domain-editor>
       <label class="ui-field" for="localStorageDomainInput"><span data-i18n="uiDomainorURL10cc7">Domínio ou URL</span><span class="ui-actions ui-domain-entry"><input id="localStorageDomainInput" class="ui-control" data-domain-input data-field="domain" value="" placeholder="example.com" autocomplete="off" spellcheck="false" required><button type="button" class="ui-button" data-domain-add data-action="add-domain" data-i18n="uiAddfadcf">Adicionar</button></span></label>
 
@@ -198,16 +242,28 @@
     <section id="panel-bookmarks" aria-labelledby="tab-bookmarks" hidden="">
       <div class="ui-section-heading section-heading"><h2 data-i18n="uiImportfrombookmarksab35d" class="ui-title">Importar dos favoritos</h2></div>
       <p class="ui-note note" data-i18n="uiImportdomainsfromafolder684b6">Importe os domínios de uma pasta para o tipo e o modo escolhidos abaixo. Os favoritos não serão modificados.</p>
-      <label class="ui-field field" for="importTarget"><span data-i18n="uiCleanupImportTarget">Lista de destino</span><select id="importTarget" class="ui-control"><option value="cookies">Cookies</option><option value="cache" data-i18n="cache">Cache</option><option value="localStorage" data-i18n="uiLocalstorage3d640">Armazenamento local</option></select></label>
+      <label class="ui-field field" for="importTarget"><span data-i18n="uiCleanupImportTarget">Lista de destino</span><select id="importTarget" class="ui-control"><option value="cookies">Cookies</option><option value="history" data-i18n="uiHistorybea29">Histórico</option><option value="cache" data-i18n="cache">Cache</option><option value="localStorage" data-i18n="uiLocalstorage3d640">Armazenamento local</option></select></label>
       <label class="ui-field field" for="importMode"><span data-i18n="uiCleanupListMode">Modo da lista</span><select id="importMode" aria-describedby="importModeHelp" class="ui-control"><option value="exclude" data-i18n="uiCleanupExclude">Excluir da limpeza — preservar a lista</option><option value="include" data-i18n="uiCleanupInclude">Incluir na limpeza — limpar somente a lista</option></select></label>
       <p id="importModeHelp" class="ui-note note" role="status"></p>
+      <label class="ui-field field" for="importStrategy"><span data-i18n="uiImportStrategy">Como importar</span>
+        <select id="importStrategy" aria-describedby="importStrategyHelp" class="ui-control">
+          <option value="add" data-i18n="uiImportAdd">Adicionar</option>
+          <option value="mirror" data-i18n="uiImportMirror">Espelhar pasta</option>
+        </select>
+      </label>
+      <p class="ui-note note" id="importStrategyHelp"></p>
+      <label class="ui-check"><input id="importAll" aria-describedby="importAllHelp"  class="ui-checkbox" type="checkbox"><span data-i18n="uiImportAll">Vincular a mesma pasta às 4 categorias</span></label>
+      <p class="ui-note note" id="importAllHelp" hidden data-i18n="uiImportAllHelp">Histórico, cache, cookies e armazenamento local usarão a mesma pasta para o modo escolhido. Os modos ativos e os interruptores não mudam.</p>
       <div class="ui-bookmark-importer" data-bookmark-importer><button type="button" class="ui-button ui-button-secondary" data-bookmark-load data-action="load-bookmarks" id="loadFolders">Escolher pasta de favoritos</button><div data-bookmark-status></div><div data-bookmark-controls id="bookmarkControls" hidden><label class="ui-field"><span data-bookmark-folder-label>Pasta</span><select class="ui-control" data-bookmark-folder data-field="bookmark-folder" id="bookmarkFolder"></select></label><label class="ui-check"><input type="checkbox" data-bookmark-recursive data-field="bookmark-recursive" id="includeSubfolders" checked><span data-bookmark-recursive-label>Incluir subpastas</span></label><div class="ui-card import-preview" data-bookmark-preview><strong id="previewCount"></strong><p id="previewDetail"></p><ul id="previewDomains"></ul></div><button type="button" class="ui-button" data-bookmark-apply data-action="import-bookmarks" id="importBookmarks" disabled>Importar domínios</button></div></div>
+      <button id="linkFolder" hidden class="ui-button" type="button"></button>
+      <p id="linkStatus" role="status" hidden class="ui-note"></p>
+      <button id="unlinkAll" class="ui-button ui-button-secondary" hidden data-i18n="uiUnlinkAll" type="button">Desvincular as quatro listas</button>
       <div id="bookmarkWatchGroup" hidden class="ui-card">
-        <label class="ui-check"><input id="bookmarkWatch" aria-describedby="bookmarkWatchFolder"  class="ui-checkbox" type="checkbox"><span data-i18n="uiWatchDomains">Adicionar novos domínios automaticamente</span></label>
+        <label class="ui-check"><input id="bookmarkWatch" aria-describedby="bookmarkWatchFolder"  class="ui-checkbox" type="checkbox"><span id="watchLabel" data-i18n="uiWatchDomains">Adicionar novos domínios automaticamente</span></label>
         <p id="bookmarkWatchFolder" class="ui-note"></p>
       </div>
       <div id="bookmarkWatchSave"></div>
-      <p class="ui-note note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido.</p>
+      <p class="ui-note note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">Apenas links HTTP e HTTPS são aceitos. Desvincular uma pasta mantém os domínios atuais.</p>
     </section>
 
     <section id="panel-autoplay" aria-labelledby="tab-autoplay" hidden="">

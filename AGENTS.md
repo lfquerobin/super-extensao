@@ -12,4 +12,8 @@ Valide as alterações e confira o repositório de destino antes de publicar. Pr
 
 # Configurações salvas automaticamente
 
-Não use botões Salvar ou Aplicar para confirmar configurações. Alterações válidas devem ser persistidas automaticamente, com indicação de gravação e falhas, preservando a alteração para nova tentativa. Serialize gravações concorrentes para que o último valor prevaleça. Não grave valores intermediários inválidos nem informe sucesso antes da persistência/aplicação terminar. Criar perfis, adicionar/importar itens e ações destrutivas continuam sendo ações explícitas; não são confirmações de configurações pendentes.
+Não use botões Salvar ou Aplicar para confirmar configurações. Alterações válidas devem ser persistidas automaticamente, com indicação de gravação e falhas, preservando a alteração para nova tentativa. Serialize gravações concorrentes para que o último valor prevaleça. Não grave valores intermediários inválidos. Criar perfis, adicionar/importar itens e ações destrutivas continuam sendo ações explícitas.
+
+# Sucesso silencioso
+
+Em toda a extensão, não exiba mensagens de sucesso após concluir uma ação, inclusive ao salvar, importar, sincronizar, vincular ou desvincular. Isso vale para banners, toasts, diálogos, textos de confirmação e notificações do navegador. Mostre o resultado nos próprios controles, listas e contadores. Ao concluir, remova a indicação de gravação e a falha anterior da mesma ação. Preserve o progresso enquanto a operação estiver em andamento, os erros com nova tentativa, os avisos necessários e as confirmações antes de ações destrutivas. Nos testes de interface, verifique que o resultado aparece sem mensagem de sucesso.

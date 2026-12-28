@@ -7,7 +7,7 @@
   const fold = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const alias = {
     cleanup:"uiCleanupSearchTerms", exceptions:"uiDomainSearchTerms",
-    cache:"uiDomainSearchTerms", "local-storage":"uiDomainSearchTerms",
+    history:"uiDomainSearchTerms", cache:"uiDomainSearchTerms", "local-storage":"uiDomainSearchTerms",
     vpn:"uiVpnSearchTerms", sync:"uiSyncSearchTerms"
   };
   function destinations() {

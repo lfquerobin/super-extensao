@@ -42,7 +42,7 @@ A paleta, a fonte, os raios e as sombras ficam em `ui-theme.css`. A escala de me
 | Cantos | 8 px em controles, 12 em cartões e 16 em diálogos |
 | Profundidade | Cartões comuns usam borda. Use `--shadow` em controles flutuantes, `--shadow-menu` em menus e `--shadow-dialog` em diálogos. |
 
-A aba selecionada usa sublinhado e destaque violeta. Os estados de passar o mouse e pressionar têm fundos próprios. Controles desabilitados preservam seu estado, e campos com `aria-invalid="true"` ou `:user-invalid` recebem borda reforçada. Os avisos de sucesso, atenção e erro usam fundo tonal e faixa lateral. Mantenha a mensagem em texto para explicar o estado.
+A aba selecionada usa sublinhado e destaque violeta. Os estados de passar o mouse e pressionar têm fundos próprios. Controles desabilitados preservam seu estado, e campos com `aria-invalid="true"` ou `:user-invalid` recebem borda reforçada. Os avisos de atenção e erro usam fundo tonal e faixa lateral. Mantenha a mensagem em texto para explicar o estado.
 
 A escala se aplica aos controles do leitor. O tamanho, a largura e a entrelinha do capítulo continuam sob controle do leitor. O mapa mantém o tamanho dos nós e a geometria dos atalhos.
 
@@ -75,7 +75,7 @@ A área Módulos usa switches nativos do catálogo e a mesma política de grava�
 
 ## Política de configurações — 1.7.39
 
-Configurações válidas são persistidas automaticamente, sem botões Salvar/Aplicar. `ui/autosave.js` serializa as gravações de perfis/OAuth e regras VPN, conserva o último valor enquanto a anterior termina e permite repetir falhas sem apagar o campo. A indicação de sucesso só aparece depois da conclusão. Validade dos campos é conferida após a atualização dos controles; dados inválidos continuam no formulário com aviso. A navegação interna aguarda as gravações e permanece na tela quando há erro pendente.
+Configurações válidas são persistidas automaticamente, sem botões Salvar/Aplicar. `ui/autosave.js` serializa as gravações de perfis/OAuth e regras VPN, conserva o último valor enquanto a anterior termina e permite repetir falhas sem apagar o campo. Ao concluir qualquer ação, atualize os controles, listas e contadores e retire a indicação de progresso sem exibir mensagens de sucesso. Dados inválidos continuam no formulário com aviso. A navegação interna aguarda as gravações e permanece na tela quando há erro pendente.
 
 Na Nova guia, as chaves dos fundos são gravadas automaticamente no armazenamento local. Escritas no registro compartilhado de Unsplash/GIPHY são serializadas; a atualização da imagem aguarda uma pausa de 300 ms na digitação para evitar requisições para cada caractere. Essa espera não adia a persistência. Limpeza, abas, autoplay e demais configurações da Nova guia já gravavam automaticamente. Adicionar/importar/criar e ações destrutivas continuam explícitas.
 

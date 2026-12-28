@@ -139,6 +139,11 @@ test('locked profiles never execute; directional actions reach the same core and
   assert.equal(f.accounts.a.data.syncing, false);
 });
 test('settings status includes only known category labels', async () => {
+  for (const [category,detail,label] of [['newtab','tasks','Nova guia (tarefas)'],['vpn','server','VPN (última seleção de servidor)'],['newtab','private-task','Nova guia']]) {
+    const f = boot({execute:async()=>{throw Object.assign(Error('hidden'),{code:'SyncSettingsConflict',category,detail});}});
+    await f.controller.syncAccount('a');
+    assert.equal(f.accounts.a.data.error,label+' — Conflito de preferência');
+  }
   for (const readingReason of ['name','private/repo']) {
     const f = boot({execute:async()=>{throw Object.assign(Error('hidden'),{code:'SyncSettingsConflict',category:'reading',readingReason});}});
     await f.controller.syncAccount('a');

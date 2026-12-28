@@ -152,9 +152,28 @@
    "uiWatchMissing": {
       "message": "Pasta não encontrada. Desmarque e escolha outra pasta."
    },
-   "uiBookmarkaccessalsoallowsfoldere6e7f": {
-      "message": "A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido."
-   },
+   "uiImportStrategy": {"message": "Como importar"},
+   "uiImportAdd": {"message": "Adicionar"},
+   "uiImportMirror": {"message": "Espelhar pasta"},
+   "uiImportAddHelp": {"message": "Adiciona os domínios da pasta e preserva os atuais. Com vínculo, novos favoritos serão adicionados automaticamente."},
+   "uiImportMirrorHelp": {"message": "A lista seguirá a pasta, inclusive nas remoções. Domínios fora da pasta sairão da lista. Para editar manualmente, desative o vínculo."},
+   "uiImportAll": {"message": "Vincular a mesma pasta às 4 categorias"},
+   "uiImportAllHelp": {"message": "Histórico, cache, cookies e armazenamento local usarão a mesma pasta para o modo escolhido. Os modos ativos e os interruptores não mudam."},
+   "uiLinkAll": {"message": "Adicionar e vincular às 4 categorias"},
+   "uiMirrorAll": {"message": "Espelhar nas 4 categorias"},
+   "uiUnlinkAll": {"message": "Desvincular as quatro listas"},
+   "uiUnlinkHelp": {"message": "As listas manterão os domínios atuais. O acompanhamento automático será interrompido."},
+   "uiWatchMirror": {"message": "Espelhamento ativo"},
+   "uiMirrorLocked": {"message": "Lista espelhada. Para editar, desvincule a pasta em Favoritos."},
+   "uiLinkChanged": {"message": "A pasta ou as listas mudaram. Atualize as pastas e confira a prévia novamente."},
+   "uiLinkImpact": {"message": "{type} · {before} → {after} domínios"},
+   "uiLinkRemoved": {"message": "{type} · {count} a remover"},
+   "uiLinkInactive": {"message": "outro modo ativo"},
+   "uiLinkReplace": {"message": "Os vínculos anteriores dessas listas serão substituídos."},
+   "uiLinkExclusionRisk": {"message": "Sites removidos deixarão de ser protegidos. Se a pasta ficar vazia, a limpeza poderá atingir todos os sites."},
+   "uiLinkInclusionRisk": {"message": "Somente os sites incluídos poderão ser limpos, inclusive os adicionados à pasta no futuro."},
+   "uiLinkNone": {"message": "Sem vínculo"},
+   "uiBookmarkaccessalsoallowsfoldere6e7f": {"message": "Apenas links HTTP e HTTPS são aceitos. Desvincular uma pasta mantém os domínios atuais."},
    "uiAutoplaycontrol8eebb": {
       "message": "Controle da reprodução automática"
    },
@@ -615,8 +634,15 @@
   "uiCleanupAutoFailed": {"message": "A limpeza automática não foi concluída. Confira o relatório de limpeza."},
   "uiCleanupNotificationsFailed": {"message": "Não foi possível salvar a preferência de notificações."},
   "uiCleanupNotificationsRetry": {"message": "Tentar salvar novamente"},
+  "uiHistorySites": {"message":"Histórico por site"},
+  "uiHistorySitesHelp": {"message":"A lista filtra páginas HTTP e HTTPS. Escolha o período de limpeza em Geral."},
+  "uiHistoryPeriod": {"message":"Apagar visitas"},
+  "uiHistoryAll": {"message":"De qualquer data"},
+  "uiHistoryWeek": {"message":"Há mais de 7 dias"},
+  "uiHistoryMonth": {"message":"Há mais de 30 dias"},
+  "uiHistoryRecent": {"message":"Com filtro de sites, páginas com visitas recentes mantêm também as visitas antigas."},
   "uiCleanupGlobalNotice": {
-    "message": "As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente."
+    "message": "Os filtros de sites não se aplicam ao histórico de downloads nem aos dados de formulários."
   },
   "uiCleanupRetry": {
     "message": "Tentar novamente"

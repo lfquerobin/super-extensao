@@ -13,6 +13,20 @@
 #panel-cleanup .options + .options { margin-block-start: var(--space-3); }
 .cleanup-rule:not(:last-child) { border-bottom: 1px solid var(--line); }
 .cleanup-rule .ui-toggle { border-bottom: 0; }
+.cleanup-rule .history-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.history-period .ui-control { flex: 1 1 12rem; width: auto; min-width: 0; }
+#historyPeriodHelp { margin-block-end: var(--space-3); }
+#panel-bookmarks :is(#linkFolder, #linkStatus, #unlinkAll, #bookmarkWatchGroup) {
+  margin-block-start: var(--space-3);
+  overflow-wrap: anywhere;
+}
+#panel-bookmarks #linkStatus { white-space: pre-line; }
 .options .cleanup-rule:has(.cleanup-rule-link:not([hidden])) .ui-toggle { padding-block-end: 0; }
 .cleanup-rule-link.ui-button {
   display: flex;

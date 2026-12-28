@@ -3,6 +3,10 @@ const { escape } = require('./async-state.js');
 const messages = require('../_locales/pt_BR/messages.json');
 
 const panels = {
+  history: {
+    tab: 'history', prefix: 'history', title: 'uiHistorySites',
+    description: 'uiHistorySitesHelp',
+  },
   cookies: {
     tab: 'exceptions', prefix: '', title: 'uiKeepcookiesbywebsite78b44',
     description: 'uiCookiesforthewebsitesin80c36', scope: 'uiCookiesareprotectedforthe852f6',
@@ -56,6 +60,7 @@ function cleanupPanel(type) {
         </ui-control>
       </ui-field>
       <ui-note id="${id('listModeHelp')}" role="status"></ui-note>
+      <ui-note id="${id('mirrorNotice')}" hidden></ui-note>
       ${editor}
       <ui-actions><ui-button class="ui-button-danger" id="${id('clearExclusions')}" data-i18n="uiCleanupClearList">${text('uiCleanupClearList')}</ui-button></ui-actions>
     </ui-fieldset>

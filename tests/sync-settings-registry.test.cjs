@@ -18,6 +18,17 @@ function device(local = {}, sync = {}) {
 }
 
 const categories = ["appearance","modules","cleanup","autoplay","tabs","vpn"];
+test("history sync transfers filters and age only, merging independent site additions",async()=>{
+  const saved = {historyDays:7,historyCleanupMode:"include",includedHistorySites:["a.test"],excludedHistorySites:["keep.test"]};
+  const snapshot = await registry.read(device(saved),["cleanup"]);
+  assert.deepEqual(snapshot.cleanup,saved);
+  const merged = merge({},snapshot,{cleanup:{includedHistorySites:["b.test"]}},["cleanup"]);
+  const target = device();
+  await registry.apply(target,merged);
+  assert.deepEqual(target.local.includedHistorySites,["a.test","b.test"]);
+  assert.equal(target.local.historyDays,7);
+  assert.throws(()=>registry.validate({cleanup:{historyDays:2}}));
+});
 const locale = "tabliss/config/locale";
 const vpnSplit = "superVpn:split-tunneling";
 const secrets = {
@@ -127,6 +138,21 @@ test("VPN choices travel without changing whether the receiving browser is conne
   assert.deepEqual(await registry.read(b,["vpn"]),snapshot);
 });
 
+test("mirror policy travels with the folder and cannot be combined with another route",async()=>{
+  const key="cleanupWatch:excludedHistorySites",api=device();
+  const original = {route:["title:A"],recursive:true};
+  const snapshot = value=>({cleanup:{[key]:value}});
+  const mirror = {...original,mirror:true};
+  api.bookmarks = {getTree:async()=>[{id:"0",children:[{id:"local",title:"A",children:[{url:"https://private.test"}]}]}]};
+  await registry.apply(api,snapshot(original));
+  await registry.apply(api,snapshot(mirror));
+  assert.deepEqual(await registry.read(api,["cleanup"]),snapshot(mirror));
+  assert.equal(api.local[key].id,"local");
+  assert.ok(registry.matches({[key]:{oldValue:original,newValue:mirror}},"local"));
+  assert.throws(()=>registry.validate(snapshot({...original,mirror:"false"})));
+  assert.throws(()=>merge(snapshot(original),snapshot(mirror),snapshot({...original,route:["title:B"]}),["cleanup"]),
+    {code:"SyncSettingsConflict"});
+});
 test("watch names are disambiguated and new scans don't schedule another sync",async()=>{
   const key="cleanupWatch:includedCacheSites", api=device();
   const selection = {route:["title:A / B"],recursive:false};

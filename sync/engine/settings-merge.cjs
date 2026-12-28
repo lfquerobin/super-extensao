@@ -22,7 +22,7 @@ function equal(left, right) {
 }
 
 function unordered(category, field) {
-  return (category === "cleanup" && /^(included|excluded)(Cache|LocalStorage)?Sites$/.test(field)) ||
+  return (category === "cleanup" && /^(included|excluded)(History|Cache|LocalStorage)?Sites$/.test(field)) ||
     (category === "reading" && field.endsWith(":stars"));
 }
 
@@ -78,6 +78,39 @@ function concurrentPosition(local,remote) {
   return remote;
 }
 
+// The todo widget appends UUIDs. Keep existing order, then append both
+// devices' batches in a stable order. Never match by text or array index.
+function mergeTasks(before = [], local, remote) {
+  const lists = [before, local, remote];
+  if (!lists.every(list => Array.isArray(list) && list.every(task =>
+    record(task) && typeof task.id === "string" && task.id.length))) return;
+  const [base,left,right] = lists.map(list => new Map(list.map(task => [task.id,task])));
+  if (base.size !== before.length || left.size !== local.length || right.size !== remote.length) return;
+  const ids = [...base.keys()];
+  const batches = [];
+  for (const side of [left,right]) {
+    const current = [...side.keys()];
+    const added = current.filter(id => !base.has(id));
+    if (!equal(current,[...ids.filter(id => side.has(id)),...added])) return;
+    if (added.length) batches.push(added);
+  }
+  if (batches.length === 2) {
+    const [a,b] = batches;
+    if (equal(a,b.filter(id => left.has(id)))) batches.shift();
+    else if (equal(b,a.filter(id => right.has(id)))) batches.pop();
+    else if (a.some(id => right.has(id))) return;
+    else if (batches[0][0] > batches[1][0]) batches.reverse();
+  }
+  const result = [];
+  for (const id of [...ids,...batches.flat()]) {
+    const a = left.get(id), b = right.get(id);
+    if (!base.has(id) && a && b && !equal(a,b)) return;
+    const task = reconcile(base.get(id),a,b,"newtab","task");
+    if (task !== undefined) result.push(task);
+  }
+  return result;
+}
+
 function reconcile(before, local, remote, category, field = "") {
   if (unordered(category, field) && [before, local, remote].every(value =>
     value === undefined || (Array.isArray(value) && value.every(item => typeof item === "string"))
@@ -102,10 +135,20 @@ function reconcile(before, local, remote, category, field = "") {
       ((category === "reading" && field === "recent") || (category === "vpn" && field === "last-choices"))) {
     return mergeRecent(before,local,remote,category === "vpn");
   }
+  if (category === "newtab" && Array.isArray(local) && Array.isArray(remote)) {
+    if (field === "days") return mergeList(before,local,remote,category);
+    if (field === "items") {
+      const tasks = mergeTasks(before,local,remote);
+      if (tasks) return tasks;
+    }
+  }
 
-  // Ordered arrays (such as widget layouts) are indivisible. Merging by
-  // index could apply one widget's settings to a different widget.
-  if (!position && record(local) && record(remote) && (before === undefined || record(before))) {
+  // The last VPN selection is a single connection target. Combining a
+  // server ID with a different device's selection criteria can change it.
+  const vpnChoice = category === "vpn" && field === "last-choice";
+  // Never attach one device's mirror policy to another device's folder.
+  const binding = category === "cleanup" && field.startsWith("cleanupWatch:");
+  if (!position && !vpnChoice && !binding && record(local) && record(remote) && (before === undefined || record(before))) {
     const entries = [];
     for (const key of new Set([...Object.keys(local), ...Object.keys(remote)])) {
       const value = reconcile(get(before, key), get(local, key), get(remote, key), category, key);
@@ -115,6 +158,12 @@ function reconcile(before, local, remote, category, field = "") {
   }
   // Never include dynamic keys (URLs, repository paths, profile IDs) or values.
   const error = Object.assign(new Error("SyncSettingsConflict"), { code: "SyncSettingsConflict", category });
+  if (vpnChoice) error.detail = "server";
+  if (category === "vpn" && field === "value") error.detail = "routing";
+  if (category === "newtab") {
+    if (["task","items","contents","completed"].includes(field)) error.detail = "tasks";
+    else if (["notes","links","messages"].includes(field)) error.detail = field;
+  }
   if (category === "reading") {
     if (local === undefined || remote === undefined) error.readingReason = "removal";
     else if (["name","favorite","restricted"].includes(field)) error.readingReason = field;

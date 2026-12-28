@@ -218,6 +218,81 @@ test('desativar entre etapas preserva os dados de login e registra o que já foi
   }
 });
 
+function confirmHistory(w,settings) {
+  const expectedPlan = R.cleanupPlanToken(R.cleanupSteps(settings));
+  return new Promise(resolve => w.listeners.message({action:'clearNow',settings,expectedPlan},popupSender,resolve));
+}
+test('histórico sem sites apaga somente visitas anteriores ao limite escolhido', async () => {
+  for (const historyDays of [7,30]) {
+    const settings = {...defaults,historyDays};
+    const w = worker(settings);
+    const ranges = [];
+    w.context.chrome.history = {async deleteRange(range) { ranges.push(range); }};
+    const start = Date.now();
+    assert.equal((await confirmHistory(w,settings)).cleared,true);
+    assert.equal(ranges.length,1);
+    assert.equal(ranges[0].startTime,0);
+    const boundary = ranges[0].endTime + historyDays * 86400000;
+    assert.ok(boundary >= start && boundary <= Date.now());
+    assert.deepEqual(w.calls,[]);
+  }
+});
+test('histórico por site respeita origens, listas e revisitas durante a busca', async () => {
+  const old = Date.now() - 40*86400000;
+  const urls = ['https://a.test/path','http://a.test/','https://sub.a.test/','https://a.test:8080/',
+    'https://a.test/new','https://a.test/mixed','file:///local','https://other.test/'];
+  for (const mode of ['include','exclude']) {
+    const settings = {...defaults,historyDays:30,historyCleanupMode:mode,[mode+'dHistorySites']:['a.test']};
+    const w = worker(settings);
+    const deleted = [];
+    w.context.chrome.history = {
+      async search(query) {
+        assert.equal(query.startTime,0);
+        assert.ok(query.maxResults>100);
+        return urls.map(url=>({url,lastVisitTime:url.endsWith('new')?Date.now():old}));
+      },
+      async getVisits({url}) {
+        return [{visitTime:old},...(url.endsWith('mixed')?[{visitTime:Date.now()}]:[])];
+      },
+      async deleteUrl({url}) { deleted.push(url); }
+    };
+    assert.equal((await confirmHistory(w,settings)).cleared,true);
+    assert.deepEqual(deleted,mode==='include'?[urls[0],urls[1]]:[urls[2],urls[3],urls[7]]);
+    assert.deepEqual(w.calls,[]);
+    assert.doesNotMatch(JSON.stringify(w.state.cleanupReports),/a\.test|other\.test/);
+  }
+});
+test('histórico automático aplica inclusão sem limite de idade e para ao reabrir a janela',async()=>{
+  for (const reopen of [false,true]) {
+    const w = worker({historyCleanupMode:'include',includedHistorySites:['a.test']});
+    const deleted = [];
+    w.context.chrome.history = {
+      async search() {
+        if (reopen) w.state.windows = [{id:2}];
+        return [{url:'https://a.test/item'},{url:'https://b.test/item'}];
+      },
+      async deleteUrl({url}) { deleted.push(url); }
+    };
+    const run = vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+    if (reopen) await assert.rejects(run,/CleanupFailed/);
+    else assert.equal((await run).cleared,true);
+    assert.deepEqual(deleted,reopen ? [] : ['https://a.test/item']);
+    assert.deepEqual(w.calls,[]);
+  }
+});
+test('histórico nunca amplia a limpeza se o filtro estiver vazio, inválido, indisponível ou alterado',async()=>{
+  assert.deepEqual(plain(R.cleanupSteps({...defaults,historyCleanupMode:'include'})),[]);
+  for (const historyDays of [null,-1,1,'7',31]) assert.throws(()=>R.cleanupSteps({...defaults,historyDays}));
+  const settings = {...defaults,excludedHistorySites:['keep.test']};
+  const w = worker(settings);
+  assert.equal((await confirmHistory(w,settings)).ok,false);
+  w.context.chrome.history = {
+    async search() { w.state.historyDays=7; return [{url:'https://other.test/'}]; },
+    async deleteUrl() { w.calls.push('unexpected'); }
+  };
+  assert.equal((await confirmHistory(w,settings)).ok,false);
+  assert.deepEqual(w.calls,[]);
+});
 test('limpeza manual funciona durante pausa e usa as exceções confirmadas', async () => {
   const w = worker({paused:true, enabled:false});
   const response = await new Promise(resolve => w.listeners.message({action:'clearNow', settings:{...defaults, clearCookies:true, excludedSites:['keep.example']}}, popupSender, resolve));
@@ -591,6 +666,53 @@ test('acompanha novos domínios em segundo plano por pasta, subpastas e destino'
   assert.deepEqual(plain(w.state.excludedSites),['another.test','manual.test']);
 });
 
+test('espelho acompanha a pasta nas quatro listas, preserva pastas ausentes e aceita pasta vazia',async()=>{
+  const keys = Object.values(R.SITE_FILTERS).map(item=>item.excludeKey);
+  const initial = {includedSites:['untouched.test']};
+  for (const key of keys) {
+    initial[key] = ['extra.test'];
+    initial['cleanupWatch:'+key] = {id:null,route:['title:Barra'],mirror:true,recursive:true,seen:[]};
+  }
+  const folder = {id:'1',title:'Barra',children:[{url:'https://one.test'},{url:'https://one.test/other'},
+    {id:'2',title:'Sub',children:[{url:'https://two.test'}]}]};
+  const root = {id:'0',children:[folder]};
+  let changed,scan;
+  const w = worker(initial,undefined,{getTree:async()=>[root],onRemoved:{addListener(fn){changed=fn;}}});
+  await w.context.SuperModuleHost.ready;
+  await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  w.context.setTimeout = fn=>{scan=fn;return 1};
+  const check = expected=>{
+    for (const key of keys) assert.deepEqual(plain(w.state[key]),expected);
+    assert.deepEqual(w.state.includedSites,['untouched.test']);
+  };
+  async function refresh(){
+    changed(); await new Promise(resolve=>setImmediate(resolve)); scan();
+    await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  }
+  check(['one.test','two.test']);
+  folder.children.shift();
+  await refresh(); check(['one.test','two.test']);
+  folder.children.shift();
+  await refresh(); check(['two.test']);
+  root.children=[];
+  await refresh(); check(['two.test']);
+  assert.equal(w.state['cleanupWatch:excludedSites'].missing,true);
+  root.children=[folder]; folder.children=[];
+  await refresh(); check([]);
+  folder.children.push({url:'https://after.test'});
+  await refresh(); check(['after.test']);
+});
+test('atualiza o espelho antes de limpar mesmo com evento de favoritos ainda pendente',async()=>{
+  const key='cleanupWatch:excludedCacheSites';
+  const folder={id:'77',title:'Sites',children:[{url:'https://first.test'}]};
+  const w=worker({clearCache:true,clearHistory:false,[key]:{id:'77',mirror:true,recursive:true,seen:[]}},
+    undefined,{getTree:async()=>[{id:'0',children:[folder]}]});
+  await w.context.SuperModuleHost.ready;
+  await vm.runInContext('SuperCleanup.clearQueue',w.context);
+  folder.children.push({url:'https://last.test'});
+  await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+  assert.ok(w.calls[0].options.excludeOrigins.includes('https://last.test'));
+});
 test('uma pasta recebida depois da configuração acompanha somente novos domínios',async()=>{
   const key='cleanupWatch:excludedSites';
   const folder={id:'77',title:'Pasta',children:[{url:'https://before.test'}]};

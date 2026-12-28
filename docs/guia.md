@@ -15,7 +15,7 @@
 | Buscar uma configuração | **Ctrl + K** na página de opções, depois **↑**, **↓** e **Enter** |
 | Ativar ou desativar recursos | **Módulos** |
 | Escolher o que apagar ao sair ou pausar a limpeza | **Limpeza → Geral** |
-| Proteger sites ou limpar só os sites selecionados | **Limpeza → Cookies**, **Cache** ou **Armazenamento local**. Cada tipo tem sua própria lista |
+| Proteger sites ou limpar só os sites selecionados | **Limpeza → Histórico**, **Cookies**, **Cache** ou **Armazenamento local**. Cada tipo tem sua própria lista |
 | Permitir ou bloquear reprodução por domínio | **Autoplay** |
 | Proteger a última aba e configurar a aba reserva | **Abas** |
 | Configurar Google Drive ou Git e transferir perfis | **Sincronização → Conexões**, **Novo perfil** e **Backup** |
@@ -164,7 +164,9 @@ Desde a **1.7.57**, a limpeza registra o resultado por tipo de dado e mantém at
 
 Por padrão, apenas o histórico é selecionado para limpeza. A limpeza é tentada ao fechar a última janela. Se interrompida, há recuperação na próxima abertura. O resultado só é registrado após as APIs terminarem com sucesso. **Limpar agora** funciona mesmo com a automação pausada.
 
-As abas **Cookies**, **Cache** e **Armazenamento local** oferecem **Excluir da limpeza** (preservar a lista) e **Incluir na limpeza** (limpar somente a lista). No modo de exclusão, **Limpar lista de exclusão** remove todos os sites dessa lista após confirmação, sem limpar dados dos sites naquele momento. Cada tipo mantém duas listas independentes, salvas automaticamente. As exceções antigas continuam no modo de preservação. Uma inclusão vazia não apaga dados daquele tipo. Em Favoritos, escolha o tipo e o modo de destino antes de importar, sem alterar os favoritos. Cookies abrangem o domínio registrável inteiro. Cache e localStorage usam o endereço informado em HTTP/HTTPS, com entradas separadas para outros subdomínios e portas. Os históricos e formulários continuam globais. [Funcionamento e validação](limpeza-por-site.md). **Última limpeza** e **Limpar agora** aparecem somente em **Geral**. Arquivos baixados, senhas salvas e histórico da Conta Google não são apagados.
+Em **Geral → Histórico de navegação**, escolha se deseja apagar visitas de qualquer data ou apenas as de mais de 7 ou 30 dias. Quando há filtro por site, uma página com visitas recentes mantém também as visitas antigas. Sem filtro por site, só as visitas anteriores ao limite são removidas.
+
+As abas **Histórico**, **Cookies**, **Cache** e **Armazenamento local** oferecem **Excluir da limpeza** (preservar a lista) e **Incluir na limpeza** (limpar somente a lista). No modo de exclusão, **Limpar lista de exclusão** remove todos os sites dessa lista após confirmação, sem limpar dados dos sites naquele momento. Cada tipo mantém duas listas independentes, salvas automaticamente. Uma inclusão vazia não apaga dados daquele tipo. Em Favoritos, escolha o tipo e o modo de destino antes de importar, sem alterar os favoritos. Cookies abrangem o domínio registrável inteiro. Histórico de navegação, cache e localStorage usam o endereço informado em HTTP/HTTPS, com entradas separadas para outros subdomínios e portas. Histórico de downloads e formulários continuam globais. [Funcionamento e validação](limpeza-por-site.md). **Última limpeza** e **Limpar agora** aparecem somente em **Geral**. Arquivos baixados, senhas salvas e histórico da Conta Google não são apagados.
 
 Autoplay inicia com padrão **Bloquear**, com regras por domínio/subdomínio. Interação real libera mídia naquele quadro até a próxima navegação. Permitir na extensão continua sujeito às restrições nativas do navegador. Páginas internas e protegidas não aceitam os scripts.
 
@@ -181,7 +183,7 @@ A proteção da última aba mantém uma reserva criada pela extensão e preserva
 | `favicon` | Ícones dos sites no Mapa de favoritos pela API interna do navegador |
 | `declarativeNetRequest` | Regras de bloqueio durante a proteção e a recuperação da VPN |
 | `tabs`, `tabGroups`, `bookmarks` | Abas, site atual, indicador VPN, sincronização e importação manual de domínios |
-| `history` | Consultar o histórico local na busca do mapa de favoritos |
+| `history` | Consultar o histórico local na busca do mapa de favoritos e limpar visitas por site ou período |
 | `unlimitedStorage`, `identity` | Cache e autenticação OAuth |
 | `proxy`, `privacy`, `idle` | VPN, proteção WebRTC e recuperação da conexão |
 | `scripting`, `webRequest`, `webRequestAuthProvider` e acesso HTTP/HTTPS | Integração da VPN, autenticação do proxy e scripts de controle de mídia |

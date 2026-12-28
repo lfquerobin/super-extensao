@@ -8,20 +8,29 @@ A rotina consulta `rules.js` e confere as APIs de todas as categorias antes da p
 
 Os testes em `tests/cleanup.test.cjs` usam estados sintéticos. O runner `scripts/check-cleanup-filters-native.cjs` também confere a conclusão do relatório e a propagação do resultado ao processo de cada página.
 
-## Controles introduzidos na 1.7.42
+## Controles por site
 
-Em Cookies, Cache e Arm. Local, **Modo da lista** oferece:
+Em Histórico, Cookies, Cache e Arm. Local, **Modo da lista** oferece as seguintes opções.
 
 | Modo | Resultado quando o tipo está ligado em Geral |
 | --- | --- |
 | Excluir da limpeza — preservar a lista | Preserva os sites listados e limpa os demais. Sem sites, mantém a limpeza geral daquele tipo. |
 | Incluir na limpeza — limpar somente a lista | Limpa apenas os sites listados e preserva os demais. Sem sites, não executa remoção daquele tipo. |
 
-Cada tipo tem duas listas independentes. Trocar o modo não move, copia nem apaga entradas; a escolha é salva automaticamente, sem botão Salvar e sem ativar o tipo em Geral. As listas antigas permanecem como exclusões, com o mesmo comportamento de preservação da versão anterior. Em Favoritos, o seletor de modo reflete a configuração do tipo escolhido; importações e duplicados são calculados apenas para essa lista. A cópia não altera os favoritos.
+Cada tipo tem duas listas independentes. Trocar de modo mantém as duas listas e salva a escolha automaticamente. O seletor de modo em **Favoritos** controla o tipo escolhido em **Lista de destino**. A importação preserva os favoritos.
 
-“Adicionar novos domínios automaticamente” acompanha uma pasta por tipo e modo neste navegador, com a escolha de subpastas feita ao ativar. O perfil criptografado sincroniza o caminho da pasta e a opção de subpastas após a autorização de limpeza no destino. Os IDs e o histórico de domínios observados ficam em cada navegador. Se o caminho não existir ou for ambíguo no destino, a extensão aguarda uma correspondência única. Ao vincular a pasta, os domínios presentes servem de referência para detectar novas adições.
+## Vincular uma pasta de favoritos
 
-A extensão verifica mudanças nos favoritos, inclusive as recebidas pela sincronização, e confere a pasta ao iniciar. Para incluir os domínios já presentes, use “Importar domínios”. Remover favoritos ou desativar o acompanhamento preserva a lista. Para mudar a pasta ou a inclusão de subpastas, desmarque a opção, ajuste a seleção e marque novamente.
+Em **Limpeza → Favoritos**, escolha o destino e o modo da lista. Em **Como importar**, escolha uma das opções.
+
+- **Adicionar** preserva as entradas atuais. Para uma lista, use **Importar domínios** para copiar os favoritos atuais e **Adicionar novos domínios automaticamente** para acompanhar adições futuras. Remover um favorito mantém o domínio na lista.
+- **Espelhar pasta** mantém os domínios da lista iguais aos da pasta. Remover o último favorito de um domínio também remove o domínio da lista. A edição manual fica bloqueada até desvincular. Se a pasta ficar vazia, uma lista de exclusão vazia deixa todos os sites sujeitos à limpeza.
+
+Para usar a mesma pasta em Histórico, Cache, Cookies e Armazenamento local, marque **Vincular a mesma pasta às 4 categorias**. Escolha a pasta e indique se deseja incluir subpastas. A confirmação mostra as contagens e permite conferir os domínios que sairão das listas. Em **Adicionar**, o vínculo conjunto importa as entradas atuais e acompanha as futuras. Em **Espelhar pasta**, as quatro listas passam a acompanhar adições e remoções.
+
+O vínculo conjunto afeta as quatro listas do modo escolhido. Ele preserva as listas do outro modo, os interruptores e a escolha de modo de cada categoria. Se aparecer **outro modo ativo**, a lista vinculada só será usada na limpeza quando esse modo for selecionado na categoria. Desvincular uma ou todas as listas preserva os domínios atuais.
+
+A extensão confere as pastas ao iniciar e após mudanças nos favoritos. O perfil criptografado sincroniza o caminho, a opção de subpastas e o tipo de vínculo após autorização da limpeza no destino. IDs e registros de acompanhamento ficam em cada navegador. Se a pasta desaparecer, a extensão conserva a lista. Uma pasta recebida por sincronização precisa de uma correspondência única para iniciar o acompanhamento.
 
 ## Limpar a lista de exclusão — 1.7.42
 
@@ -33,12 +42,17 @@ Antes de gravar, a ação confere novamente o modo e a lista apresentada na conf
 
 Cookies são tratados pelo domínio registrável inteiro. Assim, incluir `accounts.exemplo.com` para limpar pode apagar cookies de `exemplo.com` e de seus outros subdomínios. A preservação segue o mesmo escopo e não garante todos os logins. Cache e localStorage usam origens HTTP/HTTPS, mantendo portas não padrão; outros subdomínios e portas precisam de entradas próprias. Um caminho na URL não restringe a limpeza a uma página.
 
-Histórico de navegação, histórico de downloads e formulários continuam sendo limpos globalmente quando selecionados. Os arquivos baixados e senhas salvas não são apagados. O filtro por site só se aplica a cookies, cache e armazenamento local, conforme [o contrato oficial de `browsingData`](https://developer.chrome.com/docs/extensions/reference/api/browsingData#type-RemovalOptions).
+Em **Geral → Histórico de navegação → Apagar visitas**, escolha **De qualquer data** (padrão), **Há mais de 7 dias** ou **Há mais de 30 dias**. O período é contado em intervalos de 24 horas a partir do início da limpeza. Sem restrição de sites, a limpeza por período remove as visitas antigas mesmo que a página tenha sido acessada novamente.
+
+Com uma lista ativa, a extensão filtra URLs HTTP e HTTPS pela origem, incluindo a porta. A [API de histórico](https://developer.chrome.com/docs/extensions/reference/api/history) remove todas as visitas de uma URL ao usar `deleteUrl`. Por isso, ao combinar lista e período, uma URL com qualquer visita recente é preservada por inteiro. Outras páginas do mesmo site continuam elegíveis. As URLs consultadas não são incluídas nos relatórios nem na sincronização. A categoria Limpeza sincroniza as listas, o modo e o período (`historyDays` igual a 0, 7 ou 30).
+
+O histórico de downloads e os formulários continuam sendo limpos globalmente quando selecionados. Arquivos baixados e senhas salvas são preservados.
 
 ## Persistência e execução
 
 | Tipo | Modo | Lista preservada | Lista a limpar |
 | --- | --- | --- | --- |
+| Histórico | `historyCleanupMode` | `excludedHistorySites` | `includedHistorySites` |
 | Cookies | `cookieCleanupMode` | `excludedSites` | `includedSites` |
 | Cache | `cacheCleanupMode` | `excludedCacheSites` | `includedCacheSites` |
 | localStorage | `localStorageCleanupMode` | `excludedLocalStorageSites` | `includedLocalStorageSites` |

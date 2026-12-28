@@ -152,9 +152,28 @@
    "uiWatchMissing": {
       "message": "Folder not found. Uncheck and choose another folder."
    },
-   "uiBookmarkaccessalsoallowsfoldere6e7f": {
-      "message": "Automatic import tracks one folder per list. To change folders, uncheck the option and select another folder. Use “Import domains” for existing bookmarks. Only HTTP and HTTPS links are accepted. No domains are removed."
-   },
+   "uiImportStrategy": {"message": "Import method"},
+   "uiImportAdd": {"message": "Add"},
+   "uiImportMirror": {"message": "Mirror folder"},
+   "uiImportAddHelp": {"message": "Adds folder domains and keeps existing entries. Linked lists also receive new bookmarks automatically."},
+   "uiImportMirrorHelp": {"message": "The list follows the folder, including removals. Domains outside the folder are removed. Unlink to edit manually."},
+   "uiImportAll": {"message": "Link the same folder to all 4 categories"},
+   "uiImportAllHelp": {"message": "History, cache, cookies and local storage will use this folder for the selected mode. Active modes and switches stay unchanged."},
+   "uiLinkAll": {"message": "Add and link to all 4 categories"},
+   "uiMirrorAll": {"message": "Mirror in all 4 categories"},
+   "uiUnlinkAll": {"message": "Unlink all four lists"},
+   "uiUnlinkHelp": {"message": "Lists will keep their current domains. Automatic updates will stop."},
+   "uiWatchMirror": {"message": "Mirroring active"},
+   "uiMirrorLocked": {"message": "Mirrored list. Unlink the folder in Bookmarks to edit."},
+   "uiLinkChanged": {"message": "The folder or lists changed. Refresh folders and review the preview again."},
+   "uiLinkImpact": {"message": "{type} · {before} → {after} domains"},
+   "uiLinkRemoved": {"message": "{type} · {count} to remove"},
+   "uiLinkInactive": {"message": "different mode active"},
+   "uiLinkReplace": {"message": "Previous links for these lists will be replaced."},
+   "uiLinkExclusionRisk": {"message": "Removed sites will lose protection. If the folder becomes empty, cleanup may affect all sites."},
+   "uiLinkInclusionRisk": {"message": "Only listed sites can be cleared, including future additions to the folder."},
+   "uiLinkNone": {"message": "Not linked"},
+   "uiBookmarkaccessalsoallowsfoldere6e7f": {"message": "Only HTTP and HTTPS links are accepted. Unlinking keeps existing domains."},
    "uiAutoplaycontrol8eebb": {
       "message": "Autoplay control"
    },
@@ -615,8 +634,15 @@
   "uiCleanupAutoFailed": {"message": "Automatic cleanup could not finish. Check the cleanup report."},
   "uiCleanupNotificationsFailed": {"message": "Could not save the notification preference."},
   "uiCleanupNotificationsRetry": {"message": "Retry saving"},
+  "uiHistorySites": {"message":"History by site"},
+  "uiHistorySitesHelp": {"message":"The list filters HTTP and HTTPS pages. Choose the cleanup period under General."},
+  "uiHistoryPeriod": {"message":"Delete visits"},
+  "uiHistoryAll": {"message":"From any date"},
+  "uiHistoryWeek": {"message":"Older than 7 days"},
+  "uiHistoryMonth": {"message":"Older than 30 days"},
+  "uiHistoryRecent": {"message":"With a site filter, pages with recent visits also keep their older visits."},
   "uiCleanupGlobalNotice": {
-    "message": "Site lists affect only cookies, cache and local storage. History and form data are still cleared globally."
+    "message": "Site filters do not apply to download history or form data."
   },
   "uiCleanupRetry": {
     "message": "Try again"

@@ -11,7 +11,18 @@
       <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><ui-button class="ui-button-secondary" data-preset="safe"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></ui-button><ui-button class="ui-button-secondary" data-preset="standard"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></ui-button><ui-button class="ui-button-secondary" data-preset="strong"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></ui-button></div>
       <ui-note class="preset-help" data-i18n="uiCleanupPresetHelp">Escolher um modo muda os tipos de dados selecionados. A limpeza manual pede confirmação.</ui-note>
       <ui-card class="options">
-        <ui-toggle><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><ui-switch id="clearHistory" /></ui-toggle>
+        <div class="cleanup-rule">
+          <ui-toggle><span data-i18n="uiBrowsinghistory8c5ab">Histórico de navegação</span><ui-switch id="clearHistory" /></ui-toggle>
+          <ui-button id="historyScope" class="cleanup-rule-link ui-button-compact" hidden></ui-button>
+          <ui-field class="history-period" for="historyDays"><span data-i18n="uiHistoryPeriod">Apagar visitas</span>
+            <ui-control id="historyDays" as="select" aria-describedby="historyPeriodHelp">
+              <option value="0" data-i18n="uiHistoryAll">De qualquer data</option>
+              <option value="7" data-i18n="uiHistoryWeek">Há mais de 7 dias</option>
+              <option value="30" data-i18n="uiHistoryMonth">Há mais de 30 dias</option>
+            </ui-control>
+          </ui-field>
+          <ui-note id="historyPeriodHelp" hidden data-i18n="uiHistoryRecent">Com filtro de sites, páginas com visitas recentes mantêm também as visitas antigas.</ui-note>
+        </div>
         <div class="cleanup-rule">
           <ui-toggle><span data-i18n="uiBrowsercache18f9e">Cache do navegador</span><ui-switch id="clearCache" /></ui-toggle>
           <ui-button id="cacheScope" class="cleanup-rule-link ui-button-compact" hidden></ui-button>
@@ -33,5 +44,5 @@
         <ui-button id="cleanupNotificationRetry" class="ui-button-secondary" hidden data-i18n="uiCleanupNotificationsRetry">Tentar salvar novamente</ui-button>
       </ui-card>
       <ui-note class="note" data-i18n="uiSavedpasswordsarenotdeleted74677">Senhas salvas não são apagadas. A limpeza pode ser concluída na próxima abertura se o navegador encerrar antes de terminar.</ui-note>
-      <ui-note class="note" data-i18n="uiCleanupGlobalNotice">As listas de sites afetam somente cookies, cache e armazenamento local. Histórico e formulários continuam sendo limpos globalmente.</ui-note>
+      <ui-note class="note" data-i18n="uiCleanupGlobalNotice">Os filtros de sites não se aplicam ao histórico de downloads nem aos dados de formulários.</ui-note>
     </section>

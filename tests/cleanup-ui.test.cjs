@@ -42,7 +42,7 @@ test('o popup mantém interruptores rotulados e o vínculo entre filtro, título
       assert.ok(label?.textContent.trim());
       assert.equal(label.control, control);
     }
-    for (const tab of ['exceptions', 'cache', 'local-storage']) {
+    for (const tab of ['history', 'exceptions', 'cache', 'local-storage']) {
       const panel = f.d.getElementById('panel-' + tab);
       const group = panel.querySelector('fieldset.ui-fieldset');
       const mode = group.querySelector('select.ui-control');
@@ -110,7 +110,7 @@ test('preferência de notificação preserva a alteração após falha e permite
 test('novas abas salvam e removem exceções isoladamente, com ações de limpeza só na primeira aba',async()=>{
   const f=await fixture();try{
     assert.deepEqual(f.errors,[]);
-    for(const [tab,prefix,key] of [['cache','cache','excludedCacheSites'],['local-storage','localStorage','excludedLocalStorageSites']]) {
+    for(const [tab,prefix,key] of [['history','history','excludedHistorySites'],['cache','cache','excludedCacheSites'],['local-storage','localStorage','excludedLocalStorageSites']]) {
       f.d.getElementById('tab-'+tab).click();
       assert.equal(f.d.getElementById('panel-'+tab).hidden,false);
       assert.equal(f.d.getElementById('cleanupActions').hidden,true);
@@ -128,6 +128,100 @@ test('novas abas salvam e removem exceções isoladamente, com ações de limpez
       assert.equal(f.w.getComputedStyle(f.d.getElementById('cleanupFooter')).display,'none');}
     assert.equal(f.d.getElementById('error').hidden,true);
   }finally{f.close();}
+});
+test('espelhar as quatro categorias confirma as remoções e desvincula sem apagar domínios',async t=>{
+  const keys = ['excludedSites','excludedCacheSites','excludedHistorySites','excludedLocalStorageSites'];
+  const writes = [];
+  const f = await fixture({excludedSites:['old.test'],historyCleanupMode:'include',includedHistorySites:['keep.test']},
+    {set(values){if (values['cleanupWatch:excludedSites']) writes.push(values);}});
+  t.after(f.close);
+  const get = id=>f.d.getElementById(id);
+  get('tab-bookmarks').click();
+  get('importStrategy').value='mirror';
+  get('importAll').click(); await tick();
+  get('loadFolders').click(); await tick();
+  assert.ok(get('importBookmarks').hidden);
+  get('linkFolder').click(); await tick();
+  const dialog = f.d.querySelector('dialog[open]');
+  assert.match(dialog.textContent,/old\.test/);
+  assert.match(dialog.textContent,/outro modo ativo/);
+  dialog.querySelector('[data-confirm=cancel]').click(); await tick();
+  assert.deepEqual(f.local.excludedSites,['old.test']);
+  get('linkFolder').click(); await tick();
+  f.d.querySelector('[data-confirm=accept]').click(); await tick();
+  assert.equal(writes.length,1);
+  for (const key of keys) {
+    assert.deepEqual(f.local[key],['cookie.example','new.example']);
+    assert.equal(f.local['cleanupWatch:'+key].mirror,true);
+    assert.equal(f.local['cleanupWatch:'+key].id,'1');
+  }
+  assert.equal(f.local.historyCleanupMode,'include');
+  assert.deepEqual(f.local.includedHistorySites,['keep.test']);
+  assert.equal(get('domainInput').disabled,true);
+  assert.equal(get('domainList').querySelector('button').disabled,true);
+  assert.match(get('linkStatus').textContent,/Espelhar pasta/);
+  assert.equal(get('popupStatus').childElementCount,0);
+  get('unlinkAll').click(); await tick();
+  f.d.querySelector('[data-confirm=accept]').click(); await tick();
+  for (const key of keys) {
+    assert.equal(f.local['cleanupWatch:'+key],null);
+    assert.deepEqual(f.local[key],['cookie.example','new.example']);
+  }
+  assert.equal(get('domainInput').disabled,false);
+  assert.equal(get('popupStatus').childElementCount,0);
+  assert.equal(get('unlinkAll').hidden,true);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('adicionar e vincular preserva entradas, inclusive quando não há novos domínios',async t=>{
+  const existing = ['cookie.example','new.example','old.test'];
+  const f = await fixture({includedSites:existing,cookieCleanupMode:'include',includedCacheSites:existing,
+    includedLocalStorageSites:existing,includedHistorySites:existing});
+  t.after(f.close);
+  const get = id=>f.d.getElementById(id);
+  get('tab-bookmarks').click();
+  get('importAll').click(); await tick();
+  get('loadFolders').click(); await tick();
+  get('linkFolder').click(); await tick();
+  f.d.querySelector('[data-confirm=accept]').click(); await tick();
+  for (const key of ['includedSites','includedCacheSites','includedHistorySites','includedLocalStorageSites']) {
+    assert.deepEqual(f.local[key],existing);
+    assert.equal(f.local['cleanupWatch:'+key].mirror,undefined);
+    assert.equal(f.local['cleanupWatch:'+key].id,'1');
+  }
+  assert.deepEqual(f.errors,[]);
+});
+
+test('espelho individual recusa alterações após a prévia e permite nova tentativa',async t=>{
+  let fail=true;
+  const f = await fixture({excludedSites:['cookie.example','new.example','old.test']},
+    {set(values){if(fail && values['cleanupWatch:excludedSites']) throw Error('disk');}});
+  t.after(f.close);
+  const get = id=>f.d.getElementById(id);
+  get('tab-bookmarks').click();
+  get('importStrategy').value='mirror';
+  get('importStrategy').dispatchEvent(new f.w.Event('change')); await tick();
+  get('loadFolders').click(); await tick();
+  const accept=async()=>{
+    get('linkFolder').click(); await tick();
+    f.d.querySelector('[data-confirm=accept]').click(); await tick();
+  };
+  get('linkFolder').click(); await tick();
+  await f.w.chrome.storage.local.set({excludedSites:['other.test']});
+  f.d.querySelector('[data-confirm=accept]').click(); await tick();
+  assert.match(get('error').textContent,/mudaram/);
+  await accept();
+  assert.deepEqual(f.local.excludedSites,['other.test']);
+  assert.equal(f.local['cleanupWatch:excludedSites'],undefined);
+  fail=false; await accept();
+  assert.equal(get('error').hidden,true);
+  assert.equal(get('popupStatus').childElementCount,0);
+  assert.deepEqual(f.local.excludedSites,['cookie.example','new.example']);
+  assert.equal(f.local['cleanupWatch:excludedSites'].mirror,true);
+  assert.equal(f.local['cleanupWatch:excludedCacheSites'],undefined);
+  get('bookmarkWatch').click(); await tick();
+  assert.equal(f.local['cleanupWatch:excludedSites'],null);
+  assert.deepEqual(f.local.excludedSites,['cookie.example','new.example']);
 });
 test('importação de favoritos pré-seleciona o destino da aba e calcula duplicados por lista',async()=>{
   const f=await fixture();try{
@@ -327,6 +421,35 @@ test('falha ao limpar exclusões mantém os sites e permite nova tentativa',asyn
   }finally{f.close();}
 });
 
+test('histórico salva o período, abre a lista certa e confirma a combinação com sites',async t=>{
+  const f = await fixture({clearHistory:true,historyCleanupMode:'include',includedHistorySites:['example.test']});
+  t.after(f.close);
+  const byId = id=>f.d.getElementById(id);
+  const period = byId('historyDays');
+  assert.equal(period.value,'0');
+  for (const value of ['7','30']) {
+    period.value = value;
+    period.dispatchEvent(new f.w.Event('change'));
+  }
+  await tick();
+  assert.equal(f.local.historyDays,30);
+  assert.equal(byId('historyPeriodHelp').hidden,false);
+  byId('historyScope').click();
+  assert.equal(byId('panel-history').hidden,false);
+  assert.equal(byId('historyListMode').value,'include');
+  byId('tab-cleanup').click();
+  byId('clearNow').click();
+  await tick();
+  const dialog = f.d.querySelector('dialog[open]');
+  assert.match(dialog.textContent,/mais de 30 dias/);
+  assert.match(dialog.textContent,/visitas recentes/);
+  assert.match(dialog.textContent,/example\.test/);
+  dialog.querySelector('[data-confirm="accept"]').click();
+  await tick();
+  const request = f.requests.find(item=>item.action==='clearNow');
+  assert.match(request.expectedPlan,/"historyDays":30/);
+  assert.deepEqual(f.errors,[]);
+});
 test('Limpar agora mostra a prévia e só envia o plano depois da confirmação', async () => {
   const f = await fixture({clearCookies: true});
   try {

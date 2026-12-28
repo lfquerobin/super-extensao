@@ -132,6 +132,35 @@ test("reselecting a category retains its baseline and adopts a one-sided edit", 
   assert.equal(a.local.theme,"system");
 });
 
+test("encrypted dashboard converges after simultaneous edits without exposing tasks", async () => {
+  const client = remote();
+  const todo = "tabliss/config/data/list", hours = "tabliss/config/data/work";
+  const widget = (id,key,order) => ({id,key,order,display:{position:"middleCentre"}});
+  const a = device(client,{},["newtab"],{
+    "tabliss/config/widget/list":widget("list","widget/todo",0),
+    "tabliss/config/widget/work":widget("work","widget/workHours",1),
+    [todo]:{items:[{id:"t",contents:"private-task",completed:false}]},
+    [hours]:{days:[1,2],startTime:"09:00",endTime:"17:00"}
+  });
+  const b = device(client,{},["newtab"]);
+  await a.run();
+  await b.run();
+  a.sync[todo].items[0].completed = true;
+  b.sync[todo].items[0].contents = "private-edit";
+  a.sync[hours].days = [1,3];
+  b.sync[hours].days = [2,4];
+  await a.run();
+  await b.run();
+  await a.run();
+  assert.deepEqual(a.sync[todo].items,[{id:"t",contents:"private-edit",completed:true}]);
+  assert.deepEqual(a.sync[hours].days,[3,4]);
+  assert.deepEqual(a.sync,b.sync);
+  const file = await client.read();
+  assert.doesNotMatch(file.content,/private-task|private-edit|widget\/todo/);
+  await b.run();
+  assert.deepEqual(await client.read(),file);
+});
+
 test("a restricted profile never edits other remote categories, even with forced upload or download", async () => {
   const client = remote();
   const a = device(client,{theme:"light",tabGuard:{singleNewTab:true}},["appearance","tabs"]);
@@ -371,6 +400,16 @@ for (const type of ["git","google-drive"]) {
     await a.run(); await b.run();
     assert.deepEqual(b.local[key].seen,["existing.test","next.test"]);
     a.local.toolbarView="popup";
+    a.local[key].mirror = true;
+    await a.run();
+    assert.doesNotMatch((await client.read()).content,/mirror|keep\.test|local-a/);
+    await b.run();
+    assert.equal(b.local[key].mirror,true);
+    assert.equal(b.local[key].id,"local-b");
+    assert.deepEqual(b.local[key].seen,["existing.test"]);
+    const writes = client.writes;
+    await a.run();
+    assert.equal(client.writes,writes);
     a.local[key]=null;
     await a.run(); await b.run();
     assert.equal(b.local.toolbarView,"popup");

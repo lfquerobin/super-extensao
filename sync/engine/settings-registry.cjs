@@ -94,11 +94,14 @@ function validate(data) {
     fields(data.cleanup, localKeys.cleanup);
     for (const [key, value] of Object.entries(data.cleanup)) {
       if (rules.watchKeys.includes(key)) {
-        fields(value,["route","recursive"]);
+        fields(value,["route","recursive","mirror"]);
+        if ("mirror" in value) check(value.mirror === true);
         bool(value.recursive);
         check(Array.isArray(value.route) && value.route.length > 0 && value.route.length <= 256 &&
           value.route.every((step,i) => typeof step === "string" && step.length <= 8192 &&
             (step.startsWith("title:") || (i === 0 && /^type:[a-z-]+$/.test(step)))));
+      } else if (key === "historyDays") {
+        check([0,7,30].includes(value));
       } else if (Array.isArray(cleanup[key])) {
         check(Array.isArray(value) && value.length === new Set(value).size);
         for (const item of value) domain(item, true);
@@ -174,7 +177,7 @@ async function read(api, categories) {
         folders ??= rules.bookmarkFolders(await api.bookmarks.getTree(),true);
         route = folders.find(folder => folder.id === watch.id)?.route;
       }
-      if (route) data.cleanup[key] = {route,recursive:watch.recursive};
+      if (route) data.cleanup[key] = {route,recursive:watch.recursive,...(watch.mirror === true ? {mirror:true} : {})};
     }
   }
   if (categories.includes("modules")) {
@@ -231,7 +234,8 @@ async function apply(api, data) {
         if (previous) patch[key] = null;
         continue;
       }
-      if (previous?.recursive === watch.recursive && JSON.stringify(previous.route) === JSON.stringify(watch.route)) {
+      if (previous?.recursive === watch.recursive && previous.mirror === watch.mirror &&
+          JSON.stringify(previous.route) === JSON.stringify(watch.route)) {
         delete patch[key]; // Keep local IDs and the last scan when only the lists changed.
         continue;
       }
@@ -281,7 +285,7 @@ function matches(changes, area) {
       if (!Object.hasOwn(changes,key)) return false;
       if (rules.watchKeys.includes(key)) {
         const {oldValue, newValue} = changes[key];
-        return oldValue?.recursive !== newValue?.recursive ||
+        return oldValue?.recursive !== newValue?.recursive || oldValue?.mirror !== newValue?.mirror ||
           JSON.stringify(oldValue?.route) !== JSON.stringify(newValue?.route);
       }
       // Changing the live connection alone is local state.

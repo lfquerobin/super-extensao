@@ -23,6 +23,7 @@
     return [...new Set(values.map(normalizeDomain))].sort();
   }
   const SITE_FILTERS = Object.freeze({
+    history: {excludeKey:'excludedHistorySites',includeKey:'includedHistorySites',modeKey:'historyCleanupMode'},
     cookies: {excludeKey:'excludedSites',includeKey:'includedSites',modeKey:'cookieCleanupMode'},
     cache: {excludeKey:'excludedCacheSites',includeKey:'includedCacheSites',modeKey:'cacheCleanupMode'},
     localStorage: {excludeKey:'excludedLocalStorageSites',includeKey:'includedLocalStorageSites',modeKey:'localStorageCleanupMode'}
@@ -33,7 +34,7 @@
     return value;
   }
   function filterDefaults() {
-    return Object.fromEntries(Object.values(SITE_FILTERS).flatMap(item => [[item.modeKey,'exclude'],[item.excludeKey,[]],[item.includeKey,[]]]));
+    return {historyDays:0, ...Object.fromEntries(Object.values(SITE_FILTERS).flatMap(item => [[item.modeKey,'exclude'],[item.excludeKey,[]],[item.includeKey,[]]]))};
   }
   function removalOptions(values, mode = 'exclude') {
     mode = normalizeMode(mode);
@@ -52,17 +53,24 @@
       const mode = normalizeMode(settings[filter.modeKey]);
       options[type] = removalOptions(mode === 'include' ? included : excluded,mode);
     }
+    const days = settings.historyDays === undefined ? 0 : settings.historyDays;
+    if (![0,7,30].includes(days)) throw Error("Invalid history period");
+    const history = options.history;
+    const customHistory = history && (days || history.origins || history.excludeOrigins);
     const cookieOptions = options.cookies;
     const scoped = [
       {key:"clearCache", type:"cache", options:options.cache},
       {key:"clearLocalStorage", type:"localStorage", options:options.localStorage}
     ];
     const globalData = {};
-    for (const [key, type] of [["clearHistory", "history"], ["clearDownloads", "downloads"], ["clearFormData", "formData"]]) {
+    if (settings.clearHistory === true && history && !customHistory) globalData.history = true;
+    for (const [key, type] of [["clearDownloads", "downloads"], ["clearFormData", "formData"]]) {
       if (settings[key] === true) globalData[type] = true;
     }
     for (const item of scoped) if (settings[item.key] === true && item.options && !item.options.excludeOrigins && !item.options.origins) globalData[item.type] = true;
     const plan = Object.keys(globalData).length ? [{method:"remove", options:{since:0}, data:globalData}] : [];
+    if (settings.clearHistory === true && customHistory)
+      plan.unshift({method:"removeHistory", options:{...history,historyDays:days}, data:{history:true}});
     for (const item of scoped) if (settings[item.key] === true && (item.options?.excludeOrigins || item.options?.origins))
       plan.push({method:"remove", options:item.options, data:{[item.type]:true}});
     // Cookies run last, preserving the original worker's dedicated cookie API.
@@ -111,12 +119,13 @@
   }
   const watchKeys = Object.values(SITE_FILTERS).flatMap(({includeKey,excludeKey}) =>
     [includeKey,excludeKey].map(key => "cleanupWatch:" + key));
-  function resolveWatch(folders, {route, recursive}) {
+  function resolveWatch(folders, {route, recursive, mirror}) {
+    const policy = mirror === true ? {mirror:true} : {};
     const matches = folders.filter(folder => JSON.stringify(folder.route) === JSON.stringify(route));
-    if (matches.length !== 1) return {route,recursive,id:null,missing:true,seen:[],
+    if (matches.length !== 1) return {...policy,route,recursive,id:null,missing:true,seen:[],
       label:route.map(step => step.slice(step.indexOf(":")+1)).join(" / ")};
     const {id,label,node} = matches[0];
-    return {id,label,route,recursive,seen:bookmarkDomains(node,recursive).domains};
+    return {...policy,id,label,route,recursive,seen:bookmarkDomains(node,recursive).domains};
   }
   const rules = {watchKeys, resolveWatch, SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
   if (typeof module !== "undefined" && module.exports) module.exports = rules;

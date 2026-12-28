@@ -16,7 +16,13 @@ import { destination, existingPatch, list as listReceived, received } from "./se
 
 const {controller,accounts:Account,profiles}=service();
 const reconnecting = new Set();
-const readingReasons = {
+const conflictReasons = {
+  server:["última seleção de servidor","last server selection"],
+  routing:["regras de roteamento","routing rules"],
+  tasks:["tarefas","tasks"],
+  notes:["notas","notes"],
+  links:["atalhos","links"],
+  messages:["mensagens","messages"],
   removal:["remoção e edição simultâneas","concurrent removal and edit"],
   name:["nome do repositório","repository name"],
   favorite:["repositório favorito","favorite repository"],
@@ -284,8 +290,9 @@ async function execute(id, strategy, abort, dryRun = false) {
     const authText = provider === "google-drive" && reasonText(error.authReason,locale);
     const category = code === "SyncSettingsConflict" && Object.hasOwn(conflictCategories,error.category)
       ? conflictCategories[error.category][locale === "pt-BR" ? 0 : 1] : "";
-    const reason = category && error.category === "reading" && Object.hasOwn(readingReasons,error.readingReason)
-      ? readingReasons[error.readingReason][locale === "pt-BR" ? 0 : 1] : "";
+    const detail = error.category === "reading" ? error.readingReason : error.detail;
+    const reason = category && Object.hasOwn(conflictReasons,detail)
+      ? conflictReasons[detail][locale === "pt-BR" ? 0 : 1] : "";
     const text = (category ? category + (reason ? " (" + reason + ")" : "") + " — " : "") +
       (authText || uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
       + (stageLabel ? ` (${stageLabel})` : "");

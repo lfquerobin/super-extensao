@@ -193,7 +193,6 @@ body:not([data-active-tab="cleanup"]) > main > #cleanupFooter { display: none !i
   .main-nav .tab { white-space:normal; }
   #cleanupSubmenu { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); }
   #cleanupSubmenu .tab { grid-column:span 2; }
-  #cleanupSubmenu .tab:nth-child(n+4) { grid-column:span 3; }
 }
 @media (max-height: 440px) and (max-width: 499px) {
   body > header { flex-direction:row; align-items:center; padding-block:5px; }

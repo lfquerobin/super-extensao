@@ -50,6 +50,7 @@ const SuperCleanup = (() => {
     const provided = keys.filter(key => Object.hasOwn(snapshot, key));
     if (!provided.length || provided.some(key => typeof snapshot[key] !== "boolean")) return null;
     return {
+      ...(snapshot.historyDays === undefined ? {} : {historyDays:snapshot.historyDays}),
       ...Object.fromEntries(keys.map(key => [key, Object.hasOwn(snapshot, key) && snapshot[key]])),
       ...Object.fromEntries(
         Object.values(ClearRules.SITE_FILTERS).flatMap((filter) => [
@@ -130,7 +131,49 @@ const SuperCleanup = (() => {
     return history;
   }
 
-  function removeCleanupStep({ type, options }) {
+  async function removeHistory(options, startedAt, check) {
+    const history = chrome.history;
+    const cutoff = startedAt - options.historyDays * 86400000;
+    const scoped = options.origins || options.excludeOrigins;
+    if (!scoped) return history.deleteRange({startTime:0,endTime:cutoff});
+
+    // search() defaults to only 100 entries from the last day. Obtain a
+    // complete snapshot before deleting, without persisting URLs in reports.
+    let rows;
+    for (let maxResults = 4096; ; maxResults *= 2) {
+      rows = await history.search({text:"",startTime:0,maxResults});
+      if (rows.length < maxResults) break;
+      if (maxResults >= 1048576) throw Error("HistorySearchIncomplete");
+    }
+    const origins = new Set(scoped);
+    const urls = new Set();
+    for (const row of rows) {
+      if (!row.url || (options.historyDays && !(Number.isFinite(row.lastVisitTime) && row.lastVisitTime < cutoff))) continue;
+      let page;
+      try { page = new URL(row.url); } catch { continue; }
+      if (!["http:","https:"].includes(page.protocol)) continue;
+      if (origins.has(page.origin) === Boolean(options.origins)) urls.add(row.url);
+    }
+    const targets = [...urls];
+    for (let i = 0; i < targets.length; i += 16) {
+      const batch = targets.slice(i,i+16);
+      await check();
+      // deleteUrl removes every visit. Skip mixed-age URLs and recheck
+      // visits added while the search or previous batches were running.
+      const eligible = options.historyDays ? await Promise.all(batch.map(async url => {
+        const visits = await history.getVisits({url});
+        return visits.length && visits.every(v => Number.isFinite(v.visitTime) && v.visitTime < cutoff);
+      })) : null;
+      if (eligible) await check();
+      const results = await Promise.allSettled(batch.map(async (url,index) => {
+        if (!eligible || eligible[index]) await history.deleteUrl({url});
+      }));
+      if (results.some(result => result.status === "rejected")) throw Error("HistoryCleanupFailed");
+    }
+  }
+
+  function removeCleanupStep({ type, options }, startedAt, check) {
+    if (type === "history" && options.historyDays !== undefined) return removeHistory(options,startedAt,check);
     const data = chrome.browsingData;
     return type === "cookies" ? data.removeCookies(options) : data.remove(options, { [type]: true });
   }
@@ -181,6 +224,12 @@ const SuperCleanup = (() => {
     const startedAt = Date.now();
     const skip = { cleared: false, startedAt };
     if (!SuperModuleHost.isEnabled("cleanup")) return skip;
+    // Closing the last window can beat the bookmark event debounce. Refresh
+    // mirrors first. A manual preview for an older list will then be rejected.
+    if (chrome.bookmarks?.getTree) {
+      const watches = await local.get(ClearRules.watchKeys);
+      if (ClearRules.watchKeys.some(name => watches[name]?.mirror === true)) await scanBookmarks();
+    }
     const settings = await local.get(DEFAULT_SETTINGS);
     if (sessionId && settings.completedCleanupSession?.id === sessionId)
       return { cleared: true, startedAt: settings.completedCleanupSession.startedAt };
@@ -207,7 +256,13 @@ const SuperCleanup = (() => {
     let steps;
     try {
       steps = ClearRules.cleanupSteps(settings);
-      for (const { type } of steps) {
+      for (const { type, options } of steps) {
+        if (type === "history" && options.historyDays !== undefined) {
+          const required = options.origins || options.excludeOrigins
+            ? ["search","deleteUrl",...(options.historyDays ? ["getVisits"] : [])] : ["deleteRange"];
+          if (required.some(name => typeof chrome.history?.[name] !== "function")) throw Error("CleanupApiUnavailable");
+          continue;
+        }
         const method = type === "cookies" ? "removeCookies" : "remove";
         if (typeof chrome.browsingData?.[method] !== "function") throw Error("CleanupApiUnavailable");
       }
@@ -232,12 +287,7 @@ const SuperCleanup = (() => {
       ...ClearRules.filterDefaults(), ...selection,
       [moduleKey]: true, enabled: true, paused: false,
     };
-    for (const step of steps) {
-      const item = items.get(step.type);
-      item.status = "running";
-      if (step.options.excludeOrigins) item.scope = "exclude";
-      else if (step.options.origins) item.scope = "include";
-      await local.set({ activeCleanupReport: report });
+    async function checkPlan() {
       // Desativar o módulo pode iniciar a parada enquanto uma etapa anterior
       // ainda está no navegador. Confira os dois estados após o último await.
       const [current, windows] = await Promise.all([
@@ -253,12 +303,18 @@ const SuperCleanup = (() => {
         }
       }
       const suppressed = trigger !== "manual" && (current.enabled !== true || Boolean(current.paused));
-      if (
-        changed || windows.length ||
-        !SuperModuleHost.isEnabled("cleanup") ||
-        current[moduleKey] !== true ||
-        suppressed
-      ) {
+      const blocked = changed || windows.length || !SuperModuleHost.isEnabled("cleanup") ||
+        current[moduleKey] !== true || suppressed;
+      return {changed,suppressed,blocked};
+    }
+    for (const step of steps) {
+      const item = items.get(step.type);
+      item.status = "running";
+      if (step.options.excludeOrigins) item.scope = "exclude";
+      else if (step.options.origins) item.scope = "include";
+      await local.set({ activeCleanupReport: report });
+      const {changed,suppressed,blocked} = await checkPlan();
+      if (blocked) {
         for (const entry of report.items) {
           if (entry.status === "running" || entry.status === "pending") entry.status = "skipped";
         }
@@ -273,7 +329,9 @@ const SuperCleanup = (() => {
         return { ...skip, suppressed };
       }
       try {
-        await removeCleanupStep(step);
+        await removeCleanupStep(step,startedAt,async () => {
+          if ((await checkPlan()).blocked) throw Error("CleanupSettingsChanged");
+        });
         item.status = "completed";
       } catch {
         item.status = "failed";
@@ -432,13 +490,14 @@ const SuperCleanup = (() => {
     const patch = {};
     for (const key of watchKeys) {
       const name = "cleanupWatch:" + key;
-      const watch = watches[name];
+      let watch = watches[name];
       if (!watch || !Array.isArray(watch.seen)) continue;
       if (watch.id === null && Array.isArray(watch.route)) {
         // A synced folder can arrive later. Existing links become the baseline.
         const resolved = ClearRules.resolveWatch([...folders.values()],watch);
-        if (!resolved.missing) patch[name] = resolved;
-        continue;
+        if (resolved.missing) continue;
+        patch[name] = watch = resolved;
+        if (!watch.mirror) continue;
       }
       const folder = folders.get(watch.id);
       if (!folder) {
@@ -448,7 +507,12 @@ const SuperCleanup = (() => {
       const {domains} = ClearRules.bookmarkDomains(folder.node, watch.recursive);
       const seen = new Set(watch.seen);
       const fresh = domains.filter(domain => !seen.has(domain));
-      if (fresh.length) {
+      if (watch.mirror === true) {
+        // A missing folder never means an empty list. Only an existing
+        // folder is authoritative, including when its last link was removed.
+        const before = ClearRules.normalizeList(lists[key] ?? []);
+        if (JSON.stringify(before) !== JSON.stringify(domains)) patch[key] = domains;
+      } else if (fresh.length) {
         const before = ClearRules.normalizeList(lists[key] === undefined ? [] : lists[key]);
         const after = ClearRules.normalizeList([...before, ...fresh]);
         if (after.length !== before.length) patch[key] = after;
@@ -474,6 +538,13 @@ const SuperCleanup = (() => {
   }
   for (const event of ["onCreated", "onChanged", "onMoved", "onRemoved", "onImportEnded"]) {
     if (chrome.bookmarks?.getTree && chrome.bookmarks[event]) SuperModuleHost.listen("cleanup", chrome.bookmarks[event], scheduleScan);
+  }
+  // A settings sync can install a binding or change a list without emitting
+  // a bookmark event. Reconcile after the settings write releases its lock.
+  if (chrome.bookmarks?.getTree && chrome.storage.onChanged) {
+    SuperModuleHost.listen("cleanup", chrome.storage.onChanged, (changes,area) => {
+      if (area === "local" && watchKeys.some(key => changes[key] || changes["cleanupWatch:" + key])) scheduleScan();
+    });
   }
   if (chrome.bookmarks?.getTree) void SuperModuleHost.ready.then(() => {
     if (SuperModuleHost.isEnabled("cleanup")) return queueCleanup(scanBookmarks);

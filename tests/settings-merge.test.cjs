@@ -122,6 +122,47 @@ test("reading conflicts expose only fixed labels, never a repository or value", 
   });
 });
 
+test("todo matches IDs, retains batch order and rejects ambiguous changes", () => {
+  const task = id => ({id,contents:"same text",completed:false});
+  const [a,b,c,d,e] = ["a","b","c","d","e"].map(task);
+  const snapshot = items => ({newtab:{"data/list":{items}}});
+  const run = (base,left,right) => merge(snapshot(base),snapshot(left),snapshot(right),["newtab"]).newtab["data/list"].items;
+  const left = [{...a,completed:true},e,c];
+  const right = [{...a,contents:"edited"},b,d];
+  const expected = [{...a,contents:"edited",completed:true},d,e,c];
+  assert.deepEqual(run([a,b],left,right),expected);
+  assert.deepEqual(run([a,b],right,left),expected);
+  assert.deepEqual(run([a,b],left,expected),expected);
+  assert.deepEqual(run([a,b],[a],[b]),[]);
+  for (const [base,l,r] of [
+    [[a],[],[{...a,completed:true}]],
+    [[a],[{...a,contents:"one"}],[{...a,contents:"two"}]],
+    [[a,b],[b,a],[a,b,c]],
+    [[],[a,a],[b]],
+    [[],[a],[{...a,contents:"collision"}]]
+  ]) assert.throws(()=>run(base,l,r),{code:"SyncSettingsConflict",category:"newtab",detail:"tasks"});
+});
+
+test("working days merge as a set, ordered notes and links still require a decision", () => {
+  const snapshot = data => ({newtab:{"data/widget":data}});
+  const run = (base,left,right) => merge(snapshot(base),snapshot(left),snapshot(right),["newtab"]);
+  assert.deepEqual(run({days:[1,2]},{days:[1,3]},{days:[2,4]}),snapshot({days:[3,4]}));
+  assert.deepEqual(run({days:[1,2]},{days:[1]},{days:[2]}),snapshot({days:[]}));
+  for (const field of ["notes","links","messages"]) {
+    assert.throws(()=>run({[field]:[]},{[field]:["one"]},{[field]:["two"]}),
+      {code:"SyncSettingsConflict",detail:field});
+  }
+});
+
+test("VPN selection never combines different connection targets or replaces a unilateral edit", () => {
+  const snapshot = value => ({vpn:{"last-choice":value}});
+  const left = snapshot({logicalId:42}), right = snapshot({pick:"random"});
+  assert.throws(()=>merge({},left,right,["vpn"]),{code:"SyncSettingsConflict",detail:"server"});
+  assert.deepEqual(merge(left,left,right,["vpn"]),right);
+  assert.deepEqual(merge(right,left,right,["vpn"]),left);
+  assert.deepEqual(merge({},left,right,["vpn"],"pull"),right);
+});
+
 test("explicit settings directions affect selected categories only", () => {
   const a = {appearance:{theme:"light"}, map:{speed:2}};
   const b = {appearance:{theme:"system"}, map:{speed:3}};

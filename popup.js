@@ -48,7 +48,7 @@ function renderNotice() {
   if (notice?.retry) {
     SuperAsyncState.renderAsyncState(error, {kind:"error", text:message, retry:SuperI18n.t("uiModulesRetry")}, notice.retry);
   } else if (!error.hidden) SuperAsyncState.applyStatePresentation(error, "error");
-  SuperAsyncState.renderAsyncState($("popupStatus"), notice && error.hidden ? {
+  SuperAsyncState.renderAsyncState($("popupStatus"), notice && error.hidden && notice.kind !== "success" ? {
     kind: notice.kind, text: message, ...(notice.kind === "loading" ? {progress:null} : {})
   } : {});
 }
@@ -148,6 +148,7 @@ async function initToolbarView() {
   await load();
 }
 const EXCEPTION_LISTS = {
+  history: {key:"excludedHistorySites", tab:"history", prefix:"history"},
   cookies: {key:"excludedSites", tab:"exceptions", prefix:""},
   cache: {key:"excludedCacheSites", tab:"cache", prefix:"cache"},
   localStorage: {key:"excludedLocalStorageSites", tab:"local-storage", prefix:"localStorage"}
@@ -163,7 +164,15 @@ function filterTarget(type, mode = currentModes[type]) {
   mode = ClearRules.normalizeMode(mode);
   return {...filter,mode,key:mode === 'include' ? filter.includeKey : filter.excludeKey};
 }
-const importScope = () => importType() + '/' + currentModes[importType()];
+const importAll = () => $("importAll").checked;
+const mirrorImport = () => $("importStrategy").value === "mirror";
+const importScope = () => [importType(),currentModes[importType()],importAll(),mirrorImport()].join('/');
+function destinationsForImport() {
+  const mode = currentModes[importType()];
+  return (importAll() ? Object.keys(EXCEPTION_LISTS) : [importType()]).map(type => ({
+    type, ...filterTarget(type,mode), label:SuperI18n.text(LABELS[type])
+  }));
+}
 function scopeTarget(scope) {
   const [type,mode] = scope.split('/');
   return {type,...filterTarget(type,mode)};
@@ -173,7 +182,7 @@ function modeHelp(mode, count) {
 }
 const listElement = (type, name) => $(EXCEPTION_LISTS[type].prefix ? EXCEPTION_LISTS[type].prefix + name[0].toUpperCase() + name.slice(1) : name);
 const importType = () => Object.hasOwn(EXCEPTION_LISTS, $("importTarget").value) ? $("importTarget").value : "cookies";
-const CLEANUP_TABS = ["cleanup", "exceptions", "cache", "local-storage", "bookmarks"];
+const CLEANUP_TABS = ["cleanup", "history", "exceptions", "cache", "local-storage", "bookmarks"];
 const NAV_TABS = [...CLEANUP_TABS, "autoplay", "tabs", "sync", "vpn", "modules"];
 let lastCleanupTab = "cleanup";
 const saveView = SuperAutoSave.createAutoSave({
@@ -326,6 +335,9 @@ async function message(payload) {
   return response;
 }
 const loadedLists = {};
+function updateHistoryHelp() {
+  $("historyPeriodHelp").hidden = !Number($("historyDays").value) || !loadedLists.history?.sites.length;
+}
 function describeScope(mode, count) {
   if (!count) return SuperI18n.t(mode === "include" ? "uiCleanupNone" : "uiCleanupPreviewAll");
   const domains = SuperI18n.t(count === 1 ? "uiDomainsOne" : "uiDomainsMany", {count});
@@ -342,14 +354,20 @@ function showCleanupScope(type, scope) {
 // Search only the loaded list. Typing should neither read storage nor change the cleanup plan.
 function renderSites(type) {
   if (!loadedLists[type]) return;
-  const {mode, key, sites} = loadedLists[type];
+  const {mode, key, sites, mirror} = loadedLists[type];
+  const form = listElement(type,"domainForm");
+  form.querySelector("[data-domain-input]").disabled = mirror;
+  form.querySelector("[data-domain-add]").disabled = mirror;
+  const note = listElement(type,"mirrorNotice");
+  note.hidden = !mirror;
+  note.textContent = mirror ? SuperI18n.t("uiMirrorLocked") : "";
   const search = listElement(type, "domainSearch");
   const filter = search.value.trim().toLowerCase();
   search.hidden = !sites.length && !filter;
   const visible = filter ? sites.filter(domain => domain.includes(filter)) : sites;
   const list = listElement(type, "domainList");
   SuperDomainList.renderDomainList(list, visible.map(domain => ({domain})), {
-    context: key,
+    context: key, disabled:mirror,
     fallback: filter ? search : listElement(type, "domainInput"),
     removeLabel: domain => SuperI18n.t("uiRemoveDomain", {domain}),
     onRemove: handle(async (domain, remove) => {
@@ -357,7 +375,7 @@ function renderSites(type) {
       remove.setAttribute("aria-disabled", "true");
       try {
         await serializeMutation(async () => {
-          const latest = await chrome.storage.local.get({[key]:[]});
+          const latest = await editableList(key);
           await chrome.storage.local.set({[key]:ClearRules.normalizeList(latest[key]).filter(site => site !== domain)});
         });
         await refreshList(type); await refreshPreview();
@@ -371,7 +389,7 @@ function renderSites(type) {
   empty.hidden = visible.length > 0;
   empty.textContent = SuperI18n.t(filter ? "uiDomainNoMatches" : "uiNodomainsinthislist5b710");
   const clear = listElement(type, "clearExclusions");
-  clear.hidden = mode !== "exclude" || Boolean(filter);
+  clear.hidden = mirror || mode !== "exclude" || Boolean(filter);
   clear.disabled = !sites.length || clearingLists.has(type) || clear.hidden;
 }
 async function refreshList(type) {
@@ -379,7 +397,8 @@ async function refreshList(type) {
   const revision = listRevisions[type] = (listRevisions[type] || 0) + 1;
   try {
   const filter = ClearRules.SITE_FILTERS[type];
-  const data = await chrome.storage.local.get({[filter.modeKey]:'exclude',[filter.excludeKey]:[],[filter.includeKey]:[]});
+  const data = await chrome.storage.local.get({[filter.modeKey]:'exclude',[filter.excludeKey]:[],[filter.includeKey]:[],
+    ["cleanupWatch:"+filter.excludeKey]:null,["cleanupWatch:"+filter.includeKey]:null});
   if (revision !== listRevisions[type] || pendingModes.has(type)) return;
   const mode = ClearRules.normalizeMode(data[filter.modeKey]);
   const {key} = filterTarget(type,mode);
@@ -394,7 +413,8 @@ async function refreshList(type) {
   }
   const search = listElement(type, 'domainSearch');
   if (loadedLists[type]?.key !== key) search.value = "";
-  loadedLists[type] = {mode, key, sites};
+  loadedLists[type] = {mode, key, sites, mirror:data["cleanupWatch:"+key]?.mirror === true};
+  if (type === "history") updateHistoryHelp();
   showCleanupScope(type, describeScope(mode, sites.length));
   renderSites(type);
   unavailableFilters.delete(type);
@@ -414,10 +434,15 @@ async function refreshList(type) {
   }
 
 }
+async function editableList(key) {
+  const data = await chrome.storage.local.get({[key]:[],["cleanupWatch:"+key]:null});
+  if (data["cleanupWatch:"+key]?.mirror) throw Error(SuperI18n.t("uiMirrorLocked"));
+  return data;
+}
 async function addDomains(values, type = "cookies", mode = currentModes[type]) {
   const {key} = filterTarget(type,mode);
   return serializeMutation(async () => {
-    const data = await chrome.storage.local.get({[key]:[]});
+    const data = await editableList(key);
     const before = ClearRules.normalizeList(data[key]);
     const after = ClearRules.normalizeList([...before, ...values]);
     await chrome.storage.local.set({[key]:after});
@@ -433,11 +458,12 @@ async function clearExclusions(type) {
     const before = await chrome.storage.local.get({[filter.excludeKey]:[]});
     const sites = ClearRules.normalizeList(before[filter.excludeKey]);
     if (!sites.length) return;
-    const label = type === 'cookies' ? 'Cookies' : SuperI18n.t(type === 'cache' ? 'cache' : 'uiLocalstorage3d640');
+    const label = type === 'cookies' ? 'Cookies' : SuperI18n.t(type === 'history' ? 'uiHistorybea29' : type === 'cache' ? 'cache' : 'uiLocalstorage3d640');
     if (!await SuperConfirmation.confirmAction(document, SuperI18n.t('uiCleanupClearListConfirm',{type:label}),
       {locale:SuperI18n.locale,confirmLabel:SuperI18n.t('uiCleanupClearList')})) return;
     const cleared = await serializeMutation(async () => {
-      const latest = await chrome.storage.local.get({[filter.modeKey]:'exclude',[filter.excludeKey]:[]});
+      const latest = await chrome.storage.local.get({[filter.modeKey]:'exclude',[filter.excludeKey]:[],["cleanupWatch:"+filter.excludeKey]:null});
+      if (latest["cleanupWatch:"+filter.excludeKey]?.mirror) return false;
       if (ClearRules.normalizeMode(latest[filter.modeKey]) !== 'exclude' ||
           JSON.stringify(ClearRules.normalizeList(latest[filter.excludeKey])) !== JSON.stringify(sites)) return false;
       await chrome.storage.local.set({[filter.excludeKey]:[]});
@@ -538,10 +564,17 @@ async function init() {
   chrome.storage.onChanged.addListener(remember);
   const settings = await chrome.storage.local.get({...DEFAULTS, cleanupNotifications:true})
     .finally(() => chrome.storage.onChanged.removeListener(remember));
-  for (const key of [...TOGGLES, "cleanupNotifications"]) {
+  for (const key of [...TOGGLES, "cleanupNotifications", "historyDays"]) {
     if (initialChanges[key]) settings[key] = initialChanges[key].newValue ?? DEFAULTS[key];
   }
   for (const key of TOGGLES) $(key).checked = settings[key] === true;
+  const historyDays = $("historyDays");
+  historyDays.value = String(settings.historyDays);
+  historyDays.addEventListener("change", () => {
+    if (!["0","7","30"].includes(historyDays.value)) return;
+    cleanupSave.set({historyDays:Number(historyDays.value)});
+    updateHistoryHelp();
+  });
   const cleanupNotifications = $("cleanupNotifications");
   const notificationRetry = $("cleanupNotificationRetry");
   cleanupNotifications.checked = settings.cleanupNotifications !== false;
@@ -643,6 +676,8 @@ async function init() {
     }));
     listElement(type,"goImport").addEventListener("click", handle(async () => {
       $("importTarget").value = type;
+      $("importAll").checked = false;
+      $("importStrategy").value = loadedLists[type]?.mirror ? "mirror" : "add";
       activateTab("bookmarks");
       await refreshPreview();
     }, "bookmarks"));
@@ -664,19 +699,119 @@ async function init() {
     await chrome.storage.local.set(saved);
     Object.assign(watches, saved);
   }));
+  let linking = false;
+  const t = (key,values) => SuperI18n.t(key,values);
+  const linkTitle = () => importAll() ? t(mirrorImport() ? "uiMirrorAll" : "uiLinkAll") : t("uiImportMirror");
+  function watchDescription(watch) {
+    if (!watch) return t("uiLinkNone");
+    return [watch.label, t(watch.recursive ? "uiWatchRecursive" : "uiWatchDirect"),
+      watch.missing ? t("uiWatchMissing") : ""].filter(Boolean).join(" · ");
+  }
   function renderWatch(state) {
     const key = watchKey();
     const watch = watchSave.has(key) ? watchSave.values()[key] : watches[key];
     const input = $("bookmarkWatch");
-    $("bookmarkWatchGroup").hidden = !watch && !state.folder;
+    const all = importAll(), mirror = mirrorImport();
+    const targets = destinationsForImport();
+    const busy = linking || state.busy;
+    $("importStrategyHelp").textContent = t(mirror ? "uiImportMirrorHelp" : "uiImportAddHelp");
+    $("importAllHelp").hidden = !all;
+    $("importBookmarks").hidden = all || mirror || Boolean(watch?.mirror);
+    $("linkFolder").hidden = !(all || mirror) || !state.folder;
+    $("linkFolder").textContent = linkTitle();
+    $("linkFolder").disabled = busy || Boolean(state.error) || targets.some(({type}) =>
+      pendingModes.has(type) || unavailableFilters.has(type) || modeNotices.has(type));
+    $("unlinkAll").hidden = !all || !targets.some(({key}) => watches["cleanupWatch:"+key]);
+    $("unlinkAll").disabled = busy;
+    $("linkStatus").hidden = !all;
+    $("linkStatus").textContent = all ? targets.map(({key,label,type,mode}) => {
+      const linked = watches["cleanupWatch:"+key];
+      const method = linked ? t(linked.mirror ? "uiImportMirror" : "uiImportAdd") + " · " : "";
+      const inactive = currentModes[type] !== mode ? " ("+t("uiLinkInactive")+")" : "";
+      return label + inactive + " · " + method + watchDescription(linked);
+    }).join("\n") : "";
+    $("bookmarkWatchGroup").hidden = all || (!watch && (!state.folder || mirror));
+    $("watchLabel").textContent = t(watch?.mirror ? "uiWatchMirror" : "uiWatchDomains");
     input.checked = Boolean(watch);
-    input.disabled = pendingModes.has(importType()) || unavailableFilters.has(importType()) ||
+    input.disabled = linking || pendingModes.has(importType()) || unavailableFilters.has(importType()) ||
       (!watch && (state.busy || Boolean(state.error) || !state.folder));
-    $("bookmarkWatchFolder").textContent = watch ? [
-      watch.label, SuperI18n.t(watch.recursive ? "uiWatchRecursive" : "uiWatchDirect"),
-      watch.missing ? SuperI18n.t("uiWatchMissing") : ""
-    ].filter(Boolean).join(" · ") : "";
+    $("bookmarkWatchFolder").textContent = watch ? watchDescription(watch) : "";
   }
+  async function linkLists(unlink) {
+    if (linking) return;
+    const scope = importScope(), targets = destinationsForImport();
+    const {folder,recursive,folders} = bookmarkImporter.state;
+    const selected = folders?.find(item => item.id === folder);
+    const mirror = mirrorImport();
+    const changed = () => Error(t("uiLinkChanged"));
+    const readPlan = async () => {
+      const saved = await chrome.storage.local.get(targets.flatMap(({key,modeKey}) => [key,modeKey,"cleanupWatch:"+key]));
+      const patch = {}, details = [], lines = [];
+      let source, domains;
+      if (!unlink) {
+        source = ClearRules.bookmarkFolders(await chrome.bookmarks.getTree(),true).find(item=>item.id === folder);
+        if (!source || !selected || JSON.stringify(source.route) !== JSON.stringify(selected.route)) throw changed();
+        domains = ClearRules.bookmarkDomains(source.node,recursive).domains;
+        if (JSON.stringify(domains) !== JSON.stringify(ClearRules.bookmarkDomains(selected.node,recursive).domains)) throw changed();
+        lines.push(source.label + " · " + t(recursive ? "uiWatchRecursive" : "uiWatchDirect"));
+      }
+      lines.push(t(targets[0].mode === "include" ? "uiCleanupInclude" : "uiCleanupExclude"));
+      const members = new Set(domains);
+      for (const {type,key,label,modeKey,mode} of targets) {
+        const name = "cleanupWatch:"+key;
+        const active = ClearRules.normalizeMode(saved[modeKey]);
+        if (type === importType() && active !== mode) throw changed();
+        const title = label + (active !== mode ? " ("+t("uiLinkInactive")+")" : "");
+        if (unlink) {
+          if (saved[name]) {
+            lines.push(title + " · " + watchDescription(saved[name]));
+            patch[name] = null;
+          }
+          continue;
+        }
+        const before = ClearRules.normalizeList(saved[key] === undefined ? [] : saved[key]);
+        const removed = mirror ? before.filter(site => !members.has(site)) : [];
+        patch[key] = mirror ? domains : ClearRules.normalizeList([...before,...domains]);
+        patch[name] = {id:folder,label:source.label,route:source.route,recursive,seen:domains,...(mirror ? {mirror:true} : {})};
+        lines.push(t("uiLinkImpact",{type:title,before:before.length,after:patch[key].length}));
+        if (removed.length) details.push({summary:t("uiLinkRemoved",{type:label,count:removed.length}),items:removed});
+      }
+      if (unlink) lines.push(t("uiUnlinkHelp"));
+      else {
+        if (targets.some(({key}) => saved["cleanupWatch:"+key])) lines.push(t("uiLinkReplace"));
+        if (targets[0].mode === "include") lines.push(t("uiLinkInclusionRisk"));
+        else if (mirror) lines.push(t("uiLinkExclusionRisk"));
+      }
+      return {saved,patch,details,lines};
+    };
+    linking = true;
+    bookmarkImporter.render();
+    try {
+      await watchSave.flush();
+      if (watchSave.failed) return;
+      const plan = await readPlan();
+      const label = unlink ? t("uiUnlinkAll") : linkTitle();
+      if (scope !== importScope() || !Object.keys(plan.patch).length) return;
+      if (!await SuperConfirmation.confirmAction(document,plan.lines.join("\n"),{
+        title:label,confirmLabel:label,details:plan.details,locale:SuperI18n.locale
+      })) return;
+      await serializeMutation(async () => {
+        const latest = await readPlan();
+        if (scope !== importScope() || JSON.stringify(latest.saved) !== JSON.stringify(plan.saved) ||
+            JSON.stringify(latest.patch) !== JSON.stringify(plan.patch)) throw changed();
+        await chrome.storage.local.set(latest.patch);
+        for (const key of watchNames) if (Object.hasOwn(latest.patch,key)) watches[key] = latest.patch[key];
+      });
+      await refreshList();
+      await bookmarkImporter.refresh();
+      clearNotice("bookmarks");
+    } finally {
+      linking = false;
+      bookmarkImporter.render();
+    }
+  }
+  $("linkFolder").addEventListener("click",handle(()=>linkLists(false),"bookmarks"));
+  $("unlinkAll").addEventListener("click",handle(()=>linkLists(true),"bookmarks"));
   $("bookmarkWatch").addEventListener("change", event => {
     const {folders,folder,recursive} = bookmarkImporter.state;
     const selected = folders?.find(item => item.id === folder);
@@ -688,12 +823,15 @@ async function init() {
     onRender: renderWatch,
     browser: chrome, locale: () => SuperI18n.locale, normalize: ClearRules.normalizeDomain,
     scope: importScope,
-    disabled: () => pendingModes.has(importType()) || unavailableFilters.has(importType()),
+    disabled: () => linking || pendingModes.has(importType()) || unavailableFilters.has(importType()),
     async existing(scope) {
-      const {key} = scopeTarget(scope);
-      return ClearRules.normalizeList((await chrome.storage.local.get({[key]:[]}))[key]);
+      const keys = importAll() ? destinationsForImport().map(target=>target.key) : [scopeTarget(scope).key];
+      const saved = await chrome.storage.local.get(Object.fromEntries(keys.map(key=>[key,[]])));
+      const lists = keys.map(key=>new Set(ClearRules.normalizeList(saved[key])));
+      return [...lists[0]].filter(domain=>lists.every(list=>list.has(domain)));
     },
     async import(domains, scope) {
+      if (importAll() || mirrorImport()) return;
       const {type,mode} = scopeTarget(scope);
       await addDomains(domains, type,mode);
       await refreshList();
@@ -702,7 +840,8 @@ async function init() {
   });
   bookmarkImporter.attach(document.querySelector("#panel-bookmarks [data-bookmark-importer]"));
   $('importMode').addEventListener('change',handle(event => changeListMode(importType(), event.target.value, "bookmarks"), "bookmarks"));
-  $("importTarget").addEventListener("change", handle(refreshPreview, "bookmarks"));
+  for (const id of ["importTarget","importStrategy","importAll"])
+    $(id).addEventListener("change", handle(refreshPreview, "bookmarks"));
   window.addEventListener("pagehide", event => {
     if (event.persisted) return;
     bookmarkImporter.dispose();
@@ -730,15 +869,19 @@ async function init() {
     const details = [];
     const description = steps.map(({type, options}) => {
       const label = SuperI18n.text(LABELS[type]);
+      const period = type === "history" ? " · " + SuperI18n.t(
+        options.historyDays === 7 ? "uiHistoryWeek" : options.historyDays === 30 ? "uiHistoryMonth" : "uiHistoryAll"
+      ) : "";
       const origins = options.origins || options.excludeOrigins;
-      if (!origins) return label + " · " + SuperI18n.t("uiCleanupPreviewAll");
+      if (!origins) return label + period + " · " + SuperI18n.t("uiCleanupPreviewAll");
       const mode = options.origins ? "include" : "exclude";
       const count = ClearRules.normalizeList(snapshot[filterTarget(type, mode).key]).length;
       details.push({
         summary: SuperI18n.t("uiCleanupSeeOrigins", {type:label, count:origins.length}),
         items: origins
       });
-      return label + " · " + describeScope(mode, count);
+      const note = options.historyDays ? "\n" + SuperI18n.t("uiHistoryRecent") : "";
+      return label + period + " · " + describeScope(mode, count) + note;
     });
     if (steps.some(step => step.type === "cookies")) description.push(SuperI18n.t("uiCleanupConfirm"));
     if (!await SuperConfirmation.confirmAction(document, description.join("\n\n"), {
@@ -756,17 +899,21 @@ async function init() {
     if (area !== "local") return;
     for (const name of watchNames) if (changes[name]) {
       watches[name] = changes[name].newValue;
-      if (name === watchKey()) renderWatch(bookmarkImporter.state);
+      if (name === watchKey() || importAll()) renderWatch(bookmarkImporter.state);
     }
     for (const key of TOGGLES) if (changes[key] && !cleanupSave.has(key)) {
       $(key).checked = changes[key].newValue ?? DEFAULTS[key];
     }
     if (TOGGLES.some(key => changes[key])) refreshPresets();
+    if (changes.historyDays && !cleanupSave.has("historyDays")) {
+      historyDays.value = String(changes.historyDays.newValue ?? DEFAULTS.historyDays);
+      updateHistoryHelp();
+    }
     if (changes.cleanupNotifications && !notificationPending) cleanupNotifications.checked = changes.cleanupNotifications.newValue !== false;
-    for (const type of Object.keys(EXCEPTION_LISTS)) if (Object.values(ClearRules.SITE_FILTERS[type]).some(key => changes[key])) {
-      const selectedImport = importType() === type;
+    for (const type of Object.keys(EXCEPTION_LISTS)) if (Object.values(ClearRules.SITE_FILTERS[type]).some(key => changes[key] || changes["cleanupWatch:"+key])) {
+      const selectedImport = importType() === type || importAll();
       const tab = selectedImport && document.body.dataset.activeTab === "bookmarks" ? "bookmarks" : EXCEPTION_LISTS[type].tab;
-      (selectedImport ? refreshPreview() : refreshList(type)).catch(error => showError(error, tab));
+      refreshList(type).then(() => selectedImport && bookmarkImporter.refresh()).catch(error => showError(error, tab));
     }
     if (changes.lastClearTime || changes.lastClearErrorAt || changes.activeCleanupReport || changes.cleanupReports) refreshReport().catch(showError);
     if (changes.paused || changes.pauseUntil) refreshPause().catch(showError);

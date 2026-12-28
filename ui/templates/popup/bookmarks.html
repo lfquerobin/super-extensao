@@ -1,14 +1,26 @@
 <section id="panel-bookmarks" aria-labelledby="tab-bookmarks" hidden="">
       <ui-heading class="section-heading"><ui-title data-i18n="uiImportfrombookmarksab35d">Importar dos favoritos</ui-title></ui-heading>
       <ui-note class="note" data-i18n="uiImportdomainsfromafolder684b6">Importe os domínios de uma pasta para o tipo e o modo escolhidos abaixo. Os favoritos não serão modificados.</ui-note>
-      <ui-field class="field" for="importTarget"><span data-i18n="uiCleanupImportTarget">Lista de destino</span><ui-control id="importTarget" as="select"><option value="cookies">Cookies</option><option value="cache" data-i18n="cache">Cache</option><option value="localStorage" data-i18n="uiLocalstorage3d640">Armazenamento local</option></ui-control></ui-field>
+      <ui-field class="field" for="importTarget"><span data-i18n="uiCleanupImportTarget">Lista de destino</span><ui-control id="importTarget" as="select"><option value="cookies">Cookies</option><option value="history" data-i18n="uiHistorybea29">Histórico</option><option value="cache" data-i18n="cache">Cache</option><option value="localStorage" data-i18n="uiLocalstorage3d640">Armazenamento local</option></ui-control></ui-field>
       <ui-field class="field" for="importMode"><span data-i18n="uiCleanupListMode">Modo da lista</span><ui-control id="importMode" as="select" aria-describedby="importModeHelp"><option value="exclude" data-i18n="uiCleanupExclude">Excluir da limpeza — preservar a lista</option><option value="include" data-i18n="uiCleanupInclude">Incluir na limpeza — limpar somente a lista</option></ui-control></ui-field>
       <ui-note id="importModeHelp" class="note" role="status"></ui-note>
+      <ui-field class="field" for="importStrategy"><span data-i18n="uiImportStrategy">Como importar</span>
+        <ui-control id="importStrategy" as="select" aria-describedby="importStrategyHelp">
+          <option value="add" data-i18n="uiImportAdd">Adicionar</option>
+          <option value="mirror" data-i18n="uiImportMirror">Espelhar pasta</option>
+        </ui-control>
+      </ui-field>
+      <ui-note class="note" id="importStrategyHelp"></ui-note>
+      <ui-check><ui-checkbox id="importAll" aria-describedby="importAllHelp" /><span data-i18n="uiImportAll">Vincular a mesma pasta às 4 categorias</span></ui-check>
+      <ui-note class="note" id="importAllHelp" hidden data-i18n="uiImportAllHelp">Histórico, cache, cookies e armazenamento local usarão a mesma pasta para o modo escolhido. Os modos ativos e os interruptores não mudam.</ui-note>
       <!-- bookmark-importer -->
+      <ui-button id="linkFolder" hidden></ui-button>
+      <ui-note id="linkStatus" role="status" hidden></ui-note>
+      <ui-button id="unlinkAll" class="ui-button-secondary" hidden data-i18n="uiUnlinkAll">Desvincular as quatro listas</ui-button>
       <ui-card id="bookmarkWatchGroup" hidden>
-        <ui-check><ui-checkbox id="bookmarkWatch" aria-describedby="bookmarkWatchFolder" /><span data-i18n="uiWatchDomains">Adicionar novos domínios automaticamente</span></ui-check>
+        <ui-check><ui-checkbox id="bookmarkWatch" aria-describedby="bookmarkWatchFolder" /><span id="watchLabel" data-i18n="uiWatchDomains">Adicionar novos domínios automaticamente</span></ui-check>
         <ui-note id="bookmarkWatchFolder"></ui-note>
       </ui-card>
       <div id="bookmarkWatchSave"></div>
-      <ui-note class="note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">A opção automática acompanha uma pasta por lista. Para trocar de pasta, desmarque a opção e selecione outra. Use “Importar domínios” para os favoritos atuais. Apenas links HTTP e HTTPS são aceitos. Nenhum domínio é removido.</ui-note>
+      <ui-note class="note" data-i18n="uiBookmarkaccessalsoallowsfoldere6e7f">Apenas links HTTP e HTTPS são aceitos. Desvincular uma pasta mantém os domínios atuais.</ui-note>
     </section>
