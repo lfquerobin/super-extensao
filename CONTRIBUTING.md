@@ -17,6 +17,8 @@ npm run test:audit
 npm test --prefix newtab
 ```
 
+Cada execução de `npm test`, `npm run test:audit` e `npm test --prefix newtab` remove sua própria pasta temporária ao terminar, inclusive se os testes falharem. A nova guia compila os testes em uma subpasta exclusiva de `newtab/dist/`. O comando `node scripts/measure-test-memory.cjs` descarta as amostras brutas e mantém o resumo em `work/test-memory-*/summary.json`. Relatórios, capturas e pacotes de outras execuções são preservados. Um encerramento forçado do processo coordenador pode deixar arquivos temporários.
+
 Use um perfil temporário para os [testes de navegador](docs/validacao.md). A limpeza automática pode apagar o histórico. Evite contas pessoais e serviços reais nesses testes.
 
 ## Manter a compatibilidade

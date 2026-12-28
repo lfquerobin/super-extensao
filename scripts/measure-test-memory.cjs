@@ -46,17 +46,22 @@ if (require.main === module) {
   const root = path.resolve(__dirname, "..");
   const work = path.join(root, "work");
   fs.mkdirSync(work, {recursive:true});
-  const directory = fs.mkdtempSync(path.join(work, "test-memory-"));
+  const { withScratch } = require("./run-tests.cjs");
   const files = process.argv.slice(2);
-  const run = spawnSync(process.execPath, ["--require", __filename, "--test", "--test-concurrency=2",
-    ...(files.length ? files : ["tests/*.test.cjs"])], {
-    cwd:root, stdio:"inherit", env:{...process.env, SUPER_TEST_RSS_DIR:directory},
+  withScratch((temp, env) => {
+    const samples = path.join(temp, "samples");
+    fs.mkdirSync(samples);
+    const run = spawnSync(process.execPath, ["--require", __filename, "--test", "--test-concurrency=2",
+      ...(files.length ? files : ["tests/*.test.cjs"])], {
+      cwd:root, stdio:"inherit", env:{...env, SUPER_TEST_RSS_DIR:samples},
+    });
+    if (run.error) throw run.error;
+    const report = summarize(samples);
+    const directory = fs.mkdtempSync(path.join(work, "test-memory-"));
+    fs.writeFileSync(path.join(directory, "summary.json"), JSON.stringify(report, null, 2) + "\n");
+    console.log("Memory report", directory, report.sampledTotalMiB, "MiB", report.processes.slice(0, 5));
+    process.exitCode = run.status ?? 1;
   });
-  if (run.error) throw run.error;
-  const report = summarize(directory);
-  fs.writeFileSync(path.join(directory, "summary.json"), JSON.stringify(report, null, 2) + "\n");
-  console.log("Memory report", directory, report.sampledTotalMiB, "MiB", report.processes.slice(0, 5));
-  process.exitCode = run.status ?? 1;
 } else if (process.env.SUPER_TEST_RSS_DIR) {
   monitor(process.env.SUPER_TEST_RSS_DIR);
 }

@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "build": "node ../scripts/build-newtab.cjs",
-    "test": "tsc -p tsconfig.test.json && node --test \"dist/test/newtab/src/**/*.test.js\""
+    "test": "node ../scripts/run-tests.cjs newtab"
   },
   "dependencies": {
     "@types/markdown-it": "^14.2.0",

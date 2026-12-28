@@ -5,9 +5,9 @@
   "description": "Extensão modular para Helium e Chromium com nova guia, sincronização, VPN, limpeza, autoplay e controle de abas.",
   "scripts": {
     "package": "node scripts/package.cjs",
-    "test:audit": "node --test --test-concurrency=2 tests/audit-*.cjs",
+    "test:audit": "node scripts/run-tests.cjs audit",
     "test:soak": "node scripts/measure-newtab.cjs --map --motion --links=100000 --soak",
-    "test": "node --test --test-concurrency=2 tests/*.test.cjs",
+    "test": "node scripts/run-tests.cjs unit",
     "build:vpn": "npm run build --prefix vpn && npm run build:vpn-ui",
     "build:panels": "node scripts/build-popup-panels.cjs",
     "setup:vpn": "npm ci --prefix vpn --ignore-scripts",
