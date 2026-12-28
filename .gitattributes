@@ -1,3 +1,4 @@
 vpn/THIRD-PARTY-NOTICES.txt text eol=lf
 sync/THIRD-PARTY-NOTICES.txt text eol=lf
 scripts/licenses/*.txt text eol=lf
+sync/source/**/*.vue text eol=lf
