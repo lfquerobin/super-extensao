@@ -65,13 +65,19 @@ async function main() {
     enabled:false, clearHistory:false, clearIndexedDB:true, clearCacheStorage:true,
     clearServiceWorkers:true, clearFileSystems:true, clearReaderCache:true,
     excludedSites:[new URL(origins[1]).host], cleanupNotifications:false,
-    "superModules:tabs":false, "superModules:vpn":false, "superModules:sync":false
+    "superModules:tabs":false, "superModules:vpn":false, "superModules:sync":false,
+    "superModules:autoplay":false, "superModules:newtab":false
   };
-  await worker.evaluate(async settings=>{
-    await chrome.storage.local.set(settings);
+  await worker.evaluate(settings=>chrome.storage.local.set(settings),settings);
+  // Module flags are applied at worker startup. Isolate test navigation from
+  // tab management before opening either fixture, just like the basic suite.
+  await context.close();
+  worker=await launch();
+  assert.equal(await worker.evaluate(()=>SuperModuleHost.isEnabled("tabs")),false);
+  await worker.evaluate(async ()=>{
     await caches.open("bookmark-map-public-v1");
     await caches.open("keep-other-cache");
-  },settings);
+  });
   const open = async url=>{const page=await context.newPage();await page.goto(url);return page;};
   const full={indexedDB:true,cacheStorage:true,fileSystems:true,serviceWorkers:true,keep:"unchanged"};
   const empty={indexedDB:false,cacheStorage:false,fileSystems:false,serviceWorkers:false,keep:"unchanged"};
