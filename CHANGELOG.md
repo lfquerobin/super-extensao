@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.27
+
+- Restringe os comandos de sincronização e VPN às telas que precisam deles e limita o acesso dos scripts de sites ao armazenamento da extensão.
+- Evita redirecionar envios Git e requisições autenticadas. Se o destino exigir um redirecionamento, informe a URL final no perfil.
+- Evita guardar respostas da API da VPN e consultas autenticadas do GIPHY e Unsplash no cache HTTP. Reduz detalhes privados nos registros de falha.
+
 ## 2.2.26
 
 - Remove as dependências descontinuadas glob e inflight dos testes da nova guia.

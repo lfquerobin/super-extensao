@@ -59,9 +59,13 @@ function createGitClient(profile, signal, api=chrome, filesystem=temporaryFs) {
     url, onAuth:()=>({username:profile.username,password:profile.password}),
     http:{request:async args=>{
       if (new URL(args.url).origin!==address.origin) fail("SyncGitPermissions");
+      // A redirect must never forward a pack, authentication or browser cookies.
+      const follow = profile.allowRedirects === true && !profile.includeCredentials &&
+        (args.method ?? "GET") === "GET" && !args.body && !new Headers(args.headers).has("authorization");
       const timeout=AbortSignal.timeout(60000);
       const response=await request({...args,signal:signal?AbortSignal.any([signal,timeout]):timeout,
-        fetchOptions:{redirect:profile.allowRedirects?"follow":"error",cache:"no-store",credentials:profile.includeCredentials?"include":"omit"}});
+        fetchOptions:{redirect:follow?"follow":"error",cache:"no-store",referrerPolicy:"no-referrer",
+          credentials:profile.includeCredentials === true?"include":"omit"}});
       // Some hosts signal an exhausted request quota with 403 instead of 429.
       if (response.statusCode===403 && (response.headers?.["retry-after"] || response.headers?.["x-ratelimit-remaining"]==="0"))
         fail("SyncGitRateLimited");

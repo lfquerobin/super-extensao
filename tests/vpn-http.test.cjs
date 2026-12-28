@@ -19,6 +19,7 @@ test('request headers are copied, authorization is attached and response builder
  assert.equal(result.data.ok,true);assert.equal((await result.clone.json()).ok,true);assert.equal(result.url,'https://api.test/api/vpn/v2');
  assert.deepEqual(headers,{'x-extra':'value'});assert.equal(f.calls[0].init.headers.get('authorization'),'Bearer private-old');assert.equal(f.calls[0].init.headers.get('x-extra'),'value');
  assert.equal(f.calls[0].init.redirect,'error');assert.equal(f.calls[0].init.credentials,'include');
+ assert.equal(f.calls[0].init.cache,'no-store');assert.equal(f.calls[0].init.referrerPolicy,'no-referrer');
 });
 test('binary responses with content-type parameters, 204 and conditional 304 stay compatible',async()=>{
  const f=fixture();f.ports.fetch=async()=>new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'application/octet-stream; charset=binary'}});

@@ -192,4 +192,6 @@ A proteção da última aba mantém uma reserva criada pela extensão e preserva
 
 Limpeza, autoplay e proteção de abas são locais. Sincronização, VPN e widgets online usam os serviços configurados. Os módulos preservam os espaços de armazenamento `superSync:`, `superVpn:` e `tabliss/config`, separados das preferências locais de limpeza/abas/autoplay. O Google Drive usa o token de acesso em memória e armazena o token de renovação no perfil local. Os backups, checkpoints e logs de erro omitem esses tokens.
 
-O worker restringe o armazenamento local e sincronizado aos contextos confiáveis da extensão. O script do Autoplay recebe somente a decisão de bloqueio para o quadro atual. O leitor do GitHub mantém até 96 entradas públicas de até 2 MiB cada. Requisições com token não consultam nem alimentam esse cache.
+O worker restringe as áreas de armazenamento local, sincronizada, de sessão e de políticas administradas aos contextos confiáveis da extensão. O script do Autoplay recebe somente a decisão de bloqueio para o quadro atual. O leitor do GitHub mantém até 96 entradas públicas de até 2 MiB cada. Requisições com token não consultam nem alimentam esse cache.
+
+No Git, use a URL HTTPS final do repositório. Mesmo com redirecionamentos habilitados, a extensão não segue desvios em envios de dados, requisições com autorização ou conexões configuradas para usar credenciais do navegador.

@@ -77,7 +77,15 @@ for(const [name,call] of Object.entries(apis))test(name+' rejects errors, malfor
  for(status of [200,401,403,429,500,503,0]){
  await assert.rejects(call(obj),err=>!/fake-[ug]/.test(err.message));assert.equal(loader.count,0)
  }
- assert.equal(calls.length,7);for(const {url,opt} of calls){assert.equal(opt.credentials,'omit');assert.match(String(url.url||url),/^https:/);if(name.startsWith('backgrounds'))assert.equal(opt.redirect,'error')}
+ assert.equal(calls.length,7);
+ for(const {url,opt} of calls){
+  assert.equal(opt.credentials,'omit');assert.match(String(url.url||url),/^https:/);
+  if(name.startsWith('backgrounds')){
+   assert.equal(opt.redirect,'error');
+   assert.equal(opt.cache,'no-store');
+   assert.equal(opt.referrerPolicy,'no-referrer');
+  }
+ }
 });
 test('GIPHY rejects incorrect media and balances loader',async()=>{
  let n=0;const api=plugin('backgrounds/giphy/api',env(async()=>++n===1?Response.json(gif):new Response('empty',{headers:{'content-type':'text/plain'}})));

@@ -71,9 +71,9 @@
         }
         if (tab === "vpn") await globalThis.SuperVpnReady;
         status.hidden = true;
-      }).catch(error => {
+      }).catch(() => {
         status.textContent = SuperI18n.text("Não foi possível carregar este painel. Feche o popup e tente novamente.");
-        console.error(error);
+        console.error("Panel unavailable", tab);
       });
       panels.set(tab, loaded);
     }

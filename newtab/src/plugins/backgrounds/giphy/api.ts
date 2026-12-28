@@ -17,7 +17,9 @@ export async function getGif(prefs: Pick<Data, "tag" | "nsfw">, loader: Loader, 
   if (choices.length) query.searchParams.set("tag", choices[Math.trunc(choices.length * Math.random())]);
   loader.push();
   try {
-    const payload = await request(new Request(query.href), json, { redirect: "error" });
+    const payload = await request(new Request(query.href), json, {
+      redirect: "error", cache: "no-store", referrerPolicy: "no-referrer",
+    });
     const code = payload?.meta?.status;
     if (code && code !== 200) throw new ProviderError("http", code);
     const result = payload?.data;

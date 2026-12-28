@@ -77,6 +77,7 @@ test('preferences: read rejection falls back, write rejection reaches caller, ne
  vm.runInContext(source('preferences.js'),ctx);
  const seen=[];const {theme}=ctx.SuperPreferences;const dispose=theme.watch(v=>seen.push(v));
  await pause();assert.deepEqual(seen,['dark']);assert.equal(logs.length,1);
+ assert.deepEqual(logs[0],['Could not read preference','theme']);
  await assert.rejects(theme.set('light'),/quota/);assert.equal(applied,undefined);
  fail=false;await theme.set('light');assert.equal(applied,'light');
  dispose();assert.equal(listeners.size,0);

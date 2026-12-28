@@ -26,8 +26,8 @@
       const applied = value => { receivedChange = true; publish(value); };
       subscribers.add(applied);
       chrome.storage.onChanged.addListener(onChanged);
-      get().catch(error => {
-        console.error("Could not read preference", key, error);
+      get().catch(() => {
+        console.error("Could not read preference", key);
         return defaultValue;
       }).then(value => {
         if (!receivedChange) publish(value);

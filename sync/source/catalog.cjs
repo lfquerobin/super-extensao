@@ -41,7 +41,7 @@ const messages = {
   DescriptionAdaptergit:["Mantenha o arquivo em uma branch do seu repositório.","Keep the file on a branch of your repository."],
   DescriptionAdaptergoogledrive:["Use um arquivo do seu Drive.","Use a file in your Drive."],
   LabelAllowredirects:["Permitir redirecionamentos","Allow redirects"],
-  DescriptionAllowredirects:["Ative apenas para endereços confiáveis.","Enable only for trusted destinations."],
+  DescriptionAllowredirects:["Somente consultas GET sem autenticação. Para enviar dados, use a URL final do repositório.","Only unauthenticated GET requests. Use the final repository URL to send data."],
   LabelAuthorize:["Autorizar","Authorize"],
   LabelAutosync:["Ao alterar dados locais","On local changes"],
   DescriptionAutosync:["Iniciar quando houver mudanças no navegador.","Start after changes in this browser."],

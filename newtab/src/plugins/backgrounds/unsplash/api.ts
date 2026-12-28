@@ -47,7 +47,9 @@ export async function fetchImages(filter: Filters, credential?: string): Promise
   const key = credential ?? await readProviderKey("unsplash");
   const headers = new Headers();
   headers.set("Authorization", "Client-ID " + key);
-  const result = await request(criteria(filter), json, { headers, cache: "no-cache", redirect: "error" });
+  const result = await request(criteria(filter), json, {
+    headers, cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
+  });
   if (!Array.isArray(result)) throw new ProviderError("response");
   if (!result.length) throw new ProviderError("empty");
   return result.slice(0, batchSize).map(photo);

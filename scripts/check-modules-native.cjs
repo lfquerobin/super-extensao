@@ -143,14 +143,14 @@ async function main(){
   await site.waitForFunction(()=>!document.querySelector('video').autoplay);
   const exposed=await worker.evaluate(async()=>{
     const [tab]=await chrome.tabs.query({url:'https://modules-test.invalid/*'});
-    for(const area of ['local','sync'])await chrome.storage[area].set({probe:1});
+    for(const area of ['local','sync','session'])await chrome.storage[area].set({probe:1});
     const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:async()=>
-      Promise.all(['local','sync'].map(async area=>{
-        try {return (await chrome.storage[area].get('probe')).probe===1;} catch {return false;}
+      Promise.all(['local','sync','session','managed'].map(async area=>{
+        try {await chrome.storage[area].get('probe');return true;} catch {return false;}
       }))});
     return result.result;
   });
-  assert.deepEqual(exposed,[false,false]);
+  assert.deepEqual(exposed,[false,false,false,false]);
   await worker.evaluate(()=>chrome.storage.local.set({autoplay:{
     enabled:true,globalBehavior:'block',siteSettings:{'modules-test.invalid':'allow'}
   }}));
@@ -200,6 +200,13 @@ async function main(){
   await blank.locator('#super-settings').waitFor();
   await blank.waitForFunction(()=>document.querySelector('#root').style.minHeight==='100vh');
   assert.equal(await blank.locator('.Dashboard').count(),0);assert.ok(!assets.some(url=>/\/(main\.js|polyfills\.js|main\.css)$/.test(url)));
+  const privileged = await blank.evaluate(async()=>{
+    const send = message => chrome.runtime.sendMessage(message).then(
+      response => response !== undefined, () => false);
+    return Promise.all([send({channel:'super-sync',type:'getUnlocked',params:[]}),
+      send({channel:'super-vpn',type:'user'})]);
+  });
+  assert.deepEqual(privileged,[false,false]);
   await blank.close();console.log('PASS all six modules off; no feature alarms/content scripts/dashboard bundle');
   await change('sync',true);
   await settings();

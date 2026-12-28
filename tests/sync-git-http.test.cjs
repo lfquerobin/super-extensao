@@ -4,6 +4,35 @@ const {createGitClient}=require("../sync/engine/git.js");
 const {execFileSync,spawnSync}=require("node:child_process");
 const fs=require("node:fs"),path=require("node:path"),os=require("node:os"),http=require("node:http");
 const available=spawnSync("git",["--version"]).status===0;
+test("Git only follows explicitly enabled, anonymous, bodyless GET redirects",async t=>{
+  const git=require("node:module").createRequire(require.resolve("../sync/engine/git.js"))("isomorphic-git");
+  t.mock.method(git,"init",async()=>{});
+  t.mock.method(git,"addRemote",async()=>{});
+  const url="https://repo.test/notes.git";
+  let args,options;
+  t.mock.method(git,"listServerRefs",async({http})=>{
+    await http.request({url,...args});
+    return [];
+  });
+  t.mock.method(global,"fetch",async(_,init)=>{options=init;return new Response("ok")});
+  for (const [profile,request,redirect] of [
+    [{}, {}, "error"],
+    [{allowRedirects:true}, {}, "follow"],
+    [{allowRedirects:true}, {headers:{Authorization:"Basic fixture"}}, "error"],
+    [{allowRedirects:true,includeCredentials:true}, {}, "error"],
+    [{allowRedirects:true}, {method:"POST",body:[new Uint8Array([1])]}, "error"],
+  ]){
+    args=request;options=undefined;
+    const client=createGitClient({url,...profile},undefined,{permissions:{contains:async()=>true}},()=>({}));
+    try {
+      await client.read();
+      assert.equal(options.redirect,redirect);
+      assert.equal(options.referrerPolicy,"no-referrer");
+      assert.equal(options.cache,"no-store");
+      assert.equal(options.credentials,profile.includeCredentials?"include":"omit");
+    } finally {client.close();}
+  }
+});
 test("legacy empty Git advertisements require both flush packets and no ls-refs request",async t=>{
   const git=require("node:module").createRequire(require.resolve("../sync/engine/git.js"))("isomorphic-git");
   t.mock.method(git,"init",async()=>{});

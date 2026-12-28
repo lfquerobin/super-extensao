@@ -20,6 +20,10 @@ Em **Módulos**, deixe ativos os recursos que usa. Desligar um módulo preserva 
 
 O idioma e as preferências da Nova guia usam também o armazenamento sincronizado do navegador. A sincronização nativa do navegador pode transferir esses dados entre instalações, independentemente dos perfis do módulo **Sincronização**.
 
+O worker restringe o acesso às áreas local, sincronizada, de sessão e de políticas administradas aos contextos confiáveis da extensão. Os scripts executados em sites recebem apenas as respostas das funções que utilizam. Essa restrição não isola páginas internas entre si nem protege o perfil de quem tem acesso ao computador desbloqueado.
+
+Os comandos de sincronização e de VPN são aceitos nas telas de configuração correspondentes. A página de bloqueio da VPN pode consultar a proteção, tentar a reconexão ou desconectar. O login usa as origens `https://account.proton.me` e `https://account.protonvpn.com`.
+
 ## Quando há conexões externas
 
 Cada serviço recebe as requisições do recurso correspondente e pode ver o endereço IP de saída e outros dados da conexão.
@@ -42,9 +46,10 @@ Desmarcar uma categoria preserva o conteúdo que já foi enviado. Cópias antiga
 
 ## Como controlar o acesso
 
-1. Antes de limpar dados, confira **Limpeza → Geral** e a prévia de **Limpar agora**. A limpeza manual continua disponível com a automação pausada. O histórico de navegação é global e as listas por site se aplicam a cookies, cache e armazenamento local.
+1. Antes de limpar dados, confira **Limpeza → Geral** e a prévia de **Limpar agora**. A limpeza manual continua disponível com a automação pausada. Histórico, cookies, cache e armazenamento local têm listas independentes. Ao preservar sites por um período, todas as visitas fora da lista são apagadas, e as visitas antigas também são apagadas nos sites da lista.
 2. Para interromper transferências, confira os agendamentos e desative **Sincronização**. Para encerrar uma sessão de serviço, use a opção de sair ou desconectar. Se uma credencial foi exposta, revogue-a no provedor.
 3. Na biblioteca do GitHub, escolha **Abrir uma vez** para consultar sem salvar o token. O token salvo usa AES-GCM com chave local não exportável. Quem usa o perfil desbloqueado pode acessar os repositórios autorizados. Esquecer o token local mantém válida a autorização no GitHub.
 4. Guarde as exportações de perfis em local privado. O JSON padrão omite credenciais. A exportação criptografada pode incluí-las.
+5. No Git, prefira a URL HTTPS final do repositório. A opção de redirecionamento vale apenas para consultas GET sem corpo, cabeçalho de autorização ou credenciais do navegador. Se o servidor exigir um redirecionamento para autenticar ou enviar dados, atualize a URL do perfil.
 
 Para comunicar uma possível exposição, siga a [política de segurança](https://github.com/lfquerobin/super-extensao/blob/main/SECURITY.md).

@@ -128,7 +128,7 @@ chrome.runtime.onMessage?.addListener((message, sender, reply) => {
           if (ticket === revision && !dirty.has(tab.id)) applied.set(tab.id, key);
         } catch { /* The tab may have closed while its icon was being prepared. */ }
       }
-    } catch (error) { console.warn("VPN indicator:", error); }
+    } catch { console.warn("VPN indicator unavailable"); }
   }
   globalThis.SuperVpnIndicator = {
     attach(getSnapshot) { reader = getSnapshot; void refresh(); },

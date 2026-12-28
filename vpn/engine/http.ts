@@ -280,6 +280,8 @@ export class HttpTransport<S extends HttpSession> {
         signal,
         mode: "cors",
         credentials: "include",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
         redirect: "error",
       });
       this.check(session, signal, explicit);

@@ -226,7 +226,7 @@ const SuperCleanup = (() => {
           if (paused) await showPauseBadge(true);
         });
     })
-    .catch((error) => console.warn("Cleanup reports unavailable", error));
+    .catch(() => console.warn("Cleanup reports unavailable"));
 
   async function performClear(trigger, { settingsSnapshot, expectedPlan, sessionId } = {}) {
     await SuperModuleHost.ready;

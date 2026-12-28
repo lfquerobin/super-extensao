@@ -12,11 +12,13 @@ function worker(initial = {}, options = {}) {
     runtime:{id:'test',getURL: p => 'chrome-extension://test/'+p,onMessage:{addListener: fn => events.push(fn)},
       onMessageExternal:{addListener:fn=>{wake.external=fn;}},onStartup:{addListener:fn=>{wake.startup=fn;}},reload:()=>calls.push('reload')},
     storage:{onChanged:{addListener:fn=>{wake.storage=fn;}},
+      managed:{setAccessLevel:details=>options.access?.('managed',details)},
       sync:{setAccessLevel:async details=>options.access?.('sync',details)},
       local:{setAccessLevel:async details=>options.access?.('local',details),
       get:async defaults => {if(options.readFail) throw Error('storage');return {...defaults,...state};},
       set:async values => {if(options.writeFail) throw Error('storage');Object.assign(state,values);calls.push('write');}},
-      session:{get:async defaults=>({...defaults,...session}),set:async values=>Object.assign(session,values)}},
+      session:{setAccessLevel:async details=>options.access?.('session',details),
+        get:async defaults=>({...defaults,...session}),set:async values=>Object.assign(session,values)}},
     alarms:{onAlarm:{addListener:fn=>{wake.alarm=fn;}},create:async name=>calls.push('restore:'+name),getAll:async()=>[{name:'superVpn:recovery'},{name:'super-sync:checkSync'},{name:'pause-resume'},{name:'unrelated'}],clear:async name=>calls.push('alarm:'+name)},
     bookmarks:{onCreated:{addListener:fn=>{wake.bookmark=fn;}}},
     notifications:{onClicked:{addListener:fn=>{wake.notification=fn;}}},
@@ -190,7 +192,7 @@ test('storage is restricted even without active modules and autoplay returns onl
     access:(area,details)=>{levels[area]=plain(details);},
   });
   await off.host.ready;
-  assert.deepEqual(levels,{local:{accessLevel:'TRUSTED_CONTEXTS'},sync:{accessLevel:'TRUSTED_CONTEXTS'}});
+  assert.deepEqual(levels,Object.fromEntries(['local','sync','managed','session'].map(area=>[area,{accessLevel:'TRUSTED_CONTEXTS'}])));
   const sender = {id:'test',url:'https://media.site.test/video',tab:{id:1,url:'https://another.test/'}};
   const request = {action:'autoplay:decision',hostname:'another.test'};
   assert.deepEqual(plain(await off.message(request,sender)),{disabled:true,block:false});
@@ -228,6 +230,43 @@ test('autoplay disable wins over pending decisions and removes the isolated list
     w.document.dispatchEvent(new w.Event('super-extensao:autoplay-ready'));
     assert.equal(listener,null);assert.deepEqual(events,[{block:false,disabled:true}]);
   } finally {dom.window.close();}
+});
+
+test('sync and VPN commands are limited to their own surfaces and recovery actions',async()=>{
+  const w=worker();
+  for(const id of ['sync','vpn']) w.host.register(id,()=>w.host.message(id,(_cmd,_sender,reply)=>reply(id)));
+  await w.host.ready;
+  const request=(page,type='user',extra={})=>w.message({type,channel:type==='getUnlocked'?'super-sync':'super-vpn',params:[]},
+    {id:'test',url:w.chrome.runtime.getURL(page),...extra});
+  for(const page of ['popup.html?view=sidepanel','options.html#vpn']){
+    assert.equal(await request(page),'vpn');
+    assert.equal(await request(page,'getUnlocked'),'sync');
+  }
+  assert.equal(await request('sync/html/options.html','getUnlocked'),'sync');
+  assert.equal(await request('vpn/interface.html'),'vpn');
+  for(const page of ['newtab/index.html','popup.html.other','spare-tab.html','cleanup-exit.html','vpn-blocked.html']){
+    assert.equal(await request(page),undefined);
+    assert.equal(await request(page,'getUnlocked'),undefined);
+  }
+  for(const type of ['protectionStatus','disconnect','retryProtection']){
+    assert.equal(await request('vpn-blocked.html#return=https://local.test/',type,{frameId:0}),'vpn');
+    assert.equal(await request('vpn-blocked.html',type,{frameId:1}),undefined);
+  }
+  assert.equal(await request('popup.html','user',{id:'other'}),undefined);
+  const url='https://account.proton.me/authorize';
+  assert.equal(await request('','fork',{url,origin:'https://account.proton.me'}),'vpn');
+  assert.equal(await request('','user',{url}),undefined);
+  for(const sender of [{url,origin:'https://other.test'},{url:'https://other.test',tab:{url}},{url:undefined,tab:{url}}]){
+    assert.equal(await request('','fork',sender),undefined);
+    assert.equal(w.wake.external({type:'fork'},sender,()=>assert.fail()),undefined);
+  }
+});
+
+test('unexpected module failures omit the underlying private details',async()=>{
+  const w=worker();await w.host.ready;
+  w.host.onStop('sync',async()=>{throw Error('private profile and token')});
+  assert.deepEqual(plain(await w.message({action:'modules:set',id:'sync',value:false})),
+    {ok:false,error:'ModuleUnavailable'});
 });
 
 test('module settings reject foreign senders and malformed values',async()=>{

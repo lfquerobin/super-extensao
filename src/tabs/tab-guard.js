@@ -102,11 +102,11 @@
       while (dirty) {
         dirty = false;
         try { await reconcile(); needsRetry = false; }
-        catch (error) {
+        catch {
           needsRetry = true;
           // A tab/window can disappear while awaiting a Chrome API. The next
           // event retries from a fresh snapshot, without reopening closed windows.
-          console.debug("Super Extensão: reconciliação de abas interrompida", String(error));
+          console.debug("Super Extensão: reconciliação de abas interrompida");
         }
       }
     } finally { running = false; }

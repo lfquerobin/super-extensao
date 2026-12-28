@@ -3,19 +3,41 @@
   const api = chrome, modules = SuperModules;
   // Reapply on each worker start, including browser restarts. Never let a
   // failure in one area skip the other or interrupt VPN/cleanup recovery.
-  for (const area of ['local','sync']) {
-    api.storage[area]?.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'})
-      .catch(() => console.error('Could not restrict storage access', area));
+  async function restrictStorage(area) {
+    try {
+      await api.storage[area]?.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});
+    } catch { console.error('Could not restrict storage access', area); }
   }
+  for (const area of ['local','sync','managed','session']) void restrictStorage(area);
   const eventRoutes = new Map();
   let externalRoute, authRoute;
   const factories = [], stopping = new Set(), stops = new Map(), routes = new Map();
   let values, changing = false, queue = Promise.resolve();
   const internal = sender => sender?.id === api.runtime.id && typeof sender.url === 'string' && sender.url.startsWith(api.runtime.getURL(''));
+  const settingsPages = new Set(['popup.html','options.html'].map(path => api.runtime.getURL(path)));
+  function accountPage(sender) {
+    try {
+      const url = new URL(sender.url);
+      return !url.username && !url.password && url.protocol === 'https:' &&
+        ['https://account.proton.me','https://account.protonvpn.com'].includes(url.origin) &&
+        (sender.origin === undefined || sender.origin === url.origin);
+    } catch { return false; }
+  }
+  function acceptsCommand(id, message, sender) {
+    if (sender?.id !== api.runtime.id || typeof sender.url !== 'string') return false;
+    if (id === 'vpn' && message.type === 'fork') return accountPage(sender);
+    const page = sender.url.split(/[?#]/, 1)[0];
+    if (settingsPages.has(page)) return true;
+    if (id === 'sync') return page === api.runtime.getURL('sync/html/options.html');
+    if (page === api.runtime.getURL('vpn/interface.html')) return true;
+    // The block page is web accessible. It only needs its recovery actions.
+    return page === api.runtime.getURL('vpn-blocked.html') && (sender.frameId ?? 0) === 0 &&
+      ['protectionStatus','retryProtection','disconnect'].includes(message.type);
+  }
   const enabled = id => values?.[id] === true && !stopping.has(id);
   function listen(id, event, handler) {
     event.addListener((...args) => {
-      void host.ready.then(() => {if (enabled(id)) return handler(...args);}).catch(error => console.warn('Module event failed', id, error));
+      void host.ready.then(() => {if (enabled(id)) return handler(...args);}).catch(() => console.warn('Module event failed', id));
     });
   }
   async function releaseVpn() {
@@ -277,12 +299,16 @@
     const id = message?.channel === 'super-sync' ? 'sync' : message?.channel === 'super-vpn' ? 'vpn' : null;
     if (!control && (!id || message.respondTo === 'none' || message.type === 'status:update')) return;
     if (control && !internal(sender)) return;
-    if (message.action === 'modules:set' &&
-        !['popup.html','options.html'].some(path => sender.url.split(/[?#]/, 1)[0] === api.runtime.getURL(path))) return;
-    if (id === 'sync' && !internal(sender)) return;
-    const failure = error => reply(control ? {ok:false,error:error.message} : id === 'sync'
-      ? {channel:'super-sync',type:message.type+'Response',error:error.message,params:[]}
-      : {received:true,success:false,result:{error:{message:error.message}}});
+    if (message.action === 'modules:set' && !settingsPages.has(sender.url.split(/[?#]/, 1)[0])) return;
+    if (id && !acceptsCommand(id,message,sender)) return;
+    const failure = error => {
+      const code = ['ModuleDisabled','ModuleChanging','ModuleInvalidSetting','ModuleSyncBusy',
+        'ModuleVpnReleaseFailed','ModuleVpnStateUncertain'].includes(error?.message)
+        ? error.message : 'ModuleUnavailable';
+      reply(control ? {ok:false,error:code} : id === 'sync'
+        ? {channel:'super-sync',type:message.type+'Response',error:code,params:[]}
+        : {received:true,success:false,result:{error:{message:code}}});
+    };
     if (control && message.action === 'modules:set') {
       if (changing) {failure(Error('ModuleChanging'));return;}
       const result = queue.then(() => change(message.id,message.value));
@@ -311,9 +337,7 @@
     });
   }
   api.runtime.onMessageExternal?.addListener((message,sender,reply) => {
-    if (message?.type !== 'fork' || !['https://account.proton.me','https://account.protonvpn.com'].some(origin => {
-      try {return new URL(sender.url || sender.tab?.url).origin === origin;} catch {return false;}
-    })) return;
+    if (message?.type !== 'fork' || !accountPage(sender)) return;
     void host.ready.then(() => enabled('vpn') && externalRoute ? externalRoute(message,sender) :
       {type:'error',payload:{message:'ModuleDisabled'}}).then(reply,() => reply({type:'error',payload:{message:'ModuleUnavailable'}}));
     return true;

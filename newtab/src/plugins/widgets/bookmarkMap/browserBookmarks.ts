@@ -189,7 +189,7 @@ export function useOpenCounts() {
     browser.storage.onChanged.addListener(changed);
     void browser.storage.local.get([openCountsKey]).then(saved => {
       if (!stale) setCounts(readCounts(saved[openCountsKey]));
-    }).catch(console.warn);
+    }).catch(() => console.warn("Bookmark counts unavailable"));
     return () => {
       stale = true;
       browser.storage.onChanged.removeListener(changed);
@@ -201,12 +201,12 @@ export function useOpenCounts() {
 // Read before navigating so the write can start as soon as tabs.update succeeds.
 function countOpenings(ids: string[], open?: () => Promise<boolean>) {
   return serialWrite(openCountsKey, async () => {
-    const saved = await browser.storage.local.get([openCountsKey]).catch(console.warn);
+    const saved = await browser.storage.local.get([openCountsKey]).catch(() => console.warn("Bookmark counts unavailable"));
     const navigatesCurrentTab = open ? await open() : false;
     if (saved) {
       const counts = readCounts(saved[openCountsKey]);
       for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
-      await browser.storage.local.set({ [openCountsKey]: counts }).catch(console.warn);
+      await browser.storage.local.set({ [openCountsKey]: counts }).catch(() => console.warn("Bookmark counts not written"));
     }
     return navigatesCurrentTab;
   });
