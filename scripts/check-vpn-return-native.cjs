@@ -69,7 +69,19 @@ fs.writeFileSync(
   path.join(extension, "worker.js"),
   "const modules={" +
     factories +
-    '},cache={};function require(id){if(id.endsWith("/feature-storage"))return {featureEntry:()=>({get:async()=>undefined})};id=id.includes("guard-routing")?"guardRouting":id.includes("network-guard")?"guard":id;if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}globalThis.safety=require("native").networkGuard;chrome.runtime.onMessage.addListener((message,sender,reply)=>{if(message.channel!=="super-vpn"||message.type!=="protectionStatus")return;void safety.status().then(state=>reply({received:true,result:{status:state.blocked?"blocked":state.armed?"connected":"released",retryAvailable:false}}));return true;});',
+    '},cache={};function require(id){if(id.endsWith("/feature-storage"))return {featureEntry:()=>({get:async()=>undefined})};id=id.includes("guard-routing")?"guardRouting":id.includes("network-guard")?"guard":id;if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}globalThis.safety=require("native").networkGuard;' +
+    `
+    globalThis.observed = {blocked:0, connected:0};
+    chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+      if(message.channel!=="super-vpn"||message.type!=="protectionStatus")return;
+      void safety.status().then(state=>{
+        const status=state.blocked?"blocked":state.armed?"connected":"released";
+        if (status in observed) observed[status]++;
+        reply({received:true,result:{status,retryAvailable:false}});
+      });
+      return true;
+    });
+    `,
 );
 const proc = spawn(
   process.env.CHROMIUM_PATH ||
@@ -204,10 +216,10 @@ async function evaluate(call, expression) {
   const pageCall = await connect(page.webSocketDebuggerUrl);
   await pageCall("Network.enable");
   await pageCall("Page.bringToFront");
-  async function waitFor(expression) {
+  async function waitFor(expression, call = pageCall) {
     for (let i = 0; i < 100; i++) {
       try {
-        const value = await evaluate(pageCall, expression);
+        const value = await evaluate(call, expression);
         if (value) return value;
       } catch {}
       await pause(100);
@@ -219,6 +231,7 @@ async function evaluate(call, expression) {
           '({href:location.href,title:document.title,status:document.querySelector("main")?.dataset.status,error:document.querySelector("#error")?.textContent})',
         ),
         phase, requests,
+        observed: await evaluate(workerCall, "observed"),
         guard: await evaluate(workerCall, "safety.status()"),
       }),
     );
@@ -238,8 +251,15 @@ async function evaluate(call, expression) {
     await evaluate(pageCall, 'document.querySelector("#return").hidden'),
     true,
   );
+  // Keep the guard armed across the first automatic refresh in a new profile.
+  // This tests persistent blocking during browser startup without sleeping or
+  // retrying a failed navigation. Click on the first connected screen.
+  phase = "blocked refresh";
+  await waitFor("observed.blocked >= 2", workerCall);
+  assert.equal(requests.length, 0);
+  assert.equal(await evaluate(pageCall, "location.href"), redirected);
   phase = "open guard";
-  await evaluate(workerCall, "safety.open(async()=>true)");
+  assert.equal(await evaluate(workerCall, "safety.open(async()=>true)"), true);
   await waitFor(
     'document.querySelector("main")?.dataset.status === "connected" && !document.querySelector("#return").hidden',
   );
@@ -264,9 +284,11 @@ async function evaluate(call, expression) {
   })()`);
   assert.equal(requests.length, 0);
   phase = "explicit return";
+  const connectedBeforeClick = await evaluate(workerCall, "observed.connected");
   for (const type of ["mousePressed", "mouseReleased"])
     await pageCall("Input.dispatchMouseEvent", {type, ...point, button:"left", clickCount:1});
   await waitFor('document.title === "Returned"');
+  assert.ok(await evaluate(workerCall, "observed.connected") > connectedBeforeClick);
   const returned = await evaluate(pageCall, "location.href");
   assert.equal(returned, redirected.slice(redirected.indexOf("#return=") + 8));
   assert.equal(requests.length, 1);
@@ -297,6 +319,8 @@ async function evaluate(call, expression) {
       browser: info.Browser,
       checks: [
         "GET-redirect-keeps-local-target",
+        "blocked-across-refresh",
+        "connection-rechecked-on-click",
         "no-request-before-click",
         "return-button-after-confirmation",
         "explicit-return-GET",
