@@ -33,7 +33,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
   };
   let ready, polling;
   async function runDue(restored=false) {
-    await ready;
+    await ready();
     if (polling) return polling;
     polling=(async()=>{
       if (!controller.enabled || await profiles.lock()) return;
@@ -44,8 +44,13 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
         const data=profile.getData();
         if (!isSupportedProvider(data.type) || data.syncing) continue;
         const action=dueAction(data,Date.now(),online,restored || online && previous===false);
-        if (action==="sync") await controller.syncAccount(profile.id);
-        if (action==="check") await controller.checkAccount(profile.id);
+        if (!controller.enabled) break;
+        try {
+          if (action==="sync") await controller.syncAccount(profile.id);
+          if (action==="check") await controller.checkAccount(profile.id);
+        } catch {
+          logger.log("Super Sync: scheduled profile failed");
+        }
       }
     })().finally(()=>{polling=null;});
     return polling;
@@ -58,7 +63,7 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
     },2500));
   }
   async function trigger(filter) {
-    await ready;
+    await ready();
     if (!controller.enabled || await profiles.lock()) return;
     for (const account of await accounts.getAllAccounts()) {
       const data=account.getData();
@@ -111,12 +116,24 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
       return msg?.channel==="super-sync" && Array.isArray(msg.params) && allowed.has(msg.type) &&
         (["getUnlocked","scheduleAll","receivedProfiles"].includes(msg.type)?msg.params.length===0:typeof msg.params[0]==="string");
     },
-    start(initialization) {
-      ready=initialization;
+    start(initialize) {
+      // Concurrent events share one restore. A failed read must not permanently
+      // poison the worker or let operations bypass journal recovery.
+      let attempt;
+      ready=()=>{
+        if (!attempt) {
+          attempt=Promise.resolve().then(initialize).catch(error=>{
+            attempt=undefined;
+            throw error;
+          });
+        }
+        return attempt;
+      };
+      void ready().catch(()=>logger.log("Super Sync: recovery initialization failed"));
       const receive=(msg,_sender,reply)=>{
         if (!controller._isRequest(msg)) return;
         const respond=data=>reply({channel:"super-sync",type:msg.type+"Response",...data});
-        ready.then(()=>controller[msg.type](...msg.params)).then(value=>respond({params:[value]}),
+        ready().then(()=>controller[msg.type](...msg.params)).then(value=>respond({params:[value]}),
           error=>{
             const driveAuth=msg.type==="reconnectDrive" && diagnostic(error.driveAuth);
             respond({error:/^Sync[A-Za-z]+$/.test(error.message)?error.message:"SyncStorageFailed",params:[],
@@ -127,14 +144,19 @@ function service(api=chrome,host=globalThis.SuperModuleHost) {
       if (host) host.message("sync",receive);
       else api.runtime.onMessage.addListener(receive);
       for (const event of ["onChanged","onCreated","onRemoved","onMoved"])
-        listen("bookmarks."+event,async(id,details)=>{await ready;await controller.onchange(id,details);});
+        listen("bookmarks."+event,async(id,details)=>{await ready();await controller.onchange(id,details);});
       for (const event of ["tabs.onUpdated","tabs.onActivated","tabs.onRemoved","tabs.onMoved","tabs.onDetached","tabGroups.onCreated","tabGroups.onMoved","tabGroups.onRemoved","tabGroups.onUpdated"])
         listen(event,()=>trigger(data=>data.localRoot==="tabs" && data.enabled));
       listen("runtime.onStartup",()=>trigger(data=>data.syncOnStartupEnabled));
       listen("alarms.onAlarm",alarm=>alarm.name==="super-sync:checkSync"?runDue():undefined);
       globalThis.addEventListener?.("online",()=>later("online",()=>runDue(true)));
       const name="super-sync:checkSync";
-      api.alarms.get(name).then(alarm=>{if (!alarm && controller.enabled) return api.alarms.create(name,{periodInMinutes:1});}).catch(()=>{});
+      const arm=async()=>{
+        if (!await api.alarms.get(name) && controller.enabled)
+          await api.alarms.create(name,{periodInMinutes:1});
+      };
+      void arm().catch(arm).catch(()=>logger.log("Super Sync: alarm setup failed"));
+      return ready;
     },
   };
   return {controller,accounts,profiles};

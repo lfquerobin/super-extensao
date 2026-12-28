@@ -7,6 +7,32 @@ const {dueAction} = require("../sync/engine/schedule.cjs");
 const {service}=require("../sync/engine/controller.cjs");
 const {createHash}=require("node:crypto");
 const {encode}=require("../sync/engine/crypto.cjs");
+test("offline polling preserves queued work and overdue intervals",()=>{
+  for(const profile of [{scheduled:true},{checkScheduled:true,notifyOnly:true},{syncIntervalEnabled:true}])
+    assert.equal(dueAction(profile,3600000,false),null);
+});
+test("an invalid stored account collection cannot be replaced with a new empty one",async()=>{
+  for(const value of [null,'{"truncated":','{"broken":null}','{"broken":[]}']) {
+    let writes=0;
+    const store=profileStore({get:async key=>key==="superSync:accounts"?{[key]:value}:{},set:async()=>writes++});
+    await assert.rejects(store.create({type:"git"}),/SyncStorageFailed/);
+    assert.equal(writes,0);
+  }
+});
+test("alarms recover failed startup and one failed profile does not starve the rest",async()=>{
+  const events={},calls=[],state={"superSync:accounts":JSON.stringify({a:{type:"git",scheduled:true},b:{type:"git",scheduled:true}})};
+  let starts=0,arms=0;
+  const {controller}=service({storage:{local:{get:async key=>({[key]:state[key]}),set:async values=>Object.assign(state,values)}},
+    alarms:{get:async()=>undefined,create:async()=>{if(++arms===1)throw Error("busy");}}},
+    {event:(_,name,fn)=>events[name]=fn,message:()=>{}});
+  controller.syncAccount=async id=>{calls.push(id);if(id==="a")throw Error("failure");};
+  controller.start(async()=>{if(++starts===1)throw Error("storage");});
+  await new Promise(resolve=>setImmediate(resolve));
+  const alarm=()=>events["alarms.onAlarm"]({name:"super-sync:checkSync"});
+  await Promise.all([alarm(),alarm()]);
+  assert.equal(starts,2);assert.equal(arms,2);
+  assert.deepEqual(calls,["a","b"]);
+});
 test("all nine production profile types keep unknown fields, mapping IDs, legacy cache and history after reload",async()=>{
   const types=["linkwarden","karakeep","nextcloud-folders","nextcloud-bookmarks","webdav","git","google-drive","dropbox","s3"];
   const records={},state={};
@@ -103,7 +129,8 @@ test("module routing waits for initialization, ignores other alarms and preserve
   controller.syncAccount=async id=>calls.push(["sync",id]);
   controller.checkAccount=async id=>calls.push(["check",id]);
   let release;
-  controller.start(new Promise(resolve=>{release=resolve;}));
+  const initialization=new Promise(resolve=>{release=resolve;});
+  controller.start(()=>initialization);
   await events["alarms.onAlarm"]({name:"other"});
   const alarm=events["alarms.onAlarm"]({name:"super-sync:checkSync"});
   assert.deepEqual(calls,["super-sync:checkSync"]);

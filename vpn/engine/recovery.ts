@@ -16,7 +16,9 @@ export class RecoveryLoop {
     this.ports.listen(() => {
       void this.wake().catch((error) => this.ports.failed(error));
     });
-    void this.ports.arm().catch((error) => this.ports.failed(error));
+    // Recheck the named alarm once if the initial lookup or creation failed.
+    void this.ports.arm().catch(() => this.ports.arm())
+      .catch((error) => this.ports.failed(error));
   }
   wake(): Promise<void> {
     if (this.pending) return this.pending;

@@ -30,12 +30,19 @@ function profileStore(area) {
   }
   async function field(name, fallback) {
     let value=(await area.get(name))[name];
-    if (value == null) return fallback;
-    for (let count=0; count<4 && typeof value==="string"; count++) value=JSON.parse(value);
+    if (value === undefined || (value === null && name !== accounts)) return fallback;
+    try {
+      for (let count=0; count<4 && typeof value==="string"; count++) value=JSON.parse(value);
+    } catch { throw Error("SyncStorageFailed"); }
     if (!value || typeof value!=="object" || Array.isArray(value)) throw Error("SyncStorageFailed");
     return value;
   }
-  const read=()=>field(accounts,{});
+  async function read() {
+    const all=await field(accounts,{});
+    if (Object.values(all).some(item=>!item || typeof item!=="object" || Array.isArray(item)))
+      throw Error("SyncStorageFailed");
+    return all;
+  }
   const lock=async()=>(await area.get(locked))[locked];
   function mutate(fn) {
     return exclusive(async()=>{

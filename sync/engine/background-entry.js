@@ -335,11 +335,12 @@ async function execute(id, strategy, abort, dryRun = false) {
   } finally {
     clearInterval(keepAlive);
     account.syncing = false;
-    const lockedNow =
-      unlockingProfiles ||
-      (await configuration())
-        .accountsLocked;
-    if (!lockedNow) await account.setData({ syncing: false, scheduled: false });
+    // Retry only the idempotent status update, never the remote operation.
+    const finish = async () => {
+      if (!unlockingProfiles && !(await configuration()).accountsLocked)
+        await account.setData({ syncing: false, scheduled: false });
+    };
+    await finish().catch(finish);
     controller.updateStatus();
     if (!dryRun) await reportSyncOutcome(id, provider, outcome);
   }
@@ -496,8 +497,12 @@ controller.resetOwnSync = async (id) => {
 const previousChange = controller.onchange.bind(controller);
 const changed = new Set();
 let changeTimer;
+async function retryRead(read) {
+  try { return await read(); }
+  catch { return read(); }
+}
 async function flushChanges() {
-  const lock = await configuration();
+  const lock = await retryRead(configuration);
   if (lock.accountsLocked) {
     changed.clear();
     return;
@@ -506,14 +511,19 @@ async function flushChanges() {
     changeTimer = setTimeout(() => flushChanges().catch(() => {}), 500);
     return;
   }
+  const accounts = await retryRead(() => Account.getAllAccounts());
   const ids = [...changed];
   changed.clear();
-  for (const account of await Account.getAllAccounts()) {
+  for (const account of accounts) {
     const data = account.getData();
-    if (!usesOwnEngine(data) || !data.enabled || data.syncing) continue;
-    const state = await storage.load(account.id);
-    if (data.localRoot!=="tabs" && ids.some((id) => state?.mapping?.[id]))
-      controller.scheduleSyncOrCheck(account, true);
+    if (!usesOwnEngine(data) || !data.enabled || data.syncing || data.localRoot==="tabs") continue;
+    try {
+      const state = await retryRead(() => storage.load(account.id));
+      if (ids.some((id) => state?.mapping?.[id]))
+        controller.scheduleSyncOrCheck(account, true);
+    } catch {
+      Logger.log("Super Sync: bookmark mapping unavailable");
+    }
   }
 }
 controller.onchange = async (id, details) => {
@@ -529,13 +539,17 @@ async function recoverPending() {
   const lock = await configuration();
   if (lock.accountsLocked || unlockingProfiles) return;
   for (const account of await Account.getAllAccounts()) await supported(account);
-  await controller.onLoad();
   for (const account of await Account.getAllAccounts()) {
     if (!usesOwnEngine(account.getData())) continue;
-    const state = await storage.load(account.id);
-    if (state?.journal && !state.journal.paused)
+    // Only the journal flag is needed here. Opening every sealed backup at
+    // startup would let a single unreadable backup block unrelated profiles.
+    const name = key(account.id);
+    const journal = (await chrome.storage.local.get(name))[name]?.journal;
+    if (journal && !journal.paused)
       await account.setData({ scheduled: true });
   }
+  // Arm the startup timer only once all journal reads have succeeded.
+  await controller.onLoad();
 }
 controller.unlock = async (...args) => {
   unlockingProfiles = true;
@@ -548,16 +562,13 @@ controller.unlock = async (...args) => {
     unlockingProfiles = false;
   }
 };
-const initialization = recoverPending().catch(() =>
-  Logger.log("Super Sync: recovery initialization failed")
-);
-controller.start(initialization);
+const ensureReady = controller.start(recoverPending);
 function settingsChanged(changes,area) {
   if (!["sync","local"].includes(area)) return;
   const preferencesChanged = require("./settings.cjs").matches(changes,area);
   const bookmarksChanged = area === "local" && bookmarkMetadataChanged(changes);
   if (!preferencesChanged && !bookmarksChanged) return;
-  initialization.then(async () => {
+  ensureReady().then(async () => {
     if (!(await unlocked())) return;
     for (const account of await Account.getAllAccounts()) {
       const data = account.getData();
@@ -585,7 +596,7 @@ for (const name of ['syncAccount','checkAccount','reconnectDrive']) {
   };
 }
 globalThis.SuperModuleHost?.onStop('sync', async () => {
-  await initialization;
+  await ensureReady().catch(()=>{});
   if (moduleOperations || active.size) throw Error('ModuleSyncBusy');
   const enabled = controller.enabled;
   controller.enabled = false;

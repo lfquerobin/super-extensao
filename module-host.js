@@ -232,7 +232,8 @@
     },
     ready: null,
   };
-  host.ready = modules.read(api).then(async loaded => {
+  // Retry only the read. Never replay startup effects or assume defaults on failure.
+  host.ready = modules.read(api).catch(() => modules.read(api)).then(async loaded => {
     values = loaded;
     if (!values.tabs) await removeSpareTabs().catch(() => console.warn('Could not release restored spare tabs'));
     if (!values.vpn) {await releaseVpn();await clearAlarms('vpn');}

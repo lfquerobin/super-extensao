@@ -2,6 +2,14 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.29
+
+- A nova guia envia a última edição pendente antes de fechar a conexão de armazenamento.
+- A inicialização dos módulos e os alarmes de VPN e sincronização fazem uma nova tentativa em caso de falha temporária.
+- A sincronização preserva a fila periódica sem rede, retoma a inicialização após uma falha e continua com os demais perfis quando uma execução falha.
+- Protege os dados de perfis contra sobrescrita quando o armazenamento está ilegível. A recuperação consulta o estado pendente sem abrir todos os backups.
+- Repete a leitura de vínculos de favoritos e a gravação do estado final quando falham, sem repetir o envio remoto.
+
 ## 2.2.28
 
 - Reduz a memória usada pelo mapa e pela busca em coleções grandes de favoritos. O mapa reutiliza um único índice para posicionar e localizar cartões.

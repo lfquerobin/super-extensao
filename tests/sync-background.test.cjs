@@ -27,7 +27,7 @@ function boot(config = {}) {
   };
   const browser = { storage: { local: { get } }, tabs: { getCurrent: async () => ({}) } };
   class Controller {
-    start() {}
+    start(initialize) { const ready=initialize(); return ()=>ready; }
     constructor() { this.enabled = true; }
     async syncAccount(id) { calls.push(['legacy', id]); return config.legacyOutcome?.(id); }
     async checkAccount(id) { calls.push(['legacy-check', id]); }
@@ -69,8 +69,47 @@ function boot(config = {}) {
   const exports = {};
   const source = ts.transpileModule(fs.readFileSync(require.resolve('../sync/engine/background-entry.js'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   vm.runInNewContext(source, { exports, require: name => { if (!dependencies[name]) throw Error(name); return dependencies[name]; }, chrome, setInterval, clearInterval, setTimeout, clearTimeout, AbortController, console, SuperPreferences: { locale: { get: async () => 'pt-BR', watch() {} } } });
-  return { controller: exports.controller, accounts, store, calls, clickNotification };
+  return { controller: exports.controller, accounts, store, calls, clickNotification, area:chrome.storage.local };
 }
+test('startup reads pending flags independently of sealed backups and respects paused journals',async()=>{
+  const f=boot();
+  f.store['superSync:engine[a]']={base:{$sealedCredentials:'unreadable'},journal:{paused:true}};
+  f.store['superSync:engine[b]']={journal:{paused:false}};
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.accounts.a.data.scheduled,undefined);
+  assert.equal(f.accounts.b.data.scheduled,true);
+});
+test('a failed status write clears the busy flag without replaying the remote operation',async()=>{
+  const f=boot();
+  await new Promise(resolve=>setImmediate(resolve));
+  const account=f.accounts.a, save=account.setData.bind(account);
+  let finishes=0;
+  account.setData=async change=>{
+    if(change.syncing===false && ++finishes===1) throw Error('storage busy');
+    await save(change);
+  };
+  await f.controller.syncAccount('a');
+  assert.equal(finishes,2);
+  assert.equal(account.data.syncing,false);
+  assert.equal(f.calls.filter(([name])=>name==='own').length,1);
+});
+test('a transient mapping read failure does not lose a removed bookmark',async()=>{
+  const f=boot();
+  await new Promise(resolve=>setImmediate(resolve));
+  const get=f.area.get, key='superSync:engine[a]';
+  f.store[key]={mapping:{deleted:'remote'}};
+  let reads=0;
+  f.area.get=async keys=>{
+    if(keys===key && ++reads===1) throw Error('storage busy');
+    return get(keys);
+  };
+  const scheduled=[];
+  f.controller.scheduleSyncOrCheck=account=>scheduled.push(account.id);
+  await f.controller.onchange('deleted',{});
+  await new Promise(resolve=>setTimeout(resolve,400));
+  assert.equal(reads,2);
+  assert.deepEqual(scheduled,['a']);
+});
 test('failed real syncs notify once per profile until success, including across a worker restart', async () => {
   const session = {};
   let fails = true;

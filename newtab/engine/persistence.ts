@@ -140,10 +140,11 @@ export async function connect(
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (timer !== undefined) clearTimeout(timer);
+      // Drain edits still waiting for the batching timer before closing the port.
+      const closing = timer !== undefined ? flush() : active;
       unlisten();
       unwatch();
-      void active.then(
+      void closing.then(
         () => port.close?.(),
         () => port.close?.(),
       );

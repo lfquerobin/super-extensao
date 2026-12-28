@@ -15,7 +15,7 @@ function worker(initial = {}, options = {}) {
       managed:{setAccessLevel:details=>options.access?.('managed',details)},
       sync:{setAccessLevel:async details=>options.access?.('sync',details)},
       local:{setAccessLevel:async details=>options.access?.('local',details),
-      get:async defaults => {if(options.readFail) throw Error('storage');return {...defaults,...state};},
+      get:async defaults => {if(options.readFail || options.failOnce && !options.retried++) throw Error('storage');return {...defaults,...state};},
       set:async values => {if(options.writeFail) throw Error('storage');Object.assign(state,values);calls.push('write');}},
       session:{setAccessLevel:async details=>options.access?.('session',details),
         get:async defaults=>({...defaults,...session}),set:async values=>Object.assign(session,values)}},
@@ -292,6 +292,13 @@ test('only the extension settings surfaces can change module state', async () =>
   }
 });
 
+test('a transient cold read respects disabled modules and starts each enabled module once',async()=>{
+  const w=worker({'superModules:vpn':false},{failOnce:true,retried:0}), starts=[];
+  for(const id of ['sync','vpn']) w.host.register(id,()=>starts.push(id));
+  await w.host.ready;
+  assert.deepEqual(starts,['sync']);
+  assert.equal(w.options.retried,2);
+});
 test('storage read failure starts no module and provides no editable status',async()=>{
   const w=worker({}, {readFail:true});let starts=0;w.host.register('vpn',()=>starts++);
   await assert.rejects(w.host.ready);assert.equal(starts,0);

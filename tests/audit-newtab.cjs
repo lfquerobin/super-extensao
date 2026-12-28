@@ -4,6 +4,14 @@ const mock={'../../../locales/ui':{t:x=>x}};
 const native={UNSPLASH_API_KEY:undefined,GIPHY_API_KEY:undefined,structuredClone,AbortController,Headers,Request,URLSearchParams,fetch:async()=>{throw Error('No network')}};
 const engine=name=>load('newtab/engine/'+name+'.ts',native);
 const DB=engine('database'), {settings}=engine('settings'), {connect}=engine('persistence'), {extensionPort,indexedDBPort}=engine('browser-storage');
+test('disposing before the timer runs drains the latest edit before closing the port',async()=>{
+ const db=DB.init(),calls=[];
+ const session=await connect(db,{read:async()=>[],write:async changes=>calls.push(JSON.stringify(changes)),close:()=>calls.push('closed')});
+ DB.put(db,'note','first');DB.put(db,'note','last');
+ session.dispose();session.dispose();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,['[["note","last"]]','closed']);
+});
 const plugin=(name,env={})=>load('newtab/src/plugins/'+name+'.ts',{...native,...env},mock);
 const bg={id:'bg',key:'background/colour',display:{}},widget={id:'note',key:'widget/notes',order:0,display:{position:'middleCentre'}};
 const good={version:3,background:bg,'widget/note':widget,'data/note':{items:['original']}};

@@ -2,6 +2,28 @@
 
 [Reproduzir a suíte](#reproduzir-a-suíte) · [Checklist manual](#checklist-manual) · [Registro de evidências](#registro-de-novas-evidências) · [Resultados no GitHub](https://github.com/lfquerobin/super-extensao/actions/workflows/testes.yml)
 
+## Recuperação de falhas da 2.2.29
+
+Para reproduzir os cenários com dados sintéticos, execute na raiz do projeto, com as dependências instaladas, o comando abaixo.
+
+```sh
+node --test tests/modules.test.cjs tests/audit-newtab.cjs tests/audit-vpn.cjs tests/sync-native.test.cjs tests/sync-background.test.cjs
+```
+
+| Falha simulada | Resultado esperado |
+| --- | --- |
+| Falha na leitura inicial dos módulos | Repete a leitura uma vez e respeita os módulos desativados. Se ambas falharem, mantém os módulos parados. |
+| Encerramento da nova guia antes do temporizador de gravação | Envia o valor mais recente e aguarda a operação antes de fechar a conexão. |
+| Criação do alarme de VPN ou sincronização indisponível na primeira tentativa | Consulta e configura novamente o alarme sem duplicar o ouvinte. |
+| Agendador periódico sem rede | Adia a fila até uma avaliação com rede disponível. |
+| Lista de perfis nula, truncada ou com registros de formato inválido | Recusa a gravação e conserva os dados originais. Não tenta reconstruir dados corrompidos. |
+| Falha na recuperação inicial e alarmes simultâneos | Compartilha a nova tentativa. Uma falha na execução de um perfil não impede o próximo. |
+| Backup ilegível de outro perfil | Consulta o estado das operações pendentes sem abrir os backups e respeita operações pausadas. |
+| Falha ao consultar o vínculo de um favorito removido | Repete a leitura e agenda o perfil correspondente. |
+| Falha de gravação ao terminar a sincronização | Repete apenas a atualização do estado local e verifica que houve uma única execução remota simulada. |
+
+Os testes injetam falhas em pontos específicos. Uma interrupção abrupta do processo ou da energia pode impedir uma gravação que o navegador ainda não confirmou. A simulação de rede não utiliza credenciais pessoais.
+
 ## Desempenho da 2.2.28
 
 Comparação local no Edge para Windows, com perfil temporário por execução e favoritos sintéticos. Cada coluna representa uma execução por carga. A memória é a do heap JavaScript após coleta de lixo. Exclui a memória linear do WASM e não mede a RAM total do navegador.

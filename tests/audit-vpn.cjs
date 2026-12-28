@@ -6,6 +6,13 @@ const path=require('node:path');
 const engine=name=>load(path.resolve(__dirname,'../vpn/engine/'+name+'.ts'),{Headers,Response,AbortController,Uint8Array,Date,structuredClone});
 const {SessionStore}=engine('session');
 const {RecoveryLoop}=engine('recovery');
+test('a transient alarm failure retries once without duplicating the VPN listener',async()=>{
+ let listens=0,attempts=0;
+ const loop=new RecoveryLoop({listen:()=>listens++,arm:async()=>{if(++attempts===1)throw Error('busy')},recover:async()=>{},failed:()=>{}});
+ loop.start();loop.start();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(attempts,2);assert.equal(listens,1);
+});
 const {WebRTCProtection, WebRTCState}=engine('webrtc');
 const {HttpTransport}=engine('http');
 const {createConnectionDiagnostics}=engine('diagnostics');
