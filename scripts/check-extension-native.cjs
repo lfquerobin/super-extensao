@@ -82,8 +82,14 @@ async function checkReaderPreferences(page) {
   assert.ok(Math.abs(await lineY()) < 1.5, "Font changes preserve the same line");
   const switches = panel.locator('[role="switch"]');
   await switches.first().click();
-  await panel.locator("input[type=range]").last().press("ArrowRight");
+  // Until manual width mounts, the last slider controls line spacing.
+  const width = panel.locator('input[type="range"][min="460"]');
+  await width.waitFor();
+  assert.equal(await width.inputValue(),"700");
+  await width.press("ArrowRight");
+  assert.equal(await width.inputValue(),"720");
   assert.equal((await saved()).width,720);
+  assert.equal((await saved()).spacing,1.8);
   await switches.first().click();
   assert.equal(await line.evaluate(el=>el.parentElement.style.maxWidth),"60ch");
   await switches.first().click();
@@ -120,7 +126,6 @@ async function checkReaderPreferences(page) {
   const start = await view.evaluate(el => el.scrollTop);
   await toggle.click();
   await panel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
-  const width = panel.locator('input[min="460"]');
   await width.scrollIntoViewIfNeeded();
   const track = await width.boundingBox();
   const fraction = await width.evaluate(el => (el.valueAsNumber - Number(el.min)) / (Number(el.max) - Number(el.min)));
