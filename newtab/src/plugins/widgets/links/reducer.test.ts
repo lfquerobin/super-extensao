@@ -1,3 +1,5 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { destination, move } from "./types";
 
 describe("editing old quick links", () => {
@@ -9,17 +11,17 @@ describe("editing old quick links", () => {
   test("reordering is reversible and leaves labels, icons and source untouched", () => {
     const copy = JSON.stringify(links);
     const reordered = move(links, 0, 2);
-    expect(reordered.map(item => item.name)).toEqual(["Second", "Third", "First"]);
-    expect(move(reordered, 2, 0)).toEqual(links);
-    expect(JSON.stringify(links)).toBe(copy);
+    assert.deepEqual(reordered.map(item => item.name), ["Second", "Third", "First"]);
+    assert.deepEqual(move(reordered, 2, 0), links);
+    assert.equal(JSON.stringify(links), copy);
   });
-  test.each([[-1, 0], [0, 5]])("out of range move %i to %i is ignored", (from, to) => {
-    expect(move(links, from, to)).toBe(links);
+  for (const [from, to] of [[-1, 0], [0, 5]]) test(`out of range move ${from} to ${to} is ignored`, () => {
+    assert.equal(move(links, from, to), links);
   });
-  test.each(["https://example.test/", "mailto:test@example.test", "chrome://settings/"])("accepts %s", value => {
-    expect(destination(value)?.href).toBe(value);
+  for (const value of ["https://example.test/", "mailto:test@example.test", "chrome://settings/"]) test(`accepts ${value}`, () => {
+    assert.equal(destination(value)?.href, value);
   });
-  test.each(["", "javascript:void(0)", "data:text/plain,example"])("rejects %s", value => {
-    expect(destination(value)).toBeNull();
+  for (const value of ["", "javascript:void(0)", "data:text/plain,example"]) test(`rejects ${value}`, () => {
+    assert.equal(destination(value), null);
   });
 });

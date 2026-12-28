@@ -23,6 +23,13 @@ function measure(dir) {
   for (const key of ["fps","p95Ms","scriptMs","styleMs","layoutMs","taskMs","mutations"])
     summary[key] = median(motion.map(row => row[key]));
   console.log("MAP_METRICS", JSON.stringify(summary));
+  // Broad ceilings for shared CI runners, using medians rather than a single frame.
+  const limits = {warmMedianFcpMs: 500, heapKiB: 16384, searchMs: 400, refineMs: 400, p95Ms: 250};
+  for (const [metric, limit] of Object.entries(limits)) {
+    const value = summary[metric];
+    assert.ok(Number.isFinite(value) && value >= 0 && value <= limit,
+      `Map performance: ${metric}=${value}, expected 0..${limit}`);
+  }
   return {geometryHash, windows:motion.map(({first,last,rows,x,scroll}) => ({first,last,rows,x,scroll}))};
 }
 if (require("../manifest.json").version === "2.2.0") {

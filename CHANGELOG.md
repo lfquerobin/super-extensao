@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.26
+
+- Remove as dependências descontinuadas glob e inflight dos testes da nova guia.
+- Automatiza a auditoria diária de dependências e a conferência dos arquivos compilados antes da publicação.
+- Confere a gravação das imagens antes de recarregar a nova guia nos testes e repete os cenários de restauração de imagem e retorno da VPN no Helium.
+
 ## 2.2.25
 
 - Atualiza as dependências de sincronização, VPN, nova guia e testes, incluindo o processamento de favoritos HTML com htmlparser2 12 e domutils 4.1.2.

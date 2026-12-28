@@ -33,6 +33,14 @@ npm run test:audit
 npm test --prefix newtab
 ```
 
+## Verificações antes da publicação
+
+O GitHub Actions executa `npm audit --include=dev --audit-level=low` diariamente e em cada execução do fluxo, na raiz e em `newtab`, `sync` e `vpn`. Uma falha de consulta ou um alerta bloqueia a publicação. O Dependabot continua verificando atualizações semanalmente. O fluxo também recompila os artefatos de JavaScript e CSS e verifica se o Git detecta diferenças ou arquivos novos.
+
+Os testes da nova guia usam `node:test`. No Helium, o retorno da VPN no Linux e a restauração de imagens no Windows são verificados em dois perfis descartáveis independentes. As duas execuções precisam passar.
+
+Na medição do mapa, os limites iniciais para os executores compartilhados são 500 ms para a mediana da primeira exibição de conteúdo com cache aquecido, 16 MiB de heap, 400 ms para cada mediana de busca e refinamento e 250 ms para a mediana dos percentis 95 de tempo entre quadros. Consulte `MAP_METRICS` nos logs antes de rever esses limites.
+
 ## Onde editar
 
 Os pontos de entrada do navegador estão no [manifesto](../manifest.json). Em `src/` ficam os módulos de [Abas](../src/tabs/) e [Limpeza](../src/cleanup/) e parte do [popup](../src/popup/). Os scripts do Autoplay e `navigation-rules.js` permanecem na raiz para que versões anteriores consigam carregá-los durante a atualização.

@@ -1,3 +1,5 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { visibleTasks } from "./types";
 
 describe("existing task lists", () => {
@@ -7,11 +9,11 @@ describe("existing task lists", () => {
     { id: "3", contents: "Done", completed: true },
   ];
   test("completed tasks can be hidden without removing them", () => {
-    expect(visibleTasks(tasks, false, 0)).toEqual(tasks.slice(0, 2));
-    expect(visibleTasks(tasks, true, 0)).toEqual(tasks);
+    assert.deepEqual(visibleTasks(tasks, false, 0), tasks.slice(0, 2));
+    assert.deepEqual(visibleTasks(tasks, true, 0), tasks);
   });
   test("the visible limit applies after filtering", () => {
-    expect(visibleTasks(tasks, false, 1)).toEqual([tasks[1]]);
-    expect(visibleTasks(tasks, true, 1)).toEqual([tasks[2]]);
+    assert.deepEqual(visibleTasks(tasks, false, 1), [tasks[1]]);
+    assert.deepEqual(visibleTasks(tasks, true, 1), [tasks[2]]);
   });
 });

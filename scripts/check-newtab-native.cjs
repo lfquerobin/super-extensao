@@ -51,6 +51,38 @@ async function launch() {
   await browser.route(/^https?:/, route => route.abort("internetdisconnected"));
   return w.url().split("/")[2];
 }
+// A preview can appear before the background selection or its Blob is durable.
+async function waitForSavedImage(page, width) {
+  await waitForBrowser(page, async expected => {
+    const key = "tabliss/config/background";
+    const background = (await chrome.storage.sync.get(key))[key];
+    if (background?.key !== "background/image") return false;
+    const photo = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("tabliss/cache");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const read = db.transaction("changes").objectStore("changes").get(background.id);
+          read.onsuccess = () => resolve(read.result?.[0]);
+          read.onerror = () => reject(read.error);
+        } catch (error) { reject(error); }
+        finally { db.close(); }
+      };
+    });
+    return photo instanceof Blob && (await photo.text()).includes('width="' + expected + '"');
+  }, width);
+}
+async function checkRestoredImage(page, width) {
+  await page.locator('.Overlay [aria-label="Customize new tab"]').click();
+  await page.locator(".Settings").waitFor();
+  const image = page.locator(".ImageSettings img");
+  await image.waitFor();
+  assert.equal(await image.evaluate(async img => {
+    await img.decode();
+    return img.naturalWidth;
+  }), width);
+}
 async function main() {
   const id = await launch(),
     url = `chrome-extension://${id}/newtab/index.html`,
@@ -160,17 +192,10 @@ async function main() {
       ),
     });
   await page.locator(".ImageSettings img").waitFor();
-  await page.waitForTimeout(300);
+  await waitForSavedImage(page, 32);
   await page.reload();
   await page.locator(".Dashboard").waitFor();
-  await page.keyboard.press("s");
-  await page.locator(".ImageSettings img").waitFor();
-  assert.equal(
-    await page
-      .locator(".ImageSettings img")
-      .evaluate((img) => img.complete && img.naturalWidth),
-    32
-  );
+  await checkRestoredImage(page, 32);
   console.log("PASS uploaded local image after reload");
   const second = await browser.newPage();
   second.on("pageerror", (e) => errors.push(e.message));
@@ -240,7 +265,7 @@ async function main() {
       ),
     });
   await page.locator(".ImageSettings img").waitFor();
-  await page.waitForTimeout(300);
+  await waitForSavedImage(page, 48);
   await browser.close();
   const restarted = await launch();
   assert.equal(restarted, id);
@@ -253,14 +278,7 @@ async function main() {
       "Audit note preserved"
     )
   );
-  await reopened.keyboard.press("s");
-  await reopened.locator(".ImageSettings img").waitFor();
-  assert.equal(
-    await reopened
-      .locator(".ImageSettings img")
-      .evaluate((img) => img.complete && img.naturalWidth),
-    48
-  );
+  await checkRestoredImage(reopened, 48);
   console.log(
     "PASS notes, configuration and local image after browser restart"
   );

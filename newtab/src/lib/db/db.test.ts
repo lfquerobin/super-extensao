@@ -1,3 +1,5 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
 import * as DB from "./db";
 
 test("database init", () => {
@@ -12,7 +14,7 @@ test("database put", () => {
 test("database get", () => {
   const db = DB.init();
   DB.put(db, "test", "test");
-  expect(DB.get(db, "test")).toBe("test");
+  assert.equal(DB.get(db, "test"), "test");
 });
 
 test("database prefix", () => {
@@ -21,39 +23,39 @@ test("database prefix", () => {
   DB.put(db, "prefix/b", "b");
   DB.put(db, "ignore", "c");
   const result = Array.from(DB.prefix(db, "prefix/"));
-  expect(result).toHaveLength(2);
-  expect(result).toContainEqual(["prefix/a", "a"]);
-  expect(result).toContainEqual(["prefix/b", "b"]);
-  expect(result).not.toContainEqual(["ignore", "c"]);
+  assert.equal(result.length, 2);
+  assert.deepEqual(new Map(result), new Map([["prefix/a", "a"], ["prefix/b", "b"]]));
 });
 
 test("database del", () => {
   const db = DB.init();
   DB.put(db, "test", "test");
   DB.del(db, "test");
-  expect(DB.get(db, "test")).toBeUndefined();
+  assert.equal(DB.get(db, "test"), undefined);
 });
 
 test("database listen", () => {
   const db = DB.init();
-  const fn = jest.fn();
+  const calls: DB.Change[] = [];
+  const fn = (change: DB.Change) => calls.push(change);
   DB.listen(db, fn);
   DB.put(db, "test", "test");
-  expect(fn).toBeCalledWith(["test", "test"]);
+  assert.deepEqual(calls, [["test", "test"]]);
 });
 
 test("database listen unsubscribe", () => {
   const db = DB.init();
-  const fn = jest.fn();
+  const calls: DB.Change[] = [];
+  const fn = (change: DB.Change) => calls.push(change);
   const unsub = DB.listen(db, fn);
   unsub();
   DB.put(db, "test", "test");
-  expect(fn).not.toBeCalled();
+  assert.deepEqual(calls, []);
 });
 
 test("database default data", () => {
   const db = DB.init({ test: "test" });
-  expect(DB.get(db, "test")).toBe("test");
+  assert.equal(DB.get(db, "test"), "test");
 });
 
 test("database atomic writes flush", () => {
@@ -61,18 +63,18 @@ test("database atomic writes flush", () => {
   DB.atomic(db, (trx) => {
     DB.put(trx, "test", "test");
   });
-  expect(DB.get(db, "test")).toBe("test");
+  assert.equal(DB.get(db, "test"), "test");
 });
 
 test("database atomic writes do not flush on error", () => {
   const db = DB.init();
-  expect(() =>
+  assert.throws(() =>
     DB.atomic(db, (trx) => {
       DB.put(trx, "test", "test");
       throw null;
     }),
-  ).toThrow();
-  expect(DB.get(db, "test")).toBeUndefined();
+  );
+  assert.equal(DB.get(db, "test"), undefined);
 });
 
 test("database atomic flushes deletes", () => {
@@ -81,7 +83,7 @@ test("database atomic flushes deletes", () => {
   DB.atomic(db, (trx) => {
     DB.del(trx, "test");
   });
-  expect(DB.get(db, "test")).toBeUndefined();
+  assert.equal(DB.get(db, "test"), undefined);
 });
 
 test("database atom prefix search", () => {
@@ -90,9 +92,8 @@ test("database atom prefix search", () => {
   DB.atomic(db, (trx) => {
     DB.put(trx, "prefix/b", "b");
     const result = Array.from(DB.prefix(trx, "prefix/"));
-    expect(result).toHaveLength(2);
-    expect(result).toContainEqual(["prefix/a", "a"]);
-    expect(result).toContainEqual(["prefix/b", "b"]);
+    assert.equal(result.length, 2);
+    assert.deepEqual(new Map(result), new Map([["prefix/a", "a"], ["prefix/b", "b"]]));
   });
 });
 
@@ -102,7 +103,6 @@ test("database atomic prefix search duplicate", () => {
   DB.atomic(db, (trx) => {
     DB.put(trx, "test", "atomic");
     const result = Array.from(DB.prefix(trx, "t"));
-    expect(result).toHaveLength(1);
-    expect(result).toContainEqual(["test", "atomic"]);
+    assert.deepEqual(result, [["test", "atomic"]]);
   });
 });

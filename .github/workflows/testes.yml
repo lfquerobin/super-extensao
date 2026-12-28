@@ -18,6 +18,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  seguranca:
+    name: Auditoria de dependências
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Auditar produção e desenvolvimento nos quatro lockfiles
+        run: |
+          failed=0
+          for dir in . vpn sync newtab; do
+            echo "::group::npm audit $dir"
+            npm audit --prefix "$dir" --include=dev --ignore-scripts --audit-level=low || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
   testes:
     name: ${{ matrix.suite }}
     runs-on: ${{ matrix.suite == 'Helium Windows' && 'windows-2025' || 'ubuntu-24.04' }}
@@ -86,6 +108,11 @@ jobs:
           if [[ "$SUITE" != Node ]]; then
             test -f "$CHROMIUM_PATH"
             for file in scripts/check-*-native.cjs scripts/check-{popup-layout,domain-lists}.cjs; do
+              # Repeat both scenarios in fresh profiles. Every run must pass.
+              if [[ "$SUITE" == "Helium Linux" && "$file" == scripts/check-vpn-return-native.cjs ]] ||
+                 [[ "$SUITE" == "Helium Windows" && "$file" == scripts/check-newtab-native.cjs ]]; then
+                check "$file (perfil adicional)" node "$file"
+              fi
               if [[ "$file" == scripts/check-modules-native.cjs ]]; then
                 if [[ "$RUNNER_OS" == Windows ]]; then
                   check "$file" node "$file" --visible
@@ -120,6 +147,20 @@ jobs:
             work/blood-summary.json
           retention-days: 14
 
+      - name: Conferir artefatos recompilados
+        if: matrix.suite == 'Node'
+        run: |
+          set -eu
+          for build in i18n sync-engine sync vpn vpn-interface popup-panels newtab; do
+            node "scripts/build-$build.cjs"
+          done
+          git diff --exit-code --stat
+          git ls-files --others --exclude-standard > "$RUNNER_TEMP/untracked.txt"
+          if [[ -s "$RUNNER_TEMP/untracked.txt" ]]; then
+            cat "$RUNNER_TEMP/untracked.txt"
+            exit 1
+          fi
+
       - name: Guardar logs e capturas em caso de falha
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,7 +173,7 @@ jobs:
 
   publicar:
     name: Publicar versão
-    needs: testes
+    needs: [testes, seguranca]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'lfquerobin/super-extensao'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
