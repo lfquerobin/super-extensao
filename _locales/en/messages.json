@@ -639,7 +639,10 @@
   "uiHistoryPeriod": {"message":"Delete visits"},
   "uiHistoryAll": {"message":"From any date"},
   "uiHistoryWeek": {"message":"Older than 7 days"},
-  "uiHistoryMonth": {"message":"Older than 30 days"},
+  "uiHistoryTwoWeeks": {"message":"Older than 14 days"},
+  "uiHistoryFourWeeks": {"message":"Older than 28 days"},
+  "uiHistoryRetention": {"message":"Keep the last {days} days for listed sites. Delete all visits to other sites."},
+  "uiHistoryRetentionScope": {"message":"Keep {days} days for {domains}"},
   "uiHistoryRecent": {"message":"With a site filter, pages with recent visits also keep their older visits."},
   "uiCleanupGlobalNotice": {
     "message": "Site filters do not apply to download history or form data."

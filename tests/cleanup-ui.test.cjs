@@ -421,18 +421,37 @@ test('falha ao limpar exclusões mantém os sites e permite nova tentativa',asyn
   }finally{f.close();}
 });
 
+test('prévia explica a retenção só nos sites preservados e a remoção total nos demais',async t=>{
+  const f = await fixture({clearHistory:true,historyDays:30,historyCleanupMode:'exclude',excludedHistorySites:['keep.test']});
+  t.after(f.close);
+  const byId = id=>f.d.getElementById(id);
+  assert.match(byId('historyScope').textContent,/28 dias/);
+  for (const id of ['historyPeriodHelp','historyListModeHelp']) {
+    assert.match(byId(id).textContent,/últimos 28 dias.*demais sites, apagar todas/);
+  }
+  byId('clearNow').click();
+  await tick();
+  const dialog = f.d.querySelector('dialog[open]');
+  assert.match(dialog.textContent,/últimos 28 dias.*demais sites, apagar todas/);
+  assert.match(dialog.textContent,/keep\.test/);
+  assert.equal(f.requests.some(item=>item.action==='clearNow'),false);
+  assert.deepEqual(f.errors,[]);
+});
 test('histórico salva o período, abre a lista certa e confirma a combinação com sites',async t=>{
   const f = await fixture({clearHistory:true,historyCleanupMode:'include',includedHistorySites:['example.test']});
   t.after(f.close);
   const byId = id=>f.d.getElementById(id);
   const period = byId('historyDays');
+  assert.deepEqual(Array.from(period.options,option=>option.value),['0','7','14','28']);
   assert.equal(period.value,'0');
-  for (const value of ['7','30']) {
+  for (const value of ['7','14','28']) {
     period.value = value;
     period.dispatchEvent(new f.w.Event('change'));
+    await tick();
+    assert.equal(f.local.historyDays,Number(value));
   }
   await tick();
-  assert.equal(f.local.historyDays,30);
+  assert.equal(f.local.historyDays,28);
   assert.equal(byId('historyPeriodHelp').hidden,false);
   byId('historyScope').click();
   assert.equal(byId('panel-history').hidden,false);
@@ -441,13 +460,13 @@ test('histórico salva o período, abre a lista certa e confirma a combinação 
   byId('clearNow').click();
   await tick();
   const dialog = f.d.querySelector('dialog[open]');
-  assert.match(dialog.textContent,/mais de 30 dias/);
+  assert.match(dialog.textContent,/mais de 28 dias/);
   assert.match(dialog.textContent,/visitas recentes/);
   assert.match(dialog.textContent,/example\.test/);
   dialog.querySelector('[data-confirm="accept"]').click();
   await tick();
   const request = f.requests.find(item=>item.action==='clearNow');
-  assert.match(request.expectedPlan,/"historyDays":30/);
+  assert.match(request.expectedPlan,/"historyDays":28/);
   assert.deepEqual(f.errors,[]);
 });
 test('Limpar agora mostra a prévia e só envia o plano depois da confirmação', async () => {
@@ -486,6 +505,16 @@ test('aviso de exclusões fica na aba de origem quando a gravação termina apó
     f.d.getElementById('tab-exceptions').click();
     assert.equal(f.d.getElementById('popupStatus').textContent, '');
   } finally { release(); f.close(); }
+});
+
+test('o relatório mostra falha parcial no histórico e na categoria afetada', async () => {
+  const f = await fixture({cleanupReports: [{id:'partial', startedAt:Date.now(), trigger:'exit',
+    status:'partial', items:[{type:'history', status:'partial'}]}]});
+  try {
+    assert.equal(f.d.getElementById('latestCleanup').hidden, false);
+    assert.equal(f.d.getElementById('reportTitle').textContent, 'Falha parcial');
+    assert.match(f.d.getElementById('reportItems').textContent, /histórico.*falha parcial/i);
+  } finally { f.close(); }
 });
 
 test('a aba Geral mantém limpezas concluídas apenas no histórico recolhido', async () => {

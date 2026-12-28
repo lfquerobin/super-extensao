@@ -101,7 +101,7 @@ function validate(data) {
           value.route.every((step,i) => typeof step === "string" && step.length <= 8192 &&
             (step.startsWith("title:") || (i === 0 && /^type:[a-z-]+$/.test(step)))));
       } else if (key === "historyDays") {
-        check([0,7,30].includes(value));
+        check(rules.historyPeriods.includes(rules.historyPeriod(value)));
       } else if (Array.isArray(cleanup[key])) {
         check(Array.isArray(value) && value.length === new Set(value).size);
         for (const item of value) domain(item, true);
@@ -168,6 +168,7 @@ async function read(api, categories) {
   }
   if (categories.includes("cleanup")) {
     data.cleanup = overrides(local, cleanup);
+    if ("historyDays" in data.cleanup) data.cleanup.historyDays = rules.historyPeriod(data.cleanup.historyDays);
     let folders;
     for (const key of rules.watchKeys) {
       const watch = local[key];
@@ -226,6 +227,7 @@ async function apply(api, data) {
   }
   if (data.cleanup) {
     Object.assign(patch, cleanup, data.cleanup);
+    patch.historyDays = rules.historyPeriod(patch.historyDays);
     const current = await local.get(rules.watchKeys);
     let folders;
     for (const key of rules.watchKeys) {

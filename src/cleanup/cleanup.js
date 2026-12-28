@@ -131,7 +131,7 @@ const SuperCleanup = (() => {
     return history;
   }
 
-  async function removeHistory(options, startedAt, check) {
+  async function removeHistory(options, startedAt, check, onDeleted) {
     const history = chrome.history;
     const cutoff = startedAt - options.historyDays * 86400000;
     const scoped = options.origins || options.excludeOrigins;
@@ -146,9 +146,10 @@ const SuperCleanup = (() => {
       if (maxResults >= 1048576) throw Error("HistorySearchIncomplete");
     }
     const origins = new Set(scoped);
+    const ageFilteredUrls = options.origins && options.historyDays;
     const urls = new Set();
     for (const row of rows) {
-      if (!row.url || (options.historyDays && !(Number.isFinite(row.lastVisitTime) && row.lastVisitTime < cutoff))) continue;
+      if (!row.url || (ageFilteredUrls && !(Number.isFinite(row.lastVisitTime) && row.lastVisitTime < cutoff))) continue;
       let page;
       try { page = new URL(row.url); } catch { continue; }
       if (!["http:","https:"].includes(page.protocol)) continue;
@@ -160,20 +161,28 @@ const SuperCleanup = (() => {
       await check();
       // deleteUrl removes every visit. Skip mixed-age URLs and recheck
       // visits added while the search or previous batches were running.
-      const eligible = options.historyDays ? await Promise.all(batch.map(async url => {
+      const eligible = ageFilteredUrls ? await Promise.all(batch.map(async url => {
         const visits = await history.getVisits({url});
         return visits.length && visits.every(v => Number.isFinite(v.visitTime) && v.visitTime < cutoff);
       })) : null;
       if (eligible) await check();
       const results = await Promise.allSettled(batch.map(async (url,index) => {
-        if (!eligible || eligible[index]) await history.deleteUrl({url});
+        if (eligible && !eligible[index]) return;
+        await history.deleteUrl({url});
+        onDeleted();
       }));
       if (results.some(result => result.status === "rejected")) throw Error("HistoryCleanupFailed");
     }
+    // Outside the retention list every visit expires. All older visits
+    // expire too, even on listed URLs that also have recent visits.
+    if (options.excludeOrigins && options.historyDays) {
+      await check();
+      await history.deleteRange({startTime:0,endTime:cutoff});
+    }
   }
 
-  function removeCleanupStep({ type, options }, startedAt, check) {
-    if (type === "history" && options.historyDays !== undefined) return removeHistory(options,startedAt,check);
+  function removeCleanupStep({ type, options }, startedAt, check, onDeleted) {
+    if (type === "history" && options.historyDays !== undefined) return removeHistory(options,startedAt,check,onDeleted);
     const data = chrome.browsingData;
     return type === "cookies" ? data.removeCookies(options) : data.remove(options, { [type]: true });
   }
@@ -241,7 +250,7 @@ const SuperCleanup = (() => {
         if (!(Date.parse(settings.pauseUntil) <= startedAt)) return { ...skip, suppressed: true };
         await handleResume(settings);
       }
-      if (trigger === "exit" && (await chrome.windows.getAll()).length) return skip;
+      if (trigger === "exit" && (await browsingWindows()).length) return skip;
     }
     const targets = Object.keys(categories).filter((type) => settings[flag(type)] === true);
     if (!targets.length && expectedPlan === undefined) return skip;
@@ -258,8 +267,9 @@ const SuperCleanup = (() => {
       steps = ClearRules.cleanupSteps(settings);
       for (const { type, options } of steps) {
         if (type === "history" && options.historyDays !== undefined) {
-          const required = options.origins || options.excludeOrigins
-            ? ["search","deleteUrl",...(options.historyDays ? ["getVisits"] : [])] : ["deleteRange"];
+          const scoped = options.origins || options.excludeOrigins;
+          const required = scoped ? ["search","deleteUrl"] : ["deleteRange"];
+          if (scoped && options.historyDays) required.push(options.origins ? "getVisits" : "deleteRange");
           if (required.some(name => typeof chrome.history?.[name] !== "function")) throw Error("CleanupApiUnavailable");
           continue;
         }
@@ -292,7 +302,7 @@ const SuperCleanup = (() => {
       // ainda está no navegador. Confira os dois estados após o último await.
       const [current, windows] = await Promise.all([
         local.get(checks),
-        trigger === "exit" ? chrome.windows.getAll() : [],
+        trigger === "exit" ? browsingWindows() : [],
       ]);
       let changed = false;
       if (planned !== undefined) {
@@ -307,6 +317,8 @@ const SuperCleanup = (() => {
         current[moduleKey] !== true || suppressed;
       return {changed,suppressed,blocked};
     }
+    const failureStatus = () => report.items.some(entry =>
+      entry.status === "completed" || entry.status === "partial") ? "partial" : "failed";
     for (const step of steps) {
       const item = items.get(step.type);
       item.status = "running";
@@ -321,20 +333,21 @@ const SuperCleanup = (() => {
         if (report.items.every(entry => entry.status === "skipped")) {
           await local.set({ activeCleanupReport: null });
         } else {
-          report.status = report.items.some(entry => entry.status === "completed") ? "partial" : "failed";
+          report.status = failureStatus();
           report.finishedAt = Date.now();
           await finishCleanupReport(report, reports);
         }
         if (changed && (trigger === "manual" || step === steps[0])) throw Error("CleanupSettingsChanged");
         return { ...skip, suppressed };
       }
+      let deleted = false;
       try {
         await removeCleanupStep(step,startedAt,async () => {
           if ((await checkPlan()).blocked) throw Error("CleanupSettingsChanged");
-        });
+        }, () => { deleted = true; });
         item.status = "completed";
       } catch {
-        item.status = "failed";
+        item.status = deleted ? "partial" : "failed";
       }
       await local.set({ activeCleanupReport: report });
     }
@@ -343,7 +356,7 @@ const SuperCleanup = (() => {
     const now = new Date(report.finishedAt).toISOString();
     const completed = report.items.filter(item => item.status === "completed");
     if (completed.length !== steps.length) {
-      report.status = completed.length ? "partial" : "failed";
+      report.status = failureStatus();
       await finishCleanupReport(report, reports, { lastClearErrorAt: now });
       throw Error("CleanupFailed");
     }
@@ -430,10 +443,14 @@ const SuperCleanup = (() => {
       return state.pendingSession.id;
     if (state.pendingClear || state.lastExitTime) return "legacy-" + (state.lastExitTime || "pending");
   }
+  // A restored window can arrive before onStartup. A session armed by
+  // this worker belongs to the current launch, even in that event order.
+  let armedSessionId;
   async function startSession() {
     if (!SuperModuleHost.isEnabled("cleanup")) return;
     const pendingSession = { id: makeUniqueId("session"), markedAt: Date.now() };
     await local.set({ ...sessionFields, pendingSession });
+    armedSessionId = pendingSession.id;
     return pendingSession;
   }
   async function clearPendingSession(trigger, session) {
@@ -450,26 +467,83 @@ const SuperCleanup = (() => {
     }
     return result;
   }
+  // A popup has its own lifetime, unlike a new tab in the closing window.
+  // Only its own page closes itself. Never close a user's window by ID.
+  const helperWindows = new Set();
+  let exitHelper;
+  async function browsingWindows() {
+    return (await chrome.windows.getAll()).filter(win => !helperWindows.has(win.id));
+  }
+  function releaseHelper(helper) {
+    if (!helper || helper !== exitHelper) return;
+    exitHelper = undefined;
+    helper.port?.disconnect();
+  }
+  chrome.runtime.onConnect?.addListener(port => {
+    if (port.name !== "cleanup-exit") return;
+    const helper = exitHelper;
+    if (!helper || port.sender?.url !== helper.url || helper.port) return port.disconnect();
+    helper.port = port;
+    port.onDisconnect.addListener(() => releaseHelper(helper));
+  });
+  async function prepareExit(id) {
+    if (exitHelper || helperWindows.has(id)) return;
+    const [state, windows] = await Promise.all([local.get(DEFAULT_SETTINGS), browsingWindows()]);
+    if (windows.some(win => win.id !== id) || !pendingId(state) || !state.enabled ||
+        (state.paused && !(Date.parse(state.pauseUntil) <= Date.now())) ||
+        !SuperModuleHost.isEnabled("cleanup") || !ClearRules.cleanupSteps(state).length) return;
+    const helper = {id, url:chrome.runtime.getURL("cleanup-exit.html") + "?id=" + crypto.randomUUID()};
+    exitHelper = helper;
+    try {
+      const popup = await chrome.windows.create({type:"popup", state:"minimized", focused:false, url:helper.url});
+      if (!Number.isInteger(popup?.id)) return releaseHelper(helper);
+      helperWindows.add(popup.id);
+      // Do not leave a window behind if shutdown was cancelled.
+      setTimeout(() => { if (!helper.running) releaseHelper(helper); }, 10000);
+    } catch {
+      // Chromium may already be shutting down. Keep the normal exit path.
+      releaseHelper(helper);
+    }
+  }
   async function handleWindowRemoved(id) {
-    const known = await settingsWindows();
+    if (helperWindows.delete(id)) return;
+    const helper = exitHelper?.id === id ? exitHelper : undefined;
+    if (helper) helper.running = true;
+    try {
+      await clearLastWindow(id);
+    } finally {
+      releaseHelper(helper);
+    }
+  }
+  async function clearLastWindow(id) {
+    // Minimize round trips while the browser is shutting down.
+    const [state, windows] = await Promise.all([
+      local.get({ ...sessionFields, completedCleanupSession: null, settingsWindowIds: [] }),
+      browsingWindows(),
+    ]);
+    const known = Array.isArray(state.settingsWindowIds) ? state.settingsWindowIds : [];
     const settingsOnly = known.includes(id);
     if (settingsOnly) await local.set({ settingsWindowIds: known.filter((value) => value !== id) });
-    const state = await local.get({ ...sessionFields, completedCleanupSession: null });
-    if ((await chrome.windows.getAll()).length) return;
+    if (windows.length) return;
     const current = pendingId(state);
     if (!current && (settingsOnly || state.completedCleanupSession)) return;
     const session = current ? { id: current } : await startSession();
     if (session) await clearPendingSession("exit", session);
   }
   async function handleWindowCreated(window) {
+    if (helperWindows.has(window.id)) return;
     if (window.type === "popup" && (await settingsWindows()).includes(window.id)) return;
-    await startSession();
+    const state = await local.get({ ...sessionFields, completedCleanupSession: null });
+    const id = pendingId(state);
+    // Keep an outstanding exit intact until startup can recover it.
+    if (!id || id === state.completedCleanupSession?.id) await startSession();
   }
   async function handleStartup() {
     const state = await local.get({ ...sessionFields, pendingClearNotification: null });
     const id = pendingId(state);
     if (state.pendingClearNotification)
       await local.set({pendingClearNotification: null});
+    if (id && id === armedSessionId) return;
     try {
       if (id) await clearPendingSession("startup", { id });
     } finally {
@@ -550,6 +624,9 @@ const SuperCleanup = (() => {
     if (SuperModuleHost.isEnabled("cleanup")) return queueCleanup(scanBookmarks);
   }).catch(() => console.warn("Bookmark import unavailable"));
 
+  if (chrome.runtime.onConnect) listen(chrome.tabs?.onRemoved, (_tabId, info) => {
+    if (info.isWindowClosing) return prepareExit(info.windowId);
+  });
   listen(chrome.windows.onCreated, handleWindowCreated);
   listen(chrome.windows.onRemoved, handleWindowRemoved);
   // Chromium sends one startup per browser process. A second delivery must
@@ -565,6 +642,7 @@ const SuperCleanup = (() => {
     const missing = Object.entries(DEFAULT_SETTINGS).filter(([key]) => !Object.hasOwn(stored, key));
     await local.set({
       ...Object.fromEntries(missing),
+      ...(stored.historyDays === 30 ? {historyDays:28} : {}),
       clearPasswords: false,
       installDate: stored.installDate || new Date().toISOString(),
     });

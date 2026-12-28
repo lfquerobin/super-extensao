@@ -336,7 +336,19 @@ async function message(payload) {
 }
 const loadedLists = {};
 function updateHistoryHelp() {
-  $("historyPeriodHelp").hidden = !Number($("historyDays").value) || !loadedLists.history?.sites.length;
+  if (!loadedLists.history) return;
+  const {mode, sites} = loadedLists.history;
+  const days = Number($("historyDays").value);
+  const retention = mode === "exclude" && days && sites.length;
+  const help = $("historyPeriodHelp");
+  help.hidden = !days || !sites.length;
+  delete help.dataset.i18n;
+  help.textContent = SuperI18n.t(retention ? "uiHistoryRetention" : "uiHistoryRecent", {days});
+  const explanation = retention ? help.textContent : modeHelp(mode, sites.length);
+  listElement("history", "listModeHelp").textContent = explanation;
+  if (importType() === "history") $("importModeHelp").textContent = explanation;
+  const domains = SuperI18n.t(sites.length === 1 ? "uiDomainsOne" : "uiDomainsMany", {count:sites.length});
+  showCleanupScope("history", retention ? SuperI18n.t("uiHistoryRetentionScope", {days,domains}) : describeScope(mode, sites.length));
 }
 function describeScope(mode, count) {
   if (!count) return SuperI18n.t(mode === "include" ? "uiCleanupNone" : "uiCleanupPreviewAll");
@@ -415,7 +427,7 @@ async function refreshList(type) {
   if (loadedLists[type]?.key !== key) search.value = "";
   loadedLists[type] = {mode, key, sites, mirror:data["cleanupWatch:"+key]?.mirror === true};
   if (type === "history") updateHistoryHelp();
-  showCleanupScope(type, describeScope(mode, sites.length));
+  else showCleanupScope(type, describeScope(mode, sites.length));
   renderSites(type);
   unavailableFilters.delete(type);
   listElement(type,'filterEditor').disabled = false;
@@ -569,9 +581,9 @@ async function init() {
   }
   for (const key of TOGGLES) $(key).checked = settings[key] === true;
   const historyDays = $("historyDays");
-  historyDays.value = String(settings.historyDays);
+  historyDays.value = String(ClearRules.historyPeriod(settings.historyDays));
   historyDays.addEventListener("change", () => {
-    if (!["0","7","30"].includes(historyDays.value)) return;
+    if (!ClearRules.historyPeriods.map(String).includes(historyDays.value)) return;
     cleanupSave.set({historyDays:Number(historyDays.value)});
     updateHistoryHelp();
   });
@@ -870,7 +882,7 @@ async function init() {
     const description = steps.map(({type, options}) => {
       const label = SuperI18n.text(LABELS[type]);
       const period = type === "history" ? " · " + SuperI18n.t(
-        options.historyDays === 7 ? "uiHistoryWeek" : options.historyDays === 30 ? "uiHistoryMonth" : "uiHistoryAll"
+        options.historyDays === 7 ? "uiHistoryWeek" : options.historyDays === 14 ? "uiHistoryTwoWeeks" : options.historyDays === 28 ? "uiHistoryFourWeeks" : "uiHistoryAll"
       ) : "";
       const origins = options.origins || options.excludeOrigins;
       if (!origins) return label + period + " · " + SuperI18n.t("uiCleanupPreviewAll");
@@ -880,6 +892,8 @@ async function init() {
         summary: SuperI18n.t("uiCleanupSeeOrigins", {type:label, count:origins.length}),
         items: origins
       });
+      if (options.historyDays && mode === "exclude")
+        return label + " · " + SuperI18n.t("uiHistoryRetention", {days:options.historyDays});
       const note = options.historyDays ? "\n" + SuperI18n.t("uiHistoryRecent") : "";
       return label + period + " · " + describeScope(mode, count) + note;
     });
@@ -906,7 +920,7 @@ async function init() {
     }
     if (TOGGLES.some(key => changes[key])) refreshPresets();
     if (changes.historyDays && !cleanupSave.has("historyDays")) {
-      historyDays.value = String(changes.historyDays.newValue ?? DEFAULTS.historyDays);
+      historyDays.value = String(ClearRules.historyPeriod(changes.historyDays.newValue ?? DEFAULTS.historyDays));
       updateHistoryHelp();
     }
     if (changes.cleanupNotifications && !notificationPending) cleanupNotifications.checked = changes.cleanupNotifications.newValue !== false;

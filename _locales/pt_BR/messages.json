@@ -639,7 +639,10 @@
   "uiHistoryPeriod": {"message":"Apagar visitas"},
   "uiHistoryAll": {"message":"De qualquer data"},
   "uiHistoryWeek": {"message":"Há mais de 7 dias"},
-  "uiHistoryMonth": {"message":"Há mais de 30 dias"},
+  "uiHistoryTwoWeeks": {"message":"Há mais de 14 dias"},
+  "uiHistoryFourWeeks": {"message":"Há mais de 28 dias"},
+  "uiHistoryRetention": {"message":"Nos sites da lista, manter os últimos {days} dias. Nos demais sites, apagar todas as visitas."},
+  "uiHistoryRetentionScope": {"message":"Manter por {days} dias em {domains}"},
   "uiHistoryRecent": {"message":"Com filtro de sites, páginas com visitas recentes mantêm também as visitas antigas."},
   "uiCleanupGlobalNotice": {
     "message": "Os filtros de sites não se aplicam ao histórico de downloads nem aos dados de formulários."

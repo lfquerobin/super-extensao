@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.24
+
+- A limpeza ao fechar a última janela usa uma janela auxiliar temporária e preserva a recuperação na próxima abertura.
+- Ao preservar sites por 7, 14 ou 28 dias, a limpeza remove todas as visitas fora da lista e as visitas mais antigas nos sites da lista. O período anterior de 30 dias passa para 28 dias.
+- O relatório indica falha parcial quando algumas URLs já foram removidas e a limpeza do histórico é interrompida.
+
 ## 2.2.15
 
 - Corrige a caixa de seleção que aparecia atrás do interruptor de abertura em guia privada no mapa de favoritos quando a opção era herdada da pasta.

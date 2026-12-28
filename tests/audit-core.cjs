@@ -15,34 +15,34 @@ function fixture(name,symbol) {
 const setup=fixture('cleanup','worker'), guard=fixture('tab-guard','harness');
 const R=require('../rules.js');
 const command=w=>vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
-test('cleanup: all combinations of six flags and three independent origin filters',()=>{
- const kinds=['history','downloads','formData','cookies','cache','localStorage'];
- const filters=Object.values(R.SITE_FILTERS);
+test('cleanup: six flags, four independent origin filters and four history periods',()=>{
+ const kinds=['history','cookies','cache','localStorage','downloads','formData'];
  let cases=0;
- for(let mask=0;mask<64;mask++) for(let code=0;code<64;code++){
-   const opts={};const expected=new Set();
-   for(const [i,k] of kinds.entries()){
-     const key='clear'+k[0].toUpperCase()+k.slice(1);opts[key]=!!(mask & (1<<i));
-     if(opts[key]) expected.add(k);
+ for(let mask=0;mask<64;mask++) for(let code=0;code<256;code++) for(const historyDays of [0,7,14,28]){
+   const opts={historyDays}, expected=new Map();
+   for(const [i,type] of kinds.entries()){
+     const enabled=!!(mask & (1<<i));
+     opts['clear'+type[0].toUpperCase()+type.slice(1)]=enabled;
+     const want={since:0};
+     if(i<4){
+       const f=R.SITE_FILTERS[type], mode=(code>>(i*2))&3;
+       opts[f.modeKey]=(mode&1)?'include':'exclude';
+       opts[f.includeKey]=opts[f.excludeKey]=(mode&2)?['safe'+i+'.example']:[];
+       if(mode===1)continue;
+       if(mode&2)want[(mode&1)?'origins':'excludeOrigins']=['http://safe'+i+'.example','https://safe'+i+'.example'];
+       if(type==='history' && (historyDays || mode))want.historyDays=historyDays;
+     }
+     if(enabled)expected.set(type,want);
    }
-   filters.forEach((f,i)=>{
-     const mode=(code>>(i*2))&3;
-     opts[f.modeKey]=(mode&1)?'include':'exclude';
-     opts[f.includeKey]=opts[f.excludeKey]=(mode&2)?['safe'+i+'.example']:[];
-     if(mode===1)expected.delete(kinds[i+3]);
-   });
    const steps=R.cleanupSteps(opts);
    assert.equal(steps.length,expected.size);
    for(const {type,options} of steps){
-     assert.ok(expected.delete(type));const i=kinds.indexOf(type)-3;
-     const mode=i<0?0:(code>>(i*2))&3;
-     const want={since:0};
-     if(mode&2)want[(mode&1)?'origins':'excludeOrigins']=['http://safe'+i+'.example','https://safe'+i+'.example'];
-     assert.deepEqual(options,want);
+     assert.deepEqual(options,expected.get(type));
+     assert.ok(expected.delete(type));
    }
    cases++;
  }
- assert.equal(cases,4096);
+ assert.equal(cases,65536);
 });
 test('cleanup: failed storage before report blocks deletion',async()=>{
  const w=setup({},async v=>{if(v.activeCleanupReport)throw Error('quota')});

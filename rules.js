@@ -33,6 +33,10 @@
     if (value !== 'include' && value !== 'exclude') throw new Error('Modo de limpeza inválido; limpeza cancelada.');
     return value;
   }
+  const historyPeriods = Object.freeze([0,7,14,28]);
+  function historyPeriod(days) {
+    return days === 30 ? 28 : days;
+  }
   function filterDefaults() {
     return {historyDays:0, ...Object.fromEntries(Object.values(SITE_FILTERS).flatMap(item => [[item.modeKey,'exclude'],[item.excludeKey,[]],[item.includeKey,[]]]))};
   }
@@ -53,8 +57,8 @@
       const mode = normalizeMode(settings[filter.modeKey]);
       options[type] = removalOptions(mode === 'include' ? included : excluded,mode);
     }
-    const days = settings.historyDays === undefined ? 0 : settings.historyDays;
-    if (![0,7,30].includes(days)) throw Error("Invalid history period");
+    const days = settings.historyDays === undefined ? 0 : historyPeriod(settings.historyDays);
+    if (!historyPeriods.includes(days)) throw Error("Invalid history period");
     const history = options.history;
     const customHistory = history && (days || history.origins || history.excludeOrigins);
     const cookieOptions = options.cookies;
@@ -127,7 +131,7 @@
     const {id,label,node} = matches[0];
     return {...policy,id,label,route,recursive,seen:bookmarkDomains(node,recursive).domains};
   }
-  const rules = {watchKeys, resolveWatch, SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
+  const rules = {historyPeriods, historyPeriod, watchKeys, resolveWatch, SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
   if (typeof module !== "undefined" && module.exports) module.exports = rules;
   else root.ClearRules = rules;
 })(globalThis);

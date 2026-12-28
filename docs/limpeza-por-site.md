@@ -42,9 +42,14 @@ Antes de gravar, a ação confere novamente o modo e a lista apresentada na conf
 
 Cookies são tratados pelo domínio registrável inteiro. Assim, incluir `accounts.exemplo.com` para limpar pode apagar cookies de `exemplo.com` e de seus outros subdomínios. A preservação segue o mesmo escopo e não garante todos os logins. Cache e localStorage usam origens HTTP/HTTPS, mantendo portas não padrão; outros subdomínios e portas precisam de entradas próprias. Um caminho na URL não restringe a limpeza a uma página.
 
-Em **Geral → Histórico de navegação → Apagar visitas**, escolha **De qualquer data** (padrão), **Há mais de 7 dias** ou **Há mais de 30 dias**. O período é contado em intervalos de 24 horas a partir do início da limpeza. Sem restrição de sites, a limpeza por período remove as visitas antigas mesmo que a página tenha sido acessada novamente.
+Em **Geral → Histórico de navegação → Apagar visitas**, escolha **De qualquer data** (padrão) ou visitas com mais de **7**, **14** ou **28 dias**. A opção anterior de 30 dias passa para 28 dias. O período é contado em intervalos de 24 horas a partir do início da limpeza. Sem restrição de sites, a limpeza por período remove as visitas antigas mesmo que a página tenha sido acessada novamente.
 
-Com uma lista ativa, a extensão filtra URLs HTTP e HTTPS pela origem, incluindo a porta. A [API de histórico](https://developer.chrome.com/docs/extensions/reference/api/history) remove todas as visitas de uma URL ao usar `deleteUrl`. Por isso, ao combinar lista e período, uma URL com qualquer visita recente é preservada por inteiro. Outras páginas do mesmo site continuam elegíveis. As URLs consultadas não são incluídas nos relatórios nem na sincronização. A categoria Limpeza sincroniza as listas, o modo e o período (`historyDays` igual a 0, 7 ou 30).
+Com uma lista ativa, a extensão filtra URLs HTTP e HTTPS pela origem, incluindo a porta.
+
+- **Preservar a lista** com sites cadastrados apaga todas as visitas fora da lista. Com 7, 14 ou 28 dias, a limpeza também remove as visitas anteriores ao limite em todo o histórico, inclusive nas páginas revisitadas. **De qualquer data** mantém todas as visitas aos sites da lista.
+- **Limpar somente a lista** mantém os demais sites intactos. A [API de histórico](https://developer.chrome.com/docs/extensions/reference/api/history) remove todas as visitas de uma URL ao usar `deleteUrl`. Por isso, nesse modo, uma URL com qualquer visita recente é preservada por inteiro quando há limite de idade.
+
+As URLs consultadas não são incluídas nos relatórios nem na sincronização. A categoria Limpeza sincroniza as listas, o modo e o período (`historyDays` igual a 0, 7, 14 ou 28).
 
 O histórico de downloads e os formulários continuam sendo limpos globalmente quando selecionados. Arquivos baixados e senhas salvas são preservados.
 

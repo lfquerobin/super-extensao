@@ -29,6 +29,15 @@ test("history sync transfers filters and age only, merging independent site addi
   assert.equal(target.local.historyDays,7);
   assert.throws(()=>registry.validate({cleanup:{historyDays:2}}));
 });
+test("history sync accepts 14 and 28 days and upgrades the legacy month",async()=>{
+  for (const historyDays of [14,28,30]) {
+    const target = device();
+    const expected = historyDays === 30 ? 28 : historyDays;
+    await registry.apply(target,{cleanup:{historyDays}});
+    assert.equal(target.local.historyDays,expected);
+    assert.equal((await registry.read(device({historyDays}),["cleanup"])).cleanup.historyDays,expected);
+  }
+});
 const locale = "tabliss/config/locale";
 const vpnSplit = "superVpn:split-tunneling";
 const secrets = {

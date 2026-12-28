@@ -20,7 +20,11 @@ function worker(initial = {}, beforeWrite, bookmarks) {
     const results = messageListeners.map(listener => listener(...args));
     if (results.includes(true)) return true;
   }};
-  const event = name => ({addListener(fn) { listeners[name] = fn; }});
+  const event = name => {
+    const handlers = [];
+    listeners[name] = (...args) => handlers.forEach(fn => fn(...args));
+    return {addListener(fn) { handlers.push(fn); }};
+  };
   const chrome = {
     bookmarks,
     storage: {local: {
@@ -36,7 +40,8 @@ function worker(initial = {}, beforeWrite, bookmarks) {
       async removeCookies(options) { calls.push({method:'removeCookies', options}); if (state.failCookies) throw new Error('simulated cookie failure'); }
     },
     windows: {async getAll() { return state.windows || []; }, async create() { return {id:50}; }, onCreated:event('created'), onRemoved:event('removed')},
-    runtime: {id:'test', onStartup:event('startup'), onInstalled:event('installed'),
+    tabs: {onRemoved:event('tabRemoved')},
+    runtime: {id:'test', onStartup:event('startup'), onInstalled:event('installed'), onConnect:event('connect'),
       onMessage:{addListener(fn) {messageListeners.push(fn);}}, getURL: x => 'chrome-extension://test/' + x},
     action: {async setBadgeText() {}, async setBadgeBackgroundColor() {}},
     alarms: {async getAll() { return []; }, async clear() {}, create() {}, onAlarm:event('alarm')},
@@ -223,7 +228,7 @@ function confirmHistory(w,settings) {
   return new Promise(resolve => w.listeners.message({action:'clearNow',settings,expectedPlan},popupSender,resolve));
 }
 test('histórico sem sites apaga somente visitas anteriores ao limite escolhido', async () => {
-  for (const historyDays of [7,30]) {
+  for (const historyDays of [7,14,28]) {
     const settings = {...defaults,historyDays};
     const w = worker(settings);
     const ranges = [];
@@ -251,6 +256,7 @@ test('histórico por site respeita origens, listas e revisitas durante a busca',
         assert.ok(query.maxResults>100);
         return urls.map(url=>({url,lastVisitTime:url.endsWith('new')?Date.now():old}));
       },
+      async deleteRange() { assert.equal(mode,'exclude'); },
       async getVisits({url}) {
         return [{visitTime:old},...(url.endsWith('mixed')?[{visitTime:Date.now()}]:[])];
       },
@@ -260,6 +266,50 @@ test('histórico por site respeita origens, listas e revisitas durante a busca',
     assert.deepEqual(deleted,mode==='include'?[urls[0],urls[1]]:[urls[2],urls[3],urls[7]]);
     assert.deepEqual(w.calls,[]);
     assert.doesNotMatch(JSON.stringify(w.state.cleanupReports),/a\.test|other\.test/);
+  }
+});
+test('preservar por prazo mantém só visitas recentes da lista, inclusive em páginas revisitadas', async () => {
+  for (const historyDays of [7,14,28]) {
+    const now = Date.now(), day = 86400000;
+    const recent = now - 2*day, old = now - 40*day;
+    const keep = 'https://keep.test/page', other = 'https://other.test/page';
+    const visits = new Map([[keep,[old,recent]], [other,[recent]]]);
+    const w = worker({historyDays, excludedHistorySites:['keep.test'], pendingSession:{id:'test'}});
+    w.context.chrome.history = {
+      async search() { return [...visits.keys()].map(url=>({url,lastVisitTime:recent})); },
+      async deleteUrl({url}) { visits.delete(url); },
+      async deleteRange({startTime,endTime}) {
+        assert.equal(startTime,0);
+        assert.ok(endTime >= now-historyDays*day && endTime <= Date.now()-historyDays*day);
+        for (const [url,times] of visits) visits.set(url,times.filter(time=>time>=endTime));
+      }
+    };
+    await vm.runInContext('SuperCleanup.handleWindowRemoved(1)',w.context);
+    assert.deepEqual([...visits],[[keep,[recent]]]);
+    assert.equal(w.state.lastClearReason,'exit');
+  }
+});
+test('histórico distingue falha total de exclusões parciais sem registrar URLs',async()=>{
+  for (const failure of ['all','batch','next','range','skipped']) {
+    const w = worker(failure === 'skipped'
+      ? {historyDays:7, historyCleanupMode:'include', includedHistorySites:['private.test']}
+      : {historyDays:7, excludedHistorySites:['keep.test']});
+    const rows = Array.from({length:17}, (_,i)=>({url:'https://private.test/'+i,lastVisitTime:1}));
+    w.context.chrome.history = {
+      async search(){ return rows; },
+      async getVisits({url}){ return [{visitTime:url===rows[0].url ? Date.now() : 1}]; },
+      async deleteUrl({url}){
+        if (failure==='all' || failure==='skipped' || (failure==='batch' && url===rows[1].url) ||
+            (failure==='next' && url===rows[16].url)) throw Error('unavailable');
+      },
+      async deleteRange(){ throw Error('unavailable'); }
+    };
+    await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context),/CleanupFailed/);
+    const report = w.state.cleanupReports.at(-1);
+    const expected = ['all','skipped'].includes(failure) ? 'failed' : 'partial';
+    assert.equal(report.status,expected,failure);
+    assert.equal(report.items[0].status,expected,failure);
+    assert.doesNotMatch(JSON.stringify(report),/private\.test/);
   }
 });
 test('histórico automático aplica inclusão sem limite de idade e para ao reabrir a janela',async()=>{
@@ -579,6 +629,112 @@ test('mudança do filtro automático durante a preparação bloqueia a remoção
   assert.equal(w.state.activeCleanupReport,null);
 });
 
+test('janela temporária aguarda a remoção e fecha sem criar outra sessão', async () => {
+  const w = worker({windows:[{id:1}],pendingSession:{id:'active'}});
+  await w.context.SuperModuleHost.ready;
+  const tick = () => new Promise(resolve=>setImmediate(resolve));
+  const order = [];
+  let finish;
+  w.context.chrome.windows.create = async options => {
+    order.push(options.state);
+    const popup = {type:'popup',id:50};
+    w.state.windows.push(popup);
+    w.listeners.created(popup);
+    w.listeners.connect({name:'cleanup-exit',sender:{url:options.url},onDisconnect:{addListener(){}},
+      disconnect(){
+        order.push('close');
+        w.state.windows = [];
+        w.listeners.tabRemoved(44,{isWindowClosing:true,windowId:50});
+        w.listeners.removed(50);
+      }});
+    return popup;
+  };
+  w.context.chrome.browsingData.remove = async () => {
+    order.push('start');
+    await new Promise(resolve=>{finish=resolve;});
+    order.push('done');
+  };
+  for (const tab of [1,2]) w.listeners.tabRemoved(tab,{isWindowClosing:true,windowId:1});
+  await tick();
+  assert.deepEqual(order,['minimized']);
+  w.state.windows = [{id:50}];
+  w.listeners.removed(1);
+  await tick();
+  assert.deepEqual(order,['minimized','start']);
+  finish();
+  await tick();
+  assert.deepEqual(order,['minimized','start','done','close']);
+  assert.equal(w.state.pendingSession,null);
+  assert.equal(w.state.completedCleanupSession.id,'active');
+  assert.equal(w.notifications.length,0);
+});
+
+test('janela temporária respeita pausa e outras janelas, e sua falha não bloqueia a saída',async()=>{
+  for (const extra of [{paused:true},{windows:[{id:1},{id:2}]},{}]) {
+    const w = worker({pendingSession:{id:'active'},windows:[{id:1}],...extra});
+    await w.context.SuperModuleHost.ready;
+    let attempted = false;
+    w.context.chrome.windows.create = async()=>{attempted=true;throw Error('shutdown');};
+    w.listeners.tabRemoved(1,{isWindowClosing:true,windowId:1});
+    await new Promise(resolve=>setImmediate(resolve));
+    w.state.windows = w.state.windows.slice(1);
+    w.listeners.removed(1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(attempted,!extra.paused && !extra.windows);
+    assert.equal(w.calls.length,attempted ? 1 : 0);
+  }
+});
+
+test('evento de fechamento só limpa na última janela e não repete ao iniciar', async () => {
+  const w = worker({windows:[{id:2}], pendingSession:{id:'active'}});
+  await w.context.SuperModuleHost.ready;
+  w.listeners.removed(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.state.pendingSession.id, 'active');
+  w.state.windows = [];
+  w.listeners.removed(2);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.state.lastClearReason, 'exit');
+  assert.equal(w.state.pendingSession, null);
+  assert.equal(w.notifications.length, 0);
+  const reopened = worker(plain(w.state));
+  await reopened.context.SuperModuleHost.ready;
+  reopened.listeners.startup();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reopened.calls.length, 0);
+});
+
+test('janelas criadas antes de startup só recuperam uma saída incompleta', async () => {
+  for (const interrupted of [false, true]) {
+    const previous = worker({pendingSession:{id:'previous'}});
+    if (!interrupted) {
+      await vm.runInContext('SuperCleanup.handleWindowRemoved(1)', previous.context);
+      assert.equal(previous.state.lastClearReason, 'exit');
+    }
+    const w = worker(plain(previous.state));
+    await w.context.SuperModuleHost.ready;
+    w.listeners.created({id:2,type:'normal'});
+    w.listeners.created({id:3,type:'normal'});
+    w.listeners.startup();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(w.calls.length, interrupted ? 1 : 0);
+    assert.equal(w.state.completedCleanupSession.id, 'previous');
+    assert.equal(w.notifications.length, 0);
+    const current = w.state.pendingSession.id;
+    assert.notEqual(current, 'previous');
+    w.state.windows = [{id:3}];
+    await vm.runInContext('SuperCleanup.handleWindowRemoved(2)', w.context);
+    assert.equal(w.state.pendingSession.id, current);
+    w.state.windows = [];
+    await vm.runInContext('SuperCleanup.handleWindowRemoved(3)', w.context);
+    assert.equal(w.state.completedCleanupSession.id, current);
+    assert.equal(w.state.lastClearReason, 'exit');
+    assert.equal(w.calls.length, interrupted ? 2 : 1);
+  }
+});
+
 test('duas entregas de startup não consomem a sessão nova', async () => {
   const w=worker({pendingSession:{id:'before',markedAt:10}});
   await w.context.SuperModuleHost.ready;
@@ -592,13 +748,14 @@ test('duas entregas de startup não consomem a sessão nova', async () => {
 });
 
 test('atualização preserva os dados da sessão anterior e preferências válidas', async () => {
-  const w=worker({pendingSession:{id:'before',markedAt:10},enabled:false,clearHistory:false,excludedSites:['kept.example']});
+  const w=worker({pendingSession:{id:'before',markedAt:10},enabled:false,clearHistory:false,historyDays:30,excludedSites:['kept.example']});
   await w.context.SuperModuleHost.ready;
   w.listeners.installed({reason:'update'});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(w.state.pendingSession.id,'before');
   assert.equal(w.state.enabled,false);
   assert.equal(w.state.clearHistory,false);
+  assert.equal(w.state.historyDays,28);
   assert.deepEqual(w.state.excludedSites,['kept.example']);
   assert.equal(w.calls.length,0);
 });
