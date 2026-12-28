@@ -16,6 +16,20 @@ import { destination, existingPatch, list as listReceived, received } from "./se
 
 const {controller,accounts:Account,profiles}=service();
 const reconnecting = new Set();
+const readingReasons = {
+  removal:["remoção e edição simultâneas","concurrent removal and edit"],
+  name:["nome do repositório","repository name"],
+  favorite:["repositório favorito","favorite repository"],
+  restricted:["acesso ao repositório","repository access"],
+};
+const conflictCategories = {
+  appearance:["Aparência","Appearance"], modules:["Módulos","Modules"],
+  cleanup:["Limpeza","Cleanup"], autoplay:["Reprodução automática","Autoplay"],
+  tabs:["Abas","Tabs"], newtab:["Nova guia","New tab"],
+  map:["Mapa de favoritos","Bookmark map"], spotify:["Spotify","Spotify"],
+  reader:["Leitor","Reader"], reading:["Progresso de leitura","Reading progress"],
+  vpn:["VPN","VPN"], images:["Imagens","Images"], credentials:["Credenciais","Credentials"],
+};
 const configuration = async () => {
   const result=await chrome.storage.local.get({"superSync:accountsLocked":null,"superSync:oauthClients":{}});
   return {accountsLocked:result["superSync:accountsLocked"],oauthClients:result["superSync:oauthClients"]};
@@ -268,7 +282,12 @@ async function execute(id, strategy, abort, dryRun = false) {
     const stageLabel = stage?.[locale] || stage?.en;
     const authReason = provider === "google-drive" && providerCode(error.authReason);
     const authText = provider === "google-drive" && reasonText(error.authReason,locale);
-    const text = (authText || uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
+    const category = code === "SyncSettingsConflict" && Object.hasOwn(conflictCategories,error.category)
+      ? conflictCategories[error.category][locale === "pt-BR" ? 0 : 1] : "";
+    const reason = category && error.category === "reading" && Object.hasOwn(readingReasons,error.readingReason)
+      ? readingReasons[error.readingReason][locale === "pt-BR" ? 0 : 1] : "";
+    const text = (category ? category + (reason ? " (" + reason + ")" : "") + " — " : "") +
+      (authText || uiMessages[code]?.[locale] || uiMessages[code]?.en || code)
       + (stageLabel ? ` (${stageLabel})` : "");
     if (code === "SyncCancelled") await pauseJournal(id);
     const lockedNow =

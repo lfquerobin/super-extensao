@@ -39,17 +39,73 @@ function mergeList(before, local, remote, category) {
   return result;
 }
 
+// Recent lists have no shared clock. Rank new entries ahead of unchanged
+// history and break equal ranks identically on either device.
+function mergeRecent(before = [], local, remote, vpn) {
+  const key = item => vpn ? JSON.stringify(item,Object.keys(item).sort()) : item;
+  const base = new Set(before.map(key));
+  const ranked = list => new Map((vpn ? [...list].reverse() : list)
+    .map((item,index) => [key(item),index]));
+  const left = ranked(local), right = ranked(remote);
+  const items = new Map([...local,...remote].map(item => [key(item),item]));
+  const rank = id => Math.min(left.get(id) ?? Infinity,right.get(id) ?? Infinity);
+  const result = [...items.keys()]
+    .filter(id => !base.has(id) || (left.has(id) && right.has(id)))
+    .sort((a,b) => Number(base.has(a))-Number(base.has(b)) || rank(a)-rank(b) || (a<b ? -1 : a>b ? 1 : 0))
+    .slice(0,vpn ? 5 : 8).map(id => items.get(id));
+  return vpn ? (result.length ? result.reverse() : undefined) : result;
+}
+
+// The reader restores an edge or a text character across different layouts.
+// Pixel offsets alone are meaningful for older positions without a character.
+function samePosition(a,b) {
+  if (equal(a,b)) return true;
+  if (!record(a) || !record(b)) return false;
+  if (a.edge || b.edge) return a.edge === b.edge;
+  return a.character !== undefined && a.inset !== undefined && b.inset !== undefined &&
+    a.block === b.block && a.anchor === b.anchor && a.character === b.character;
+}
+
+// Only concurrent edits reach this point. A one-sided rewind still wins.
+// Keep one complete snapshot: combining offsets from two screens is invalid.
+function concurrentPosition(local,remote) {
+  const edge = value => value.edge === "end" ? 1 : value.edge === "start" ? -1 : 0;
+  if (edge(local) !== edge(remote)) return edge(local) > edge(remote) ? local : remote;
+  if (local.block !== remote.block) return local.block > remote.block ? local : remote;
+  if (local.anchor === remote.anchor && local.character !== undefined && remote.character !== undefined &&
+      local.character > remote.character) return local;
+  // Legacy pixel offsets and different text anchors are not comparable.
+  return remote;
+}
+
 function reconcile(before, local, remote, category, field = "") {
   if (unordered(category, field) && [before, local, remote].every(value =>
     value === undefined || (Array.isArray(value) && value.every(item => typeof item === "string"))
   )) return mergeList(before, local, remote, category);
 
-  if (equal(local, remote) || equal(before, remote)) return local;
-  if (equal(before, local)) return remote;
+  const position = category === "reading" && field.includes(":position:");
+  const same = position ? samePosition : equal;
+  if (same(local, remote)) return remote;
+  // Visit each reading entry even when only the local pixel offsets changed.
+  if (category !== "reading" || field || !record(local) || !record(remote)) {
+    if (same(before, remote)) return local;
+    if (same(before, local)) return remote;
+  }
+
+  if (position && record(local) && record(remote)) return concurrentPosition(local,remote);
+  // Each chapter has its own position. With no timestamps, keep the shared
+  // resume pointer on a tie instead of blocking all bookmark synchronization.
+  if (category === "reading" && !position && field.endsWith(":last") &&
+      typeof local === "string" && typeof remote === "string") return remote;
+
+  if (Array.isArray(local) && Array.isArray(remote) &&
+      ((category === "reading" && field === "recent") || (category === "vpn" && field === "last-choices"))) {
+    return mergeRecent(before,local,remote,category === "vpn");
+  }
 
   // Ordered arrays (such as widget layouts) are indivisible. Merging by
   // index could apply one widget's settings to a different widget.
-  if (record(local) && record(remote) && (before === undefined || record(before))) {
+  if (!position && record(local) && record(remote) && (before === undefined || record(before))) {
     const entries = [];
     for (const key of new Set([...Object.keys(local), ...Object.keys(remote)])) {
       const value = reconcile(get(before, key), get(local, key), get(remote, key), category, key);
@@ -57,7 +113,13 @@ function reconcile(before, local, remote, category, field = "") {
     }
     return Object.fromEntries(entries);
   }
-  throw Object.assign(new Error("SyncSettingsConflict"), { code: "SyncSettingsConflict" });
+  // Never include dynamic keys (URLs, repository paths, profile IDs) or values.
+  const error = Object.assign(new Error("SyncSettingsConflict"), { code: "SyncSettingsConflict", category });
+  if (category === "reading") {
+    if (local === undefined || remote === undefined) error.readingReason = "removal";
+    else if (["name","favorite","restricted"].includes(field)) error.readingReason = field;
+  }
+  throw error;
 }
 
 function merge(base, local, remote, categories, direction = "sync") {
@@ -76,4 +138,4 @@ function merge(base, local, remote, categories, direction = "sync") {
   return structuredClone(Object.fromEntries(result));
 }
 
-module.exports = { merge, equal };
+module.exports = { merge, equal, samePosition };

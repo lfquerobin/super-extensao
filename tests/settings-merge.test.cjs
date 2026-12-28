@@ -64,6 +64,64 @@ test("incompatible concurrent edits, deletion versus edit, or conflicting first 
   }
 });
 
+test("recent histories converge, respect removals and retain their respective ordering and limits", () => {
+  const snapshot = (recent,ids) => ({reading:{recent},vpn:{"last-choices":ids.map(logicalId=>({logicalId}))}});
+  const keys = ["reading","vpn"];
+  const base = snapshot(["old","gone"],[0,1]);
+  const left = snapshot(["a","old"],[1,2]);
+  const right = snapshot(["b","old","gone"],[0,1,3]);
+  const expected = snapshot(["a","b","old"],[1,3,2]);
+  assert.deepEqual(merge(base,left,right,keys),expected);
+  assert.deepEqual(merge(base,right,left,keys),expected);
+  assert.deepEqual(merge(base,left,expected,keys),expected);
+  assert.deepEqual(merge({},snapshot(["a","c","e","g","i"],[1,3,5]),
+    snapshot(["b","d","f","h","j"],[2,4,6]),keys),
+    snapshot(["a","b","c","d","e","f","g","h"],[1,4,3,6,5]));
+});
+
+test("reading compares text locations across layouts and never splices two positions", () => {
+  const snapshot = position => ({reading:{"owner/repo:position:chapter":position}});
+  const run = (base,left,right) => merge(snapshot(base),snapshot(left),snapshot(right),["reading"]);
+  const base = {block:3,anchor:81,character:10,offset:90,inset:0};
+  const layout = {...base,offset:110,inset:-2};
+  const next = {...base,character:20,offset:134};
+  assert.deepEqual(run(base,layout,base),snapshot(base));
+  assert.deepEqual(run(base,layout,next),snapshot(next));
+  assert.deepEqual(run(base,next,layout),snapshot(next));
+  assert.deepEqual(run(base,{...base,edge:"end"},{...layout,edge:"end"}),snapshot({...layout,edge:"end"}));
+  const further = {...base,block:4,anchor:92,character:0};
+  assert.deepEqual(run(base,next,further),snapshot(further));
+  assert.deepEqual(run(base,further,next),snapshot(further));
+  assert.deepEqual(run(base,next,{...base,character:15}),snapshot(next));
+  assert.deepEqual(run(base,{...base,edge:"end"},further),snapshot({...base,edge:"end"}));
+  assert.deepEqual(run(further,further,base),snapshot(base));
+  assert.deepEqual(run(further,base,further),snapshot(base));
+  const legacy = {block:3,anchor:81,offset:90};
+  assert.deepEqual(run(legacy,{...legacy,offset:91},{...legacy,offset:92}),snapshot({...legacy,offset:92}));
+});
+
+test("reading resolves only concurrent resume pointers and preserves both chapter positions", () => {
+  const last = "owner/book:last";
+  const left = {[last]:"a.md","owner/book:position:a.md":{block:3,anchor:7,offset:1}};
+  const right = {[last]:"b.md","owner/book:position:b.md":{block:4,anchor:8,offset:0}};
+  const run = (base,direction) => merge({reading:base},{reading:left},{reading:right},["reading"],direction).reading;
+  assert.deepEqual(run({}),{...left,...right});
+  assert.deepEqual(run({[last]:"intro.md"}),{...left,...right});
+  assert.equal(run({[last]:"b.md"})[last],"a.md");
+  assert.deepEqual(run({},"push"),left);
+  assert.deepEqual(run({},"pull"),right);
+  assert.throws(()=>run({...left,[last]:"intro.md","owner/book:position:a.md":{block:1,anchor:0,offset:0}}),
+    {code:"SyncSettingsConflict"});
+});
+
+test("reading conflicts expose only fixed labels, never a repository or value", () => {
+  const snapshot = value => ({reading:{"private/repo:repository":{name:value,favorite:false,restricted:true}}});
+  assert.throws(()=>merge({},snapshot("left"),snapshot("right"),["reading"]),error=>{
+    assert.deepEqual({...error},{code:"SyncSettingsConflict",category:"reading",readingReason:"name"});
+    return true;
+  });
+});
+
 test("explicit settings directions affect selected categories only", () => {
   const a = {appearance:{theme:"light"}, map:{speed:2}};
   const b = {appearance:{theme:"system"}, map:{speed:3}};

@@ -72,7 +72,7 @@ async function finish(api,profile,state,step,check,acceptSettingsChange) {
   let reload = false;
   if (!equal(await settings.read(api,step.keys),step.target))
     reload = await settings.apply(api,step.before,step.target,check,acceptSettingsChange);
-  state.embedded.base = step.target;
+  state.embedded.base = {...state.embedded.base,...step.target};
   return reload;
 }
 module.exports = {split,append,plan,verify,verifyResume,finish,scrub};

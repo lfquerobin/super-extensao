@@ -101,6 +101,7 @@ test('wrong password cannot discard a checkpoint when local edits require a reba
 function mapStorage(values = {}) {
   return {
     values,
+    async getKeys() { return Object.keys(values); },
     async get(keys) { return Object.fromEntries(keys.map(key => [key, values[key]])); },
     async set(updates) { Object.assign(values, updates); },
   };
@@ -1040,5 +1041,40 @@ for (const type of ['google-drive','git','git-html']) {
     assert.equal(b.d.tree.children[0].title,'updated');
     assert.equal(right.values.theme,'system');
     assert.ok(a.data.profile.embedded.backups.length);
+    const selected = {settingsCategories:['appearance','reading']};
+    const position = 'bm.github.owner/repo:position:chapter';
+    left.values[position] = {block:1,anchor:42,character:10,offset:25,inset:1};
+    await run(a,selected);
+    await run(b,selected);
+    right.values[position] = {...right.values[position],offset:40,inset:2};
+    const stable = client.calls.length;
+    await run(b,selected);
+    assert.equal(client.calls.length,stable);
+    assert.equal(right.values[position].offset,40);
+    await run(b);
+    left.values[position] = {...left.values[position],character:20,offset:55};
+    await run(a,selected);
+    await run(b,selected);
+    assert.equal(right.values[position].character,20);
+    const last = 'bm.github.owner/repo:last';
+    left.values[last] = 'private-chapter-a.md';
+    right.values[last] = 'private-chapter-b.md';
+    left.values[position] = {block:4,anchor:72,offset:3};
+    right.values[position] = {block:6,anchor:80,offset:4};
+    await run(a,selected);
+    const priorConflict = a.remote.file.content;
+    await assert.rejects(run(b,{...selected,passphrase:'wrong-encryption-password'}),/SyncDecryptionFailed/);
+    assert.equal(a.remote.file.content,priorConflict);
+    assert.equal(right.values[last],'private-chapter-b.md');
+    await run(b,selected);
+    await run(a,selected);
+    assert.equal(right.values[last],left.values[last]);
+    assert.equal(left.values[position].block,6);
+    assert.deepEqual(left.values[position],right.values[position]);
+    assert.doesNotMatch(a.remote.file.content,/private-chapter|owner\/repo|existing-drive-password/);
+    assert.doesNotMatch(await read(),/private-chapter|owner\/repo/);
+    const converged = a.remote.file.content;
+    await run(b,selected);
+    assert.equal(a.remote.file.content,converged);
   });
 }

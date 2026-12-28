@@ -1,7 +1,7 @@
 const {categories, selectCategories, validPassphrase, validSettingsFile} = require("../settings-profile.cjs");
 const {encode, decode, fingerprint} = require("./crypto.cjs");
 const {fail, LIMITS} = require("./tree.cjs");
-const {merge, equal} = require("./settings-merge.cjs");
+const {merge, equal, samePosition} = require("./settings-merge.cjs");
 const newtab = require("./settings-newtab.cjs");
 const credentials = require("./settings-credentials.cjs");
 const registry = require("./settings-registry.cjs");
@@ -150,7 +150,8 @@ async function syncSettings({api,profile,id,client,storage,scope,signal,validate
   await progress(0.8);
   const reload = await apply(api,before,target,check,acceptSettingsChange);
   state.scope = updatedScope?.() || scope;
-  state.base = pick(merged,keys);
+  // Keep the last common snapshot for temporarily unselected categories.
+  state.base = {...state.base,...pick(merged,keys)};
   state.fileId = fileId;
   state.journal = null;
   state.completedAt = Date.now();
@@ -189,6 +190,14 @@ async function prepare({api,keys,file,password,name,profile,state,dryRun}) {
     merged.images = {...merged.images,gallery:merged.images.gallery || active,stored};
   }
   const target = {...before,...pick(merged,keys)};
+  // Preserve this screen's measurements without rewriting the remote copy.
+  if (direction === "sync" && !resumed && target.reading) {
+    target.reading = {...target.reading};
+    for (const [key,value] of Object.entries(target.reading)) {
+      if (key.includes(":position:") && samePosition(value,before.reading[key]))
+        target.reading[key] = before.reading[key];
+    }
+  }
   const stats = {
     local:keys.filter(k=>!equal(before[k],target[k])).length,
     server:keys.filter(k=>!equal(remote[k],merged[k])).length || Number(original!==remote && direction!=="pull"),

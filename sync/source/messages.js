@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 export const uiMessages = {
   SyncSettingsConflict: {
-    "pt-BR": "A mesma configuração mudou nos dois dispositivos. Confira as categorias e, nas ações avançadas, escolha Receber uma vez ou Enviar uma vez para substituir um lado.",
-    en: "The same setting changed on both devices. Review categories, then use Download once or Upload once in advanced actions to replace one side.",
+    "pt-BR": "Há versões incompatíveis da mesma configuração. Ajuste a preferência para coincidir nos dois dispositivos e tente novamente. Enviar ou Receber uma vez pode substituir outras alterações do perfil.",
+    en: "The same setting has conflicting versions. Match the preference on both devices and retry. Upload once or Download once may overwrite other profile changes.",
   },
   SyncSettingsConsent: {
     "pt-BR": "Abra as opções do perfil e autorize a aplicação das preferências de limpeza e VPN neste dispositivo.",

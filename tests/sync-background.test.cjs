@@ -53,7 +53,7 @@ function boot(config = {}) {
     './logger.cjs':{logger:{log(value){calls.push(['log',value]);}}},
     './tabs.cjs':{createTabResource:()=>({})},
     '../source/catalog.cjs':{i18n:{setLocales(){},async load(){}}},
-    '../source/messages': { uiMessages: { SyncGoogleAuthorizationRequired:{en:'Check access'}, SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
+    '../source/messages': { uiMessages: { SyncSettingsConflict:{'pt-BR':'Conflito de preferência'}, SyncGoogleAuthorizationRequired:{en:'Check access'}, SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
       SyncFailureNoticeTitle: {'pt-BR':'Falha na sincronização'}, SyncFailureNoticeBody: {'pt-BR':'Abra a sincronização.'},
     }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
     './crypto.cjs': { fingerprint },
@@ -137,6 +137,18 @@ test('locked profiles never execute; directional actions reach the same core and
   assert.equal(f.calls.find(([type]) => type === 'own')[2], 'overwrite');
   assert.equal(f.accounts.a.data.error, 'Conflito seguro');
   assert.equal(f.accounts.a.data.syncing, false);
+});
+test('settings status includes only known category labels', async () => {
+  for (const readingReason of ['name','private/repo']) {
+    const f = boot({execute:async()=>{throw Object.assign(Error('hidden'),{code:'SyncSettingsConflict',category:'reading',readingReason});}});
+    await f.controller.syncAccount('a');
+    assert.equal(f.accounts.a.data.error,'Progresso de leitura'+(readingReason==='name'?' (nome do repositório)':'')+' — Conflito de preferência');
+  }
+  for (const category of ['reading','private/repo']) {
+    const f = boot({execute:async()=>{throw Object.assign(Error('hidden'),{code:'SyncSettingsConflict',category});}});
+    await f.controller.syncAccount('a');
+    assert.equal(f.accounts.a.data.error,(category==='reading'?'Progresso de leitura — ':'')+'Conflito de preferência');
+  }
 });
 test('own runs are serialized, duplicate requests share execution and cancellation reaches the running signal', async () => {
   let began, release;

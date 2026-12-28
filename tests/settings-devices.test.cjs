@@ -117,6 +117,21 @@ for (const type of ["google-drive", "git"]) {
   });
 }
 
+test("reselecting a category retains its baseline and adopts a one-sided edit", async () => {
+  const client = remote();
+  const a = device(client,{theme:"light"},["appearance","tabs"]);
+  const b = device(client);
+  await a.run();
+  await b.run();
+  a.profile.settingsCategories = ["tabs"];
+  await a.run();
+  b.local.theme = "system";
+  await b.run();
+  a.profile.settingsCategories = ["appearance","tabs"];
+  await a.run();
+  assert.equal(a.local.theme,"system");
+});
+
 test("a restricted profile never edits other remote categories, even with forced upload or download", async () => {
   const client = remote();
   const a = device(client,{theme:"light",tabGuard:{singleNewTab:true}},["appearance","tabs"]);
