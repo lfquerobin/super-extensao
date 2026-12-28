@@ -1,6 +1,30 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {fixture,tick}=require('./popup-fixture.cjs');
+test('limpeza profunda pede consentimento por categoria e os presets não a ativam',async t=>{
+  const f=await fixture({clearHistory:false});
+  t.after(f.close);
+  const toggle=f.d.getElementById('clearIndexedDB');
+  assert.equal(toggle.checked,false);
+  toggle.click();await tick();
+  f.d.querySelector('[data-confirm=cancel]').click();await tick();
+  assert.equal(toggle.checked,false);
+  assert.notEqual(f.local.clearIndexedDB,true);
+  toggle.click();await tick();
+  f.d.querySelector('[data-confirm=accept]').click();await tick();
+  assert.equal(f.local.clearIndexedDB,true);
+  assert.equal(f.d.getElementById('popupStatus').textContent,'');
+  f.d.getElementById('clearNow').click();await tick();
+  assert.match(f.d.querySelector('dialog[open]').textContent,/IndexedDB/);
+  f.d.querySelector('[data-confirm=accept]').click();await tick();
+  const msg=f.requests.find(r=>r.action==='clearNow');
+  assert.deepEqual(JSON.parse(msg.expectedPlan),[{type:'indexedDB',options:{since:0,excludeOrigins:['http://cookie.example','https://cookie.example']}}]);
+  assert.equal(f.d.getElementById('popupStatus').textContent,'');
+  f.d.querySelector('[data-preset=strong]').click();await tick();
+  f.d.querySelector('[data-confirm=accept]').click();await tick();
+  assert.equal(f.local.clearIndexedDB,false);
+  assert.deepEqual(f.errors,[]);
+});
 test('a troca de seção reinicia a rolagem e as ações de pausa devolvem o foco ao botão visível', async t => {
   const f = await fixture();
   t.after(f.close);
@@ -36,7 +60,7 @@ test('o popup mantém interruptores rotulados e o vínculo entre filtro, título
   const f = await fixture();
   try {
     const switches = f.d.querySelectorAll('input.ui-switch[type="checkbox"][role="switch"]');
-    assert.equal(switches.length, 18);
+    assert.equal(switches.length, 23);
     for (const control of switches) {
       const label = control.closest('label.ui-toggle');
       assert.ok(label?.textContent.trim());

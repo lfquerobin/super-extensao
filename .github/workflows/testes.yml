@@ -171,9 +171,44 @@ jobs:
             work/ui-review/*.png
           retention-days: 7
 
+  residuos:
+    name: Limpeza em Docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: node:24-bookworm
+      options: --shm-size=2g
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Preparar ambiente isolado
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          for dir in . vpn sync newtab; do
+            npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund
+          done
+          npm install --prefix /tmp/pw --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1
+          /tmp/pw/node_modules/.bin/playwright install --with-deps --no-shell chromium
+      - name: Validar filtros, resíduos e reinicialização
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+        run: |
+          export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          node scripts/check-cleanup-filters-native.cjs
+          node scripts/check-deep-cleanup-native.cjs
+      - name: Conferir integridade e suítes no contêiner
+        run: |
+          npm run check:integrity
+          npm run check:ui
+          npm test
+          npm run test:audit
+          npm test --prefix newtab
+          npm run package
+
   publicar:
     name: Publicar versão
-    needs: [testes, seguranca]
+    needs: [testes, seguranca, residuos]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'lfquerobin/super-extensao'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

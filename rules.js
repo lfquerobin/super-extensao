@@ -47,6 +47,25 @@
     if (mode === 'include') return origins.length ? {since:0,origins} : null;
     return origins.length ? {since: 0, excludeOrigins: origins} : {since: 0};
   }
+  // A new storage type must never broaden any of the existing site filters.
+  const deepTypes = Object.freeze(["serviceWorkers", "cacheStorage", "indexedDB", "fileSystems"]);
+  function deepScope(filters) {
+    const excluded = new Set();
+    let included;
+    for (const filter of Object.values(filters)) {
+      if (!filter) return null;
+      for (const origin of filter.excludeOrigins || []) excluded.add(origin);
+      if (filter.origins) {
+        const allowed = new Set(filter.origins);
+        included = included ? included.filter(origin => allowed.has(origin)) : filter.origins;
+      }
+    }
+    if (included) {
+      const origins = included.filter(origin => !excluded.has(origin));
+      return origins.length ? {since:0, origins} : null;
+    }
+    return excluded.size ? {since:0, excludeOrigins:[...excluded].sort()} : {since:0};
+  }
   function removalPlan(settings) {
     // Validate both lists and all modes before deleting any data. Missing legacy
     // settings preserve the exclusion behavior; an empty inclusion never clears all.
@@ -62,7 +81,9 @@
     const history = options.history;
     const customHistory = history && (days || history.origins || history.excludeOrigins);
     const cookieOptions = options.cookies;
+    const scope = deepScope(options);
     const scoped = [
+      ...deepTypes.map(type => ({key:"clear"+type[0].toUpperCase()+type.slice(1), type, options:scope})),
       {key:"clearCache", type:"cache", options:options.cache},
       {key:"clearLocalStorage", type:"localStorage", options:options.localStorage}
     ];
@@ -77,6 +98,8 @@
       plan.unshift({method:"removeHistory", options:{...history,historyDays:days}, data:{history:true}});
     for (const item of scoped) if (settings[item.key] === true && (item.options?.excludeOrigins || item.options?.origins))
       plan.push({method:"remove", options:item.options, data:{[item.type]:true}});
+    if (settings.clearReaderCache === true)
+      plan.push({method:"readerCache", options:{}, data:{readerCache:true}});
     // Cookies run last, preserving the original worker's dedicated cookie API.
     if (settings.clearCookies === true && cookieOptions) plan.push({method: "removeCookies", options: cookieOptions});
     return plan;
@@ -131,7 +154,7 @@
     const {id,label,node} = matches[0];
     return {...policy,id,label,route,recursive,seen:bookmarkDomains(node,recursive).domains};
   }
-  const rules = {historyPeriods, historyPeriod, watchKeys, resolveWatch, SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
+  const rules = {deepTypes, historyPeriods, historyPeriod, watchKeys, resolveWatch, SITE_FILTERS, filterDefaults, normalizeMode, normalizeDomain, normalizeList, removalOptions, removalPlan, cleanupSteps, cleanupPlanToken, bookmarkDomains, bookmarkFolders};
   if (typeof module !== "undefined" && module.exports) module.exports = rules;
   else root.ClearRules = rules;
 })(globalThis);

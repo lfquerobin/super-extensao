@@ -1,4 +1,46 @@
 {
+  "uiDeepTitle": {
+    "message": "Deep cleanup"
+  },
+  "uiDeepScope": {
+    "message": "All four website data types respect every active filter. Exclusions take priority and sites must appear in every inclusion list. Choosing a preset above disables deep cleanup."
+  },
+  "uiDeepServiceWorkers": {
+    "message": "Website service workers"
+  },
+  "uiDeepCacheStorage": {
+    "message": "Offline site cache (Cache Storage)"
+  },
+  "uiDeepIndexedDB": {
+    "message": "Website databases (IndexedDB)"
+  },
+  "uiDeepFileSystems": {
+    "message": "Private website files"
+  },
+  "uiDeepReader": {
+    "message": "Reader cache"
+  },
+  "uiDeepReaderScope": {
+    "message": "Only public offline GitHub copies, regardless of site filters."
+  },
+  "uiDeepVerification": {
+    "message": "Verification covers up to 24 open origins. Sites can recreate data. See counts in cleanup history."
+  },
+  "uiDeepCounts": {
+    "message": "Origins checked {checked} · With data {remaining} · Unchecked {unchecked}"
+  },
+  "uiDeepNoTabs": {
+    "message": "No open origins to check"
+  },
+  "uiDeepRisk": {
+    "message": "Deep cleanup may delete unsynced work and disrupt offline access."
+  },
+  "uiDeepConfirm": {
+    "message": "Enable “{type}” on this device? Cleanup may delete unsynced work and disrupt offline access, including when the last window closes if automatic cleanup is on."
+  },
+  "uiDeepReaderConfirm": {
+    "message": "Enable reader cache cleanup on this device? Public copies will need downloading again. Your library and reading progress are preserved."
+  },
   "browsingHistory": {
     "message": "Browsing history"
   },
@@ -66,7 +108,7 @@
       "message": "Strong"
    },
    "uiAlldatatypes067ff": {
-      "message": "All data types"
+      "message": "6 basic types"
    },
    "uiBrowsinghistory8c5ab": {
       "message": "Browsing history"
@@ -394,7 +436,7 @@
       "message": "Deleting cookies may sign you out. Each exception list protects only its respective data type. Enable cookie deletion?"
    },
    "uiStrongmodeclearsallselectable60bf4": {
-      "message": "Strong mode clears all selectable data types, including cookies and local storage. Each data type’s exceptions will be respected. Apply?"
+      "message": "Strong mode selects all six basic types, including cookies and local storage, and disables deep cleanup. Enable this mode?"
    },
    "uiThisdomainisalreadyin3da47": {
       "message": "This domain is already in the list."

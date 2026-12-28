@@ -1,4 +1,46 @@
 {
+  "uiDeepTitle": {
+    "message": "Limpeza profunda"
+  },
+  "uiDeepScope": {
+    "message": "Os quatro tipos de dados de sites respeitam todas as listas ativas. Uma exclusão prevalece e o site precisa constar em cada lista de inclusão. Os modos acima desativam a limpeza profunda."
+  },
+  "uiDeepServiceWorkers": {
+    "message": "Service workers dos sites"
+  },
+  "uiDeepCacheStorage": {
+    "message": "Cache offline dos sites (Cache Storage)"
+  },
+  "uiDeepIndexedDB": {
+    "message": "Bancos de dados dos sites (IndexedDB)"
+  },
+  "uiDeepFileSystems": {
+    "message": "Arquivos privados dos sites"
+  },
+  "uiDeepReader": {
+    "message": "Cache do leitor"
+  },
+  "uiDeepReaderScope": {
+    "message": "Somente cópias públicas offline do GitHub, sem filtros de sites."
+  },
+  "uiDeepVerification": {
+    "message": "A verificação abrange até 24 origens abertas. Sites podem recriar dados. Consulte os contadores no histórico de limpeza."
+  },
+  "uiDeepCounts": {
+    "message": "Origens verificadas {checked} · Com dados {remaining} · Não verificadas {unchecked}"
+  },
+  "uiDeepNoTabs": {
+    "message": "Sem origens abertas para verificar"
+  },
+  "uiDeepRisk": {
+    "message": "A limpeza profunda pode apagar trabalho não sincronizado e interromper o uso offline."
+  },
+  "uiDeepConfirm": {
+    "message": "Ativar “{type}” neste dispositivo? A limpeza pode apagar trabalho não sincronizado e interromper o uso offline, inclusive ao fechar a última janela se a limpeza automática estiver ativa."
+  },
+  "uiDeepReaderConfirm": {
+    "message": "Ativar a limpeza do cache do leitor neste dispositivo? As cópias públicas precisarão ser baixadas novamente. A biblioteca e o progresso são preservados."
+  },
   "browsingHistory": {
     "message": "Histórico de navegação"
   },
@@ -66,7 +108,7 @@
       "message": "Forte"
    },
    "uiAlldatatypes067ff": {
-      "message": "Todos os tipos"
+      "message": "6 tipos básicos"
    },
    "uiBrowsinghistory8c5ab": {
       "message": "Histórico de navegação"
@@ -394,7 +436,7 @@
       "message": "Apagar cookies pode desconectar suas contas. Cada lista de exceções protege apenas o tipo correspondente. Ativar exclusão de cookies?"
    },
    "uiStrongmodeclearsallselectable60bf4": {
-      "message": "O modo Forte apaga todos os tipos selecionáveis, inclusive cookies e armazenamento local. As exceções de cada tipo serão respeitadas. Aplicar?"
+      "message": "O modo Forte seleciona os seis tipos básicos, inclusive cookies e armazenamento local, e desativa a limpeza profunda. Ativar esse modo?"
    },
    "uiThisdomainisalreadyin3da47": {
       "message": "Esse domínio já está na lista."

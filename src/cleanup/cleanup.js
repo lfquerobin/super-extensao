@@ -10,6 +10,11 @@ const SuperCleanup = (() => {
     downloads: "downloadHistory",
     formData: "formData",
     localStorage: "localStorage",
+    indexedDB: "uiDeepIndexedDB",
+    cacheStorage: "uiDeepCacheStorage",
+    serviceWorkers: "uiDeepServiceWorkers",
+    fileSystems: "uiDeepFileSystems",
+    readerCache: "uiDeepReader",
   };
   const flag = (type) => "clear" + type[0].toUpperCase() + type.slice(1);
   const selection = Object.fromEntries(
@@ -181,10 +186,73 @@ const SuperCleanup = (() => {
     }
   }
 
-  function removeCleanupStep({ type, options }, startedAt, check, onDeleted) {
+  const readerCache = "bookmark-map-public-v1";
+  async function removeCleanupStep({ type, options }, startedAt, check, onDeleted) {
+    if (type === "readerCache") {
+      if (await caches.delete(readerCache)) onDeleted();
+      if (await caches.has(readerCache)) throw Error("ReaderCacheRemains");
+      return;
+    }
     if (type === "history" && options.historyDays !== undefined) return removeHistory(options,startedAt,check,onDeleted);
     const data = chrome.browsingData;
     return type === "cookies" ? data.removeCookies(options) : data.remove(options, { [type]: true });
+  }
+
+  // Runs in the isolated world of an already open top-level page. Never
+  // return database names, file names, cache entries, or page contents.
+  async function probeStorage(origin, types) {
+    if (location.origin !== origin) return {};
+    const results = {};
+    await Promise.all(types.map(async type => {
+      try {
+        if (type === "indexedDB") results[type] = (await indexedDB.databases()).length > 0;
+        if (type === "cacheStorage") results[type] = (await caches.keys()).length > 0;
+        if (type === "serviceWorkers") results[type] = (await navigator.serviceWorker.getRegistrations()).length > 0;
+        if (type === "fileSystems") {
+          const root = await navigator.storage.getDirectory();
+          results[type] = !(await root.keys().next()).done;
+        }
+      } catch { /* An unavailable API is not evidence of an empty store. */ }
+    }));
+    return results;
+  }
+
+  async function verifyStorage(steps, items) {
+    const selected = steps.filter(step => ClearRules.deepTypes.includes(step.type) &&
+      items.get(step.type).status === "completed");
+    if (!selected.length) return;
+    const types = selected.map(step => step.type);
+    const {origins, excludeOrigins} = selected[0].options;
+    const targets = new Map();
+    let tabs;
+    try { tabs = await chrome.tabs.query({url:["http://*/*","https://*/*"]}); }
+    catch { tabs = []; }
+    for (const tab of tabs) {
+      if (tab.incognito || tab.discarded || !tab.id || !/^https?:\/\//.test(tab.url)) continue;
+      const origin = new URL(tab.url).origin;
+      if (origins && !origins.includes(origin) || excludeOrigins?.includes(origin)) continue;
+      targets.set(origin, tab.id);
+    }
+    // Limit the work even if many tabs are open or a renderer is frozen.
+    const results = [];
+    let timeout;
+    const probes = [...targets].slice(0,24).map(async ([origin,tabId]) => {
+      try {
+        const [frame] = await chrome.scripting.executeScript({
+          target:{tabId}, world:"ISOLATED", func:probeStorage, args:[origin,types]
+        });
+        if (frame?.result) results.push(frame.result);
+      } catch { /* Restricted tab or navigation during the probe. */ }
+    });
+    await Promise.race([Promise.all(probes), new Promise(resolve => {timeout = setTimeout(resolve,2000);})]);
+    clearTimeout(timeout);
+    for (const type of types) {
+      const item = items.get(type);
+      item.checked = results.filter(row => typeof row[type] === "boolean").length;
+      item.unchecked = targets.size - item.checked;
+      item.remaining = results.filter(row => row[type] === true).length;
+      if (item.remaining) item.status = "partial";
+    }
   }
 
   async function showPauseBadge(paused) {
@@ -266,6 +334,11 @@ const SuperCleanup = (() => {
     try {
       steps = ClearRules.cleanupSteps(settings);
       for (const { type, options } of steps) {
+        if (type === "readerCache") {
+          if (typeof globalThis.caches?.delete !== "function" || typeof globalThis.caches?.has !== "function")
+            throw Error("CleanupApiUnavailable");
+          continue;
+        }
         if (type === "history" && options.historyDays !== undefined) {
           const scoped = options.origins || options.excludeOrigins;
           const required = scoped ? ["search","deleteUrl"] : ["deleteRange"];
@@ -352,6 +425,7 @@ const SuperCleanup = (() => {
       await local.set({ activeCleanupReport: report });
     }
 
+    await verifyStorage(steps,items);
     report.finishedAt = Date.now();
     const now = new Date(report.finishedAt).toISOString();
     const completed = report.items.filter(item => item.status === "completed");
@@ -705,6 +779,8 @@ const SuperCleanup = (() => {
       return { ok: false, error: String(reason) };
     }
     if (!confirmed) return { ok: false, error: "Missing confirmed settings" };
+    if (expectedPlan === undefined && [...ClearRules.deepTypes,"readerCache"].some(type=>confirmed[flag(type)]))
+      return {ok:false,error:"CleanupSettingsChanged"};
     if (expectedPlan !== undefined && ClearRules.cleanupPlanToken(ClearRules.cleanupSteps(confirmed)) !== expectedPlan)
       return { ok: false, error: "CleanupSettingsChanged" };
     const { cleared } = await requestClear("manual", { expectedPlan, settingsSnapshot: confirmed });

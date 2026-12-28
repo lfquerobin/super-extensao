@@ -227,7 +227,7 @@ async function main() {
   }
   await page.setViewportSize(viewport);
   const switches = page.locator('input.ui-switch[type="checkbox"][role="switch"]');
-  assert.equal(await switches.count(), 18);
+  assert.equal(await switches.count(), 23);
   assert.ok(await switches.evaluateAll(nodes => nodes.every(node => node.labels?.length)));
   for (const panel of ["exceptions", "cache", "local-storage"]) {
     await page.locator("#tab-" + panel).click();

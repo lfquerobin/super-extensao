@@ -1,9 +1,10 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const cleanupFields = ["clearHistory", "clearCache", "clearCookies", "clearDownloads", "clearFormData", "clearLocalStorage"];
-const TOGGLES = ["enabled", ...cleanupFields];
+const deepFields = ["clearServiceWorkers","clearCacheStorage","clearIndexedDB","clearFileSystems","clearReaderCache"];
+const TOGGLES = ["enabled", ...cleanupFields, ...deepFields];
 function cleanupPreset(...active) {
-  return Object.fromEntries(cleanupFields.map(key => [key, active.includes(key)]));
+  return Object.fromEntries([...cleanupFields,...deepFields].map(key => [key, active.includes(key)]));
 }
 const PRESETS = {
   safe: cleanupPreset("clearHistory"),
@@ -14,6 +15,10 @@ const DEFAULTS = {
   ...ClearRules.filterDefaults(), ...PRESETS.safe, enabled: true, paused: false, pauseUntil: null
 };
 const LABELS = {history:SuperI18n.text("histórico"), cache:SuperI18n.text("cache"), cookies:SuperI18n.text("cookies"), downloads:SuperI18n.text("histórico de downloads"), formData:SuperI18n.text("formulários"), localStorage:SuperI18n.text("armazenamento local")};
+for (const key of deepFields) {
+  const type = key[5].toLowerCase() + key.slice(6);
+  Object.defineProperty(LABELS,type,{get:()=>SuperI18n.t("uiDeep"+(type==="readerCache" ? "Reader" : key.slice(5)))});
+}
 let bookmarkImporter;
 const domainEditors = [];
 let mutationQueue = Promise.resolve();
@@ -252,6 +257,9 @@ function renderCleanupItems(container, report) {
     const scope = item.scope === "exclude" ? "uiCleanupReportExclude" : item.scope === "include" ? "uiCleanupReportInclude" : null;
     row.textContent = `${SuperI18n.text(LABELS[item.type] || item.type)} · ${cleanupStatus(item.status)}`;
     if (scope && item.status === "completed") row.append(" · ", SuperI18n.t(scope));
+    if (item.checked !== undefined) {
+      row.append(" · ", SuperI18n.t(item.checked || item.unchecked ? "uiDeepCounts" : "uiDeepNoTabs",item));
+    }
     return row;
   }));
 }
@@ -620,6 +628,11 @@ async function init() {
   refreshPresets();
   for (const key of TOGGLES) $(key).addEventListener("change", handle(async () => {
     const value = $(key).checked;
+    if (value && deepFields.includes(key) && !await SuperConfirmation.confirmAction(document,
+      SuperI18n.t(key === "clearReaderCache" ? "uiDeepReaderConfirm" : "uiDeepConfirm",
+        {type:SuperI18n.t("uiDeep"+key.slice(5))}))) {
+      $(key).checked = false; return;
+    }
     if (key === "clearCookies" && value && !await SuperConfirmation.confirmAction(document, SuperI18n.text("Apagar cookies pode desconectar suas contas. Cada lista de exceções protege apenas o tipo correspondente. Ativar exclusão de cookies?"))) {
       $(key).checked = false; return;
     }
@@ -629,7 +642,7 @@ async function init() {
   }));
   document.querySelectorAll("[data-preset]").forEach(button => button.addEventListener("click", handle(async () => {
     const preset = PRESETS[button.dataset.preset];
-    if (preset.clearCookies && !await SuperConfirmation.confirmAction(document, SuperI18n.text("O modo Forte apaga todos os tipos selecionáveis, inclusive cookies e armazenamento local. As exceções de cada tipo serão respeitadas. Aplicar?"))) return;
+    if (preset.clearCookies && !await SuperConfirmation.confirmAction(document, SuperI18n.t("uiStrongmodeclearsallselectable60bf4"))) return;
     cleanupSave.set(preset);
     Object.entries(preset).forEach(([key, value]) => { $(key).checked = value; });
     refreshPresets();
@@ -873,7 +886,7 @@ async function init() {
       return;
     }
     const snapshot = await chrome.storage.local.get(DEFAULTS);
-    if (!Object.keys(LABELS).some(type => snapshot[{history:"clearHistory", cache:"clearCache", cookies:"clearCookies", downloads:"clearDownloads", formData:"clearFormData", localStorage:"clearLocalStorage"}[type]])) {
+    if (![...cleanupFields,...deepFields].some(key => snapshot[key] === true)) {
       notify(SuperI18n.text("Escolha pelo menos um tipo de dado na aba Limpeza."), "error"); return;
     }
     const steps = ClearRules.cleanupSteps(snapshot);
@@ -881,13 +894,15 @@ async function init() {
     const details = [];
     const description = steps.map(({type, options}) => {
       const label = SuperI18n.text(LABELS[type]);
+      if (type === "readerCache") return label + " · " + SuperI18n.t("uiDeepReaderScope");
       const period = type === "history" ? " · " + SuperI18n.t(
         options.historyDays === 7 ? "uiHistoryWeek" : options.historyDays === 14 ? "uiHistoryTwoWeeks" : options.historyDays === 28 ? "uiHistoryFourWeeks" : "uiHistoryAll"
       ) : "";
       const origins = options.origins || options.excludeOrigins;
       if (!origins) return label + period + " · " + SuperI18n.t("uiCleanupPreviewAll");
       const mode = options.origins ? "include" : "exclude";
-      const count = ClearRules.normalizeList(snapshot[filterTarget(type, mode).key]).length;
+      const count = ClearRules.deepTypes.includes(type) ? new Set(origins.map(origin=>new URL(origin).host)).size :
+        ClearRules.normalizeList(snapshot[filterTarget(type, mode).key]).length;
       details.push({
         summary: SuperI18n.t("uiCleanupSeeOrigins", {type:label, count:origins.length}),
         items: origins
@@ -898,6 +913,7 @@ async function init() {
       return label + period + " · " + describeScope(mode, count) + note;
     });
     if (steps.some(step => step.type === "cookies")) description.push(SuperI18n.t("uiCleanupConfirm"));
+    if (steps.some(step => ClearRules.deepTypes.includes(step.type))) description.push(SuperI18n.t("uiDeepRisk"));
     if (!await SuperConfirmation.confirmAction(document, description.join("\n\n"), {
       details, title: SuperI18n.t("uiCleanupPreviewTitle"), confirmLabel: SuperI18n.t("uiClearnow139b3")
     })) return;

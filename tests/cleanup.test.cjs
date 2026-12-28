@@ -48,13 +48,65 @@ function worker(initial = {}, beforeWrite, bookmarks) {
     notifications: {async create(id, options) { notifications.push({id, options}); }, async clear() {}, onClicked:event('notification'), onButtonClicked:event('notificationButton')},
     i18n: {getMessage: key => key}
   };
-  const context = vm.createContext({chrome, URL, console, setTimeout:() => 0, crypto:require('node:crypto').webcrypto});
+  const context = vm.createContext({chrome, URL, console, setTimeout:() => 0, clearTimeout(){}, crypto:require('node:crypto').webcrypto});
   // This suite isolates the existing cleanup worker; tab protection is covered
   // by its dedicated integration suite.
   context.importScripts = (...files) => { for (const file of files) if (file !== 'src/tabs/tab-guard.js' && !file.startsWith('sync/') && (!file.startsWith('vpn/') || file === 'vpn/engine/routing.js')) vm.runInContext(fs.readFileSync(path.join(base, file), 'utf8'), context); };
   vm.runInContext(fs.readFileSync(path.join(base, 'background.js'), 'utf8'), context);
   return {state, calls, notifications, listeners, context};
 }
+const deep = {clearHistory:false,clearIndexedDB:true,clearServiceWorkers:true,clearCacheStorage:true,clearFileSystems:true};
+test('limpeza profunda combina as inclusões e prioriza cada exclusão sem ampliar o alcance',()=>{
+  const filters={...deep,historyCleanupMode:'include',includedHistorySites:['a.test','b.test','c.test'],
+    cacheCleanupMode:'include',includedCacheSites:['b.test','c.test','d.test'],excludedSites:['b.test']};
+  const steps=plain(R.cleanupSteps(filters));
+  assert.deepEqual(steps.map(s=>s.type),['serviceWorkers','cacheStorage','indexedDB','fileSystems']);
+  for(const step of steps) assert.deepEqual(step.options,{since:0,origins:['http://c.test','https://c.test']});
+  assert.equal(R.cleanupSteps({...filters,excludedLocalStorageSites:['c.test']}).length,0);
+  assert.equal(R.cleanupSteps({...filters,includedHistorySites:[]}).length,0);
+  assert.throws(()=>R.cleanupSteps({...filters,excludedSites:null}));
+  assert.equal(R.cleanupSteps({clearHistory:false}).length,0);
+});
+test('resíduos não passam em silêncio e a verificação não acessa origens protegidas ou privadas',async()=>{
+  const w=worker({...deep,excludedSites:['keep.test']});
+  w.context.chrome.tabs.query=async()=>[
+    {id:1,url:'https://keep.test/'},{id:2,url:'https://probe.test/private'},
+    {id:3,url:'https://private.test/',incognito:true},{id:4,url:'https://blocked.test/'}
+  ];
+  const probes=[];
+  w.context.chrome.scripting={executeScript:async({target})=>{
+    probes.push(target.tabId);
+    if(target.tabId===4) throw Error('restricted');
+    return [{result:{indexedDB:true,serviceWorkers:false,fileSystems:false,cacheStorage:false}}];
+  }};
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context),/CleanupFailed/);
+  assert.deepEqual(probes,[2,4]);
+  const report=w.state.cleanupReports.at(-1);
+  assert.equal(report.status,'partial');
+  assert.equal(report.items.find(item=>item.type==='indexedDB').remaining,1);
+  assert.ok(report.items.every(item=>item.checked===1 && item.unchecked===1));
+  assert.doesNotMatch(JSON.stringify(report),/\.test|private/);
+  assert.equal(w.state.lastClearTime,undefined);
+});
+test('sem abas acessíveis não inventa verificação nem amplia o filtro após falha',async()=>{
+  const w=worker({...deep,excludedCacheSites:['keep.test']});
+  await vm.runInContext('SuperCleanup.requestClear("exit")',w.context);
+  assert.ok(w.state.cleanupReports.at(-1).items.every(i=>i.checked===0));
+  w.state.fail=true;
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context));
+  assert.equal(w.calls.length,8);
+  assert.ok(w.calls.every(call=>call.options.excludeOrigins.includes('https://keep.test')));
+});
+test('o cache do leitor é verificado e a ausência da API bloqueia a operação antes da primeira exclusão',async()=>{
+  const w=worker({clearCache:true,clearReaderCache:true});
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context));
+  assert.equal(w.calls.length,0);
+  const deleted=[];
+  w.context.caches={delete:async key=>{deleted.push(key);return true;},has:async()=>true};
+  await assert.rejects(vm.runInContext('SuperCleanup.requestClear("exit")',w.context));
+  assert.deepEqual(deleted,['bookmark-map-public-v1']);
+  assert.equal(w.state.cleanupReports.at(-1).status,'partial');
+});
 test('ao reativar a limpeza, restaura a pausa ainda válida e descarta a vencida', async () => {
   for (const active of [true,false]) {
     const when=Date.now()+(active?60000:-60000), alarms=[];

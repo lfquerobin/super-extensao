@@ -1,5 +1,23 @@
 # Limpeza por site
 
+## Limpeza profunda
+
+Em **Limpeza → Limpeza profunda**, ative apenas os tipos necessários. A escolha é local ao dispositivo e vale para **Limpar agora** e para a limpeza automática, se habilitada. Selecionar um modo básico desliga as opções profundas. Uma atualização não as habilita.
+
+| Opção | Alcance |
+| --- | --- |
+| Service workers | Registros de execução em segundo plano dos sites. Uma página aberta pode continuar sob controle até ser fechada. |
+| Cache Storage | Cópias offline dos sites, separadas do cache HTTP. Para limpar ambos, selecione também Cache do navegador. |
+| IndexedDB | Bancos de dados locais dos sites, inclusive rascunhos que ainda não chegaram ao servidor. |
+| Arquivos privados | Armazenamento de arquivos gerenciado pelo navegador para sites. Os downloads na pasta do usuário permanecem. |
+| Cache do leitor | Apenas o cache de arquivos públicos do GitHub. Independente dos filtros de sites. A biblioteca, o progresso, as credenciais e as imagens pessoais ficam preservados. |
+
+Para os quatro tipos de sites, valem os modos atuais das listas de histórico, cookies, cache e armazenamento local, mesmo quando a categoria básica está desligada. Uma origem excluída em qualquer lista ativa fica protegida. Cada lista em modo de inclusão precisa conter a origem. Uma inclusão vazia impede a limpeza profunda de sites. Sem restrições, o alcance é global para sites comuns. Confira a prévia antes de confirmar. A comparação usa origem HTTP/HTTPS, host e porta, sem ampliar para outros subdomínios. As seis categorias básicas mantêm suas regras individuais.
+
+O relatório discrimina origens verificadas, com dados e não verificadas. A extensão consulta até 24 origens abertas e acessíveis, no documento principal, sem abrir abas. Não verifica conteúdo de arquivos. Dados encontrados tornam o resultado parcial, inclusive se o próprio site os recriou. Ao fechar a última janela geralmente não há páginas para consultar. A conclusão da API, sozinha, não comprova ausência de resíduos. O cache do leitor pode ser verificado diretamente mesmo sem abas abertas.
+
+A validação automatizada usa dois sites locais em um perfil descartável, confere o que foi removido e preservado e repete a leitura após reiniciar o navegador. Essa verificação lógica não mede vestígios no disco, memória, backups ou dados mantidos por terceiros.
+
 ## Ciclo do worker na 1.9.47
 
 O manifesto carrega `background.js`, que delega os eventos a [`src/cleanup/cleanup.js`](../src/cleanup/cleanup.js). A fila de janelas inclui as abertas pela notificação e conserva seus IDs. O comprovante de sessão impede outra execução em caso de fechamento duplicado, mesmo após reiniciar o worker. Na atualização, somente padrões ausentes são preenchidos. As chaves antigas `pendingClear` e `lastExitTime` continuam legíveis.

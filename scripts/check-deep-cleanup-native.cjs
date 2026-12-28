@@ -1,0 +1,115 @@
+// Only synthetic data, two loopback origins and a disposable browser profile.
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
+const {chromium} = require("playwright");
+const waitForBrowser = require("./wait-for-browser.cjs");
+const temp = fs.mkdtempSync(path.join(os.tmpdir(),"super-deep-cleanup-"));
+const extension = path.join(temp,"extension");
+const servers = [];
+let context;
+async function fixture() {
+  const server = http.createServer((req,res)=>{
+    const sw = req.url === "/sw.js";
+    res.writeHead(200,{"Content-Type":sw ? "application/javascript" : "text/html","Cache-Control":"no-store"});
+    res.end(sw ? "self.addEventListener('install',()=>self.skipWaiting());" : "<!doctype html><title>Storage fixture</title>");
+  });
+  servers.push(server);
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  return "http://127.0.0.1:"+server.address().port;
+}
+async function launch() {
+  context = await chromium.launchPersistentContext(path.join(temp,"profile"),{
+    executablePath:process.env.CHROMIUM_PATH, headless:true, ignoreDefaultArgs:["--disable-extensions"],
+    args:["--disable-extensions-except="+extension,"--load-extension="+extension,"--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND"]
+  });
+  const worker = context.serviceWorkers().find(w=>w.url().startsWith("chrome-extension://")) ||
+    await context.waitForEvent("serviceworker",w=>w.url().startsWith("chrome-extension://"));
+  await worker.evaluate(()=>SuperModuleHost.ready);
+  await waitForBrowser(worker,async()=>!!(await chrome.storage.local.get("installDate")).installDate);
+  return worker;
+}
+async function seed() {
+  localStorage.setItem("keep","unchanged");
+  await new Promise((resolve,reject)=>{
+    const open = indexedDB.open("probe",1);
+    open.onupgradeneeded = ()=>open.result.createObjectStore("records").put("probe","key");
+    open.onsuccess = ()=>{open.result.close();resolve();};
+    open.onerror = ()=>reject(open.error);
+  });
+  const cache = await caches.open("offline");
+  await cache.put("/probe.png",new Response(new Uint8Array([137,80,78,71])));
+  const root = await navigator.storage.getDirectory();
+  const file = await root.getFileHandle("probe.txt",{create:true});
+  const writer = await file.createWritable();
+  await writer.write("probe");
+  await writer.close();
+  await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+}
+async function inspect() {
+  const root = await navigator.storage.getDirectory();
+  return {
+    indexedDB:(await indexedDB.databases()).some(db=>db.name==="probe"),
+    cacheStorage:!!await caches.match("/probe.png"),
+    fileSystems:!(await root.keys().next()).done,
+    serviceWorkers:(await navigator.serviceWorker.getRegistrations()).length>0,
+    keep:localStorage.getItem("keep")
+  };
+}
+async function main() {
+  require("./installed-files.cjs").stage(path.resolve(__dirname,".."),extension);
+  const origins = [await fixture(),await fixture()];
+  let worker = await launch();
+  const settings = {
+    enabled:false, clearHistory:false, clearIndexedDB:true, clearCacheStorage:true,
+    clearServiceWorkers:true, clearFileSystems:true, clearReaderCache:true,
+    excludedSites:[new URL(origins[1]).host], cleanupNotifications:false,
+    "superModules:tabs":false, "superModules:vpn":false, "superModules:sync":false
+  };
+  await worker.evaluate(async settings=>{
+    await chrome.storage.local.set(settings);
+    await caches.open("bookmark-map-public-v1");
+    await caches.open("keep-other-cache");
+  },settings);
+  const open = async url=>{const page=await context.newPage();await page.goto(url);return page;};
+  const full={indexedDB:true,cacheStorage:true,fileSystems:true,serviceWorkers:true,keep:"unchanged"};
+  const empty={indexedDB:false,cacheStorage:false,fileSystems:false,serviceWorkers:false,keep:"unchanged"};
+  const pages=[];
+  for(const origin of origins) {
+    const page=await open(origin);
+    pages.push(page);
+    await page.evaluate(seed);
+    assert.deepEqual(await page.evaluate(inspect),full);
+  }
+  const panel=await open(new URL("/popup.html",worker.url()).href);
+  await panel.locator("#tab-cleanup").click();
+  await panel.locator("#clearNow").click();
+  const dialog=panel.locator("dialog[open]");
+  await dialog.waitFor();
+  assert.equal(await dialog.locator("details").count(),4);
+  await dialog.locator('[data-confirm="accept"]').click();
+  await waitForBrowser(worker,async()=>!!(await chrome.storage.local.get("cleanupReports")).cleanupReports?.length);
+  const report=await worker.evaluate(async()=> (await chrome.storage.local.get("cleanupReports")).cleanupReports.at(-1));
+  console.log("DEEP_REPORT",JSON.stringify(report.items));
+  assert.deepEqual(await pages[0].evaluate(inspect),empty);
+  assert.deepEqual(await pages[1].evaluate(inspect),full);
+  assert.equal(report.status,"completed");
+  assert.equal(report.items.length,5);
+  for (const item of report.items.filter(i=>i.type!=="readerCache")) {
+    assert.equal(item.checked,1);
+    assert.equal(item.remaining,0);
+  }
+  assert.deepEqual(await worker.evaluate(()=>caches.keys()),["keep-other-cache"]);
+  await context.close();
+  worker=await launch();
+  assert.deepEqual(await (await open(origins[0])).evaluate(inspect),empty);
+  assert.deepEqual(await (await open(origins[1])).evaluate(inspect),full);
+  assert.deepEqual(await worker.evaluate(()=>caches.keys()),["keep-other-cache"]);
+  console.log("PASS deep cleanup and protected origin before and after restart");
+}
+main().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{
+  await context?.close();
+  for(const server of servers) server.close();
+  if(path.dirname(temp)===path.resolve(os.tmpdir()) && path.basename(temp).startsWith("super-deep-cleanup-"))
+    fs.rmSync(temp,{recursive:true,force:true});
+});

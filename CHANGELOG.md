@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.30
+
+- Adiciona [limpeza profunda opcional](docs/limpeza-por-site.md#limpeza-profunda) de IndexedDB, Cache Storage, service workers, arquivos privados de sites e cópias públicas offline do leitor. Todos os novos controles começam desligados.
+- A limpeza profunda de sites combina as quatro listas de proteção. O histórico de limpeza mostra quantas origens abertas puderam ser verificadas e quantas ainda apresentavam dados.
+- Os modos Seguro, Padrão e Forte continuam limitados às categorias básicas.
+
 ## 2.2.29
 
 - A nova guia envia a última edição pendente antes de fechar a conexão de armazenamento.

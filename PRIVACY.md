@@ -11,7 +11,7 @@ Em **Módulos**, deixe ativos os recursos que usa. Desligar um módulo preserva 
 
 | Recurso | Dados e finalidade |
 | --- | --- |
-| Limpeza | As listas de sites, categorias e pausas controlam o que apagar. A extensão guarda até 20 relatórios locais por sete dias, além do estado de recuperação de tarefas interrompidas. |
+| Limpeza | As listas de sites, categorias e pausas controlam o que apagar. A extensão guarda até 20 relatórios locais por sete dias, além do estado de recuperação de tarefas interrompidas. A [limpeza profunda](docs/limpeza-por-site.md#limpeza-profunda) opcional verifica a presença de dados nas origens abertas elegíveis e grava apenas contagens dessa verificação, sem endereços, nomes de bancos ou arquivos. |
 | Autoplay e Abas | As regras por site, a identificação de abas e o estado das janelas orientam o controle de mídia e a proteção da última aba. |
 | Nova guia | A busca do mapa consulta o histórico local sem copiar os resultados para o armazenamento da extensão. O navegador guarda a disposição do painel, as opções de widgets, notas, tarefas, links e preferências do mapa. Imagens locais e caches usam IndexedDB. |
 | Sincronização | Os perfis guardam destinos, opções, credenciais e, conforme a configuração, senhas de criptografia. Cópias de recuperação e registros de operações podem incluir favoritos e endereços de abas. |

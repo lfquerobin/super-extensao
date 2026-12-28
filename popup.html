@@ -74,7 +74,7 @@
         <p id="pauseHelp" hidden data-i18n="uiCleanupScopeStatus" class="ui-note">A pausa afeta apenas a limpeza automática. Você ainda pode usar Limpar agora.</p>
       </div>
       <h3 class="ui-title settings-subtitle" data-i18n="uiCleanupTypes">O que limpar</h3>
-      <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><button class="ui-button ui-button-secondary" data-preset="safe" type="button"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></button><button class="ui-button ui-button-secondary" data-preset="standard" type="button"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></button><button class="ui-button ui-button-secondary" data-preset="strong" type="button"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">Todos os tipos</small></button></div>
+      <div class="presets" aria-label="Modos de limpeza" data-i18n-aria-label="uiCleanupmodeseebda"><button class="ui-button ui-button-secondary" data-preset="safe" type="button"><strong data-i18n="uiSafe39c09">Seguro</strong><small data-i18n="uiHistorybea29">Histórico</small></button><button class="ui-button ui-button-secondary" data-preset="standard" type="button"><strong data-i18n="uiStandardd8e00">Padrão</strong><small>+ cache</small></button><button class="ui-button ui-button-secondary" data-preset="strong" type="button"><strong data-i18n="uiStronga88f9">Forte</strong><small data-i18n="uiAlldatatypes067ff">6 tipos básicos</small></button></div>
       <p class="ui-note preset-help" data-i18n="uiCleanupPresetHelp">Escolher um modo muda os tipos de dados selecionados. A limpeza manual pede confirmação.</p>
       <div class="ui-card options">
         <div class="cleanup-rule">
@@ -105,6 +105,16 @@
           <button id="localStorageScope" class="ui-button cleanup-rule-link ui-button-compact" hidden type="button"></button>
         </div>
       </div>
+      <h3 class="ui-title settings-subtitle" data-i18n="uiDeepTitle">Limpeza profunda</h3>
+      <p class="ui-note note" data-i18n="uiDeepScope">Os quatro tipos de dados de sites respeitam todas as listas ativas. Uma exclusão prevalece e o site precisa constar em cada lista de inclusão. Os modos acima desativam a limpeza profunda.</p>
+      <div class="ui-card options">
+        <label class="ui-toggle"><span data-i18n="uiDeepServiceWorkers">Service workers dos sites</span><input id="clearServiceWorkers"  class="ui-switch" type="checkbox" role="switch"></label>
+        <label class="ui-toggle"><span data-i18n="uiDeepCacheStorage">Cache offline dos sites (Cache Storage)</span><input id="clearCacheStorage"  class="ui-switch" type="checkbox" role="switch"></label>
+        <label class="ui-toggle"><span data-i18n="uiDeepIndexedDB">Bancos de dados dos sites (IndexedDB)</span><input id="clearIndexedDB"  class="ui-switch" type="checkbox" role="switch"></label>
+        <label class="ui-toggle"><span data-i18n="uiDeepFileSystems">Arquivos privados dos sites</span><input id="clearFileSystems"  class="ui-switch" type="checkbox" role="switch"></label>
+        <label class="ui-toggle"><span><span data-i18n="uiDeepReader">Cache do leitor</span><small data-i18n="uiDeepReaderScope">Somente cópias públicas offline do GitHub, sem filtros de sites.</small></span><input id="clearReaderCache"  class="ui-switch" type="checkbox" role="switch"></label>
+      </div>
+      <p class="ui-note note" data-i18n="uiDeepVerification">A verificação abrange até 24 origens abertas. Sites podem recriar dados. Consulte os contadores no histórico de limpeza.</p>
       <div class="ui-card options">
         <label class="ui-toggle"><span data-i18n="uiCleanupNotifications">Avisar se a limpeza automática falhar</span><input id="cleanupNotifications"  class="ui-switch" type="checkbox" role="switch"></label>
         <div id="notificationStatus"></div>
