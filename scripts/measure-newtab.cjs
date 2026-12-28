@@ -114,6 +114,18 @@ async function measure() {
         return { ms:Math.round(performance.now()-start), rendered:rows.length,
           total:Number(rows[0]?.getAttribute("aria-setsize")) || rows.length };
       };
+      const retained = async iteration => {
+        await cdp.send("HeapProfiler.collectGarbage");
+        const metrics = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map(m => [m.name,m.value]));
+        return {iteration, heapKiB: Math.round(metrics.JSHeapUsedSize / 1024), nodes: metrics.Nodes};
+      };
+      const checkGrowth = (phase, samples) => {
+        console.log(JSON.stringify({phase, samples}));
+        for (const sample of samples.slice(1)) {
+          assert.ok(sample.heapKiB <= samples[0].heapKiB + 4096, phase + ": retained heap grew by over 4 MiB");
+          assert.ok(sample.nodes <= samples[0].nodes + 300, phase + ": retained over 300 extra DOM nodes");
+        }
+      };
       const timings = [], refinements = [];
       for (let i = 0; i < (soak ? 1 : 5); ++i) {
         await page.reload();
@@ -130,6 +142,20 @@ async function measure() {
           const expected = Array.from({length:linkCount}, (_,i) => String(i)).filter(id => id.includes("89")).length;
           assert.equal(refined.total, expected + 1);
           refinements.push(refined.ms);
+          if (soak) {
+            const samples = [], broad = [], narrow = [];
+            for (let j = 1; j <= 100; j++) {
+              const full = j % 2 === 1;
+              const row = await input.evaluate(query, full ? "example" : "example 89");
+              assert.equal(row.total, (full ? linkCount : expected) + 1);
+              assert.ok(row.rendered > 0 && row.rendered < 40);
+              (full ? broad : narrow).push(row.ms);
+              if (j % 20 === 0) samples.push(await retained(j));
+            }
+            checkGrowth("search", samples);
+            const median = values => values.sort((a,b) => a-b)[Math.floor(values.length / 2)];
+            console.log(JSON.stringify({broadMs: median(broad), narrowMs: median(narrow)}));
+          }
         }
       }
       console.log(JSON.stringify({medianSearchMs: timings.sort((a,b) => a-b)[Math.floor(timings.length / 2)],
@@ -208,7 +234,7 @@ async function measure() {
             x:wallpaper.style.getPropertyValue("--bm-background-x"), scroll:frame.scrollTop };
         }, {requireVisible: visible, part});
         await motion();
-        const runs = [];
+        const runs = [], scrollSamples = [];
         for (let i=0; i<(soak ? 36 : 5); i++) {
           const before = await stats();
           const result = await motion(soak ? (i % 3) / 2 : 0);
@@ -219,9 +245,11 @@ async function measure() {
             layouts:after.LayoutCount-before.LayoutCount,
             taskMs:Math.round(1000*(after.TaskDuration-before.TaskDuration)),
             layoutMs:Math.round(1000*(after.LayoutDuration-before.LayoutDuration))});
+          if (soak && (i + 1) % 6 === 0) scrollSamples.push(await retained(i + 1));
         }
         // Compare logical positions and wire geometry outside the timed work.
         if (soak) {
+          checkGrowth("scroll", scrollSamples);
           assert.ok(Number(runs.at(-1).last) > linkCount - 100, "Did not reach end of tree");
           console.log(JSON.stringify({linkCount, sequences:runs.length}));
         }
@@ -287,7 +315,7 @@ async function measure() {
       const sample = async tab => {
         const session = await context.newCDPSession(tab);
         try {
-          // Playwright emulates focus in every page unless explicitly disabled.
+          // Playwright may still emulate focus through its own CDP session.
           await session.send("Emulation.setFocusEmulationEnabled", {enabled:false});
           await session.send("Performance.enable");
           const read = async () => Object.fromEntries((await session.send("Performance.getMetrics")).metrics
@@ -295,13 +323,16 @@ async function measure() {
           const before = await read();
           await new Promise(resolve => setTimeout(resolve, 3000));
           const after = await read();
-          return { hidden: await tab.evaluate(() => document.hidden),
+          return { active: await tab.evaluate(async () => (await chrome.tabs.getCurrent()).active),
+            hidden: await tab.evaluate(() => document.hidden),
             nodes: await tab.evaluate(() => document.getElementsByTagName("*").length),
             scriptMs: Math.round((after.ScriptDuration - before.ScriptDuration) * 1000) };
         } finally { await session.detach(); }
       };
       // Renderer heaps may be shared, so don't sum per-target heap sizes.
-      console.log(JSON.stringify({ tabs: await Promise.all(pages.map(sample)), requestOrigins: [...requests] }));
+      const tabs = await Promise.all(pages.map(sample));
+      console.log(JSON.stringify({ tabs, requestOrigins: [...requests] }));
+      assert.equal(tabs.filter(tab => tab.active).length, 1);
     }
     if (errors.length) {
       console.error(errors);

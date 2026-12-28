@@ -1,11 +1,12 @@
 {
   "name": "super-extensao",
-  "version": "2.2.27",
+  "version": "2.2.28",
   "private": true,
   "description": "Extensão modular para Helium e Chromium com nova guia, sincronização, VPN, limpeza, autoplay e controle de abas.",
   "scripts": {
     "package": "node scripts/package.cjs",
     "test:audit": "node --test --test-concurrency=2 tests/audit-*.cjs",
+    "test:soak": "node scripts/measure-newtab.cjs --map --motion --links=100000 --soak",
     "test": "node --test --test-concurrency=2 tests/*.test.cjs",
     "build:vpn": "npm run build --prefix vpn && npm run build:vpn-ui",
     "build:panels": "node scripts/build-popup-panels.cjs",

@@ -52,19 +52,17 @@ function useHistoryResults(text: string, local: SearchResult[]) {
 
   return useMemo(() => {
     if (response?.text !== text || !response.rows.length) return local;
-    const seen = new Set(local.map(row => row.node?.url));
-    const results = local.slice();
-    for (const row of response.rows) {
-      const url = row.history!.url;
-      if (seen.has(url)) continue;
-      seen.add(url);
-      results.push(row);
+    // Bound the temporary set by the history limit, even for a broad query.
+    const remaining = new Set(response.rows.map(row => row.history!.url));
+    for (const { node } of local) {
+      if (node?.url) remaining.delete(node.url);
+      if (!remaining.size) return local;
     }
-    return results;
+    return local.concat(response.rows.filter(row => remaining.delete(row.history!.url)));
   }, [response, text, local]);
 }
 
-type SearchEntry = { id: string; node: Bookmark; title: string; text: string };
+type SearchEntry = { id: string; node: Bookmark; title: string; url: string };
 
 function buildSearchIndex(data: BookmarkSnapshot) {
   const links: SearchEntry[] = [], folders: SearchEntry[] = [];
@@ -72,7 +70,7 @@ function buildSearchIndex(data: BookmarkSnapshot) {
     if (node.id === data.root.id) continue;
     const title = normalizeSearch(bookmarkTitle(node).trim());
     const group = node.url === undefined ? folders : links;
-    group.push({ id: node.id, node, title, text: `${title} ${normalizeSearch(node.url ?? "")}` });
+    group.push({ id: node.id, node, title, url: normalizeSearch(node.url ?? "") });
   }
   // Preserve the original link-first tie break without sorting every node.
   return links.concat(folders);
@@ -95,8 +93,8 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
       const candidates = matches && text.startsWith(prefix) ? matches : all;
       const terms = text.split(/\s+/);
       matches = terms.length === 1
-        ? candidates.filter(entry => entry.text.includes(text))
-        : candidates.filter(entry => terms.every(term => entry.text.includes(term)));
+        ? candidates.filter(entry => entry.title.includes(text) || entry.url.includes(text))
+        : candidates.filter(entry => terms.every(term => entry.title.includes(term) || entry.url.includes(term)));
       prefix = text;
       return matches;
     };

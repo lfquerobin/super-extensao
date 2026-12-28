@@ -2348,6 +2348,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
       assert.equal(text, "ranking");
       return [
         { title: "Duplicate", url: "https://ranking.test/" },
+        { title: "Less popular duplicate", url: "https://popular.test/ranking", visitCount: 1 },
         { title: "Unsafe", url: "javascript:alert(1)" },
         { title: "Visited", url: "https://visited.test/ranking", visitCount: 2, lastVisitTime: 200 },
         { title: "Popular", url: "https://popular.test/ranking", visitCount: 9, lastVisitTime: 100 },

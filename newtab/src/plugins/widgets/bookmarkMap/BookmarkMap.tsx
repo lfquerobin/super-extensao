@@ -615,7 +615,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   // Space above the origin keeps upward-growing comparisons scrollable.
   const marginY = Math.round(size.height * .4) + Math.max(0, Math.ceil(-scene.bounds.top * mapZoom));
   const rootScrollTop = marginY;
-  const visiblePoints = useMemo(() => new Map(scene.points.map(point => [point.node.id, point])), [scene]);
+  const visiblePoints = scene.pointsById;
   const hasLongColumn = useMemo(() => scene.wires.some(wire => wire.children.length > longColumnSize), [scene]);
   const windowTop = renderWindow?.folderId === chosen ? renderWindow.top : rootScrollTop;
   const minY = (windowTop - marginY - renderMargin) / mapZoom;
@@ -1295,7 +1295,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       else if (hoveredId && visibleFolders.size > expanded.size) {
         collapsed.current = hoveredId;
         setHoveredId(undefined);
-        if (!pinnedScene.points.some(point => point.node.id === focusId)) focusButton(chosen);
+        if (!pinnedScene.pointsById.has(focusId)) focusButton(chosen);
       }
       else if (chosen !== top) collapseFolder(data.nodes.get(chosen)!);
       else if (expanded.size) {

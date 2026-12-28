@@ -290,7 +290,7 @@ export function mapLayout(
   rootWidth: number,
   titleWidth: (node: Bookmark) => number,
   expanded: ReadonlySet<string>,
-  anchor?: { origin: Point; widths: number[]; cardWidths: Map<string, number>; groups: Map<string, number> },
+  anchor?: { origin: Point; widths: number[]; pointsById: Map<string, Point>; groups: Map<string, number> },
   linkCounts?: ReadonlyMap<string, number>,
   activePath: readonly string[] = [],
 ) {
@@ -300,9 +300,8 @@ export function mapLayout(
   const groupGap = 10;
   const available = 2 * Math.min(viewport.centerY, viewport.height - viewport.centerY);
   const widths: number[] = [];
-  const cardWidths = new Map<string, number>();
+  const pointsById = new Map<string, Point>();
   const groups = new Map<string, number>();
-  const points: Point[] = [];
   const wires: Wire[] = [];
   const empty: Point[] = [];
   const rootLimit = Math.min(320, viewport.width * .6);
@@ -399,12 +398,11 @@ export function mapLayout(
       }
       let nearestEdge = Infinity;
       const children = nodes.map((node, i) => {
-        const width = anchor?.cardWidths.get(node.id) ??
+        const width = anchor?.pointsById.get(node.id)?.width ??
           Math.min(widths[depth], node.url === undefined ? folderWidth : linkWidth);
-        cardWidths.set(node.id, width);
         nearestEdge = Math.min(nearestEdge, x + width);
         const point = { node, linkCount: linkCounts?.get(node.id), x, y: y + i * pitch, width, height: 30 };
-        points.push(point);
+        pointsById.set(node.id, point);
         if (node.url === undefined && expanded.has(node.id)) next.push(point);
         return point;
       });
@@ -416,7 +414,8 @@ export function mapLayout(
   }
   const fitsY = bottom - top <= available - 32;
   return {
-    origin, points, wires, empty, widths, cardWidths, fitsY, groups,
+    origin, pointsById, wires, empty, widths, fitsY, groups,
+    get points() { return Array.from(pointsById.values()); },
     bounds: { left: origin.x, right, top, bottom },
     width: Math.max(viewport.width, right + edge),
     height: Math.max(viewport.height, bottom + 16),

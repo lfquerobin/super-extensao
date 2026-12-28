@@ -184,5 +184,7 @@ test('Dez mil links preservam total, busca e pontos do mapa',async t=>{
  const r=search(data,'arquivo',false);const t2=performance.now();
  const scene=mapLayout(data.nodes.get('d'),{width:1920,height:1080,centerY:540},100,()=>120,new Set());const t3=performance.now();
  assert.equal(r.length,10001);assert.equal(scene.points.length,10000);assert.equal(data.linkCounts.get('0'),10000);
+ assert.equal(scene.pointsById.size,10000);
+ for(const point of scene.points) assert.equal(scene.pointsById.get(point.node.id),point);
  t.diagnostic('10 mil em ms (amostra isolada), leitura '+(t1-t0).toFixed(1)+', índice e busca '+(t2-t1).toFixed(1)+', geometria '+(t3-t2).toFixed(1));
 });

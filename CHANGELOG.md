@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.28
+
+- Reduz a memória usada pelo mapa e pela busca em coleções grandes de favoritos. O mapa reutiliza um único índice para posicionar e localizar cartões.
+- A busca evita juntar título e endereço em uma cópia por favorito e limita o trabalho de remoção de duplicatas do histórico aos endereços consultados.
+- Adiciona [testes de resistência e limites de memória](docs/validacao.md#desempenho-da-2228) para detectar regressões.
+
 ## 2.2.27
 
 - Restringe os comandos de sincronização e VPN às telas que precisam deles e limita o acesso dos scripts de sites ao armazenamento da extensão.

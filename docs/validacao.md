@@ -2,6 +2,27 @@
 
 [Reproduzir a suíte](#reproduzir-a-suíte) · [Checklist manual](#checklist-manual) · [Registro de evidências](#registro-de-novas-evidências) · [Resultados no GitHub](https://github.com/lfquerobin/super-extensao/actions/workflows/testes.yml)
 
+## Desempenho da 2.2.28
+
+Comparação local no Edge para Windows, com perfil temporário por execução e favoritos sintéticos. Cada coluna representa uma execução por carga. A memória é a do heap JavaScript após coleta de lixo. Exclui a memória linear do WASM e não mede a RAM total do navegador.
+
+| Cenário | 2.2.27 | 2.2.28 |
+| --- | ---: | ---: |
+| Mapa com 50 mil favoritos | 23.817 KiB | 21.644 KiB |
+| Mapa com 100 mil favoritos | 44.148 KiB | 39.652 KiB |
+| Busca após 100 consultas com 100 mil favoritos | 39.417 KiB | 36.234 KiB |
+| Mediana das 50 buscas amplas | 21 ms | 21 ms |
+| Mediana dos 50 refinamentos | 15 ms | 16 ms |
+| Mediana do percentil 95 do intervalo entre quadros nas 36 sequências | 10,1 ms | 10,1 ms |
+
+O resumo SHA-256 das posições, conexões e deslocamento final coincidiu entre as versões em cada carga. Os tempos incluem a espera por quadros e não demonstram aceleração consistente.
+
+Com Playwright disponível e `CHROMIUM_PATH` apontando para o navegador, execute `npm run test:soak`. O ensaio alterna consultas, verifica os totais e percorre início, meio e fim da árvore em 36 sequências de 90 quadros. Entre a primeira e a última amostra periódica da 2.2.28, a busca cresceu 74 KiB e a rolagem 44 KiB. Os nós permaneceram em 442 e 459, respectivamente. O teste falha se alguma amostra superar a primeira da fase em mais de 4 MiB ou 300 nós. É uma verificação curta de crescimento, insuficiente para descartar vazamentos lentos.
+
+Para 50 mil itens, use `node scripts/measure-newtab.cjs --map --motion --links=50000`. A verificação nativa regular com 10 mil itens também limita o mapa a 32 MiB e 2 mil nós. São limites de regressão para ambientes compartilhados.
+
+Em `node scripts/measure-newtab.cjs --tabs`, a API de abas registrou uma ativa e nove inativas, com 1 a 2 ms de script por aba em três segundos. Todas retornaram `document.hidden === false` sob automação. O ensaio não comprova suspensão de abas ocultas.
+
 ## Série 2.1
 
 Para conferir uma versão, compare o commit da [release](https://github.com/lfquerobin/super-extensao/releases) com o commit da execução no GitHub Actions. O [fluxo de testes](../.github/workflows/testes.yml) verifica Node, Chromium, Helium Linux e Helium Windows nas alterações da branch principal. As execuções diárias cobrem os dois ambientes do Helium.

@@ -15,16 +15,17 @@ function measure(dir) {
   assert.equal(run.status, 0);
   const data = output.trim().split(/\r?\n/).map(line => JSON.parse(line));
   const {version, samples, warmMedianFcpMs} = data[0];
-  const {motion, geometryHash} = data.at(-1);
+  const {motion, geometryHash, mapHeapKiB, mapNodes} = data.at(-1);
   const median = values => values.sort((a,b) => a-b)[Math.floor(values.length/2)];
-  const summary = {version, warmMedianFcpMs, heapKiB:median(samples.slice(1).map(s => s.heapKiB)),
+  const summary = {version, warmMedianFcpMs, mapHeapKiB, mapNodes, heapKiB:median(samples.slice(1).map(s => s.heapKiB)),
     searchMs:data.find(row => row.medianSearchMs !== undefined).medianSearchMs,
     refineMs:data.find(row => row.medianRefineMs !== undefined).medianRefineMs};
   for (const key of ["fps","p95Ms","scriptMs","styleMs","layoutMs","taskMs","mutations"])
     summary[key] = median(motion.map(row => row[key]));
   console.log("MAP_METRICS", JSON.stringify(summary));
   // Broad ceilings for shared CI runners, using medians rather than a single frame.
-  const limits = {warmMedianFcpMs: 500, heapKiB: 16384, searchMs: 400, refineMs: 400, p95Ms: 250};
+  const limits = {warmMedianFcpMs: 500, heapKiB: 16384, mapHeapKiB: 32768, mapNodes: 2000,
+    searchMs: 400, refineMs: 400, p95Ms: 250};
   for (const [metric, limit] of Object.entries(limits)) {
     const value = summary[metric];
     assert.ok(Number.isFinite(value) && value >= 0 && value <= limit,
