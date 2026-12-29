@@ -149,6 +149,23 @@ export function setPrivate(id: string, enabled: boolean) {
   return serialWrite(key, () => enabled ? browser.storage.local.set({ [key]: true }) : browser.storage.local.remove(key));
 }
 
+// Only the search field infers HTTPS. Stored bookmark addresses stay explicit.
+export function searchAddress(value: string): string | undefined {
+  const text = value.trim();
+  if (/^https?:\/\//i.test(text)) return bookmarkUrl(text);
+  if (!text.includes(".") || /[\s\\]/.test(text)) return;
+  const authority = text.split(/[/?#]/, 1)[0];
+  if (!/^[^:@]+(?::\d+)?$/.test(authority)) return;
+  try {
+    const url = new URL("https://" + text);
+    const labels = url.hostname.split(".");
+    if (labels.length >= 2 && labels.every(label => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)))
+      return url.href;
+  } catch {
+    // Incomplete input is still a search term.
+  }
+}
+
 export function bookmarkUrl(value: string): string | undefined {
   try {
     const url = new URL(value.trim());

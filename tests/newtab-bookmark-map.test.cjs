@@ -2299,7 +2299,9 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     await act(async () => assert.equal(key("ArrowRight"), true));
     await searchFor("javascript:alert(1)");
     await act(async () => key("Enter"));
-    assert.equal(search().getAttribute("aria-invalid"), "true");
+    assert.equal(search().hasAttribute("aria-invalid"), false);
+    assert.equal(query('.bm-search [role="alert"]'), null);
+    assert.equal(tabs.length, beforeToggle);
     await searchFor("https://ranking.test/temporary");
     await act(async () => key("Escape"));
     assert.equal(search().value, "ranking");
@@ -2360,6 +2362,21 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.equal(links[0].url, "https://ranking.test/");
     assert.equal(JSON.stringify(values[countsKey]), beforeGoogle);
     await act(async () => renderPage("after-draft", false));
+    await searchFor("alpha");
+    await act(async () => key("Tab"));
+    await searchFor("");
+    assert.equal(search().placeholder, "Search bookmarks and history");
+    assert.equal(doc.activeElement, search());
+    assert.equal(query('.bm-search [role="alert"]'), null);
+    assert.deepEqual(options(), []);
+    await searchFor("rockstar.com");
+    assert.equal(selectedOption().textContent, "https://rockstar.com/");
+    await toggleGoogle();
+    assert.deepEqual(options(), ["Search Google for «rockstar.com»"]);
+    await toggleGoogle();
+    await act(async () => key("Enter"));
+    assert.equal(tabs.at(-1)[1].url, "https://rockstar.com/");
+    await act(async () => renderPage("after-domain", false));
     const term = "café & pão";
     for (const method of ["click", "keyboard"]) {
       const before = tabs.length;
@@ -2406,7 +2423,7 @@ test("bookmark widget reads the live tree, saves edits and opens private bookmar
     assert.deepEqual({ ...newTabs.pop() }, { url: "https://visited.test/ranking", active: false });
     await act(async () => key("Tab"));
     assert.equal(search().value, "https://visited.test/ranking");
-    await searchFor("https://visited.test/temporary");
+    await searchFor("visited.test/temporary");
     await act(async () => key("Enter"));
     assert.equal(tabs.at(-1)[1].url, "https://visited.test/temporary");
     await act(async () => renderPage("history-direct", false));

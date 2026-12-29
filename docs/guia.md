@@ -53,7 +53,7 @@ Use **Mover para…** ou pressione **M** sobre um favorito editável. Busque o d
 
 Clique com o botão do meio em uma pasta para abrir em segundo plano apenas os links que estão diretamente nela. Acima de 5 desses links, o mapa pede confirmação antes de abrir as guias.
 
-Na busca do mapa, selecione um favorito ou uma página do histórico com **↑** e **↓**. Pressione **Tab** para trazer o endereço ao campo de pesquisa. Edite a URL e pressione **Enter** para abri-la apenas dessa vez. **Esc** recupera o texto e a seleção da busca. O endereço original do favorito permanece intacto.
+Na busca do mapa, selecione um favorito ou uma página do histórico com **↑** e **↓**. Pressione **Tab** para trazer o endereço ao campo de pesquisa. Edite a URL e pressione **Enter** para abri-la apenas dessa vez. **Esc** recupera o texto e a seleção da busca. O endereço original do favorito permanece intacto. Apague todo o endereço temporário para começar uma busca vazia. Você pode digitar um domínio como `rockstar.com` diretamente na busca ou durante a edição e pressionar **Enter** para abrir o site por HTTPS.
 
 Com o cursor no fim da pesquisa, pressione **→** para pesquisar só no Google. Para voltar à busca do mapa, pressione **Home** e **←**. Enquanto edita uma URL temporária, as setas movem o cursor normalmente.
 

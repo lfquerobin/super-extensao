@@ -7,7 +7,7 @@ import { UiActions, UiAsyncState, UiButton, UiCard, UiCheck, UiDialog, UiField, 
 import { Icon } from "../../../views/shared";
 import {
   defaultStyle, folderColors, folderIcons, FolderStyle, setFolderStyle,
-  Bookmark, BookmarkSnapshot, bookmarkUrl, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
+  Bookmark, BookmarkSnapshot, bookmarkUrl, searchAddress, createBookmarkItem, openBookmark, openBookmarkTabs, openPrivateSettings,
   OrderMode, PrivateAccessRequired, canDragBookmark, folderOrder, moveBookmark, pathTo,
   defaultMapAppearance, defaultPointerSensitivity, MapAppearance, readAutoOpen, readMapAppearance, readPointerSensitivity, removeBookmark, setAutoOpen, setFolderOrder, setMapAppearance, setPointerSensitivity, setPrivate, updateBookmark, useBookmarkTree,
 } from "./browserBookmarks";
@@ -1031,7 +1031,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     closeSearch(false);
     enter(node.parentId ?? top, { locate: node.id });
   };
-  const openResult = ({ node, history }: SearchResult, background = false) => {
+  const openResult = ({ node, history, address }: SearchResult, background = false) => {
+    if (address) return launch(address, false, background, !background);
     if (history) return launch(history.url, false, background, !background);
     if (node) return activate(node, background, !background);
     if (data.repository || !query?.trim() || redirectInProgress.current) return;
@@ -1328,7 +1329,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       if (urlDraft) {
         if (key === "Enter") {
           event.preventDefault();
-          const destination = bookmarkUrl(urlDraft.value);
+          const destination = searchAddress(urlDraft.value) ?? bookmarkUrl(urlDraft.value);
           if (!destination) return;
           const path = urlDraft.sourceId ? pathTo(data, urlDraft.sourceId) : [];
           const blocker = urlDraft.sourceId && openingBlocker(path);
@@ -1717,7 +1718,11 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
         selectedIndex={selectedIndex} faviconRevision={faviconRevision} searchButton={searchButton}
         searchInput={searchInput} selectedResult={selectedResult} startSearch={startSearch} closeSearch={closeSearch}
         onQueryChange={value => {
-          if (urlDraft) return setUrlDraft({ ...urlDraft, value });
+          if (urlDraft && value) return setUrlDraft({ ...urlDraft, value });
+          if (!value) {
+            setUrlDraft(undefined);
+            setGoogleOnly(false);
+          }
           pendingLinkOpening.current = undefined;
           if (value.trim()) setHoveredId(undefined);
           setQuery(value);

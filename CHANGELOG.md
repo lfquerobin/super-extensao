@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.35
+
+- Na busca do mapa, digite um domínio como `rockstar.com` e pressione **Enter** para abrir o site por HTTPS. Isso também funciona ao editar um endereço com **Tab**.
+- Apagar o endereço temporário volta à busca vazia. O aviso de URL inválida deixa de aparecer durante a digitação.
+
 ## 2.2.34
 
 - Na busca do mapa, **Tab** permite editar o endereço de um favorito ou resultado do histórico para uma única abertura. **Esc** volta à pesquisa.

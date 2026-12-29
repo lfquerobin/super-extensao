@@ -3,7 +3,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { t } from "../../../locales/ui";
 import { UiButton, UiCard, UiInlineInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
-import { Bookmark, BookmarkSnapshot, bookmarkUrl, pathTo, useOpenCounts } from "./browserBookmarks";
+import { Bookmark, BookmarkSnapshot, searchAddress, pathTo, useOpenCounts } from "./browserBookmarks";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 
 function GoogleIcon() {
@@ -23,7 +23,7 @@ export function normalizeSearch(text: string) {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-export type SearchResult = { id: string; node?: Bookmark; history?: { title: string; url: string } };
+export type SearchResult = { id: string; node?: Bookmark; address?: string; history?: { title: string; url: string } };
 
 function useHistoryResults(text: string, local: SearchResult[]) {
   const [response, setResponse] = useState<{ text: string; rows: SearchResult[] }>();
@@ -131,8 +131,23 @@ export function useBookmarkSearchResults(data: BookmarkSnapshot, query: string |
   }, [query, searchIndex, counts, googleOnly, data.repository]);
   const results = useHistoryResults(googleOnly || data.repository ? "" : query?.trim() ?? "", local);
   const includeGoogle = !data.repository && Boolean(query?.trim());
-  return useMemo<SearchResult[]>(() => includeGoogle ? [...results, { id: "google-search" }] : results,
-    [results, includeGoogle]);
+  return useMemo<SearchResult[]>(() => {
+    if (!includeGoogle) return results;
+    const address = !googleOnly && query ? searchAddress(query) : undefined;
+    const list = [...results];
+    if (address) {
+      // Keep the bookmark's private-window rule when the destination matches.
+      const exact = list.findIndex(row => row.node?.url === address);
+      if (exact >= 0) list.unshift(...list.splice(exact, 1));
+      else {
+        const duplicate = list.findIndex(row => row.history?.url === address);
+        if (duplicate >= 0) list.splice(duplicate, 1);
+        list.unshift({ id: "typed-address", address });
+      }
+    }
+    list.push({ id: "google-search" });
+    return list;
+  }, [results, includeGoogle, googleOnly, query]);
 }
 
 const rowHeight = 56;
@@ -171,7 +186,6 @@ export function BookmarkSearchPanel({ data, query, googleOnly, canEditUrl, draft
 }) {
   const searching = query !== undefined;
   const editing = draft !== undefined;
-  const invalid = editing && !bookmarkUrl(draft);
   const hints = !editing && !data.repository && !!query?.trim();
   const hintId = useId();
   const label = editing ? t("Temporary URL") : data.repository ? t("Search chapters") : googleOnly ? t("Search Google") : t("Search bookmarks and history");
@@ -197,7 +211,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, canEditUrl, draft
           {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
           <UiInlineInput ref={searchInput} type="text" role="combobox" aria-label={label}
             aria-keyshortcuts={editing ? "Escape Enter" : data.repository ? undefined : googleOnly ? "ArrowLeft" : canEditUrl ? "Tab ArrowRight" : "ArrowRight"}
-            aria-describedby={hints ? hintId : undefined} aria-invalid={invalid || undefined}
+            aria-describedby={hints ? hintId : undefined}
             aria-autocomplete="list" aria-expanded={!editing && results.length > 0} aria-controls={resultsId}
             aria-activedescendant={!editing && selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
             placeholder={label} value={draft ?? query} onChange={event => onQueryChange(event.target.value)} />
@@ -209,7 +223,6 @@ export function BookmarkSearchPanel({ data, query, googleOnly, canEditUrl, draft
             <Icon name="x" size={17} />
           </UiButton>
         </div>
-        {invalid && <span role="alert">{t("Enter a valid address.")}</span>}
         <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={editing || !results.length}
           className={windowed ? "bm-search-window" : undefined}
           style={windowed ? { "--bm-results-height": `${results.length * rowHeight}px` } as React.CSSProperties : undefined}
@@ -218,7 +231,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, canEditUrl, draft
             if (windowed) setScrollRow(Math.floor(event.currentTarget.scrollTop / rowHeight));
           }}>
           {indices.map(index => {
-            const { id, node, history } = results[index];
+            const { id, node, history, address } = results[index];
             const folders = node && pathTo(data, id).slice(1, -1).map(id => bookmarkTitle(data.nodes.get(id)!));
             const selected = index === selectedIndex;
             return <li key={id} id={resultId(index)} role="option" aria-selected={selected}
@@ -234,7 +247,10 @@ export function BookmarkSearchPanel({ data, query, googleOnly, canEditUrl, draft
               ref={selected ? selectedResult : undefined} onClick={() => onOpen(results[index])}
               onMouseDown={googleOnly ? event => event.preventDefault() : preventMiddleAutoScroll}
               onAuxClick={event => { if (event.button === 1) onOpen(results[index], true); }}>
-              {history ? <>
+              {address ? <>
+                <Icon name="arrow-up-right" size={17} />
+                <span><strong>{address}</strong></span>
+              </> : history ? <>
                 <BookmarkFavicon url={history.url} revision={faviconRevision} />
                 <span><strong>{history.title}</strong><small>{t("History")} · {history.url}</small></span>
               </> : node ? <>
