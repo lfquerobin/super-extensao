@@ -1301,6 +1301,14 @@ body:has(> .bm-background-effects[data-active="true"][data-hide-widgets]) .Dashb
 .bm-search-field { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
 .bm-search-field > i { color: var(--muted); }
 .bm-search-field input { flex: 1; min-width: 0; padding: var(--space-1) 6px; border: 0; border-radius: var(--control-radius); background: transparent; }
+.bm-search-hints { display: flex; gap: var(--space-2); white-space: nowrap; color: var(--muted); font-size: 12px; margin-inline-end: auto; pointer-events: none; }
+.bm-search-hints kbd { font: inherit; color: inherit; padding: 1px 4px; border: 1px solid var(--control-border); border-radius: 4px; }
+@supports (field-sizing: content) {
+  .bm-search-field:has(.bm-search-hints) input { field-sizing: content; width: auto; flex: 0 1 auto; }
+}
+@media (max-width: 400px) {
+  .bm-search-hints span + span { display: none; }
+}
 /* The panel owns the focus indicator for this field. */
 .bm-search-field input:focus { outline: none !important; }
 .bm-search-field input::placeholder { color: var(--muted); opacity: 1; }

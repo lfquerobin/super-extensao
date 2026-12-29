@@ -53,6 +53,10 @@ Use **Mover para…** ou pressione **M** sobre um favorito editável. Busque o d
 
 Clique com o botão do meio em uma pasta para abrir em segundo plano apenas os links que estão diretamente nela. Acima de 5 desses links, o mapa pede confirmação antes de abrir as guias.
 
+Na busca do mapa, selecione um favorito ou uma página do histórico com **↑** e **↓**. Pressione **Tab** para trazer o endereço ao campo de pesquisa. Edite a URL e pressione **Enter** para abri-la apenas dessa vez. **Esc** recupera o texto e a seleção da busca. O endereço original do favorito permanece intacto.
+
+Com o cursor no fim da pesquisa, pressione **→** para pesquisar só no Google. Para voltar à busca do mapa, pressione **Home** e **←**. Enquanto edita uma URL temporária, as setas movem o cursor normalmente.
+
 Na busca do mapa, os favoritos já abertos pelo mapa aparecem por número de aberturas, seguidos pelos demais favoritos, pastas e páginas do histórico. Entre os 100 resultados mais recentes que o navegador retorna, o mapa mostra primeiro as páginas mais visitadas. Em caso de empate, a visita mais recente tem prioridade. A opção de pesquisar no Google aparece por último, depois do histórico.
 
 Em cada link, **Editar** atualiza o nome e o endereço nos favoritos do navegador. Para usar **Abrir em guia privada**, permita a execução da Super Extensão no modo privado nas configurações do navegador. O módulo de sincronização da Super Extensão leva essa preferência e a regra de ordenação das pastas incluídas no perfil do Google Drive ou Git.

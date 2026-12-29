@@ -546,6 +546,9 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   const redirectInProgress = useRef<symbol>();
   const pendingLinkOpening = useRef<PendingLinkOpening>();
   const [query, setQuery] = useState<string | undefined>(initialSearchOpen ? "" : undefined);
+  // Keep the original query and selection alive. Drafts never reach search or storage.
+  const [urlDraft, setUrlDraft] = useState<{ value: string; sourceId?: string; private: boolean }>();
+  const editingUrl = urlDraft !== undefined;
   const [googleOnly, setGoogleOnly] = useState(false);
   const [resultId, setResultId] = useState<string>();
   const [locatedId, setLocatedId] = useState<string>();
@@ -659,6 +662,8 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
   }, [results]);
   const selectedIndex = results.length ? Math.max(0, results.findIndex(({ id }) => id === resultId)) : -1;
   const selectedId = results[selectedIndex]?.id;
+  const selected = results[selectedIndex];
+  const selectedUrl = data.repository || googleOnly ? undefined : selected?.history?.url ?? selected?.node?.url;
   useLayoutEffect(() => {
     // Let the first history match take focus when Google was the only provisional result.
     if (!googleOnly && resultId !== selectedId && (resultId || selectedId !== "google-search")) setResultId(selectedId);
@@ -740,6 +745,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
     restoreSearchFocus.current = restoreFocus;
     searchView.current = undefined;
     setQuery(undefined);
+    setUrlDraft(undefined);
     setGoogleOnly(false);
   };
 
@@ -772,7 +778,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       const previous = searchReturnFocus.current;
       (previous?.isConnected ? previous : searchButton.current)?.focus({ preventScroll: true });
     }
-  }, [searching, redirecting]);
+  }, [searching, redirecting, editingUrl]);
   useLayoutEffect(() => {
     selectedResult.current?.scrollIntoView?.({ block: "nearest" });
   }, [selectedIndex, results]);
@@ -1177,6 +1183,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       setFolderMenuId(undefined);
       setClosedLinkMenuId(undefined);
       setQuery(undefined);
+      setUrlDraft(undefined);
       setGoogleOnly(false);
       setLocatedId(undefined);
       searchView.current = undefined;
@@ -1273,6 +1280,7 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       if (itemDrag.current?.active) cancelItemDrag();
       else if (addTarget) closeAddItem();
       else if (editorOpen) closeEditor();
+      else if (editingUrl) setUrlDraft(undefined);
       else if (searching) {
         resetCameraPan();
         const view = searchView.current;
@@ -1315,11 +1323,35 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
       else closeEditor();
     }
     if (searching) {
-      if (event.target !== searchInput.current) return;
-      if (!data.repository && key === "Tab" && !event.shiftKey) {
+      const input = searchInput.current;
+      if (!input || event.target !== input) return;
+      if (urlDraft) {
+        if (key === "Enter") {
+          event.preventDefault();
+          const destination = bookmarkUrl(urlDraft.value);
+          if (!destination) return;
+          const path = urlDraft.sourceId ? pathTo(data, urlDraft.sourceId) : [];
+          const blocker = urlDraft.sourceId && openingBlocker(path);
+          if (blocker) return setNotice(blocker);
+          launch(destination, urlDraft.private || path.some(storedPrivateRule), false, true);
+        }
+        return;
+      }
+      if (key === "Tab" && !event.shiftKey && selectedUrl) {
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat) setGoogleOnly(current => !current);
+        if (event.repeat) return;
+        pendingLinkOpening.current = undefined;
+        const sourceId = selected.node?.id;
+        setUrlDraft({ value: selectedUrl, sourceId, private: !!sourceId && pathTo(data, sourceId).some(privateRule) });
+        return;
+      }
+      if (!data.repository && !event.shiftKey && !event.repeat && input.selectionStart === input.selectionEnd &&
+          ((!googleOnly && key === "ArrowRight" && input.selectionEnd === input.value.length) ||
+           (googleOnly && key === "ArrowLeft" && input.selectionStart === 0))) {
+        event.preventDefault();
+        event.stopPropagation();
+        setGoogleOnly(!googleOnly);
         return;
       }
       if (key === "Enter" && selectedIndex >= 0) {
@@ -1681,10 +1713,11 @@ function BookmarkGraph({ data, readChapter, dialog, active, close, reload, loadF
         </div>
       </div>
       {!editorOpen && !addTarget && <BookmarkSearchPanel data={data} query={query} results={results}
-        googleOnly={googleOnly}
+        googleOnly={googleOnly} canEditUrl={!!selectedUrl} draft={urlDraft?.value}
         selectedIndex={selectedIndex} faviconRevision={faviconRevision} searchButton={searchButton}
         searchInput={searchInput} selectedResult={selectedResult} startSearch={startSearch} closeSearch={closeSearch}
         onQueryChange={value => {
+          if (urlDraft) return setUrlDraft({ ...urlDraft, value });
           pendingLinkOpening.current = undefined;
           if (value.trim()) setHoveredId(undefined);
           setQuery(value);

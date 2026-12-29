@@ -3,7 +3,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { t } from "../../../locales/ui";
 import { UiButton, UiCard, UiInlineInput } from "../../../ui";
 import { Icon } from "../../../views/shared";
-import { Bookmark, BookmarkSnapshot, pathTo, useOpenCounts } from "./browserBookmarks";
+import { Bookmark, BookmarkSnapshot, bookmarkUrl, pathTo, useOpenCounts } from "./browserBookmarks";
 import { BookmarkFavicon, FolderIcon, bookmarkTitle, preventMiddleAutoScroll } from "./bookmarkPresentation";
 
 function GoogleIcon() {
@@ -149,11 +149,13 @@ export function resultWindow(count: number, selectedIndex: number, scrollRow: nu
   return { windowed, indices };
 }
 
-export function BookmarkSearchPanel({ data, query, googleOnly, results, selectedIndex, faviconRevision, searchButton,
+export function BookmarkSearchPanel({ data, query, googleOnly, canEditUrl, draft, results, selectedIndex, faviconRevision, searchButton,
   searchInput, selectedResult, startSearch, closeSearch, onQueryChange, onSelect, onLocate, onOpen }: {
   data: BookmarkSnapshot;
   query?: string;
   googleOnly: boolean;
+  canEditUrl: boolean;
+  draft?: string;
   results: ReturnType<typeof useBookmarkSearchResults>;
   selectedIndex: number;
   faviconRevision: number;
@@ -168,7 +170,11 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
   onOpen(result: SearchResult, background?: boolean): void;
 }) {
   const searching = query !== undefined;
-  const label = data.repository ? t("Search chapters") : googleOnly ? t("Search Google") : t("Search bookmarks and history");
+  const editing = draft !== undefined;
+  const invalid = editing && !bookmarkUrl(draft);
+  const hints = !editing && !data.repository && !!query?.trim();
+  const hintId = useId();
+  const label = editing ? t("Temporary URL") : data.repository ? t("Search chapters") : googleOnly ? t("Search Google") : t("Search bookmarks and history");
   // Crossing other rows on the way to Locate must not change the selection.
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>();
   const cancelHover = () => clearTimeout(hoverTimer.current);
@@ -190,15 +196,21 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
         <div className="bm-search-field">
           {googleOnly ? <GoogleIcon /> : <Icon name="search" size={17} />}
           <UiInlineInput ref={searchInput} type="text" role="combobox" aria-label={label}
-            aria-keyshortcuts={data.repository ? undefined : "Tab"}
-            aria-autocomplete="list" aria-expanded={results.length > 0} aria-controls={resultsId}
-            aria-activedescendant={selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
-            placeholder={label} value={query} onChange={event => onQueryChange(event.target.value)} />
+            aria-keyshortcuts={editing ? "Escape Enter" : data.repository ? undefined : googleOnly ? "ArrowLeft" : canEditUrl ? "Tab ArrowRight" : "ArrowRight"}
+            aria-describedby={hints ? hintId : undefined} aria-invalid={invalid || undefined}
+            aria-autocomplete="list" aria-expanded={!editing && results.length > 0} aria-controls={resultsId}
+            aria-activedescendant={!editing && selectedIndex >= 0 ? resultId(selectedIndex) : undefined}
+            placeholder={label} value={draft ?? query} onChange={event => onQueryChange(event.target.value)} />
+          {hints && <span id={hintId} className="bm-search-hints">
+            {canEditUrl && <span><kbd>Tab</kbd> {t("edit URL")}</span>}
+            {googleOnly ? <span><kbd>←</kbd> {t("Back to search")}</span> : <span><kbd>→</kbd> Google</span>}
+          </span>}
           <UiButton className="bm-icon-button ui-button-secondary" aria-label={t("Close search")} onClick={() => closeSearch()}>
             <Icon name="x" size={17} />
           </UiButton>
         </div>
-        <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={!results.length}
+        {invalid && <span role="alert">{t("Enter a valid address.")}</span>}
+        <ul id={resultsId} role="listbox" aria-label={t("Search results")} hidden={editing || !results.length}
           className={windowed ? "bm-search-window" : undefined}
           style={windowed ? { "--bm-results-height": `${results.length * rowHeight}px` } as React.CSSProperties : undefined}
           onScroll={event => {
@@ -235,7 +247,7 @@ export function BookmarkSearchPanel({ data, query, googleOnly, results, selected
             </li>;
           })}
         </ul>
-        {results[selectedIndex]?.node && <UiButton className="bm-locate ui-button-secondary"
+        {!editing && results[selectedIndex]?.node && <UiButton className="bm-locate ui-button-secondary"
           aria-describedby={resultId(selectedIndex)} onClick={onLocate}>
           <Icon name="crosshair" size={16} /> {t("Locate on map")}
         </UiButton>}

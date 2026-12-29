@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.34
+
+- Na busca do mapa, **Tab** permite editar o endereço de um favorito ou resultado do histórico para uma única abertura. **Esc** volta à pesquisa.
+- **→** no fim do texto passa para o Google. **←** no início volta à busca do mapa.
+
 ## 2.2.33
 
 - Ao reiniciar o navegador, a sincronização de abas no Git e no Google Drive reconhece janelas e grupos pelo conteúdo. Uma restauração parcial deixa de apagar do arquivo remoto as abas que ainda não abriram.
