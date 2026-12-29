@@ -80,6 +80,7 @@ function identify(local, remote, previous, hints = {}) {
   };
   const candidates = {};
   for (const node of Object.values(r.nodes)) {
+    if (previous?.unmatchedFolders?.has(node.id)) continue;
     const key = JSON.stringify([node.parent, node.kind, node.title, node.url]);
     (candidates[key] ||= []).push(node.id);
   }

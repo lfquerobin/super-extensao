@@ -16,6 +16,7 @@
         <UiNote class="sync-radio-note">{{ t("DescriptionSyncTabs") }}</UiNote>
         <SyncRadio v-if="allowSettings" :label="t('LabelSyncSettings')" value="settings" />
       </SyncRadioGroup>
+      <UiNotice v-if="browserSynced && mode === 'folder'" kind="warning">{{ t("BrowserSyncWarning") }}</UiNotice>
     </div>
     <UiModal :value="finder" @input="finder = $event" :title="t('LabelLocalfolder')">
       <UiStack>
@@ -43,6 +44,7 @@ export default {
     return {
       selectedLocalRoot: this.value,
       path: "",
+      browserSynced: false,
       mode: "folder",
       finder: false,
       folders: [],
@@ -69,10 +71,17 @@ export default {
   beforeUnmount() {this.folderRevision++;},
   methods: {
     async updatePath(root) {
+      this.browserSynced = false;
       this.path = this.t("LabelSelectfolder");
       if (!root || ["tabs","settings"].includes(root)) return;
       const { default: tree } = await import("../folders");
       const encoded = await tree.getPathFromLocalId(root);
+      if (this.value !== root) return;
+      const browser = (await import("../bridge")).default;
+      try {
+        const nodes = root === "0" ? (await browser.bookmarks.getTree())[0]?.children : await browser.bookmarks.get(root);
+        if (this.value === root) this.browserSynced = !!nodes?.some(node => node.syncing === true);
+      } catch { /* Older browsers may not expose sync status. */ }
       if (encoded && this.value === root) this.path = decodeURIComponent(encoded) + "/";
     },
     async onTriggerFinder() {

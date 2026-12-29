@@ -1,5 +1,6 @@
 // Compact bilingual catalog for the profile screens and pending-change alerts.
 const messages = {
+  BrowserSyncWarning:["O navegador já sincroniza favoritos nesta pasta. Para evitar duplicações e conflitos, escolha outra pasta ou desative a sincronização de favoritos do navegador.","Your browser already syncs bookmarks in this folder. To avoid duplicates and conflicts, choose another folder or turn off bookmark sync in your browser."],
   ReceivedProfiles:["Perfis recebidos","Received profiles"],
   ReceivedProfilesHelp:["Importe um perfil para configurar a pasta, a senha de sincronização e o login deste navegador.","Import a profile to set up the folder, sync password, and sign-in for this browser."],
   SettingsAutomatic:["A sincronização inclui as configurações e as chaves cadastradas em uma seção criptografada. Use a mesma senha nos seus dispositivos.","Sync includes settings and saved keys in an encrypted section. Use the same password on your devices."],

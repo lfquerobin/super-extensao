@@ -1,5 +1,9 @@
 # Extensões de origem e adaptações
 
+## Revisão de 29/12/2026 na 2.2.33
+
+O [histórico do Floccus após a 5.15.0](https://github.com/floccusaddon/floccus/compare/v5.15.0...fbf2922bc030be0548f86b5ecae25c5dd1f68581) motivou os testes de restauração de sessões, preservação de grupos sem nome e aviso de sincronização nativa da pasta. O [motor da extensão](sync-engine.md) implementa essas mudanças para Git e Google Drive. As mudanças de Nextcloud e dos aplicativos móveis não se aplicam aos provedores em uso.
+
 ## Revisão de 20/12/2026 na 2.1.31
 
 - [Proton VPN 1.3.17](https://github.com/ProtonVPN/proton-vpn-browser-extension/blob/f0399240263d523b9829b153332a92422b6869c8/changelog.md). O [motor da VPN](vpn-engine.md) separa a verificação do site público no modo de inclusão, classifica falhas e reduz o trabalho no cache, na pesquisa, no PAC e no indicador.

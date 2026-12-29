@@ -106,6 +106,7 @@ async function boot(initial = {}) {
             .concat(ids)
             .map((id) => ({
               id,
+              syncing: initial.browserSync,
               title: id === "0" ? "" : initial.folderTitle ?? "Favoritos",
               parentId: id === "0" ? undefined : "0",
               children: [],
@@ -1242,5 +1243,21 @@ for(const [code,button,notifyOnly] of [
     assert.equal(calls[0].type,notifyOnly?"checkAccount":"syncAccount");
     assert.deepEqual(Array.from(calls[0].params),["saved"]);
     assert.deepEqual(ui.warnings,[]);
+  });
+}
+
+for (const type of ["git","google-drive"]) {
+  test(type+": native sync warning follows the selected bookmark folder only",async()=>{
+    const saved={...profile,type,password:"",refreshToken:"private-refresh",branch:"main"};
+    const ui=await boot({browserSync:true,local:{"superSync:accounts":JSON.stringify({saved})}});
+    try {
+      await ui.route("/options/saved");
+      const folder=ui.component("OptionSyncFolder");
+      assert.match(folder.$el.textContent,/navegador já sincroniza/);
+      folder.mode="tabs";
+      await tick();
+      assert.doesNotMatch(folder.$el.textContent,/navegador já sincroniza/);
+      assert.deepEqual(ui.warnings,[]);
+    } finally {ui.close();}
   });
 }

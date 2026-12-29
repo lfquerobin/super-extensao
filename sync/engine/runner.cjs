@@ -245,6 +245,7 @@ async function synchronizeCore({
     await storage.save(id, copy(state));
   };
   if (!state.journal) {
+    const session = profile.localRoot === "tabs" ? await bookmarks.prepareSession?.(id, state) : null;
     const before = await local.read(bookmarks, profile.localRoot, settingsStorage);
     check();
     const hints = scopeChanged ? {} : legacy.mapping || {};
@@ -263,7 +264,7 @@ async function synchronizeCore({
           { ...state, highestId: knownHigh }
         )
       : { kind: "folder", title: "", children: [], highestId: 0 };
-    const previous = state.tree
+    const previous = session?.restored ? {...state, ...session.restored} : state.tree
       ? state
       : {
           tree: scopeChanged
@@ -277,7 +278,7 @@ async function synchronizeCore({
       normalizeRootTitles(remote, before, previous.mapping || hints);
       normalizeRootTitles(previous.tree, before, previous.mapping || hints);
     }
-    const identified = identify(before, remote, previous, hints);
+    const identified = identify(before, remote, previous, session?.restored ? {} : hints);
     const target = merge(
       previous.tree,
       identified.local,
@@ -326,6 +327,7 @@ async function synchronizeCore({
     state.backups = [backup, ...(state.backups || [])].slice(0, 2);
     await save({
       phase: "planned",
+      ...(session?.token && {tabSession:session.token}),
       scope,
       owner,
       root: String(profile.localRoot),
@@ -488,6 +490,7 @@ async function synchronizeCore({
     if (!["SyncSettingsChanged","SyncSettingsConsent","SyncProfileChanged"].includes(error.code)) throw error;
     preferencesError = error;
   }
+  if (journal.tabSession) state.tabSession = journal.tabSession;
   state.tree = journal.target;
   state.mapping = journal.mapping;
   state.highestId = journal.highestId;

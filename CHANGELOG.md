@@ -2,6 +2,12 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.33
+
+- Ao reiniciar o navegador, a sincronização de abas no Git e no Google Drive reconhece janelas e grupos pelo conteúdo. Uma restauração parcial deixa de apagar do arquivo remoto as abas que ainda não abriram.
+- Grupos sem nome continuam sem nome. Abas fechadas em outro dispositivo deixam de reaparecer só porque o navegador mudou os identificadores da sessão.
+- Ao escolher uma pasta de favoritos, você recebe um aviso se o navegador informar que já sincroniza essa pasta.
+
 ## 2.2.32
 
 - A verificação de limpeza profunda acompanha todas as origens elegíveis observadas. A fila não descarta mais as entradas anteriores ao chegar a 24 sites.

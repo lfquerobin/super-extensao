@@ -1,6 +1,7 @@
 const {fail,normalizeUrl}=require("./tree.cjs");
 const {find}=require("./local.cjs");
 
+const {rematch,sessionId}=require("./restored-tabs.cjs");
 const number=id=>Number(String(id).split("-").at(-1));
 const windowId=id=>"window-"+id;
 const groupId=id=>"group-"+id;
@@ -50,10 +51,21 @@ function createTabResource(api,profile,state={},legacy={}) {
   }
   if (state?.journal) bind(state.journal);
 
-  async function getSubTree() {
-    const result=folder("tabs",""),byWindow=new Map(),byGroup=new Map();
+  let prepared;
+  async function snapshot() {
     const list=await tabs.query({windowType:"normal"});
     const groups=new Map((await tabGroups.query({})).map(g=>[g.id,g]));
+    return {list,groups};
+  }
+  async function getSubTree() {
+    // Use the same snapshot for rematching and planning. The pre-write
+    // validation must always read fresh tabs.
+    const input=prepared || await snapshot();
+    prepared=undefined;
+    return [buildTree(input)];
+  }
+  function buildTree({list,groups}) {
+    const result=folder("tabs",""),byWindow=new Map(),byGroup=new Map();
     for (const tab of list.filter(t=>!ignored(t)).sort((a,b)=>a.windowId-b.windowId || a.index-b.index)) {
       const id=String(tab.id),stored=aliases.get(id);
       if (pinned(tab) && !stored?.url) continue;
@@ -68,7 +80,7 @@ function createTabResource(api,profile,state={},legacy={}) {
         const gid=groupId(tab.groupId),group=groups.get(tab.groupId);
         if (!group || group.windowId!==tab.windowId) fail("SyncLocalTreeChanged");
         if (!byGroup.has(gid)) {
-          const child=folder(gid,group.title || groupNames.get(gid) || "Group "+group.id);
+          const child=folder(gid,group.title ?? groupNames.get(gid) ?? "");
           if (group.color && group.color!=="grey") child.groupColor=group.color;
           if (group.collapsed) child.groupCollapsed=true;
           byGroup.set(gid,child);
@@ -86,7 +98,31 @@ function createTabResource(api,profile,state={},legacy={}) {
     }
     const rank=new Map(order.map((id,i)=>[id,i]));
     result.children.sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
-    return [result];
+    return result;
+  }
+  async function prepareSession(id, previous) {
+    const token=await sessionId(api,id);
+    if (!previous.tree || previous.journal || (token && token===previous.tabSession))
+      return {token};
+    // Read without stale aliases, including when Chromium has recycled IDs.
+    const saved=new Map(aliases), priorOrder=order;
+    aliases.clear();
+    order=[];
+    prepared=await snapshot();
+    const current=buildTree(prepared);
+    if (!token && current.children.some(win=>saved.has(win.id))) {
+      for (const [key,value] of saved) aliases.set(key,value);
+      order=priorOrder;
+      return {token};
+    }
+    const restored=rematch(current,previous.tree);
+    const inverse=new Map(Object.entries(restored.mapping).map(([key,value])=>[value,key]));
+    function apply(node) {
+      remember(node,inverse.get(node.id));
+      for (const child of node.children || []) apply(child);
+    }
+    apply(restored.tree);
+    return {token,restored};
   }
   async function editable(id) {
     const tab=await tabs.get(Number(id));
@@ -253,7 +289,7 @@ function createTabResource(api,profile,state={},legacy={}) {
       }
     }
   }
-  return {getSubTree,create,move,remove,update,writeMetadata,validateTarget,normalizeVerified,
+  return {prepareSession,getSubTree,create,move,remove,update,writeMetadata,validateTarget,normalizeVerified,
     syncPins:!profile.ignorePinnedTabs,
     beginPlan(plan,save){bind(plan);checkpoint=save;}};
 }

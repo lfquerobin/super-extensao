@@ -10,6 +10,10 @@ O módulo lê diretamente `superSync:accounts` em objeto ou JSON, inclusive regi
 
 Cada janela corresponde a uma pasta, cada grupo a uma subpasta e cada aba a um item. As chaves locais continuam no formato window-ID, group-ID e ID da aba. O navegador controla os títulos das páginas. Para URL inalterada, o motor mantém o título confirmado e evita recarregar a página. A ordem dentro da janela e dos grupos segue os índices das abas. A ordem das janelas fica no mapeamento, pois o Chromium não oferece ordenação global de janelas.
 
+Na primeira sincronização de uma sessão, o motor compara o identificador em `chrome.storage.session` com o último confirmado no perfil. Janelas e grupos são associados pela quantidade de URLs em comum, incluindo repetições. Dentro de cada contêiner, cada ocorrência de uma URL usa no máximo uma correspondência anterior. Em caso de empate, prevalece a ordem de leitura. Grupos sem nome usam o título vazio.
+
+No modo bidirecional, a ausência de itens durante a restauração não conta como exclusão. Itens que ainda existem no servidor podem ser reabertos localmente. O modo de substituição explícita mantém a direção escolhida. O identificador é confirmado junto com o diário após a verificação local. Uma consulta de alterações não consome a restauração.
+
 A leitura omite janelas privadas e a aba de reserva. Com a opção de ignorar abas fixadas, conserva a última versão sincronizada da aba e não escreve nela. Para criar grupos e janelas, usa uma aba temporária identificada por um marcador aleatório registrado no plano antes de abrir a aba. Uma alteração divergente interrompe a execução para evitar aplicar o restante do plano ao destino errado. Alterações compostas interrompidas no meio de chamadas do Chromium e retomada de uma continuação antiga em IndexedDB ainda exigem validação. Os dados antigos não são apagados no carregamento.
 
 

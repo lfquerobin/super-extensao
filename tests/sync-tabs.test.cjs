@@ -53,12 +53,17 @@ function fixture(initial=[tab(1,"https://pinned.test/",{pinned:true}),tab(2,spar
   };
   const profile={type:"google-drive",localRoot:"tabs",ignorePinnedTabs:true,bookmark_file:"tabs.xbel"};
   let file={exists:false},state,uploads=0;
-  function run() {
-    return synchronize({id:"example",profile,oauth:{},bookmarks:createTabResource(api,profile,state),storage:{
+  function run(dryRun=false) {
+    return synchronize({dryRun,id:"example",profile,oauth:{},bookmarks:createTabResource(api,profile,state),storage:{
       async load(){return structuredClone(state);},async save(_,value){state=structuredClone(value);},
     },client:{
       async read(){return file;},async generateId(){return "remote";},
-      async write(_,content){uploads++;file={exists:true,id:"remote",content};},
+      async write(_,content,name,id,commit){
+        uploads++;
+        const revision="revision-"+uploads;
+        if(profile.type==="git") await commit(revision);
+        file={exists:true,id:"remote",content,revision};
+      },
     }});
   }
   return {api,profile,writes,list,run,get state(){return state;},get uploads(){return uploads;},
@@ -162,3 +167,82 @@ test("pinned and active tabs and group appearance survive a remote edit",async()
   assert.equal(f.writes.length,writes);
   assert.equal(f.uploads,1);
 });
+
+for (const type of ["git","google-drive"]) {
+  function session(list) {
+    const f=fixture(list);
+    let data={};
+    f.api.storage={session:{async get(){return {...data};},async set(value){Object.assign(data,value);}}};
+    Object.assign(f.profile,{type,url:"https://repo.test/tabs.git",branch:"main"});
+    f.restart=()=>{
+      data={};
+      for(const item of f.list){item.windowId+=100;item.id+=200;}
+    };
+    return f;
+  }
+  test(type+": a remote closure survives restart and a changed page title",async()=>{
+    const f=session([tab(1,"https://a.test/"),tab(2,"https://b.test/")]);
+    await f.run();
+    f.edit(tree=>tree.children[0].children.pop());
+    f.restart();
+    f.list[1].title="Reloading";
+    const confirmed=structuredClone(f.state);
+    assert.equal((await f.run(true)).local,1);
+    assert.deepEqual(f.state,confirmed);
+    assert.deepEqual(f.writes,[]);
+    await f.run();
+    await f.run();
+    assert.deepEqual(f.list.map(t=>t.url),["https://a.test/"]);
+    assert.equal(f.uploads,1);
+    assert.deepEqual(f.writes,[["remove",202]]);
+  });
+  test(type+": partial restore keeps the missing window, normal closures still propagate",async()=>{
+    const f=session([tab(1,"https://a.test/"),tab(2,"https://b.test/",{windowId:9})]);
+    await f.run();
+    f.restart();
+    f.list.pop();
+    await f.run();
+    assert.equal(f.uploads,1);
+    assert.deepEqual(f.list.map(t=>t.url).sort(),["https://a.test/","https://b.test/"]);
+    f.list.pop();
+    await f.run();
+    assert.equal(f.uploads,2);
+    assert.equal(f.state.tree.children.length,1);
+  });
+  test(type+": restored windows follow their contents even with recycled IDs and duplicate URLs",async()=>{
+    const f=session([tab(1,"https://shared.test/"),tab(2,"https://a.test/"),
+      tab(3,"https://shared.test/",{windowId:9}),tab(4,"https://b.test/",{windowId:9})]);
+    await f.run();
+    f.restart();
+    for(const item of f.list){item.windowId=117-item.windowId;item.id=205-item.id;}
+    await f.run();
+    await f.run();
+    assert.equal(f.uploads,1);
+    assert.deepEqual(f.writes,[]);
+    assert.equal(f.state.mapping["window-9"],f.state.tree.children[0].id);
+  });
+  test(type+": a fresh session with unrelated content preserves the original window",async()=>{
+    const f=session([tab(1,"https://a.test/")]);
+    await f.run();
+    f.restart();
+    f.list[0].url=f.list[0].title="https://other.test/";
+    await f.run();
+    await f.run();
+    assert.equal(new Set(f.list.map(t=>t.windowId)).size,2);
+    assert.deepEqual(f.list.map(t=>t.url).sort(),["https://a.test/","https://other.test/"]);
+    assert.equal(f.uploads,2);
+  });
+  test(type+": unnamed groups remain unnamed when Chromium changes IDs",async()=>{
+    const f=session([tab(1,"https://a.test/",{groupId:7})]);
+    const g=await f.api.tabGroups.get(7);
+    g.title="";
+    await f.run();
+    f.restart();
+    Object.assign(g,{windowId:108,id:27});
+    f.list[0].groupId=27;
+    await f.run();
+    assert.equal(f.state.tree.children[0].children[0].title,"");
+    assert.equal(f.uploads,1);
+    assert.deepEqual(f.writes,[]);
+  });
+}
