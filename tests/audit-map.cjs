@@ -148,10 +148,20 @@ test('Leitura incompleta por falha do armazenamento não autoriza movimentação
  await assert.rejects(f.app.moveBookmark('l',{parentId:'d'}),/offline/);assert.equal(f.moves.length,0);
 });
 function searcher(counts={}){
+ const {searchAddress}=fixture([]).app;
  const presentation=load('bookmarkPresentation.tsx',{'../../../locales/ui':{t:s=>s}});
- const search=load('BookmarkSearchPanel.tsx',{react:{useMemo:fn=>fn(),useEffect:fn=>fn(),useState:()=>[undefined,()=>{}]},'./browserBookmarks':{useOpenCounts:()=>counts},'./bookmarkPresentation':presentation});
+ const search=load('BookmarkSearchPanel.tsx',{react:{useMemo:fn=>fn(),useEffect:fn=>fn(),useState:()=>[undefined,()=>{}]},'./browserBookmarks':{searchAddress,useOpenCounts:()=>counts},'./bookmarkPresentation':presentation});
  return search.useBookmarkSearchResults;
 }
+test('Domínio digitado abre por HTTPS e mantém a alternativa do Google',async()=>{
+ const data=await fixture([link('a')]).app.readBookmarks();
+ const search=searcher();
+ const results=search(data,'rockstar.com',false);
+ assert.equal(ids(results),'typed-address,google-search');
+ assert.equal(results[0].address,'https://rockstar.com/');
+ assert.equal(ids(search(data,'rockstar.com',true)),'google-search');
+ assert.equal(ids(search(data,'map.invalid/a',false)),'a,google-search');
+});
 test('Busca interna normaliza acentos e usa múltiplos termos do título e da URL',async()=>{
  const data=await fixture([link('cascavel','Ação cultural'),link('xyz','Ação social')]).app.readBookmarks();
  const result=searcher()(data,'   ACAO   Cascavel ',false);assert.equal(ids(result),'cascavel,google-search');
