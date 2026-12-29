@@ -1,20 +1,32 @@
 const waitForBrowser = require("./wait-for-browser.cjs");
 // Both installations use the same disposable path and Chromium profile.
-const {chromium} = require("playwright");
-const {execFileSync} = require("node:child_process");
+const {launchBrowser, waitForRelease, runAttempts, LaunchTimeout, launchTimeoutExit} = require("./upgrade-browser.cjs");
+const {execFileSync, spawnSync} = require("node:child_process");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const {stage} = require("./installed-files.cjs");
 const root = path.resolve(__dirname, "..");
+// Keep each attempt in its own process. The child closes Playwright and
+// disposes its fixture before the parent can start the next attempt.
+if (process.argv[2] !== "--attempt") {
+  process.exitCode = runAttempts(attempt => {
+    console.log("[upgrade] attempt", attempt, "of 2", process.platform, process.env.CHROMIUM_PATH);
+    return spawnSync(process.execPath, [__filename, "--attempt"], {stdio:"inherit"});
+  });
+  return;
+}
+
+const playwright = require("playwright");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),"super-upgrade-"));
 const extension = path.join(temp,"extension"), previous = path.join(temp,"base");
+const profile = path.join(temp,"profile");
 let context;
 async function launch(version) {
-  context = await chromium.launchPersistentContext(path.join(temp,"profile"), {
+  context = await launchBrowser(playwright, profile, {
     headless:true, executablePath:process.env.CHROMIUM_PATH,
     ignoreDefaultArgs:["--disable-extensions"],
     args:["--disable-extensions-except="+extension,"--load-extension="+extension,"--host-resolver-rules=MAP * ~NOTFOUND"]
-  });
+  }, version);
   await context.route(/^https?:/,route=>route.abort());
   const worker=context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
   await worker.evaluate(()=>SuperModuleHost.ready);
@@ -51,7 +63,19 @@ async function main() {
   },{local,layout});
   const before=await old.evaluate(keys=>chrome.storage.local.get(keys),Object.keys(local));
   assert.deepEqual(before,local,"1.9.46 preferences before upgrade");
+  // Two ordinary tabs let the old guard retire its pinned spare. Restoring
+  // spare-tab.html during the upgrade can stall Playwright's page startup.
+  await context.newPage();
+  await waitForBrowser(old, async () => {
+    const tabs = await chrome.tabs.query({windowType:"normal"});
+    const spare = chrome.runtime.getURL("spare-tab.html");
+    return tabs.filter(tab => !tab.pinned).length >= 2 &&
+      !tabs.some(tab => (tab.pendingUrl || tab.url) === spare);
+  });
   await context.close();
+  context = undefined;
+  await waitForRelease(profile);
+  console.log("[upgrade] original context closed, profile released");
   fs.renameSync(extension,path.join(temp,"old-extension"));
   stage(root,extension);
   const worker=await launch(require("../manifest.json").version);
@@ -75,8 +99,18 @@ async function main() {
   assert.deepEqual(errors,[]);
   console.log("PASS 1.9.46 upgrade, preferences, cleanup, disabled profile, mappings, shortcuts and task autosave",context.browser()?.version());
 }
-main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
-  await context?.close();
-  if(path.dirname(temp)===path.resolve(os.tmpdir()) && path.basename(temp).startsWith("super-upgrade-"))
-    fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:300});
+main().finally(async () => {
+  try {
+    await context?.close();
+  } finally {
+    if (path.dirname(temp) === path.resolve(os.tmpdir()) && path.basename(temp).startsWith("super-upgrade-"))
+      fs.rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:300});
+  }
+}).catch(error => {
+  console.error(error);
+  process.exitCode = error instanceof LaunchTimeout ? launchTimeoutExit : 1;
+  // A stalled browser may still hold Playwright's pipe open. Allow normal
+  // teardown first, then let Playwright's process exit hook kill its child.
+  if (error instanceof LaunchTimeout)
+    setTimeout(() => process.exit(launchTimeoutExit), 2000).unref();
 });
