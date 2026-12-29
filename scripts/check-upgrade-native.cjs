@@ -63,15 +63,18 @@ async function main() {
   },{local,layout});
   const before=await old.evaluate(keys=>chrome.storage.local.get(keys),Object.keys(local));
   assert.deepEqual(before,local,"1.9.46 preferences before upgrade");
-  // Two ordinary tabs let the old guard retire its pinned spare. Restoring
-  // spare-tab.html during the upgrade can stall Playwright's page startup.
-  await context.newPage();
-  await waitForBrowser(old, async () => {
-    const tabs = await chrome.tabs.query({windowType:"normal"});
-    const spare = chrome.runtime.getURL("spare-tab.html");
-    return tabs.filter(tab => !tab.pinned).length >= 2 &&
-      !tabs.some(tab => (tab.pendingUrl || tab.url) === spare);
-  });
+  // Helium can consolidate blank tabs. Keep its original upgrade fixture.
+  if (!process.env.SUITE?.startsWith("Helium")) {
+    // Two ordinary tabs let the old guard retire its pinned spare. Restoring
+    // spare-tab.html during the upgrade can stall Playwright's page startup.
+    await context.newPage();
+    await waitForBrowser(old, async () => {
+      const tabs = await chrome.tabs.query({windowType:"normal"});
+      const spare = chrome.runtime.getURL("spare-tab.html");
+      return tabs.filter(tab => !tab.pinned).length >= 2 &&
+        !tabs.some(tab => (tab.pendingUrl || tab.url) === spare);
+    });
+  }
   await context.close();
   context = undefined;
   await waitForRelease(profile);

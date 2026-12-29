@@ -131,7 +131,7 @@ node scripts/check-upgrade-native.cjs
 
 ### Atualização no mesmo perfil
 
-O teste `check-upgrade-native.cjs` instala a 1.9.46 e a versão atual no mesmo caminho e perfil temporários. Antes de fechar a versão antiga, abre uma segunda aba comum e espera a proteção da última aba retirar a reserva fixada. Isso evita que o navegador restaure a página da extensão durante a inicialização do Playwright. Depois de fechar o contexto, o teste aguarda até cinco segundos pelos arquivos de bloqueio do perfil, sem removê-los.
+O teste `check-upgrade-native.cjs` instala a 1.9.46 e a versão atual no mesmo caminho e perfil temporários. No Chromium, antes de fechar a versão antiga, abre uma segunda aba comum e espera a proteção da última aba retirar a reserva fixada. Isso evita que o navegador restaure a página da extensão durante a inicialização do Playwright. As suítes do Helium preservam a configuração original de abas. Depois de fechar o contexto, o teste aguarda até cinco segundos pelos arquivos de bloqueio do perfil, sem removê-los.
 
 Cada chamada a `launchPersistentContext` tem 30 segundos. Apenas um timeout nessa chamada permite repetir o cenário inteiro uma vez, em outro processo e perfil. O log registra a tentativa, versão, tempos, erro original e um aviso no GitHub Actions. Falhas de migração, bloqueios persistentes e erros de validação encerram o teste. Para investigar a sequência de abertura de páginas localmente, use `DEBUG=pw:protocol node scripts/check-upgrade-native.cjs` com dados de teste.
 
