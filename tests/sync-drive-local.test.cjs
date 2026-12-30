@@ -113,3 +113,19 @@ test("general restore ignores OAuth. Only explicit local recovery opens a distin
   data[engine].embedded.backups[0].data.$sealedCredentials.data[0]^=1;
   assert.equal((await findDriveBackups(area)).unreadable,true);
 });
+
+test("importing a different Drive client requires confirmation and preserves concurrent edits",async()=>{
+  const {importDrivePair}=require("../sync/source/drive-recovery.cjs");
+  const {data,area}=device();
+  assert.equal(await importDrivePair(area,old,async()=>false),false);
+  assert.deepEqual(data[key],current);
+  await assert.rejects(importDrivePair(area,old,async()=>{
+    data[key].googleClientId="changed";
+    return true;
+  }),/SyncSettingsChanged/);
+  assert.equal(data[key].googleClientId,"changed");
+  data[key].other="keep";
+  assert.equal(await importDrivePair(area,old,async()=>true),true);
+  assert.deepEqual(data[key],{...old,other:"keep"});
+  assert.equal(await importDrivePair(area,old,()=>assert.fail()),true);
+});

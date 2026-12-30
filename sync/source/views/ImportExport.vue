@@ -96,6 +96,8 @@
 
 <script>
 import { folderTitle } from "../folders";
+import { confirmAction } from "../../../ui/confirmation.js";
+import { importDrivePair } from "../drive-recovery.cjs";
 import { readFile } from "../backups.cjs";
 import { send } from "../bridge.js";
 
@@ -219,8 +221,18 @@ export default {
       this.status("import", "loading", "UiWorking");
       try {
         if (this.unlock) {
-          profiles = await this.unlock(this.importPassword);
+          const payload = await this.unlock(this.importPassword);
           this.unlock = null;
+          if (Array.isArray(payload)) profiles = payload;
+          else {
+            const proceed = await importDrivePair(chrome.storage.local, payload.google,
+              () => confirmAction(document, this.t("BackupReplaceGoogle")));
+            if (!proceed) {
+              this.operation = this.kind = this.message = "";
+              return;
+            }
+            profiles = payload.profiles;
+          }
         }
         const result = this.retry ? await this.retry() :
           await this.$store.dispatch("IMPORT_ACCOUNTS", profiles);

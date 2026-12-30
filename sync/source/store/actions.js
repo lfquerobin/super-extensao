@@ -1,4 +1,5 @@
-import {serialize,importBatch} from "../backups.cjs";
+import browser from "../bridge";
+import {serialize,importBatch,hasDrive} from "../backups.cjs";
 import {logger} from "../../engine/logger.cjs";
 import {downloadSyncLogs} from "../logs.cjs";
 import {profileStore,normalize} from "../../engine/profiles.cjs";
@@ -63,7 +64,9 @@ export const actionsDefinition={
       ()=>dispatch("LOAD_ACCOUNTS"));
   },
   async EXPORT_ACCOUNTS({state},{ids,password}) {
-    const bytes=await serialize(ids.map(id=>state.accounts[id].data),password);
+    const list=ids.map(id=>state.accounts[id].data);
+    const clients=password && hasDrive(list) ? (await browser.storage.local.get({oauthClients:{}})).oauthClients : null;
+    const bytes=await serialize(list,password,clients);
     return logger.download("super-extensao-sync.json",new Blob([bytes],{type:"application/json"}));
   },
   DOWNLOAD_LOGS:(_,anonymous)=>downloadSyncLogs({logger,version:chrome.runtime.getManifest().version,anonymous}),

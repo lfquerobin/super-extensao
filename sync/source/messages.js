@@ -280,8 +280,12 @@ export const uiMessages = {
     en: "Review selected profiles. The file may include names, servers and remote paths.",
   },
   BackupProtect: {
-    "pt-BR": "Criptografar e incluir credenciais Git e senhas de criptografia do Git e Drive",
-    en: "Encrypt and include Git credentials and Git and Drive encryption passwords",
+    "pt-BR": "Criptografar e incluir credenciais Git e senhas de criptografia. Se selecionar o Drive, incluir também o Client ID e o Client Secret do Google.",
+    en: "Encrypt and include Git credentials and encryption passwords. Selecting Drive also includes the Google Client ID and Client Secret.",
+  },
+  BackupReplaceGoogle: {
+    "pt-BR": "O arquivo contém um Client ID e um Client Secret diferentes. Substituir as credenciais do Google de todos os perfis do Drive neste navegador e importar os perfis? Talvez seja preciso autorizar o Drive novamente.",
+    en: "The file contains different Google client credentials. Replace the Client ID and Client Secret for all Drive profiles in this browser and import the profiles? You may need to authorize Drive again.",
   },
   BackupPassword: {
     "pt-BR": "Senha exclusiva do arquivo (12 a 256 caracteres)",

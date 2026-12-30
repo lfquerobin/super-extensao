@@ -4,6 +4,9 @@ const { assertSupportedProvider } = require("../providers.cjs");
 const { selectCategories, settingsPassword, validPassphrase, validOptionalPassphrase, validSettingsFile } = require("../settings-profile.cjs");
 const { importId } = require("../engine/profiles.cjs");
 
+const { googlePair } = require("./drive-recovery.cjs");
+const hasDrive = list => list.some(data => data?.type === "google-drive");
+
 const maxBytes = 1024 * 1024;
 const iterations = 600000;
 const format = "super-sync";
@@ -155,9 +158,11 @@ async function derive(password, salt) {
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-async function serialize(list, password = null) {
+async function serialize(list, password = null, clients = null) {
   checkList(list);
-  const bytes = new TextEncoder().encode(JSON.stringify(list.map(data => project(data, password !== null))));
+  const profiles = list.map(data => project(data, password !== null));
+  const google = password !== null && hasDrive(profiles) ? googlePair(clients) : null;
+  const bytes = new TextEncoder().encode(JSON.stringify(google ? { profiles, google } : profiles));
   check(bytes.length <= maxBytes);
   if (password === null) return bytes;
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -180,8 +185,14 @@ async function readFile(input) {
   check(salt.length === 16 && iv.length === 12 && cipher.length > 16);
   return async password => {
     const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await derive(password, salt), cipher);
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (Array.isArray(payload)) return payload;
+    // Only authenticated backups can carry the shared OAuth client.
+    const google = googlePair(payload?.google);
+    check(google && Array.isArray(payload.profiles) && hasDrive(payload.profiles));
+    prepareImport(payload.profiles);
+    return { profiles: payload.profiles, google };
   };
 }
 
-module.exports = { serialize, readFile, importBatch, prepareImport, project };
+module.exports = { hasDrive, serialize, readFile, importBatch, prepareImport, project };

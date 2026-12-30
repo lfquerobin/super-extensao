@@ -794,8 +794,10 @@ test("the migrated wizard keeps hash navigation and its backup shortcut", async 
 });
 
 
-test("protected backup uses shared password controls and retries a failed unlock", async t => {
-  const ui = await boot({local: {"superSync:accounts": JSON.stringify({saved: profile})}});
+for (const type of ["git","google-drive"]) test(type+" protected backup uses shared password controls and retries a failed unlock", async t => {
+  const google = {googleClientId:"synthetic-id",googleClientSecret:"synthetic-secret"};
+  const key = "superSync:oauthClients";
+  const ui = await boot({local: {[key]:google,"superSync:accounts": JSON.stringify({saved: {...profile,type}})}});
   t.after(() => ui.close());
   const {w} = ui;
   Object.defineProperty(w, "crypto", {value: require("node:crypto").webcrypto});
@@ -832,6 +834,8 @@ test("protected backup uses shared password controls and retries a failed unlock
     reader.onerror = reject;
     reader.readAsText(blob);
   });
+  assert.doesNotMatch(text,/synthetic-id|synthetic-secret/);
+  delete ui.local[key];
   const picker = backup.$refs.filePicker;
   Object.defineProperty(picker, "files", {value:[{size:blob.size, text:async () => text}]});
   picker.dispatchEvent(new w.Event("change"));
@@ -841,7 +845,9 @@ test("protected backup uses shared password controls and retries a failed unlock
   assert.equal(backup.message, "BackupLocked");
   assert.equal(into.querySelector("input[type=password]").value, "");
   assert.deepEqual(Object.keys(JSON.parse(ui.local["superSync:accounts"])), ["saved"]);
+  assert.equal(ui.local[key],undefined);
   await submit(into, password);
+  assert.deepEqual(ui.local[key] && {...ui.local[key]},type === "google-drive" ? google : undefined);
   assert.equal(backup.message, "");
   assert.equal(backup.created.length, 1);
   assert.equal(into.querySelector("[type=password]"), null);

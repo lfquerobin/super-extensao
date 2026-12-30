@@ -2,6 +2,10 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.36
+
+- O backup criptografado com um perfil do Drive inclui o Client ID e o Client Secret cadastrados em **Conexões**. A importação pede confirmação antes de substituir credenciais diferentes. Autorize o Drive novamente após importar.
+
 ## 2.2.35
 
 - Na busca do mapa, digite um domínio como `rockstar.com` e pressione **Enter** para abrir o site por HTTPS. Isso também funciona ao editar um endereço com **Tab**.

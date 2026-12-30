@@ -137,3 +137,24 @@ test("an interrupted profile removal never leaves the deleted profile's data beh
   await store.remove("a");
   assert.deepEqual(Object.keys(state),["superSync:accounts"]);
 });
+
+test("only encrypted Drive selections transfer the shared client, never session tokens", async () => {
+  const google = {googleClientId:"marker-id",googleClientSecret:"marker-secret"};
+  const clients = {...google,refreshToken:"marker-refresh",accessToken:"marker-access",other:"marker-other"};
+  for (const [list,key,source] of [[profiles,null,clients],[[git],password,clients],
+    [profiles,password,{googleClientId:google.googleClientId}]]) {
+    const read = await readFile(new Blob([await serialize(list,key,source)]));
+    const data = key ? await read(key) : read;
+    assert.ok(Array.isArray(data));
+    assert.doesNotMatch(JSON.stringify(data), /marker-(id|secret)/);
+  }
+  const bytes = await serialize(profiles,password,clients);
+  assert.doesNotMatch(Buffer.from(bytes).toString(), /marker/);
+  const unlock = await readFile(new Blob([bytes]));
+  const payload = await unlock(password);
+  assert.deepEqual(payload.google,google);
+  assert.doesNotMatch(JSON.stringify(payload), /marker-(access|refresh|other)/);
+  await assert.rejects(readFile(asFile(payload)), /InvalidBackup/);
+  const [plain] = prepareImport(await readFile(asFile([{...drive,...google,google}])));
+  assert.doesNotMatch(JSON.stringify(plain), /marker-(id|secret)/);
+});

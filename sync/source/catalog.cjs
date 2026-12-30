@@ -15,7 +15,7 @@ const messages = {
   SettingsConsentConfirm:["Permitir que este perfil aplique as preferências sincronizadas de limpeza automática e VPN? A limpeza pode apagar dados do navegador.","Allow this profile to apply synced automatic cleanup and VPN settings? Cleanup can delete browser data."],
   SettingsAllow:["Autorizar neste dispositivo","Allow on this device"],
   SettingsRevoke:["Revogar autorização","Revoke authorization"],
-  DriveLocalOnly:["O ID e o segredo do Google ficam neste navegador. Você pode procurar credenciais anteriores nos backups locais.","The Google ID and secret stay in this browser. You can check local backups for previous credentials."],
+  DriveLocalOnly:["O ID e o segredo do Google entram no backup criptografado do Drive e ficam fora da sincronização automática. Você pode procurar credenciais anteriores nos backups locais.","The Google ID and secret are included in encrypted Drive backups and excluded from automatic sync. You can check local backups for previous credentials."],
   DriveFindBackups:["Procurar credenciais anteriores","Find previous credentials"],
   DriveRestore:["Restaurar credenciais do Google","Restore Google credentials"],
   DriveRestoreConfirm:["Substituir apenas o ID e o segredo do Google pelos do backup de {0}? A mudança vale para todos os perfis do Drive neste navegador.","Replace only the Google ID and secret with the backup from {0}? This affects all Drive profiles in this browser."],
