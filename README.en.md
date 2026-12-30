@@ -26,7 +26,9 @@ Explore your bookmarks in a map, sync tabs across computers and choose what your
 3. Go to `chrome://extensions/`, turn on **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`.
 4. Open **Modules** to choose your features. In supported browsers, choose **View → Side panel** to keep the controls open when switching tabs.
 
-**To update**, replace the files in the same folder and click **Reload** on the extension card. Refresh open pages and open a new tab. If you use sync, update your devices before syncing again.
+**When moving from 2.2.36 or earlier to 2.2.37 or later**, the extension ID changes. Export an encrypted profile backup first. Include a Drive profile to transfer the Client ID and Client Secret. The backup does not cover all local data. Disable the old extension, keep its folder and load the new version from a separate folder. Import the backup, review your settings and register the new Google and Spotify redirect URLs before reconnecting. Keep the old installation until you verify your data.
+
+**To update from 2.2.37 onwards**, replace the files in the same folder and click **Reload** on the extension card. Refresh open pages and open a new tab. If you use sync, update your devices before syncing again.
 
 <details>
 <summary>Verify the ZIP or install from Git</summary>

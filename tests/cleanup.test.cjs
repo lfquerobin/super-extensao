@@ -571,9 +571,15 @@ test('fechamento durante pausa não vira limpeza retroativa quando a pausa termi
   await vm.runInContext('SuperCleanup.handleWindowRemoved(8)',next.context);
   assert.equal(next.calls.length,1);
 });
-test('manifest usa identidade nova e permissões da sincronização', () => {
+test('manifest preserva o ID fixo do Chromium e permissões da sincronização', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(base, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.manifest_version, 3); assert.equal(manifest.key, undefined); assert.equal(manifest.update_url, undefined);
+  assert.equal(manifest.manifest_version, 3); assert.equal(manifest.update_url, undefined);
+  const {createPublicKey, createHash} = require('node:crypto');
+  const der = Buffer.from(manifest.key, 'base64');
+  assert.equal(createPublicKey({key:der, format:'der', type:'spki'}).asymmetricKeyType, 'rsa');
+  const id = createHash('sha256').update(der).digest('hex').slice(0,32)
+    .replace(/./g, digit => 'abcdefghijklmnop'[parseInt(digit,16)]);
+  assert.equal(id, 'bejianggboeiagdnagiaanhngmapnbdh');
   assert.deepEqual(manifest.optional_permissions || [], []);
   for(const permission of ['bookmarks','identity','unlimitedStorage','tabGroups']) assert.ok(manifest.permissions.includes(permission));
   assert.deepEqual(manifest.host_permissions, ['http://*/*','https://*/*']);

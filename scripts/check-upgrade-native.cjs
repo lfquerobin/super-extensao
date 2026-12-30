@@ -40,6 +40,12 @@ async function main() {
   // Git Bash tar interprets the drive letter in C:\... as a remote host.
   execFileSync("tar",["-xf",path.basename(archive),"-C",path.basename(previous)],{cwd:temp});
   stage(previous,extension);
+  // This fixture exercises data upgrades within one identity. Actual pre-2.2.37
+  // installations have a path-based ID and require an explicit backup/import.
+  const legacyPath = path.join(extension, "manifest.json");
+  const legacy = JSON.parse(fs.readFileSync(legacyPath, "utf8"));
+  legacy.key = require("../manifest.json").key;
+  fs.writeFileSync(legacyPath, JSON.stringify(legacy));
   const old=await launch("1.9.46");
   const url=old.url();
   // In 1.9.46 onInstalled writes installDate and the cleanup defaults together,
@@ -100,7 +106,7 @@ async function main() {
   await input.waitFor();
   assert.equal(await input.inputValue(),"Changed fixture");
   assert.deepEqual(errors,[]);
-  console.log("PASS 1.9.46 upgrade, preferences, cleanup, disabled profile, mappings, shortcuts and task autosave",context.browser()?.version());
+  console.log("PASS 1.9.46 fixture with fixed ID upgrade, preferences, cleanup, disabled profile, mappings, shortcuts and task autosave",context.browser()?.version());
 }
 main().finally(async () => {
   try {

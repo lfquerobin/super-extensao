@@ -105,6 +105,13 @@ O perfil conserva o arquivo, o destino e os agendamentos existentes. As configur
 
 As preferências e as chaves cadastradas são incluídas automaticamente, exceto o ID e o segredo OAuth do Google Drive, que podem ser transferidos por backup criptografado de um perfil do Drive. Alterações remotas de limpeza e VPN exigem autorização em cada dispositivo. Consulte [o conteúdo sincronizado, os limites e a restauração](sync-settings.md).
 
+### ID fixo
+
+Desde a versão 2.2.37, a chave pública em `manifest.json` mantém o ID da extensão ao mudar a pasta de instalação. Na primeira migração, cadastre no Google Cloud a URI exibida em **Conexões** e autorize o Drive novamente. Para o Spotify, confira a URI no mapa e atualize o Spotify Dashboard antes de reconectar.
+
+- Google Drive no Chromium — `https://bejianggboeiagdnagiaanhngmapnbdh.chromiumapp.org/`
+- Spotify no Chromium — `https://bejianggboeiagdnagiaanhngmapnbdh.chromiumapp.org/spotify`
+
 ### Sincronização de favoritos e abas
 
 Em **Sincronização → Novo perfil**, escolha o serviço e a pasta. A interface oferece somente **Google Drive e Git**, com favoritos, abas ou configurações conforme o perfil, agendamento, sincronização manual, backup de perfis e ações direcionais avançadas. Ações que substituem dados exigem atenção ao sentido escolhido.

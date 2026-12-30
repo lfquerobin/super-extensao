@@ -26,7 +26,9 @@ Organize seus favoritos em um mapa, sincronize abas entre computadores e control
 3. Abra `chrome://extensions/`, ative **Modo do desenvolvedor**, clique em **Carregar sem compactação** e selecione a pasta que contém `manifest.json`.
 4. Abra **Módulos** para escolher os recursos. Em navegadores compatíveis, selecione **Visualização → Painel lateral** para manter os controles abertos ao trocar de aba.
 
-**Para atualizar**, substitua os arquivos na mesma pasta e clique em **Recarregar** no cartão da extensão. Recarregue as páginas abertas e abra uma nova guia. Se usa sincronização, atualize os dispositivos antes de sincronizar novamente.
+**Ao migrar da 2.2.36 ou anterior para a 2.2.37 ou posterior**, o ID muda. Antes de substituir arquivos, faça um backup criptografado dos perfis na instalação antiga. Inclua um perfil do Drive para levar o Client ID e o Client Secret. O backup de perfis não inclui todos os dados locais. Desative a extensão antiga, mantenha a pasta original e carregue a nova versão em outra pasta. Importe o backup, confira as configurações e atualize os redirecionamentos do [Google e do Spotify](docs/guia.md#id-fixo). Só remova a instalação antiga após conferir seus dados.
+
+**Para atualizar a partir da 2.2.37**, substitua os arquivos na mesma pasta e clique em **Recarregar** no cartão da extensão. Recarregue as páginas abertas e abra uma nova guia. Se usa sincronização, atualize os dispositivos antes de sincronizar novamente.
 
 <details>
 <summary>Como conferir o ZIP e instalar pelo Git</summary>

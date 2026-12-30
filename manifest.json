@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsjVw+dJ+kvEe2Iqwln9zO8e0s61mnsIXXyt6xSqv2wMg3XVGajG9wpXDNNmM48qCFL2Y6rr9dkTY1sdLVcVrgRmOaZsUvOwf75dZcArUNncCMLm8yqWP/YtIKVsUwIz69ciI0MU0HCFxPKPIQymAHbR2cd83i2yqz9pRPSmQbB3CmiIDwFpmm3TK63BVHSqMSj4aZSiIryp3KOHIVLUlH9Tu/v5VgpiCX19EdwW0JHi95qmyScoD5YSNymB6hkzi32bdyS3NDq+PZklXQXB5Xi3Uh/oZ1PREjXG98z20+N5IZcGSYXABNZZiFMI/lVlANdonFWEH/+i8IyXYCDXD7QIDAQAB",
   "name": "Super Extensão",
-  "version": "2.2.36",
-  "version_name": "2.2.36 Blood WASM experimental",
+  "version": "2.2.37",
+  "version_name": "2.2.37 Blood WASM experimental",
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
   },

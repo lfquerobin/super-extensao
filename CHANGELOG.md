@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.37
+
+- A extensão mantém o mesmo ID e os mesmos redirecionamentos do Google Drive e do Spotify em pastas diferentes no Chromium.
+- **Antes de atualizar da 2.2.36 ou anterior**, faça um backup criptografado dos perfis. A primeira mudança de ID separa o armazenamento da instalação antiga. Siga as [instruções de migração](README.md#instalar-ou-atualizar).
+
 ## 2.2.36
 
 - O backup criptografado com um perfil do Drive inclui o Client ID e o Client Secret cadastrados em **Conexões**. A importação pede confirmação antes de substituir credenciais diferentes. Autorize o Drive novamente após importar.
