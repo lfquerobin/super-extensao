@@ -4,6 +4,7 @@ const { assertSupportedProvider } = require("../providers.cjs");
 const { selectCategories, settingsPassword, validPassphrase, validOptionalPassphrase, validSettingsFile } = require("../settings-profile.cjs");
 const { importId } = require("../engine/profiles.cjs");
 
+const { addFolderPaths } = require("./backup-folders.cjs");
 const { googlePair } = require("./drive-recovery.cjs");
 const hasDrive = list => list.some(data => data?.type === "google-drive");
 
@@ -105,10 +106,12 @@ function prepareImport(list) {
 
 // Keep the cursor separate from the view refresh. A failed reload must never
 // cause another Account.create for an already persisted profile.
-async function importBatch(list, create, reload) {
+async function importBatch(list, create, reload, roots = []) {
   // A distinct ID for each position preserves intentionally identical profiles.
   // Retry the same position with the same ID until its write is acknowledged.
-  const pending = prepareImport(list).map(data => ({...data, [importId]: crypto.randomUUID()}));
+  const pending = prepareImport(list).map((data, index) => ({
+    ...data, localRoot: data.localRoot ?? roots[index] ?? null, [importId]: crypto.randomUUID(),
+  }));
   const ids = [];
   let running;
   function resume() {
@@ -158,9 +161,10 @@ async function derive(password, salt) {
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-async function serialize(list, password = null, clients = null) {
+async function serialize(list, password = null, clients = null, tree = null) {
   checkList(list);
   const profiles = list.map(data => project(data, password !== null));
+  if (password !== null && tree) addFolderPaths(list, profiles, tree);
   const google = password !== null && hasDrive(profiles) ? googlePair(clients) : null;
   const bytes = new TextEncoder().encode(JSON.stringify(google ? { profiles, google } : profiles));
   check(bytes.length <= maxBytes);

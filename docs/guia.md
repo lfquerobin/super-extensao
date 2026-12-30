@@ -128,7 +128,7 @@ Desde a 1.6.3, os perfis de favoritos do Google Drive usam `sync/engine` no bot�
 
 Os perfis existentes de favoritos em Google Drive ou Git são aproveitados, incluindo cache e mapeamentos quando consistentes. O motor da Super Extensão também processa abas. Cadastro, OAuth interativo e agendamento ficam em `sync/engine`. Pastas sobrepostas entre perfis são recusadas por enquanto. Os backups ficam no armazenamento local. Ainda não há tela de restauração.
 
-Veja [a interface e a compatibilidade](sync-interface.md) e [o escopo do novo motor](sync-engine.md). O JSON padrão omite credenciais. Para transferir senhas, escolha a exportação criptografada e defina uma senha exclusiva para o arquivo. Guarde os arquivos em local privado. O backup de perfis não inclui favoritos ou histórico.
+Veja [a interface e a compatibilidade](sync-interface.md) e [o escopo do novo motor](sync-engine.md). O JSON padrão omite credenciais. Para transferir senhas, escolha a exportação criptografada e defina uma senha exclusiva para o arquivo. Guarde os arquivos em local privado. O backup de perfis não inclui favoritos ou histórico. Desde a 2.2.38, a opção criptografada inclui o caminho da pasta. A importação pede que você escolha a pasta se o caminho estiver ausente ou duplicado. Confira o destino antes de sincronizar.
 
 ### VPN
 

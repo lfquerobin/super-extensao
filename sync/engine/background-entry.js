@@ -154,7 +154,13 @@ async function options(account, signal) {
     const profiles = await Account.getAllAccounts();
     // Overlapping scopes need a shared ownership model. Fail closed rather than
     // run different engines against the same subtree.
-    const [root] = await chrome.bookmarks.getSubTree(String(profile.localRoot));
+    let root;
+    if (profile.localRoot) {
+      try { [root] = await chrome.bookmarks.getSubTree(String(profile.localRoot)); }
+      catch { /* Chromium rejects the lookup when the folder was deleted. */ }
+    }
+    if (!root || root.url != null)
+      throw Object.assign(Error("SyncLocalFolderMissing"), {code:"SyncLocalFolderMissing"});
     const descendants = new Set();
     const walk = (node) => {
       descendants.add(String(node.id));

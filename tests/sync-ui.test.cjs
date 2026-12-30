@@ -850,6 +850,7 @@ for (const type of ["git","google-drive"]) test(type+" protected backup uses sha
   assert.deepEqual(ui.local[key] && {...ui.local[key]},type === "google-drive" ? google : undefined);
   assert.equal(backup.message, "");
   assert.equal(backup.created.length, 1);
+  assert.equal(JSON.parse(ui.local["superSync:accounts"])[backup.created[0]].localRoot,"1");
   assert.equal(into.querySelector("[type=password]"), null);
   assert.deepEqual(ui.warnings, []);
 });
@@ -1267,3 +1268,51 @@ for (const type of ["git","google-drive"]) {
     } finally {ui.close();}
   });
 }
+
+test("encrypted import prompts before writes for absent and duplicate paths, supports cancel and manual choice", async t=>{
+  const ui=await boot();
+  t.after(()=>ui.close());
+  const {w}=ui;
+  Object.defineProperty(w,"crypto",{value:require("node:crypto").webcrypto});
+  await ui.route("/importexport");
+  const backup=ui.component("ImportExport");
+  const google={googleClientId:"id",googleClientSecret:"secret"};
+  const password="test backup password";
+  const bytes=await require("../sync/source/backups.cjs").serialize(
+    [{...profile,type:"google-drive"},profile],password,google,
+    [{id:"0",title:"",children:[{id:"1",title:"Old"}]}]);
+  const file={size:bytes.length,text:async()=>Buffer.from(bytes).toString()};
+  Object.defineProperty(backup.$refs.filePicker,"files",{value:[file]});
+  async function start(){
+    await backup.onFileSelect();
+    backup.importPassword=password;
+    return backup.runImport();
+  }
+  async function dialog(){
+    for(let i=0;i<300 && !w.document.querySelector("dialog[open]");i++) await tick();
+    return w.document.querySelector("dialog[open]");
+  }
+  let pending=start();
+  const first=await dialog();
+  assert.match(first.textContent,/Old/);
+  first.querySelector("button").click();
+  await pending;
+  assert.equal(ui.local["superSync:oauthClients"],undefined);
+  assert.equal(ui.local["superSync:accounts"],undefined);
+  w.chrome.bookmarks.getTree=cb=>cb([{id:"0",title:"",children:[{id:"4",title:"Old"},{id:"5",title:"Old"}]}]);
+  pending=start();
+  for(const index of [2,1]){
+    const modal=await dialog();
+    assert.match(modal.textContent,/Mais de uma pasta|Multiple folders/);
+    assert.equal(modal.querySelectorAll("button")[1].disabled,true);
+    modal.querySelectorAll("input")[index].click();
+    await tick();
+    modal.querySelectorAll("button")[1].click();
+    await tick();
+  }
+  await pending;
+  const accounts=JSON.parse(ui.local["superSync:accounts"]);
+  assert.deepEqual([...backup.created].map(id=>accounts[id].localRoot),["5","4"]);
+  assert.equal(backup.message,"");
+  assert.deepEqual(ui.warnings,[]);
+});

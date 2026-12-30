@@ -91,6 +91,19 @@
       </template>
     </SyncCardBody>
   </SyncCard>
+  <UiModal v-if="picker" :value="true" :title="t('LabelSelectfolder')" @input="finishPicker(null)">
+    <UiStack>
+      <UiTitle>{{ t('LabelSelectfolder') }} · {{ picker.index + 1 }} · {{ picker.name }}</UiTitle>
+      <UiNote>{{ t(picker.duplicate ? 'BackupFolderDuplicate' : 'BackupFolderMissing') }}</UiNote>
+      <UiNote v-if="picker.path">{{ picker.path }}</UiNote>
+      <UiFolderTree :items="picker.tree" :value="picker.id" @input="picker.id = $event"
+        :label="t('LabelLocalfolder')" :empty-label="t('LabelUntitledfolder')" />
+      <UiActions>
+        <SyncButton @click="finishPicker(null)">{{ t('LabelCancel') }}</SyncButton>
+        <SyncButton :disabled="!picker.id" @click="finishPicker(picker.id)">{{ t('LabelContinue') }}</SyncButton>
+      </UiActions>
+    </UiStack>
+  </UiModal>
 </SyncContainer>
 </template>
 
@@ -98,14 +111,16 @@
 import { folderTitle } from "../folders";
 import { confirmAction } from "../../../ui/confirmation.js";
 import { importDrivePair } from "../drive-recovery.cjs";
-import { readFile } from "../backups.cjs";
-import { send } from "../bridge.js";
+import { usesFolder, resolveFolders } from "../backup-folders.cjs";
+import { readFile, prepareImport } from "../backups.cjs";
+import browser, { send } from "../bridge.js";
 
 export default {
   name: "ImportExport",
   components: {},
   data() {
     return {
+      picker: null,
       selected: {},
       protect: false,
       exportPassword: "",
@@ -122,6 +137,7 @@ export default {
       receivedError: false,
     };
   },
+  beforeUnmount() { this.finishPicker(null); },
   async mounted() {
     try {
       const result = await send("receivedProfiles");
@@ -152,6 +168,21 @@ export default {
     },
   },
   methods: {
+    chooseFolder({index, profile, path, duplicate, tree}) {
+      return new Promise(resolve => {
+        this.picker = {
+          index, duplicate, resolve, id: "",
+          tree: tree.map(root => ({...root, title: this.t("LabelRootfolder")})),
+          name: [this.getProviderName(profile.type), profile.label, profile.bookmark_file].filter(Boolean).join(" · "),
+          path: path?.map(title => title || this.t("LabelUntitledfolder")).join(" › "),
+        };
+      });
+    },
+    finishPicker(id) {
+      const picker = this.picker;
+      this.picker = null;
+      picker?.resolve(id);
+    },
     async addReceived(key) {
       this.receivedBusy = true;
       this.receivedError = false;
@@ -223,16 +254,17 @@ export default {
         if (this.unlock) {
           const payload = await this.unlock(this.importPassword);
           this.unlock = null;
-          if (Array.isArray(payload)) profiles = payload;
-          else {
-            const proceed = await importDrivePair(chrome.storage.local, payload.google,
-              () => confirmAction(document, this.t("BackupReplaceGoogle")));
-            if (!proceed) {
-              this.operation = this.kind = this.message = "";
-              return;
-            }
-            profiles = payload.profiles;
+          this.importPassword = "";
+          const list = Array.isArray(payload) ? payload : payload.profiles;
+          prepareImport(list);
+          const tree = list.some(usesFolder) ? await browser.bookmarks.getTree() : [];
+          const roots = await resolveFolders(list, tree, this.chooseFolder);
+          if (!roots || (payload.google && !await importDrivePair(chrome.storage.local, payload.google,
+            () => confirmAction(document, this.t("BackupReplaceGoogle"))))) {
+            this.operation = this.kind = this.message = "";
+            return;
           }
+          profiles = { list, roots };
         }
         const result = this.retry ? await this.retry() :
           await this.$store.dispatch("IMPORT_ACCOUNTS", profiles);

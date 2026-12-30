@@ -181,8 +181,8 @@ export const uiMessages = {
     en: "Wait for this profile’s synchronization to finish.",
   },
   SyncLocalFolderMissing: {
-    "pt-BR": "A pasta de favoritos deste perfil não foi encontrada.",
-    en: "This profile’s bookmarks folder was not found.",
+    "pt-BR": "Abra Configurar e escolha uma pasta de favoritos disponível para este perfil.",
+    en: "Open Configure and choose an available bookmarks folder for this profile.",
   },
   UiIntro: {
     "pt-BR": "Favoritos, abas e configurações nos seus navegadores.",
@@ -280,8 +280,16 @@ export const uiMessages = {
     en: "Review selected profiles. The file may include names, servers and remote paths.",
   },
   BackupProtect: {
-    "pt-BR": "Criptografar e incluir credenciais Git e senhas de criptografia. Se selecionar o Drive, incluir também o Client ID e o Client Secret do Google.",
-    en: "Encrypt and include Git credentials and encryption passwords. Selecting Drive also includes the Google Client ID and Client Secret.",
+    "pt-BR": "Criptografar e incluir caminhos das pastas de favoritos, credenciais Git e senhas de criptografia. Se selecionar o Drive, incluir também o Client ID e o Client Secret do Google.",
+    en: "Encrypt and include bookmark folder paths, Git credentials and encryption passwords. Selecting Drive also includes the Google Client ID and Client Secret.",
+  },
+  BackupFolderDuplicate: {
+    "pt-BR": "Mais de uma pasta tem esse caminho. Escolha o destino deste perfil para continuar.",
+    en: "Multiple folders share this path. Choose the destination for this profile to continue.",
+  },
+  BackupFolderMissing: {
+    "pt-BR": "O caminho não foi encontrado ou está ausente no backup. Escolha a pasta de destino deste perfil.",
+    en: "The folder path was not found or is missing from the backup. Choose a destination folder for this profile.",
   },
   BackupReplaceGoogle: {
     "pt-BR": "O arquivo contém um Client ID e um Client Secret diferentes. Substituir as credenciais do Google de todos os perfis do Drive neste navegador e importar os perfis? Talvez seja preciso autorizar o Drive novamente.",

@@ -17,11 +17,11 @@ A aplicação em `sync/source` utiliza o motor em `sync/engine` para todos os pe
 
 Tema e idioma acompanham as preferências compartilhadas. As telas internas não abrem outras abas. O login dos provedores continua usando o fluxo externo autorizado pelo respectivo serviço.
 
-## Backup de perfis na 2.2.36
+## Backup de perfis na 2.2.38
 
 Confira a seleção antes de exportar. O JSON padrão contém uma lista de configurações. Por exemplo, `[{"type":"git","url":"https://example.org/pessoal.git","branch":"main"},{"type":"google-drive","bookmark_file":"favoritos.xbel","localRoot":"tabs"}]` é um arquivo válido. Mesmo sem senhas, nomes e caminhos podem identificar pessoas ou projetos. Evite escrever segredos nesses campos.
 
-A lista permitida em `sync/source/backups.cjs` inclui nome, estratégia, intervalo, preferências de agendamento e comportamento e o indicador de abas. Git inclui endereço HTTP(S), branch, arquivo e formato. Drive e Dropbox incluem arquivo e formato. WebDAV acrescenta endereço e S3 também região e bucket. Nextcloud, Karakeep e Linkwarden conservam endereço e pasta remota. Endereços perdem usuário, senha, consulta e fragmento. Dados aninhados, cabeçalhos, chaves privadas, tokens de sessão e renovação, histórico, favoritos, caminhos e IDs de pastas locais ficam fora. Os perfis originais permanecem intactos.
+A lista permitida em `sync/source/backups.cjs` inclui nome, estratégia, intervalo, preferências de agendamento e comportamento e o indicador de abas. Git inclui endereço HTTP(S), branch, arquivo e formato. Drive e Dropbox incluem arquivo e formato. WebDAV acrescenta endereço e S3 também região e bucket. Nextcloud, Karakeep e Linkwarden conservam endereço e pasta remota. Endereços perdem usuário, senha, consulta e fragmento. Dados aninhados, cabeçalhos, chaves privadas, tokens de sessão e renovação, histórico, favoritos e IDs de pastas locais ficam fora. Os perfis originais permanecem intactos.
 
 Para levar usuário e senha de acesso Git (inclusive um token pessoal cadastrado como senha) e senhas de criptografia Git/Drive, marque a opção protegida a cada download. Escolha uma senha exclusiva de 12 a 256 caracteres, com pelo menos 12 após aparar as extremidades. A extensão usa a senha exata em UTF-8, sem persistir ou registrar. Não há recuperação dessa senha nem fallback para texto claro.
 
@@ -31,7 +31,9 @@ Na importação, a extensão valida os perfis antes de restaurar o par compartil
 
 Importe apenas arquivos confiáveis. O leitor aceita listas antigas com senhas, descarta campos fora da política e verifica todo o lote antes da primeira criação. O limite de 1 MiB antes da leitura acomoda 100 perfis de 4 KiB cada, inclusive com Base64, e limita memória e processamento. Até 100 perfis por vez limitam as gravações sequenciais. Cada perfil aceita até 100 propriedades, textos portáveis de até 4096 unidades UTF-16, ID antigo de até 256 e intervalo de 1 a 525600 minutos. Esses limites acomodam endereços longos e superam a faixa do seletor de 5 a 1440 minutos. Divida lotes maiores pela seleção.
 
-Os novos perfis chegam sem agendamento. Abra cada perfil pelo botão de configuração, escolha a pasta local para favoritos, autorize novamente o Drive e preencha as credenciais ausentes. Confira o destino e a estratégia antes de reativar a sincronização. Em falha parcial, a contagem indica os primeiros perfis criados na ordem do arquivo. Use **Tentar novamente** na mesma tela para continuar a partir do primeiro pendente. Se faltar apenas atualizar a lista, a tentativa repete só a leitura. A posição é mantida em memória até sair da tela. Selecionar um arquivo em uma nova sessão inicia outra importação.
+Somente o backup criptografado guarda o caminho de cada pasta em `folderPath`, uma lista de nomes exatos a partir da raiz. A lista vazia identifica **Todos os favoritos**. A importação busca uma única correspondência do caminho completo. Se o caminho for ambíguo na origem ou no destino, estiver ausente (inclusive em backups criptografados antigos) ou não existir neste navegador, escolha a pasta manualmente. Cancelar qualquer escolha interrompe o lote antes de gravar perfis ou credenciais. O JSON comum ignora caminhos e IDs locais.
+
+Os novos perfis chegam sem agendamento. Abra cada perfil pelo botão de configuração, confira a pasta local para favoritos, autorize novamente o Drive e preencha as credenciais ausentes. Confira o destino e a estratégia antes de reativar a sincronização. Em falha parcial, a contagem indica os primeiros perfis criados na ordem do arquivo. Use **Tentar novamente** na mesma tela para continuar a partir do primeiro pendente. Se faltar apenas atualizar a lista, a tentativa repete só a leitura. A posição é mantida em memória até sair da tela. Selecionar um arquivo em uma nova sessão inicia outra importação.
 
 ## Compatibilidade e origem
 

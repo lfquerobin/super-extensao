@@ -158,3 +158,35 @@ test("only encrypted Drive selections transfer the shared client, never session 
   const [plain] = prepareImport(await readFile(asFile([{...drive,...google,google}])));
   assert.doesNotMatch(JSON.stringify(plain), /marker-(id|secret)/);
 });
+
+test("encrypted folder paths match complete segments across devices and never trust file IDs", async () => {
+  const {resolveFolders} = require("../sync/source/backup-folders.cjs");
+  const tree = id => [{id:"0",title:"",children:[{id:"bar",title:"Bar",children:[
+    {id,title:"A/ç%  ",children:[{id:"ignore",title:"private",url:"https://private.test"}]},
+    {id:"link",title:"A/ç%  ",url:"https://example.test"},
+    {id:"empty",title:"",children:[]},
+  ]}]}];
+  const list = [git,drive,{...git,localRoot:"0"},{...git,localRoot:"empty"}];
+  const plain = await serialize(list,null,null,tree("123"));
+  assert.doesNotMatch(Buffer.from(plain).toString(),/folderPath|A\/ç/);
+  const bytes = await serialize(list,password,null,tree("123"));
+  assert.doesNotMatch(Buffer.from(bytes).toString(),/folderPath|A\/ç/);
+  const decrypted = await (await readFile(new Blob([bytes])))(password);
+  assert.deepEqual(decrypted[0].folderPath,["Bar","A/ç%  "]);
+  assert.doesNotMatch(JSON.stringify(decrypted),/123|private|ignore/);
+  assert.equal(decrypted[1].folderPath,undefined);
+  const roots = await resolveFolders(decrypted,tree("new"),()=>assert.fail());
+  const saved = [];
+  await importBatch(decrypted,async data=>{saved.push(data);return {id:"x"};},async()=>{},roots);
+  assert.deepEqual(saved.map(d=>d.localRoot),["new","tabs","0","empty"]);
+  assert.ok(saved.every(d=>!d.enabled && !("folderPath" in d)));
+  assert.equal(prepareImport([{...git,folderPath:["Bar"],localRoot:"bar"}])[0].localRoot,null);
+  const duplicate = tree("new");
+  duplicate[0].children.push(...tree("other")[0].children);
+  const manual = await resolveFolders([decrypted[0]],duplicate,({duplicate})=>{
+    assert.equal(duplicate,true);return "other";
+  });
+  assert.deepEqual(manual,["other"]);
+  assert.equal(await resolveFolders([git],tree("new"),()=>null),null);
+  await assert.rejects(resolveFolders([{folderPath:[42]}],tree("new"),()=>assert.fail()),/InvalidBackup/);
+});

@@ -53,7 +53,7 @@ function boot(config = {}) {
     './logger.cjs':{logger:{log(value){calls.push(['log',value]);}}},
     './tabs.cjs':{createTabResource:()=>({})},
     '../source/catalog.cjs':{i18n:{setLocales(){},async load(){}}},
-    '../source/messages': { uiMessages: { SyncSettingsConflict:{'pt-BR':'Conflito de preferência'}, SyncGoogleAuthorizationRequired:{en:'Check access'}, SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
+    '../source/messages': { uiMessages: { SyncLocalFolderMissing:{en:'Choose folder'}, SyncSettingsConflict:{'pt-BR':'Conflito de preferência'}, SyncGoogleAuthorizationRequired:{en:'Check access'}, SyncConflict: { 'pt-BR': 'Conflito seguro' }, SyncGoogleNetworkFailed: { 'pt-BR': 'Falha de conexão' },
       SyncFailureNoticeTitle: {'pt-BR':'Falha na sincronização'}, SyncFailureNoticeBody: {'pt-BR':'Abra a sincronização.'},
     }, requestStageMessages: { oauth: { 'pt-BR': 'autenticação', en: 'authentication' } } },
     './crypto.cjs': { fingerprint },
@@ -362,4 +362,12 @@ test("Drive sign-in from profile settings does not clear or retry unrelated fail
   await f.controller.reconnectDrive("a");
   assert.equal(renewed,true);
   assert.equal(f.calls.some(([name])=>name==="own"),false);
+});
+
+test('missing local folder is reported before contacting Drive',async()=>{
+  const f=boot();
+  f.accounts.a.data.localRoot=null;
+  await f.controller.syncAccount('a');
+  assert.equal(f.accounts.a.data.errorCode,'SyncLocalFolderMissing');
+  assert.ok(!f.calls.some(([action])=>action==='own'));
 });

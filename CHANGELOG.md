@@ -2,6 +2,11 @@
 
 Notas para quem instala a extensão. Para resultados de testes e limitações, consulte a [validação](docs/validacao.md) e os [registros históricos](docs/historico.md).
 
+## 2.2.38
+
+- O backup criptografado guarda o caminho da pasta de favoritos. A importação seleciona a pasta quando há uma única correspondência e pede a escolha manual se o caminho estiver ausente ou duplicado.
+- Se a pasta local não estiver configurada ou tiver sido removida, a sincronização orienta a escolher outra pasta em **Configurar**.
+
 ## 2.2.37
 
 - A extensão mantém o mesmo ID e os mesmos redirecionamentos do Google Drive e do Spotify em pastas diferentes no Chromium.

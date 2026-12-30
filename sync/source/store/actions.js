@@ -1,10 +1,10 @@
-import browser from "../bridge";
+import browser, {send} from "../bridge";
+import {usesFolder} from "../backup-folders.cjs";
 import {serialize,importBatch,hasDrive} from "../backups.cjs";
 import {logger} from "../../engine/logger.cjs";
 import {downloadSyncLogs} from "../logs.cjs";
 import {profileStore,normalize} from "../../engine/profiles.cjs";
 import {assertSupportedProvider} from "../../providers.cjs";
-import {send} from "../bridge";
 import folders from "../folders";
 
 const profiles=profileStore(chrome.storage.local);
@@ -59,14 +59,16 @@ export const actionsDefinition={
     await profiles.reset(id);
     await dispatch("LOAD_ACCOUNTS");
   },
-  async IMPORT_ACCOUNTS({dispatch},list) {
+  async IMPORT_ACCOUNTS({dispatch},input) {
+    const {list,roots}=Array.isArray(input)?{list:input}:input;
     return importBatch(list,async data=>({id:await profiles.create(data.type==="google-drive"?{...data,refreshToken:null}:data)}),
-      ()=>dispatch("LOAD_ACCOUNTS"));
+      ()=>dispatch("LOAD_ACCOUNTS"),roots);
   },
   async EXPORT_ACCOUNTS({state},{ids,password}) {
     const list=ids.map(id=>state.accounts[id].data);
     const clients=password && hasDrive(list) ? (await browser.storage.local.get({oauthClients:{}})).oauthClients : null;
-    const bytes=await serialize(list,password,clients);
+    const tree=password && list.some(usesFolder) ? await browser.bookmarks.getTree() : null;
+    const bytes=await serialize(list,password,clients,tree);
     return logger.download("super-extensao-sync.json",new Blob([bytes],{type:"application/json"}));
   },
   DOWNLOAD_LOGS:(_,anonymous)=>downloadSyncLogs({logger,version:chrome.runtime.getManifest().version,anonymous}),
